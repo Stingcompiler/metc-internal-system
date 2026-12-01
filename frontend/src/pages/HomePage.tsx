@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
@@ -63,6 +64,20 @@ export function HomePage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="rounded-control border border-line bg-surface p-4">
+        <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.security")}</h2>
+        {me.data && (
+          <p className="m-0 text-base">
+            {me.data.mfa_enabled ? t("home.mfaOn") : t("home.mfaOff")}
+          </p>
+        )}
+        {me.data && !me.data.mfa_enabled && (
+          <Link to="/security" className="text-base text-link">
+            {t("home.mfaManage")}
+          </Link>
+        )}
       </section>
 
       <section className="rounded-control border border-line bg-surface p-4">

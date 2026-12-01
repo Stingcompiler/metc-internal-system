@@ -2,7 +2,8 @@ import { NavLink, Outlet } from "react-router";
 
 import { t, type MessageKey } from "../i18n";
 import { useAccount, useSession } from "../session/SessionProvider";
-import { usePermissions, type Permission } from "../session/useMe";
+import { SecurityPage } from "../pages/SecurityPage";
+import { useMe, usePermissions, type Permission } from "../session/useMe";
 import { Button } from "./Button";
 
 interface NavItem {
@@ -16,6 +17,7 @@ const NAV: NavItem[] = [
   { to: "/", label: "nav.home" },
   { to: "/accounts", label: "nav.accounts", anyOf: ["accounts.browse"] },
   { to: "/grants", label: "nav.grants", anyOf: ["grants.request", "grants.decide"] },
+  { to: "/security", label: "nav.security" },
 ];
 
 const ITEM =
@@ -30,7 +32,10 @@ export function AppShell() {
   const account = useAccount();
   const { signOut } = useSession();
   const { can } = usePermissions();
-  const items = NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
+  const me = useMe();
+  // A privileged role without a second factor can do nothing else, so nothing else is shown.
+  const mustSetUp = Boolean(me.data?.mfa_required && !me.data.mfa_enabled);
+  const items = mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
 
   return (
     <div className="min-h-screen bg-canvas text-ink wide:grid wide:grid-cols-[14rem_1fr]">
@@ -55,7 +60,7 @@ export function AppShell() {
           </Button>
         </header>
         <main className="mx-auto grid max-w-3xl gap-4 p-4">
-          <Outlet />
+          {mustSetUp ? <SecurityPage /> : <Outlet />}
         </main>
       </div>
     </div>

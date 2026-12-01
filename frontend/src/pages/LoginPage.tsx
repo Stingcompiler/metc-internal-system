@@ -18,34 +18,45 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [needsOtp, setNeedsOtp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
-  const [missing, setMissing] = useState<{ email?: boolean; password?: boolean }>({});
+  const [missing, setMissing] = useState<{ email?: boolean; password?: boolean; otp?: boolean }>(
+    {},
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const blanks = { email: !email.trim(), password: !password };
+    const blanks = { email: !email.trim(), password: !password, otp: needsOtp && !otp.trim() };
     setMissing(blanks);
-    if (blanks.email || blanks.password) {
+    if (blanks.email || blanks.password || blanks.otp) {
       return;
     }
     setBusy(true);
     setFailure(null);
     try {
-      await signIn(email.trim(), password);
+      await signIn(email.trim(), password, needsOtp ? otp.trim() : undefined);
     } catch (error) {
-      setFailure(error instanceof ApiError ? error : new ApiError(0, {}));
+      const refusal = error instanceof ApiError ? error : new ApiError(0, {});
+      if (refusal.code === "MFA_CODE_REQUIRED") {
+        // The password was right. This is the second step, not an error.
+        setNeedsOtp(true);
+      } else {
+        setFailure(refusal);
+      }
       setBusy(false);
     }
   }
 
   const fieldError = (name: "email" | "password") =>
     missing[name] ? t("field.required") : failure?.fieldErrors[name]?.[0];
+  const wrongCode = failure?.code === "INVALID_MFA_CODE";
 
   return (
     <PageFrame title={t("login.title")}>
       {passwordSaved && !failure && <Alert tone="success">{t("login.passwordSaved")}</Alert>}
-      {failure && Object.keys(failure.fieldErrors).length === 0 && (
+      {failure && !wrongCode && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>
       )}
       <form
@@ -74,6 +85,20 @@ export function LoginPage() {
           onChange={(event) => setPassword(event.target.value)}
           error={fieldError("password")}
         />
+        {needsOtp && (
+          <Field
+            id="login-otp"
+            label={t("login.otp")}
+            hint={t("login.otpHint")}
+            dir="ltr"
+            autoComplete="one-time-code"
+            inputMode="text"
+            autoFocus
+            value={otp}
+            onChange={(event) => setOtp(event.target.value)}
+            error={missing.otp ? t("field.required") : wrongCode ? failure?.message : undefined}
+          />
+        )}
         <Button type="submit" busy={busy}>
           {t("login.submit")}
         </Button>
