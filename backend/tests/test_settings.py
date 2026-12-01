@@ -80,3 +80,40 @@ def test_refuses_a_database_that_is_not_postgresql() -> None:
 
     assert result.returncode != 0
     assert "PostgreSQL" in result.stderr
+
+
+def conn_max_age(**overrides: str) -> str:
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("DJANGO_") and name != "DATABASE_URL"
+    }
+    env.update(overrides)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import config.settings as s; print(s.DATABASES['default']['CONN_MAX_AGE'])",
+        ],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_the_development_server_does_not_keep_database_connections() -> None:
+    # runserver handles each request in a new thread, so a kept connection is
+    # never reused: it stays open until PostgreSQL runs out of slots.
+    assert conn_max_age(DJANGO_DEBUG="1") == "0"
+
+
+def test_production_reuses_database_connections() -> None:
+    assert conn_max_age(DJANGO_SECRET_KEY=LONG_KEY, DJANGO_ALLOWED_HOSTS="example.org") == "60"
+
+
+def test_connection_lifetime_can_be_set_from_the_environment() -> None:
+    assert conn_max_age(DJANGO_DEBUG="1", DJANGO_DB_CONN_MAX_AGE="30") == "30"
