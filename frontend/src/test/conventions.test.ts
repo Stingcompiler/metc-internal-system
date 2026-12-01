@@ -23,7 +23,9 @@ function sourceFiles(dir: string): string[] {
 
 const files = sourceFiles(SRC)
   .map((path) => ({ path: relative(SRC, path), text: readFileSync(path, "utf8") }))
-  .filter(({ path }) => !/\.test\.tsx?$/.test(path) && !path.startsWith("test/"));
+  .filter(({ path }) => !/\.test\.tsx?$/.test(path) && !path.startsWith("test/"))
+  // Generated from the API contract, which carries Arabic descriptions.
+  .filter(({ path }) => path !== join("api", "schema.d.ts"));
 
 describe("source conventions", () => {
   it("finds source files to check", () => {

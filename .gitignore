@@ -41,3 +41,4 @@ test-results/
 
 # Scratch copy written by the contract check
 backend/.openapi-check.yaml
+frontend/.schema-check.d.ts

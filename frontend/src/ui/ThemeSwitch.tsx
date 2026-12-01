@@ -18,13 +18,19 @@ const LABELS: Record<ThemePreference, MessageKey> = {
   warm: "theme.warm",
 };
 
-export function ThemeSwitch() {
+interface ThemeSwitchProps {
+  /** Called after the theme is applied, so a signed-in user's choice can follow them. */
+  onChoose?: (preference: ThemePreference) => void;
+}
+
+export function ThemeSwitch({ onChoose }: ThemeSwitchProps) {
   const [preference, setPreference] = useState<ThemePreference>(readStoredPreference);
 
   function choose(next: ThemePreference) {
     setPreference(next);
     storePreference(next);
     applyTheme(resolveTheme(next, systemPrefersDark()));
+    onChoose?.(next);
   }
 
   return (

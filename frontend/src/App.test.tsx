@@ -1,83 +1,302 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
 
 import { App } from "./App";
 import { t } from "./i18n";
+import { SessionProvider } from "./session/SessionProvider";
+import { apiError, fakeServer, json } from "./test/server";
+import type { FakeServer } from "./test/server";
 
-function renderApp() {
+const AMNA = { id: 7, email: "amna@example.com", full_name: "آمنة محمد أحمد", ui_theme: "system" };
+const IT = { id: 1, code: "IT", name: "تقانة المعلومات" };
+
+function renderApp(route = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <App />
+      <MemoryRouter initialEntries={[route]}>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-function mockHealth(response: Response | Error) {
-  const fetchMock = vi.fn(() =>
-    response instanceof Error ? Promise.reject(response) : Promise.resolve(response),
-  );
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+/** A server with no session cookie and a working health check. */
+function signedOutServer(): FakeServer {
+  const server = fakeServer();
+  server.on("POST", "/auth/refresh/", () => apiError(401, "SESSION_EXPIRED", "انتهت الجلسة."));
+  server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+  return server;
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+function withAccount(server: FakeServer, user = AMNA) {
+  server.on("GET", "/auth/me/", () =>
+    json({
+      user,
+      roles: [{ role: "registrar", role_label: "مسجل القسم", department: IT, ends_at: null }],
+    }),
+  );
+  server.on("GET", "/college/departments/", () => json([IT]));
+}
+
+async function fillLogin(email: string, password: string) {
+  const user = userEvent.setup();
+  const emailField = await screen.findByLabelText(t("login.email"));
+  if (email) await user.type(emailField, email);
+  if (password) await user.type(screen.getByLabelText(t("login.password")), password);
+  await user.click(screen.getByRole("button", { name: t("login.submit") }));
+  return user;
+}
+
+describe("session start", () => {
+  it("shows the sign-in page when there is no session", async () => {
+    signedOutServer();
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    expect(await screen.findByText(t("server.online"))).toBeInTheDocument();
+  });
+
+  it("restores the session from the cookie after a reload", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", () => json({ access: "from-cookie", user: AMNA }));
+    withAccount(server);
+
+    renderApp();
+
+    expect(await screen.findByText(AMNA.full_name)).toBeInTheDocument();
+    expect(await screen.findByText("مسجل القسم")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("login.title") })).not.toBeInTheDocument();
+    expect(server.callsTo("GET", "/auth/me/")[0]?.headers.get("Authorization")).toBe(
+      "Bearer from-cookie",
+    );
+  });
+
+  it("sends an unknown address to the home page", async () => {
+    signedOutServer();
+    renderApp("/no/such/page");
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+  });
 });
 
-describe("App", () => {
-  it("shows the server as online when the health check answers", async () => {
-    const fetchMock = mockHealth(Response.json({ status: "ok", database: "ok" }));
-
+describe("signing in", () => {
+  it("opens the home page with the roles and departments of the account", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/login/", () => json({ access: "new-token", user: AMNA }));
+    withAccount(server);
     renderApp();
 
-    expect(await screen.findByText(t("server.online"))).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/health/", expect.anything());
+    await fillLogin("amna@example.com", "a-long-passphrase");
+
+    expect(await screen.findByText(AMNA.full_name)).toBeInTheDocument();
+    expect(await screen.findByText("مسجل القسم")).toBeInTheDocument();
+    expect(await screen.findAllByText(IT.name)).toHaveLength(2);
+    expect(server.callsTo("POST", "/auth/login/")[0]?.body).toEqual({
+      email: "amna@example.com",
+      password: "a-long-passphrase",
+    });
   });
 
-  it("explains what to do when the server cannot be reached, and retries", async () => {
-    const fetchMock = mockHealth(new TypeError("network down"));
-
+  it("shows the server's message for wrong credentials and lets the user try again", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/login/", () =>
+      apiError(401, "INVALID_CREDENTIALS", "البريد أو كلمة المرور غير صحيحة."),
+    );
     renderApp();
 
-    expect(await screen.findByText(t("server.offline"))).toBeInTheDocument();
-    expect(screen.getByText(t("server.offlineHint"))).toBeInTheDocument();
+    await fillLogin("amna@example.com", "wrong");
 
-    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ status: "ok", database: "ok" })));
-    await userEvent.click(screen.getByRole("button", { name: t("server.retry") }));
-
-    expect(await screen.findByText(t("server.online"))).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("البريد أو كلمة المرور غير صحيحة.");
+    expect(screen.getByRole("button", { name: t("login.submit") })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: t("login.title") })).toBeInTheDocument();
   });
 
-  it("treats an error status from the server as offline", async () => {
-    mockHealth(Response.json({ status: "unavailable" }, { status: 503 }));
-
+  it("asks for the missing fields without calling the server", async () => {
+    const server = signedOutServer();
     renderApp();
 
-    expect(await screen.findByText(t("server.offline"))).toBeInTheDocument();
+    await fillLogin("", "");
+
+    expect(screen.getAllByText(t("field.required"))).toHaveLength(2);
+    expect(screen.getByLabelText(t("login.email"))).toHaveAttribute("aria-invalid", "true");
+    expect(server.callsTo("POST", "/auth/login/")).toHaveLength(0);
   });
 
-  it("switches theme immediately and remembers the choice", async () => {
-    mockHealth(Response.json({ status: "ok", database: "ok" }));
+  it("puts a field error from the server under its field", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/login/", () =>
+      apiError(400, "INVALID_INPUT", "راجع الحقول", { email: ["أدخل بريداً صالحاً."] }),
+    );
     renderApp();
 
-    await userEvent.click(screen.getByRole("radio", { name: t("theme.warm") }));
+    await fillLogin("not-an-email", "x");
+
+    const email = await screen.findByLabelText(t("login.email"));
+    await waitFor(() => expect(email).toHaveAccessibleDescription("أدخل بريداً صالحاً."));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("explains a lockout and a lost connection", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/login/", () =>
+      apiError(429, "TOO_MANY_LOGIN_ATTEMPTS", "محاولات دخول فاشلة كثيرة. انتظر ربع ساعة."),
+    );
+    renderApp();
+    const user = await fillLogin("amna@example.com", "guess");
+    expect(await screen.findByRole("alert")).toHaveTextContent("انتظر ربع ساعة");
+
+    server.on("POST", "/auth/login/", () => Promise.reject(new TypeError("Failed to fetch")));
+    await user.click(screen.getByRole("button", { name: t("login.submit") }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(t("error.network")));
+  });
+
+  it("applies the theme saved on the account", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/login/", () =>
+      json({ access: "new-token", user: { ...AMNA, ui_theme: "warm" } }),
+    );
+    withAccount(server);
+    renderApp();
+
+    await fillLogin("amna@example.com", "a-long-passphrase");
+
+    await screen.findByText(AMNA.full_name);
     expect(document.documentElement.dataset.theme).toBe("warm");
-    expect(window.localStorage.getItem("metc.theme")).toBe("warm");
-
-    await userEvent.click(screen.getByRole("radio", { name: t("theme.dark") }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByRole("radio", { name: t("theme.warm") })).toBeChecked();
   });
+});
 
-  it("offers the four theme choices by name", () => {
-    mockHealth(Response.json({ status: "ok", database: "ok" }));
+describe("signed in", () => {
+  function signedInServer(): FakeServer {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", () => json({ access: "from-cookie", user: AMNA }));
+    withAccount(server);
+    return server;
+  }
+
+  it("signs out through the server and returns to the sign-in page", async () => {
+    const server = signedInServer();
+    server.on("POST", "/auth/logout/", () => new Response(null, { status: 204 }));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
     renderApp();
 
-    for (const key of ["theme.system", "theme.light", "theme.dark", "theme.warm"] as const) {
-      expect(screen.getByRole("radio", { name: t(key) })).toBeInTheDocument();
-    }
-    expect(screen.getByRole("radio", { name: t("theme.system") })).toBeChecked();
+    await userEvent.click(await screen.findByRole("button", { name: t("home.signOut") }));
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    const logout = server.callsTo("POST", "/auth/logout/");
+    expect(logout).toHaveLength(1);
+    expect(logout[0]?.headers.get("X-Requested-With")).toBe("XMLHttpRequest");
+  });
+
+  it("forgets the session on this device even if the server cannot be reached", async () => {
+    const server = signedInServer();
+    server.on("POST", "/auth/logout/", () => Promise.reject(new TypeError("Failed to fetch")));
+    server.on("GET", "/health/", () => Promise.reject(new TypeError("Failed to fetch")));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("button", { name: t("home.signOut") }));
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+  });
+
+  it("returns to the sign-in page when the session can no longer be renewed", async () => {
+    const server = fakeServer();
+    let renewals = 0;
+    server.on("POST", "/auth/refresh/", () => {
+      renewals += 1;
+      return renewals === 1
+        ? json({ access: "from-cookie", user: AMNA })
+        : apiError(401, "SESSION_EXPIRED", "انتهت الجلسة.");
+    });
+    server.on("GET", "/auth/me/", () => apiError(401, "NOT_AUTHENTICATED", "سجّل الدخول للمتابعة."));
+    server.on("GET", "/college/departments/", () => json([]));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+  });
+
+  it("saves a theme change to the account", async () => {
+    const server = signedInServer();
+    server.on("PUT", "/auth/me/theme/", () => json({ ui_theme: "dark" }));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("radio", { name: t("theme.dark") }));
+
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await waitFor(() =>
+      expect(server.callsTo("PUT", "/auth/me/theme/")[0]?.body).toEqual({ ui_theme: "dark" }),
+    );
+  });
+
+  it("says so when the account has no role and no department", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", () => json({ access: "from-cookie", user: AMNA }));
+    server.on("GET", "/auth/me/", () => json({ user: AMNA, roles: [] }));
+    server.on("GET", "/college/departments/", () => json([]));
+
+    renderApp();
+
+    expect(await screen.findByText(t("home.noRoles"))).toBeInTheDocument();
+    expect(await screen.findByText(t("home.noDepartments"))).toBeInTheDocument();
+  });
+});
+
+describe("choosing a password with a setup code", () => {
+  const LINK = "/set-password#email=clerk%40example.com&code=abc123-def";
+
+  async function fillPasswords(password: string, confirm: string) {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(t("setPassword.password")), password);
+    await user.type(screen.getByLabelText(t("setPassword.confirm")), confirm);
+    await user.click(screen.getByRole("button", { name: t("setPassword.submit") }));
+  }
+
+  it("reads the address and code from the link and returns to sign-in when saved", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/set-password/", () => new Response(null, { status: 204 }));
+    renderApp(LINK);
+
+    expect(await screen.findByLabelText(t("login.email"))).toHaveValue("clerk@example.com");
+    expect(screen.getByLabelText(t("setPassword.code"))).toHaveValue("abc123-def");
+    await fillPasswords("correct-horse-battery-7", "correct-horse-battery-7");
+
+    expect(await screen.findByText(t("login.passwordSaved"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/auth/set-password/")[0]?.body).toEqual({
+      email: "clerk@example.com",
+      code: "abc123-def",
+      password: "correct-horse-battery-7",
+    });
+  });
+
+  it("catches a mismatch before calling the server", async () => {
+    const server = signedOutServer();
+    renderApp(LINK);
+
+    await fillPasswords("correct-horse-battery-7", "correct-horse-battery-8");
+
+    expect(screen.getByText(t("setPassword.mismatch"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/auth/set-password/")).toHaveLength(0);
+  });
+
+  it("shows why the server refused the code or the password", async () => {
+    const server = signedOutServer();
+    server.on("POST", "/auth/set-password/", () =>
+      apiError(400, "WEAK_PASSWORD", "كلمة المرور هذه شائعة جداً."),
+    );
+    renderApp(LINK);
+
+    await fillPasswords("password123456", "password123456");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("كلمة المرور هذه شائعة جداً.");
+    expect(screen.getByRole("button", { name: t("setPassword.submit") })).toBeEnabled();
   });
 });

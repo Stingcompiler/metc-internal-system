@@ -42,6 +42,8 @@ check-backend:
 check-frontend:
 	cd frontend && pnpm lint
 	cd frontend && pnpm typecheck
+	cd frontend && pnpm api:check \
+		|| (echo "The API types are stale. Run 'make openapi' and commit the result."; exit 1)
 
 test: test-backend test-frontend
 
@@ -58,3 +60,4 @@ build:
 openapi:
 	cd backend && uv run python manage.py spectacular --validate --fail-on-warn \
 		--file ../docs/openapi.yaml
+	cd frontend && pnpm api:types

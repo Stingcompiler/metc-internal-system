@@ -1,52 +1,32 @@
-import { useQuery } from "@tanstack/react-query";
+import { Navigate, Route, Routes } from "react-router";
 
-import { fetchHealth } from "./api/health";
-import type { StatusKey } from "./design/status";
 import { t } from "./i18n";
-import { StatusBadge } from "./ui/StatusBadge";
-import { ThemeSwitch } from "./ui/ThemeSwitch";
+import { HomePage } from "./pages/HomePage";
+import { LoginPage } from "./pages/LoginPage";
+import { SetPasswordPage } from "./pages/SetPasswordPage";
+import { useSession } from "./session/SessionProvider";
 
 export function App() {
-  const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+  const { session } = useSession();
 
-  let status: StatusKey = "server.checking";
-  if (health.isSuccess) {
-    status = "server.online";
-  } else if (health.isError) {
-    status = "server.offline";
+  if (session.status === "loading") {
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas text-muted" role="status">
+        {t("session.loading")}
+      </div>
+    );
   }
 
+  const signedIn = session.status === "signed-in";
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="bg-sidebar px-4 py-4 text-sidebar-text">
-        <p className="m-0 text-lg font-bold text-on-sidebar-active">{t("app.name")}</p>
-        <p className="m-0 text-sm">{t("app.subtitle")}</p>
-      </header>
-
-      <main className="mx-auto grid max-w-xl gap-4 p-4">
-        <section className="rounded-control border border-line bg-surface p-4" aria-live="polite">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="m-0 text-lg font-bold text-heading">{t("server.title")}</h1>
-            <StatusBadge status={status} />
-          </div>
-          {health.isError && (
-            <div className="mt-3">
-              <p className="m-0 text-base text-muted">{t("server.offlineHint")}</p>
-              <button
-                type="button"
-                onClick={() => void health.refetch()}
-                className="mt-3 min-h-11 cursor-pointer rounded-control border-0 bg-primary px-4 text-base font-semibold text-on-primary"
-              >
-                {t("server.retry")}
-              </button>
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-control border border-line bg-surface p-4">
-          <ThemeSwitch />
-        </section>
-      </main>
-    </div>
+    <Routes>
+      <Route path="/login" element={signedIn ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route path="/set-password" element={<SetPasswordPage />} />
+      <Route
+        path="/"
+        element={signedIn ? <HomePage user={session.user} /> : <Navigate to="/login" replace />}
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
