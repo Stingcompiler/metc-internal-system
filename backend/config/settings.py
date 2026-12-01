@@ -62,10 +62,14 @@ ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 
 # PostgreSQL only: money rules rely on its locks, constraints and partial indexes.
+#
+# A connection is kept between requests only where a worker lives long enough to
+# reuse it. The development server handles each request in a new thread, so a kept
+# connection is never reused and stays open until PostgreSQL has no slots left.
 DATABASES = {
     "default": dj_database_url.parse(
         os.environ.get("DATABASE_URL", "postgres:///metc_dev"),
-        conn_max_age=60,
+        conn_max_age=int(os.environ.get("DJANGO_DB_CONN_MAX_AGE", "0" if DEBUG else "60")),
     )
 }
 if DATABASES["default"].get("ENGINE") != "django.db.backends.postgresql":

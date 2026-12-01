@@ -42,3 +42,7 @@ test-results/
 # Scratch copy written by the contract check
 backend/.openapi-check.yaml
 frontend/.schema-check.d.ts
+
+# End-to-end test output
+frontend/playwright-report/
+frontend/test-results/

@@ -5,7 +5,10 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build openapi
+	test test-backend test-frontend build openapi seed e2e
+
+# End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
+E2E_DATABASE_URL ?= postgres:///metc_e2e
 
 setup:
 	cd backend && uv sync --locked
@@ -61,3 +64,19 @@ openapi:
 	cd backend && uv run python manage.py spectacular --validate --fail-on-warn \
 		--file ../docs/openapi.yaml
 	cd frontend && pnpm api:types
+
+# Synthetic accounts and departments for trying things locally. Wipes the dev database.
+seed:
+	cd backend && uv run python manage.py migrate
+	cd backend && uv run python manage.py seed_demo --reset
+
+# Drive the built interface against a real server and database, in a browser.
+e2e:
+	@if [ "$(E2E_DATABASE_URL)" = "postgres:///metc_e2e" ]; then \
+		psql -d postgres -Atc "select 1 from pg_database where datname='metc_e2e'" | grep -q 1 \
+			|| createdb metc_e2e; \
+	fi
+	cd backend && DATABASE_URL=$(E2E_DATABASE_URL) uv run python manage.py migrate
+	cd backend && DATABASE_URL=$(E2E_DATABASE_URL) uv run python manage.py seed_demo --reset --e2e
+	cd frontend && pnpm build
+	cd frontend && E2E_DATABASE_URL=$(E2E_DATABASE_URL) pnpm exec playwright test
