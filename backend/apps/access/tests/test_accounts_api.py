@@ -233,8 +233,9 @@ def test_the_system_cannot_be_left_without_an_administrator_or_an_approver(
 
 @pytest.mark.django_db
 def test_changing_ones_own_password_keeps_this_session_and_ends_the_others(
-    api: APIClient, admin: User
+    api: APIClient, make_user: MakeUser
 ) -> None:
+    admin = make_user("موظف", email="staff@example.com", password=GOOD)
     first = api.post(LOGIN, {"email": admin.email, "password": GOOD}, format="json").json()[
         "access"
     ]

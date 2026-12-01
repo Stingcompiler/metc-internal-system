@@ -28,10 +28,16 @@ export function renderApp(route = "/") {
 }
 
 /** A server where the given user is already signed in with these permissions. */
-export function serverFor(permissions: string[], user = ADMIN): FakeServer {
+export function serverFor(
+  permissions: string[],
+  user = ADMIN,
+  me: { mfa_enabled?: boolean; mfa_required?: boolean } = {},
+): FakeServer {
   const server = fakeServer();
   server.on("POST", "/auth/refresh/", () => json({ access: "token", user }));
-  server.on("GET", "/auth/me/", () => json({ user, roles: [], permissions }));
+  server.on("GET", "/auth/me/", () =>
+    json({ user, roles: [], permissions, mfa_enabled: false, mfa_required: false, ...me }),
+  );
   server.on("GET", "/college/departments/", () => json([]));
   return server;
 }

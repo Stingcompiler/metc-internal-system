@@ -3,8 +3,9 @@
 from typing import Any
 
 from django.conf import settings
-from django.db.models import Q, QuerySet
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from django.db.models import Exists, OuterRef, Q, QuerySet
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -14,6 +15,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.access import accounts, policy
+from apps.identity import mfa
 from apps.identity.api import SessionSerializer, current_user, session_response
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer
@@ -29,10 +31,29 @@ ERRORS = {
 
 class StaffAccountSerializer(serializers.ModelSerializer[User]):
     has_password = serializers.BooleanField(source="has_usable_password", read_only=True)
+    mfa_enabled = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ("id", "email", "full_name", "is_active", "has_password", "last_login")
+        fields = (
+            "id",
+            "email",
+            "full_name",
+            "is_active",
+            "has_password",
+            "mfa_enabled",
+            "last_login",
+        )
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_mfa_enabled(self, account: User) -> bool:
+        # Lists annotate the flag once; single accounts ask directly.
+        annotated = getattr(account, "has_second_factor", None)
+        return mfa.is_enabled(account) if annotated is None else bool(annotated)
+
+
+class ResetSecondFactorSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=300)
 
 
 class AccountCreateSerializer(serializers.Serializer[Any]):
@@ -66,7 +87,9 @@ class AccountListCreateView(generics.ListAPIView[User]):
     def get_queryset(self) -> QuerySet[User]:
         if not policy.can_browse_accounts(current_user(self.request)):
             raise NotAllowed("CANNOT_BROWSE_ACCOUNTS", "قائمة الحسابات لمن يدير الأدوار.")
-        accounts_found = User.objects.order_by("full_name", "id")
+        accounts_found = User.objects.annotate(
+            has_second_factor=Exists(TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True))
+        ).order_by("full_name", "id")
         term = (self.request.query_params.get("search") or "").strip()
         if term:
             accounts_found = accounts_found.filter(
@@ -146,6 +169,21 @@ class AccountPasswordSetupView(APIView):
         return Response({"code": code, "valid_for_hours": settings.PASSWORD_RESET_TIMEOUT // 3600})
 
 
+class AccountResetSecondFactorView(APIView):
+    @extend_schema(
+        operation_id="accounts_reset_second_factor",
+        request=ResetSecondFactorSerializer,
+        responses={200: StaffAccountSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ResetSecondFactorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = accounts.reset_second_factor(
+            actor=current_user(request), user_id=pk, reason=serializer.validated_data["reason"]
+        )
+        return Response(StaffAccountSerializer(user).data)
+
+
 class SetPasswordView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -165,6 +203,8 @@ class SetPasswordView(APIView):
 
 
 class ChangePasswordView(APIView):
+    mfa_exempt = True
+
     @extend_schema(
         operation_id="auth_change_password",
         request=ChangePasswordSerializer,

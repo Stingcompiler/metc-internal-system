@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from apps.access import policy, services
 from apps.access.models import Role, RoleAssignment, RoleGrantRequest
 from apps.college.models import Department
+from apps.identity import mfa
 from apps.identity.api import AccountSerializer, UserBriefSerializer, current_user
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer
@@ -51,6 +52,10 @@ class MeSerializer(serializers.Serializer[Any]):
     permissions = serializers.ListField(
         child=serializers.CharField(),
         help_text="ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال.",
+    )
+    mfa_enabled = serializers.BooleanField()
+    mfa_required = serializers.BooleanField(
+        help_text="صحيح إذا كان للمستخدم دور يتطلب المصادقة الثنائية."
     )
 
 
@@ -137,6 +142,9 @@ class RevokeSerializer(serializers.Serializer[Any]):
 
 
 class MeView(APIView):
+    # A privileged user without a second factor must still learn that they need one.
+    mfa_exempt = True
+
     @extend_schema(operation_id="auth_me", responses={200: MeSerializer, 401: ErrorSerializer})
     def get(self, request: Request) -> Response:
         user = current_user(request)
@@ -148,7 +156,13 @@ class MeView(APIView):
         )
         return Response(
             MeSerializer(
-                {"user": user, "roles": roles, "permissions": policy.permissions_for(user)}
+                {
+                    "user": user,
+                    "roles": roles,
+                    "permissions": policy.permissions_for(user),
+                    "mfa_enabled": mfa.is_enabled(user),
+                    "mfa_required": policy.mfa_required(user),
+                }
             ).data
         )
 

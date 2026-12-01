@@ -14,6 +14,7 @@ from apps.access import policy
 from apps.access.models import Role, RoleAssignment
 from apps.access.services import ESSENTIAL_ROLES
 from apps.audit.services import record
+from apps.identity import mfa
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed, Unauthenticated
 
@@ -179,5 +180,28 @@ def change_own_password(*, actor: User, current_password: str, new_password: str
         action="access.password_changed",
         target=user,
         summary=f"غيّر {user.full_name} كلمة مروره",
+    )
+    return user
+
+
+@transaction.atomic
+def reset_second_factor(*, actor: User, user_id: int, reason: str) -> User:
+    """Remove a lost second factor so the employee can set up a new one."""
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إعادة ضبط المصادقة الثنائية.")
+    _require_admin(actor)
+    if actor.pk == user_id:
+        raise NotAllowed("SELF_MFA_RESET", "لا تُعد ضبط مصادقتك بنفسك. يعيدها مدير نظام آخر.")
+    user = _lock_account(user_id)
+    if not mfa.is_enabled(user):
+        raise InvalidState("MFA_NOT_ENABLED", "المصادقة الثنائية غير مفعّلة على هذا الحساب.")
+    mfa.remove(user)
+    record(
+        actor=actor,
+        action="access.mfa_reset",
+        target=user,
+        summary=f"إعادة ضبط المصادقة الثنائية للموظف {user.full_name}",
+        data={"reason": reason},
     )
     return user

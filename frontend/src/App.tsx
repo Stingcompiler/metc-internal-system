@@ -8,6 +8,7 @@ import { GrantNewPage } from "./pages/GrantNewPage";
 import { GrantsPage } from "./pages/GrantsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { useSession } from "./session/SessionProvider";
 import { AppShell } from "./ui/AppShell";
@@ -31,6 +32,7 @@ export function App() {
       <Route path="/set-password" element={<SetPasswordPage />} />
       <Route element={signedIn ? <AppShell /> : <Navigate to="/login" replace />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/security" element={<SecurityPage />} />
         <Route
           path="/accounts"
           element={

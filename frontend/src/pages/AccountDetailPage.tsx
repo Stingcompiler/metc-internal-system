@@ -46,6 +46,7 @@ export function AccountDetailPage() {
 
   const [codeOpen, setCodeOpen] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [revoking, setRevoking] = useState<Assignment | null>(null);
   const [reason, setReason] = useState("");
   const [reasonMissing, setReasonMissing] = useState(false);
@@ -65,6 +66,17 @@ export function AccountDetailPage() {
       api(`/identity/users/${id}/deactivate/`, { method: "POST", body: { reason: reason.trim() } }),
     onSuccess: async () => {
       setDeactivating(false);
+      await refresh();
+    },
+  });
+  const resetFactor = useMutation({
+    mutationFn: () =>
+      api(`/identity/users/${id}/reset-second-factor/`, {
+        method: "POST",
+        body: { reason: reason.trim() },
+      }),
+    onSuccess: async () => {
+      setResetting(false);
       await refresh();
     },
   });
@@ -89,6 +101,7 @@ export function AccountDetailPage() {
     setReasonMissing(false);
     deactivate.reset();
     revoke.reset();
+    resetFactor.reset();
     open();
   }
 
@@ -161,6 +174,11 @@ export function AccountDetailPage() {
             {person.is_active && (
               <Button busy={issueCode.isPending} onClick={() => issueCode.mutate()}>
                 {t("accountDetail.issueCode")}
+              </Button>
+            )}
+            {person.mfa_enabled && (
+              <Button variant="secondary" onClick={() => openReasonDialog(() => setResetting(true))}>
+                {t("accountDetail.resetMfa")}
               </Button>
             )}
             {person.is_active ? (
@@ -249,6 +267,26 @@ export function AccountDetailPage() {
         <TextAreaField
           id="deactivate-reason"
           label={t("deactivateDialog.reason")}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          error={reasonMissing ? t("field.required") : undefined}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={resetting}
+        onOpenChange={setResetting}
+        title={t("resetMfaDialog.title")}
+        description={t("resetMfaDialog.body")}
+        confirmLabel={t("resetMfaDialog.confirm")}
+        danger
+        busy={resetFactor.isPending}
+        error={messageOf(resetFactor.error)}
+        onConfirm={() => confirmWithReason(() => resetFactor.mutate())}
+      >
+        <TextAreaField
+          id="reset-mfa-reason"
+          label={t("resetMfaDialog.reason")}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           error={reasonMissing ? t("field.required") : undefined}

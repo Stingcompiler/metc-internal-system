@@ -10,6 +10,7 @@ export const STATUS = {
   "account.active": { label: "account.active", tone: "success" },
   "account.inactive": { label: "account.inactive", tone: "neutral" },
   "account.noPassword": { label: "account.noPassword", tone: "warning" },
+  "account.mfaOn": { label: "account.mfaOn", tone: "info" },
   "grant.pending": { label: "grant.pending", tone: "info" },
   "grant.approved": { label: "grant.approved", tone: "success" },
   "grant.rejected": { label: "grant.rejected", tone: "danger" },

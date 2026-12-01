@@ -133,3 +133,27 @@ class LoginAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.email} · {'نجحت' if self.succeeded else 'فشلت'}"
+
+
+class RecoveryCode(models.Model):
+    """A one-time code that stands in for the authenticator app when the phone is lost.
+
+    Only a hash is stored. The codes are shown once, when the second factor is set up.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="الموظف",
+        on_delete=models.CASCADE,
+        related_name="recovery_codes",
+    )
+    code_hash = models.CharField("بصمة الرمز", max_length=64, unique=True)
+    used_at = models.DateTimeField("استُعمل في", null=True, blank=True)
+    created_at = models.DateTimeField("أُنشئ في", default=timezone.now)
+
+    class Meta:
+        verbose_name = "رمز استرداد"
+        verbose_name_plural = "رموز الاسترداد"
+
+    def __str__(self) -> str:
+        return f"{self.user} · {'مستعمل' if self.used_at else 'متاح'}"

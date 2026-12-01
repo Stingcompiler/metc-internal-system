@@ -17,6 +17,7 @@ from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.tokens import RefreshToken, Token, UntypedToken
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
+from apps.identity import mfa
 from apps.identity.models import LoginAttempt, RotatedRefreshToken, User
 from apps.kernel.errors import RateLimited, Unauthenticated
 
@@ -37,7 +38,9 @@ def _recent_failures(email: str) -> int:
     ).count()
 
 
-def sign_in(*, email: str, password: str, request: HttpRequest) -> tuple[User, RefreshToken]:
+def sign_in(
+    *, email: str, password: str, request: HttpRequest, otp: str | None = None
+) -> tuple[User, RefreshToken]:
     """Check the credentials and open a session, or refuse without saying which part was wrong."""
     email = email.strip().lower()
     ip_address = request.META.get("REMOTE_ADDR") or None
@@ -52,6 +55,19 @@ def sign_in(*, email: str, password: str, request: HttpRequest) -> tuple[User, R
     if not isinstance(user, User) or not user.is_active:
         LoginAttempt.objects.create(email=email, succeeded=False, ip_address=ip_address)
         raise Unauthenticated("INVALID_CREDENTIALS", "البريد أو كلمة المرور غير صحيحة.")
+
+    if mfa.is_enabled(user):
+        if not otp or not otp.strip():
+            # The password was right; this is the second step, not a failed attempt.
+            raise Unauthenticated(
+                "MFA_CODE_REQUIRED", "أدخل الرمز الظاهر في تطبيق المصادقة على هاتفك."
+            )
+        if not mfa.verify(user, otp):
+            # Wrong codes count toward the lockout, so six digits cannot be guessed.
+            LoginAttempt.objects.create(email=email, succeeded=False, ip_address=ip_address)
+            raise Unauthenticated(
+                "INVALID_MFA_CODE", "الرمز غير صحيح أو سبق استعماله. انتظر رمزاً جديداً وأدخله."
+            )
 
     LoginAttempt.objects.create(email=email, succeeded=True, ip_address=ip_address)
     user.last_login = timezone.now()

@@ -6,6 +6,7 @@ export function AccountBadges({ account }: { account: Schemas["StaffAccount"] })
     <span className="flex flex-wrap gap-1">
       <StatusBadge status={account.is_active ? "account.active" : "account.inactive"} />
       {!account.has_password && <StatusBadge status="account.noPassword" />}
+      {account.mfa_enabled && <StatusBadge status="account.mfaOn" />}
     </span>
   );
 }

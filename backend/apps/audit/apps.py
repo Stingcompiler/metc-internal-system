@@ -5,3 +5,6 @@ class AuditConfig(AppConfig):
     name = "apps.audit"
     label = "audit"
     verbose_name = "سجل التدقيق"
+
+    def ready(self) -> None:
+        from apps.audit import receivers  # noqa: F401

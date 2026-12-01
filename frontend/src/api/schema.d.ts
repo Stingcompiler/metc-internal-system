@@ -196,6 +196,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_mfa_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/setup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Open even when a role demands the second factor: this is how one gets it. */
+        post: operations["auth_mfa_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh/": {
         parameters: {
             query?: never;
@@ -352,6 +385,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["accounts_issue_password_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/users/{id}/reset-second-factor/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["accounts_reset_second_factor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -516,12 +565,26 @@ export interface components {
             /** Format: email */
             email: string;
             password: string;
+            /** @description رمز تطبيق المصادقة أو رمز استرداد. يُطلب إذا أجاب الخادم بـMFA_CODE_REQUIRED. */
+            otp?: string;
         };
         Me: {
             user: components["schemas"]["Account"];
             roles: components["schemas"]["HeldRole"][];
             /** @description ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال. */
             permissions: string[];
+            mfa_enabled: boolean;
+            /** @description صحيح إذا كان للمستخدم دور يتطلب المصادقة الثنائية. */
+            mfa_required: boolean;
+        };
+        MfaConfirm: {
+            code: string;
+        };
+        MfaSetup: {
+            /** @description يُدخل يدوياً في تطبيق المصادقة إن تعذّر مسح الرمز. */
+            secret: string;
+            /** @description يُعرض رمزاً مربعاً يمسحه تطبيق المصادقة. */
+            otpauth_uri: string;
         };
         PaginatedAssignmentList: {
             /** @example 123 */
@@ -568,8 +631,15 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["StaffAccount"][];
         };
+        RecoveryCodes: {
+            /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
+            recovery_codes: string[];
+        };
         Reject: {
             note: string;
+        };
+        ResetSecondFactor: {
+            reason: string;
         };
         Revoke: {
             reason: string;
@@ -625,6 +695,7 @@ export interface components {
             /** نشط */
             is_active?: boolean;
             readonly has_password: boolean;
+            readonly mfa_enabled: boolean;
             /**
              * آخر دخول
              * Format: date-time
@@ -1246,6 +1317,88 @@ export interface operations {
             };
         };
     };
+    auth_mfa_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MfaConfirm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    auth_mfa_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaSetup"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     auth_refresh: {
         parameters: {
             query?: never;
@@ -1647,6 +1800,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SetupCode"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    accounts_reset_second_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetSecondFactor"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccount"];
                 };
             };
             400: {

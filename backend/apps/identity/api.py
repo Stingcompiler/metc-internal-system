@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.identity import services
+from apps.identity import mfa, services
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer, error_body
 from apps.kernel.errors import NotAllowed, Unauthenticated
@@ -40,6 +40,27 @@ class AccountSerializer(serializers.ModelSerializer[User]):
 class LoginSerializer(serializers.Serializer[Any]):
     email = serializers.EmailField()
     password = serializers.CharField(trim_whitespace=False, write_only=True)
+    otp = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        help_text="رمز تطبيق المصادقة أو رمز استرداد. يُطلب إذا أجاب الخادم بـMFA_CODE_REQUIRED.",
+    )
+
+
+class MfaSetupSerializer(serializers.Serializer[Any]):
+    secret = serializers.CharField(help_text="يُدخل يدوياً في تطبيق المصادقة إن تعذّر مسح الرمز.")
+    otpauth_uri = serializers.CharField(help_text="يُعرض رمزاً مربعاً يمسحه تطبيق المصادقة.")
+
+
+class MfaConfirmSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField(max_length=12)
+
+
+class RecoveryCodesSerializer(serializers.Serializer[Any]):
+    recovery_codes = serializers.ListField(
+        child=serializers.CharField(), help_text="تُعرض مرة واحدة. كل رمز يصلح مرة واحدة."
+    )
 
 
 class SessionSerializer(serializers.Serializer[Any]):
@@ -105,6 +126,7 @@ class LoginView(APIView):
         user, refresh = services.sign_in(
             email=serializer.validated_data["email"],
             password=serializer.validated_data["password"],
+            otp=serializer.validated_data.get("otp"),
             request=request._request,
         )
         return session_response(user, refresh)
@@ -152,6 +174,7 @@ class LogoutView(APIView):
 
 class ThemeView(APIView):
     permission_classes = (IsAuthenticated,)
+    mfa_exempt = True
 
     @extend_schema(
         operation_id="auth_set_theme",
@@ -163,3 +186,39 @@ class ThemeView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class MfaSetupView(APIView):
+    """Open even when a role demands the second factor: this is how one gets it."""
+
+    permission_classes = (IsAuthenticated,)
+    mfa_exempt = True
+
+    @extend_schema(
+        operation_id="auth_mfa_setup",
+        request=None,
+        responses={200: MfaSetupSerializer, 401: ErrorSerializer, 409: ErrorSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        return Response(mfa.begin_setup(current_user(request)))
+
+
+class MfaConfirmView(APIView):
+    permission_classes = (IsAuthenticated,)
+    mfa_exempt = True
+
+    @extend_schema(
+        operation_id="auth_mfa_confirm",
+        request=MfaConfirmSerializer,
+        responses={
+            200: RecoveryCodesSerializer,
+            400: ErrorSerializer,
+            401: ErrorSerializer,
+            409: ErrorSerializer,
+        },
+    )
+    def post(self, request: Request) -> Response:
+        serializer = MfaConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        codes = mfa.confirm_setup(current_user(request), serializer.validated_data["code"])
+        return Response({"recovery_codes": codes})

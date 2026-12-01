@@ -508,6 +508,72 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/auth/mfa/confirm/:
+    post:
+      operationId: auth_mfa_confirm
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaConfirm'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodes'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/mfa/setup/:
+    post:
+      operationId: auth_mfa_setup
+      description: 'Open even when a role demands the second factor: this is how one
+        gets it.'
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaSetup'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/auth/refresh/:
     post:
       operationId: auth_refresh
@@ -877,6 +943,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/identity/users/{id}/reset-second-factor/:
+    post:
+      operationId: accounts_reset_second_factor
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - identity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetSecondFactor'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffAccount'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
 components:
   schemas:
     Account:
@@ -1194,6 +1310,10 @@ components:
         password:
           type: string
           writeOnly: true
+        otp:
+          type: string
+          writeOnly: true
+          description: رمز تطبيق المصادقة أو رمز استرداد. يُطلب إذا أجاب الخادم بـMFA_CODE_REQUIRED.
       required:
       - email
       - password
@@ -1211,10 +1331,37 @@ components:
           items:
             type: string
           description: ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال.
+        mfa_enabled:
+          type: boolean
+        mfa_required:
+          type: boolean
+          description: صحيح إذا كان للمستخدم دور يتطلب المصادقة الثنائية.
       required:
+      - mfa_enabled
+      - mfa_required
       - permissions
       - roles
       - user
+    MfaConfirm:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 12
+      required:
+      - code
+    MfaSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+          description: يُدخل يدوياً في تطبيق المصادقة إن تعذّر مسح الرمز.
+        otpauth_uri:
+          type: string
+          description: يُعرض رمزاً مربعاً يمسحه تطبيق المصادقة.
+      required:
+      - otpauth_uri
+      - secret
     PaginatedAssignmentList:
       type: object
       required:
@@ -1284,6 +1431,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffAccount'
+    RecoveryCodes:
+      type: object
+      properties:
+        recovery_codes:
+          type: array
+          items:
+            type: string
+          description: تُعرض مرة واحدة. كل رمز يصلح مرة واحدة.
+      required:
+      - recovery_codes
     Reject:
       type: object
       properties:
@@ -1292,6 +1449,14 @@ components:
           maxLength: 300
       required:
       - note
+    ResetSecondFactor:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - reason
     Revoke:
       type: object
       properties:
@@ -1407,6 +1572,9 @@ components:
         has_password:
           type: boolean
           readOnly: true
+        mfa_enabled:
+          type: boolean
+          readOnly: true
         last_login:
           type: string
           format: date-time
@@ -1417,6 +1585,7 @@ components:
       - full_name
       - has_password
       - id
+      - mfa_enabled
     Theme:
       type: object
       properties:

@@ -21,7 +21,8 @@ export type SessionState =
 
 interface SessionContextValue {
   session: SessionState;
-  signIn: (email: string, password: string) => Promise<void>;
+  /** `otp` is the second-factor code, sent once the server has asked for it. */
+  signIn: (email: string, password: string, otp?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -74,10 +75,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [open, close]);
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, otp?: string) => {
       const opened = await api<Session>("/auth/login/", {
         method: "POST",
-        body: { email, password },
+        body: otp ? { email, password, otp } : { email, password },
         auth: false,
       });
       open(opened);

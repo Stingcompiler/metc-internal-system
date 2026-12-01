@@ -7,6 +7,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "dj-database-url>=3.1.2",
     "django>=5.2,<5.3",
+    "django-otp>=1.7.5",
     "djangorestframework>=3.18.3",
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
@@ -43,6 +44,11 @@ python_version = "3.13"
 strict = true
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 exclude = ["migrations/"]
+
+[[tool.mypy.overrides]]
+# django-otp ships no type information.
+module = "django_otp.*"
+ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
