@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/roles/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["roles_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/change-password/": {
         parameters: {
             query?: never;
@@ -272,6 +288,22 @@ export interface paths {
         get: operations["accounts_list"];
         put?: never;
         post: operations["accounts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity/users/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accounts_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -488,6 +520,8 @@ export interface components {
         Me: {
             user: components["schemas"]["Account"];
             roles: components["schemas"]["HeldRole"][];
+            /** @description ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال. */
+            permissions: string[];
         };
         PaginatedAssignmentList: {
             /** @example 123 */
@@ -539,6 +573,15 @@ export interface components {
         };
         Revoke: {
             reason: string;
+        };
+        RoleCatalogue: {
+            role: components["schemas"]["RoleEnum"];
+            role_label: string;
+            department_scoped: boolean;
+            single_holder: boolean;
+            can_request: boolean;
+            can_decide: boolean;
+            can_revoke: boolean;
         };
         /**
          * @description * `system_admin` - مدير النظام
@@ -623,6 +666,8 @@ export interface operations {
                 offset?: number;
                 /** @description التكليفات غير المنتهية فقط */
                 open?: boolean;
+                /** @description تكليفات موظف بعينه */
+                user?: number;
             };
             header?: never;
             path?: never;
@@ -971,6 +1016,33 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    roles_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleCatalogue"][];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1402,6 +1474,43 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    accounts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAccount"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

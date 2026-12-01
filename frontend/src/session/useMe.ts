@@ -1,0 +1,27 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "../api/client";
+import type { Schemas } from "../api/client";
+import { useAccount } from "./SessionProvider";
+
+export type Permission =
+  | "accounts.browse"
+  | "accounts.manage"
+  | "grants.request"
+  | "grants.decide"
+  | "assignments.revoke";
+
+/** Roles and permissions of the signed-in user. What it allows is still checked by the server. */
+export function useMe() {
+  const account = useAccount();
+  return useQuery({
+    queryKey: ["me", account.id],
+    queryFn: () => api<Schemas["Me"]>("/auth/me/"),
+  });
+}
+
+export function usePermissions(): { ready: boolean; can: (permission: Permission) => boolean } {
+  const me = useMe();
+  const granted = new Set(me.data?.permissions ?? []);
+  return { ready: !me.isPending, can: (permission) => granted.has(permission) };
+}

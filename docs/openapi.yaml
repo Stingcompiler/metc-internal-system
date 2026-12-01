@@ -24,6 +24,11 @@ paths:
         schema:
           type: boolean
         description: التكليفات غير المنتهية فقط
+      - in: query
+        name: user
+        schema:
+          type: integer
+        description: تكليفات موظف بعينه
       tags:
       - access
       security:
@@ -327,6 +332,28 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/roles/:
+    get:
+      operationId: roles_list
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleCatalogue'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -675,6 +702,38 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/identity/users/{id}/:
+    get:
+      operationId: accounts_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - identity
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffAccount'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
           content:
             application/json:
               schema:
@@ -1147,7 +1206,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HeldRole'
+        permissions:
+          type: array
+          items:
+            type: string
+          description: ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال.
       required:
+      - permissions
       - roles
       - user
     PaginatedAssignmentList:
@@ -1235,6 +1300,31 @@ components:
           maxLength: 300
       required:
       - reason
+    RoleCatalogue:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        role_label:
+          type: string
+        department_scoped:
+          type: boolean
+        single_holder:
+          type: boolean
+        can_request:
+          type: boolean
+        can_decide:
+          type: boolean
+        can_revoke:
+          type: boolean
+      required:
+      - can_decide
+      - can_request
+      - can_revoke
+      - department_scoped
+      - role
+      - role_label
+      - single_holder
     RoleEnum:
       enum:
       - system_admin

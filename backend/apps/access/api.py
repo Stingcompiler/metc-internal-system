@@ -48,6 +48,20 @@ class HeldRoleSerializer(serializers.ModelSerializer[RoleAssignment]):
 class MeSerializer(serializers.Serializer[Any]):
     user = AccountSerializer()
     roles = HeldRoleSerializer(many=True)
+    permissions = serializers.ListField(
+        child=serializers.CharField(),
+        help_text="ما تعرضه الواجهة لهذا المستخدم. الخادم يفحص كل أمر على أي حال.",
+    )
+
+
+class RoleCatalogueSerializer(serializers.Serializer[Any]):
+    role = serializers.ChoiceField(choices=Role.choices)
+    role_label = serializers.CharField()
+    department_scoped = serializers.BooleanField()
+    single_holder = serializers.BooleanField()
+    can_request = serializers.BooleanField()
+    can_decide = serializers.BooleanField()
+    can_revoke = serializers.BooleanField()
 
 
 class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment]):
@@ -132,7 +146,20 @@ class MeView(APIView):
             .select_related("department")
             .order_by("role", "department__code")
         )
-        return Response(MeSerializer({"user": user, "roles": roles}).data)
+        return Response(
+            MeSerializer(
+                {"user": user, "roles": roles, "permissions": policy.permissions_for(user)}
+            ).data
+        )
+
+
+class RoleCatalogueView(APIView):
+    @extend_schema(
+        operation_id="roles_list",
+        responses={200: RoleCatalogueSerializer(many=True), 401: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(policy.role_catalogue(current_user(request)))
 
 
 class DepartmentListView(generics.ListAPIView[Department]):
@@ -174,11 +201,17 @@ class AssignmentListView(generics.ListAPIView[RoleAssignment]):
         assignments = policy.assignments_for(current_user(self.request))
         if self.request.query_params.get("open") == "true":
             assignments = assignments.filter(revoked_at__isnull=True)
+        holder = self.request.query_params.get("user")
+        if holder and holder.isdigit():
+            assignments = assignments.filter(user_id=int(holder))
         return assignments
 
     @extend_schema(
         operation_id="assignments_list",
-        parameters=[OpenApiParameter("open", bool, description="التكليفات غير المنتهية فقط")],
+        parameters=[
+            OpenApiParameter("open", bool, description="التكليفات غير المنتهية فقط"),
+            OpenApiParameter("user", int, description="تكليفات موظف بعينه"),
+        ],
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
