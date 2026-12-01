@@ -5,7 +5,7 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build
+	test test-backend test-frontend build openapi
 
 setup:
 	cd backend && uv sync --locked
@@ -33,6 +33,11 @@ check-backend:
 	cd backend && DJANGO_DEBUG=0 DJANGO_SECRET_KEY=check-only-not-a-real-key-0123456789abcdefghijklmnopqrstuvwxyz \
 		DJANGO_ALLOWED_HOSTS=example.org \
 		uv run python manage.py check --deploy --fail-level WARNING
+	cd backend && uv run python manage.py spectacular --validate --fail-on-warn \
+		--file .openapi-check.yaml
+	cd backend && diff -u ../docs/openapi.yaml .openapi-check.yaml \
+		|| (echo "The API contract changed. Run 'make openapi' and commit docs/openapi.yaml."; exit 1)
+	rm -f backend/.openapi-check.yaml
 
 check-frontend:
 	cd frontend && pnpm lint
@@ -48,3 +53,8 @@ test-frontend:
 
 build:
 	cd frontend && pnpm build
+
+# Regenerate the committed API contract after changing an endpoint.
+openapi:
+	cd backend && uv run python manage.py spectacular --validate --fail-on-warn \
+		--file ../docs/openapi.yaml

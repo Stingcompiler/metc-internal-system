@@ -17,5 +17,14 @@
 | `make check` | التنسيق والفحص والأنواع والهجرات وإعدادات الإنتاج |
 | `make test` | اختبارات الخادم والواجهة |
 | `make build` | يبني الواجهة للإنتاج |
+| `make openapi` | يعيد توليد عقد الواجهة البرمجية `docs/openapi.yaml` بعد تغيير أي مسار |
+
+**حسابا البداية.** بعد `make setup` لأول مرة:
+
+```bash
+cd backend && uv run python manage.py bootstrap_access --admin-email <بريد> --admin-name "<اسم>" --approver-email <بريد> --approver-name "<اسم>"
+```
+
+ثم يضع كلٌّ منهما كلمة مروره بـ`uv run python manage.py changepassword <بريده>`.
 
 قاعدة البيانات تُحدَّد بالمتغير `DATABASE_URL`، وافتراضها محلياً `postgres:///metc_dev`.

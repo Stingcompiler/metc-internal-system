@@ -1,0 +1,963 @@
+openapi: 3.0.3
+info:
+  title: METC internal system API
+  version: '1'
+paths:
+  /api/v1/access/assignments/:
+    get:
+      operationId: assignments_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: open
+        schema:
+          type: boolean
+        description: التكليفات غير المنتهية فقط
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAssignmentList'
+          description: ''
+  /api/v1/access/assignments/{id}/revoke/:
+    post:
+      operationId: assignments_revoke
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Revoke'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/grant-requests/:
+    get:
+      operationId: grant_requests_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - cancelled
+          - pending
+          - rejected
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedGrantRequestList'
+          description: ''
+    post:
+      operationId: grant_requests_create
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequestCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/grant-requests/{id}/approve/:
+    post:
+      operationId: grant_requests_approve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/grant-requests/{id}/cancel/:
+    post:
+      operationId: grant_requests_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/grant-requests/{id}/reject/:
+    post:
+      operationId: grant_requests_reject
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reject'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/me/theme/:
+    put:
+      operationId: auth_set_theme
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Theme'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Theme'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/refresh/:
+    post:
+      operationId: auth_refresh
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/departments/:
+    get:
+      operationId: departments_list
+      description: Departments inside the caller's scope. Others are not listed at
+        all.
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Department'
+          description: ''
+  /api/v1/college/departments/{id}/:
+    get:
+      operationId: departments_retrieve
+      description: A department outside the caller's scope answers 404, as if it did
+        not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/health/:
+    get:
+      operationId: health
+      tags:
+      - health
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+components:
+  schemas:
+    Account:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          title: البريد الإلكتروني
+          maxLength: 254
+        full_name:
+          type: string
+          title: الاسم الكامل
+          maxLength: 150
+        ui_theme:
+          allOf:
+          - $ref: '#/components/schemas/UiThemeEnum'
+          title: وضع الواجهة
+      required:
+      - email
+      - full_name
+      - id
+    Assignment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: الدور
+        role_label:
+          type: string
+          readOnly: true
+        department:
+          allOf:
+          - $ref: '#/components/schemas/Department'
+          readOnly: true
+          nullable: true
+        starts_at:
+          type: string
+          format: date-time
+          title: يبدأ في
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: ينتهي في
+        is_open:
+          type: boolean
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: أُنهي في
+        revoked_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        revoke_reason:
+          type: string
+          title: سبب الإنهاء
+          maxLength: 300
+      required:
+      - department
+      - id
+      - is_open
+      - revoked_by
+      - role
+      - role_label
+      - user
+    DatabaseEnum:
+      enum:
+      - ok
+      - unreachable
+      type: string
+      description: |-
+        * `ok` - ok
+        * `unreachable` - unreachable
+    Department:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          title: الرمز
+          description: يدخل في رقم النظام للطالب، مثل IT.
+          maxLength: 8
+        name:
+          type: string
+          title: الاسم
+          maxLength: 120
+      required:
+      - code
+      - id
+      - name
+    Error:
+      type: object
+      description: Documents the error body in the OpenAPI contract.
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        field_errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        current_state:
+          type: object
+          additionalProperties: {}
+      required:
+      - code
+      - current_state
+      - field_errors
+      - message
+    GrantRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        target_user:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: الدور
+        role_label:
+          type: string
+          readOnly: true
+        department:
+          allOf:
+          - $ref: '#/components/schemas/Department'
+          readOnly: true
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: ينتهي التكليف في
+        reason:
+          type: string
+          title: سبب الطلب
+          maxLength: 300
+        requested_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+          title: وقت الطلب
+        status:
+          allOf:
+          - $ref: '#/components/schemas/GrantRequestStatusEnum'
+          default: pending
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        decided_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت القرار
+        decision_note:
+          type: string
+          title: ملاحظة القرار
+          maxLength: 300
+      required:
+      - decided_by
+      - department
+      - id
+      - reason
+      - requested_by
+      - role
+      - role_label
+      - status_label
+      - target_user
+    GrantRequestCreate:
+      type: object
+      properties:
+        target_user_id:
+          type: integer
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        department_id:
+          type: integer
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - reason
+      - role
+      - target_user_id
+    GrantRequestStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - بانتظار الاعتماد
+        * `approved` - معتمد
+        * `rejected` - مرفوض
+        * `cancelled` - ملغى
+    Health:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HealthStatusEnum'
+        database:
+          $ref: '#/components/schemas/DatabaseEnum'
+      required:
+      - database
+      - status
+    HealthStatusEnum:
+      enum:
+      - ok
+      - unavailable
+      type: string
+      description: |-
+        * `ok` - ok
+        * `unavailable` - unavailable
+    HeldRole:
+      type: object
+      properties:
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: الدور
+        role_label:
+          type: string
+          readOnly: true
+        department:
+          allOf:
+          - $ref: '#/components/schemas/Department'
+          readOnly: true
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: ينتهي في
+      required:
+      - department
+      - role
+      - role_label
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - password
+    Me:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/Account'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldRole'
+      required:
+      - roles
+      - user
+    PaginatedAssignmentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignment'
+    PaginatedGrantRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrantRequest'
+    Reject:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 300
+      required:
+      - note
+    Revoke:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - reason
+    RoleEnum:
+      enum:
+      - system_admin
+      - role_approver
+      - chief_registrar
+      - registrar
+      - finance_manager
+      - accountant
+      - treasury_operator
+      - academic_affairs
+      - dean
+      - reviewer
+      type: string
+      description: |-
+        * `system_admin` - مدير النظام
+        * `role_approver` - معتمِد الأدوار
+        * `chief_registrar` - كبير المسجلين
+        * `registrar` - مسجل القسم
+        * `finance_manager` - المدير المالي
+        * `accountant` - موظف الحسابات
+        * `treasury_operator` - صلاحية الخزينة والبنوك
+        * `academic_affairs` - الشؤون العلمية
+        * `dean` - العميد
+        * `reviewer` - مراجع
+    Session:
+      type: object
+      properties:
+        access:
+          type: string
+          description: رمز وصول قصير العمر، يُحفظ في الذاكرة فقط.
+        user:
+          $ref: '#/components/schemas/Account'
+      required:
+      - access
+      - user
+    Theme:
+      type: object
+      properties:
+        ui_theme:
+          allOf:
+          - $ref: '#/components/schemas/UiThemeEnum'
+          title: وضع الواجهة
+    UiThemeEnum:
+      enum:
+      - system
+      - light
+      - dark
+      - warm
+      type: string
+      description: |-
+        * `system` - حسب الجهاز
+        * `light` - فاتح
+        * `dark` - داكن
+        * `warm` - دافئ
+    UserBrief:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        full_name:
+          type: string
+          title: الاسم الكامل
+          maxLength: 150
+      required:
+      - full_name
+      - id
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

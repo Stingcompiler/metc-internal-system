@@ -32,3 +32,11 @@ class Conflict(DomainError):
 
 class InvalidInput(DomainError):
     """The request itself is malformed or incomplete."""
+
+
+class Unauthenticated(DomainError):
+    """The caller is not signed in, or the session is no longer valid."""
+
+
+class RateLimited(DomainError):
+    """Too many attempts; the caller must wait."""

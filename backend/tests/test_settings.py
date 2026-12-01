@@ -43,6 +43,38 @@ def test_starts_in_production_with_a_secret_key() -> None:
     assert result.returncode == 0, result.stderr
 
 
+def test_refuses_a_short_secret_key_in_production() -> None:
+    result = load_settings(DJANGO_SECRET_KEY="too-short", DJANGO_ALLOWED_HOSTS="example.org")
+
+    assert result.returncode != 0
+    assert "50 characters" in result.stderr
+
+
+def test_passwords_are_hashed_with_argon2() -> None:
+    from django.contrib.auth.hashers import make_password
+    from django.test import override_settings
+
+    with override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.Argon2PasswordHasher"]):
+        assert make_password("a-long-passphrase").startswith("argon2")
+
+
+def test_argon2_is_the_configured_first_hasher() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import config.settings as s; print(s.PASSWORD_HASHERS[0])",
+        ],
+        cwd=BACKEND,
+        env={**os.environ, "DJANGO_DEBUG": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.stdout.strip().endswith("Argon2PasswordHasher")
+
+
 def test_refuses_a_database_that_is_not_postgresql() -> None:
     result = load_settings(DJANGO_DEBUG="1", DATABASE_URL="sqlite:///local.db")
 
