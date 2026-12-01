@@ -12,6 +12,8 @@ api_v1 = [
     path("auth/logout/", identity_api.LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", access_api.MeView.as_view(), name="auth-me"),
     path("auth/me/theme/", identity_api.ThemeView.as_view(), name="auth-theme"),
+    path("auth/mfa/setup/", identity_api.MfaSetupView.as_view(), name="auth-mfa-setup"),
+    path("auth/mfa/confirm/", identity_api.MfaConfirmView.as_view(), name="auth-mfa-confirm"),
     path("auth/set-password/", accounts_api.SetPasswordView.as_view(), name="auth-set-password"),
     path(
         "auth/change-password/",
@@ -34,6 +36,11 @@ api_v1 = [
         "identity/users/<int:pk>/password-setup/",
         accounts_api.AccountPasswordSetupView.as_view(),
         name="account-password-setup",
+    ),
+    path(
+        "identity/users/<int:pk>/reset-second-factor/",
+        accounts_api.AccountResetSecondFactorView.as_view(),
+        name="account-reset-second-factor",
     ),
     path("college/departments/", access_api.DepartmentListView.as_view(), name="departments"),
     path(

@@ -1,16 +1,35 @@
 """Shared fixtures. Setup data is created directly; behaviour is tested through services."""
 
+import time
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django_otp.oath import TOTP
+from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.access.models import RoleAssignment
+from apps.access.models import PRIVILEGED_ROLES, RoleAssignment
 from apps.college.models import Department
 from apps.identity.models import User
+
+
+def enable_second_factor(user: User) -> TOTPDevice:
+    device, _ = TOTPDevice.objects.get_or_create(
+        user=user, confirmed=True, defaults={"name": "authenticator"}
+    )
+    return device
+
+
+def code_for(user: User, *, steps_ahead: int = 0, confirmed: bool = True) -> str:
+    """The code the user's authenticator app would show now, or a few steps from now."""
+    device = TOTPDevice.objects.get(user=user, confirmed=confirmed)
+    totp = TOTP(device.bin_key, device.step, device.t0, device.digits, device.drift)
+    totp.time = time.time() + steps_ahead * device.step
+    return str(totp.token()).zfill(device.digits)
+
 
 MakeUser = Callable[..., User]
 Assign = Callable[..., RoleAssignment]
@@ -64,6 +83,9 @@ def assign(db: None) -> Assign:
     def _assign(
         user: User, role: str, department: Department | None = None, **extra: Any
     ) -> RoleAssignment:
+        # Most tests are not about the second factor, so privileged users get one here.
+        if extra.pop("mfa", True) and role in PRIVILEGED_ROLES:
+            enable_second_factor(user)
         return RoleAssignment.objects.create(user=user, role=role, department=department, **extra)
 
     return _assign

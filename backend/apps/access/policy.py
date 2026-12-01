@@ -11,6 +11,7 @@ from django.db.models import Q, QuerySet
 from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
     OFFICE_MANAGER_FOR,
+    PRIVILEGED_ROLES,
     SINGLE_HOLDER_ROLES,
     Role,
     RoleAssignment,
@@ -189,3 +190,10 @@ def role_catalogue(user: User) -> list[dict[str, object]]:
         }
         for role in Role
     ]
+
+
+def mfa_required(user: User) -> bool:
+    """True when the user holds a role that demands a second factor."""
+    if not user.is_active:
+        return False
+    return RoleAssignment.objects.active().filter(user=user, role__in=PRIVILEGED_ROLES).exists()

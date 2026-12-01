@@ -32,6 +32,15 @@ SINGLE_HOLDER_ROLES: tuple[str, ...] = (Role.CHIEF_REGISTRAR.value, Role.FINANCE
 # Roles that may be limited to one department. All other roles cover the college.
 DEPARTMENT_SCOPED_ROLES: tuple[str, ...] = (Role.REGISTRAR.value, Role.ACCOUNTANT.value)
 
+# Roles whose holders must sign in with a second factor.
+PRIVILEGED_ROLES: tuple[str, ...] = (
+    Role.SYSTEM_ADMIN.value,
+    Role.ROLE_APPROVER.value,
+    Role.CHIEF_REGISTRAR.value,
+    Role.FINANCE_MANAGER.value,
+    Role.DEAN.value,
+)
+
 # Staff role -> the office manager who distributes it.
 OFFICE_MANAGER_FOR: dict[str, str] = {
     Role.REGISTRAR.value: Role.CHIEF_REGISTRAR.value,

@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
     "apps.identity",
     "apps.audit",
     "apps.college",
@@ -99,7 +101,7 @@ USE_TZ = True
 
 REST_FRAMEWORK = {
     # Nothing is open by default; a view must opt out explicitly.
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PERMISSION_CLASSES": ["apps.access.permissions.SignedInWithSecondFactorWhereRequired"],
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "EXCEPTION_HANDLER": "apps.kernel.api.exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -127,6 +129,11 @@ SIMPLE_JWT = {
 # How long a just-exchanged refresh token is still accepted, in case its replacement was
 # lost on a weak connection. Zero turns the grace off.
 REFRESH_REUSE_GRACE_SECONDS = int(os.environ.get("DJANGO_REFRESH_GRACE_SECONDS", "30"))
+# Second factor for privileged roles: time-based codes from an authenticator app.
+OTP_TOTP_ISSUER = "METC"
+# Brute force is stopped by the sign-in lockout, which counts wrong codes too.
+OTP_TOTP_THROTTLE_FACTOR = 0
+
 REFRESH_COOKIE_NAME = "metc_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth/"
 REFRESH_COOKIE_SECURE = not DEBUG
