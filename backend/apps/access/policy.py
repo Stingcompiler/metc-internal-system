@@ -8,7 +8,14 @@ from datetime import datetime
 
 from django.db.models import Q, QuerySet
 
-from apps.access.models import OFFICE_MANAGER_FOR, Role, RoleAssignment, RoleGrantRequest
+from apps.access.models import (
+    DEPARTMENT_SCOPED_ROLES,
+    OFFICE_MANAGER_FOR,
+    SINGLE_HOLDER_ROLES,
+    Role,
+    RoleAssignment,
+    RoleGrantRequest,
+)
 from apps.college.models import Department
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
@@ -150,3 +157,35 @@ def assignments_for(user: User) -> QuerySet[RoleAssignment]:
 def can_browse_accounts(user: User) -> bool:
     """Whoever prepares or decides grants needs to look people up by name."""
     return _oversees_access(user) or bool(_managed_roles(user))
+
+
+def permissions_for(user: User) -> list[str]:
+    """What the interface may offer this user. The server still checks every command."""
+    granted: list[str] = []
+    if can_browse_accounts(user):
+        granted.append("accounts.browse")
+    if has_role(user, Role.SYSTEM_ADMIN):
+        granted.append("accounts.manage")
+    if any(can_request_grant(user, role) for role in Role.values):
+        granted.append("grants.request")
+    if any(can_decide_grant(user, role) for role in Role.values):
+        granted.append("grants.decide")
+    if any(can_revoke(user, role) for role in Role.values):
+        granted.append("assignments.revoke")
+    return granted
+
+
+def role_catalogue(user: User) -> list[dict[str, object]]:
+    """Every role with what this user may do about it, for building forms."""
+    return [
+        {
+            "role": role.value,
+            "role_label": str(role.label),
+            "department_scoped": role.value in DEPARTMENT_SCOPED_ROLES,
+            "single_holder": role.value in SINGLE_HOLDER_ROLES,
+            "can_request": can_request_grant(user, role.value),
+            "can_decide": can_decide_grant(user, role.value),
+            "can_revoke": can_revoke(user, role.value),
+        }
+        for role in Role
+    ]

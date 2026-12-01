@@ -38,8 +38,11 @@
   --color-danger-bg: var(--danger-bg);
   --color-neutral-text: var(--neutral-text);
   --color-neutral-bg: var(--neutral-bg);
+  --color-scrim: var(--scrim);
 
   --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+
+  --breakpoint-wide: 1100px;
 
   --radius-field: 4px;
   --radius-control: 7px;

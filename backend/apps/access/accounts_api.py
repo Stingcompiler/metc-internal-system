@@ -93,6 +93,22 @@ class AccountListCreateView(generics.ListAPIView[User]):
         return Response(StaffAccountSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
+class AccountDetailView(generics.RetrieveAPIView[User]):
+    serializer_class = StaffAccountSerializer
+
+    def get_queryset(self) -> QuerySet[User]:
+        if not policy.can_browse_accounts(current_user(self.request)):
+            raise NotAllowed("CANNOT_BROWSE_ACCOUNTS", "قائمة الحسابات لمن يدير الأدوار.")
+        return User.objects.all()
+
+    @extend_schema(
+        operation_id="accounts_retrieve",
+        responses={200: StaffAccountSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
 class AccountDeactivateView(APIView):
     @extend_schema(
         operation_id="accounts_deactivate",

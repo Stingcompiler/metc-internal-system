@@ -99,6 +99,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
+/** The signed-in account. Only for pages rendered inside the signed-in shell. */
+export function useAccount(): Account {
+  const { session } = useSession();
+  if (session.status !== "signed-in") {
+    throw new Error("useAccount needs a signed-in session");
+  }
+  return session.user;
+}
+
 export function useSession(): SessionContextValue {
   const value = useContext(SessionContext);
   if (!value) {

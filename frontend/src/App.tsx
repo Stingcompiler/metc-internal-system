@@ -1,10 +1,15 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { t } from "./i18n";
+import { AccountDetailPage } from "./pages/AccountDetailPage";
+import { AccountNewPage } from "./pages/AccountNewPage";
+import { AccountsPage } from "./pages/AccountsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { useSession } from "./session/SessionProvider";
+import { AppShell } from "./ui/AppShell";
+import { Require } from "./ui/Require";
 
 export function App() {
   const { session } = useSession();
@@ -22,10 +27,33 @@ export function App() {
     <Routes>
       <Route path="/login" element={signedIn ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/set-password" element={<SetPasswordPage />} />
-      <Route
-        path="/"
-        element={signedIn ? <HomePage user={session.user} /> : <Navigate to="/login" replace />}
-      />
+      <Route element={signedIn ? <AppShell /> : <Navigate to="/login" replace />}>
+        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/accounts"
+          element={
+            <Require permission="accounts.browse">
+              <AccountsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/accounts/new"
+          element={
+            <Require permission="accounts.manage">
+              <AccountNewPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/accounts/:id"
+          element={
+            <Require permission="accounts.browse">
+              <AccountDetailPage />
+            </Require>
+          }
+        />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

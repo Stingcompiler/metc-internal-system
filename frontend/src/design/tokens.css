@@ -35,6 +35,7 @@
   --danger-bg: #fdecec;
   --neutral-text: #566679;
   --neutral-bg: #eef1f3;
+  --scrim: #0b1622;
 }
 
 [data-theme="dark"] {
@@ -67,6 +68,7 @@
   --danger-bg: #3d1717;
   --neutral-text: #b3c0cc;
   --neutral-bg: #223040;
+  --scrim: #0b1622;
 }
 
 [data-theme="warm"] {
@@ -99,4 +101,5 @@
   --danger-bg: #f8e3df;
   --neutral-text: #6b6257;
   --neutral-bg: #ece5d8;
+  --scrim: #0b1622;
 }

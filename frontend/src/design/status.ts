@@ -7,6 +7,9 @@ export const STATUS = {
   "server.checking": { label: "server.checking", tone: "info" },
   "server.online": { label: "server.online", tone: "success" },
   "server.offline": { label: "server.offline", tone: "danger" },
+  "account.active": { label: "account.active", tone: "success" },
+  "account.inactive": { label: "account.inactive", tone: "neutral" },
+  "account.noPassword": { label: "account.noPassword", tone: "warning" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

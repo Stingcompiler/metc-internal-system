@@ -19,6 +19,7 @@ api_v1 = [
         name="auth-change-password",
     ),
     path("identity/users/", accounts_api.AccountListCreateView.as_view(), name="accounts"),
+    path("identity/users/<int:pk>/", accounts_api.AccountDetailView.as_view(), name="account"),
     path(
         "identity/users/<int:pk>/deactivate/",
         accounts_api.AccountDeactivateView.as_view(),
@@ -40,6 +41,7 @@ api_v1 = [
         access_api.DepartmentDetailView.as_view(),
         name="department",
     ),
+    path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),
     path(
         "access/assignments/<int:pk>/revoke/",
