@@ -4,8 +4,14 @@ import { Navigate } from "react-router";
 import { t } from "../i18n";
 import { usePermissions, type Permission } from "../session/useMe";
 
+interface RequireProps {
+  /** The page opens when the user holds any of these. */
+  anyOf: Permission[];
+  children: ReactNode;
+}
+
 /** Keeps a page for those allowed to open it. The server enforces the same rule on its data. */
-export function Require({ permission, children }: { permission: Permission; children: ReactNode }) {
+export function Require({ anyOf, children }: RequireProps) {
   const { ready, can } = usePermissions();
   if (!ready) {
     return (
@@ -14,5 +20,5 @@ export function Require({ permission, children }: { permission: Permission; chil
       </p>
     );
   }
-  return can(permission) ? <>{children}</> : <Navigate to="/" replace />;
+  return anyOf.some(can) ? <>{children}</> : <Navigate to="/" replace />;
 }

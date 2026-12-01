@@ -8,12 +8,14 @@ import { Button } from "./Button";
 interface NavItem {
   to: string;
   label: MessageKey;
-  needs?: Permission;
+  /** Shown when the user holds any of these. Omitted for pages open to everyone. */
+  anyOf?: Permission[];
 }
 
 const NAV: NavItem[] = [
   { to: "/", label: "nav.home" },
-  { to: "/accounts", label: "nav.accounts", needs: "accounts.browse" },
+  { to: "/accounts", label: "nav.accounts", anyOf: ["accounts.browse"] },
+  { to: "/grants", label: "nav.grants", anyOf: ["grants.request", "grants.decide"] },
 ];
 
 const ITEM =
@@ -28,7 +30,7 @@ export function AppShell() {
   const account = useAccount();
   const { signOut } = useSession();
   const { can } = usePermissions();
-  const items = NAV.filter((item) => !item.needs || can(item.needs));
+  const items = NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
 
   return (
     <div className="min-h-screen bg-canvas text-ink wide:grid wide:grid-cols-[14rem_1fr]">
