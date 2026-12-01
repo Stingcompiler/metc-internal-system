@@ -1,0 +1,85 @@
+"""Who may do what, read from the database at the moment of the action.
+
+Nothing here trusts a token or a cached session: withdrawing an assignment
+takes effect on the very next command.
+"""
+
+from datetime import datetime
+
+from apps.access.models import OFFICE_MANAGER_FOR, Role, RoleAssignment
+from apps.college.models import Department
+from apps.identity.models import User
+from apps.kernel.errors import NotAllowed
+
+
+def has_role(
+    user: User,
+    role: str,
+    *,
+    department: Department | None = None,
+    at: datetime | None = None,
+) -> bool:
+    """True when the user holds the role now.
+
+    With a department, an assignment for all departments or for that one counts.
+    Without one, any assignment of the role counts.
+    """
+    if not user.is_active:
+        return False
+    assignments = RoleAssignment.objects.active(at).filter(user=user, role=role)
+    if department is None:
+        return assignments.exists()
+    return assignments.filter(department__isnull=True).exists() or (
+        assignments.filter(department=department).exists()
+    )
+
+
+def department_scope(user: User, role: str, *, at: datetime | None = None) -> set[int] | None:
+    """Departments the user may act on under this role.
+
+    Returns None for every department, an empty set for none at all, otherwise
+    the department ids. Querysets are filtered with this, so data outside the
+    scope is never loaded in the first place.
+    """
+    if not user.is_active:
+        return set()
+    rows = list(
+        RoleAssignment.objects.active(at)
+        .filter(user=user, role=role)
+        .values_list("department_id", flat=True)
+    )
+    if not rows:
+        return set()
+    if any(department_id is None for department_id in rows):
+        return None
+    return {department_id for department_id in rows if department_id is not None}
+
+
+def require_role(user: User, role: str, *, department: Department | None = None) -> None:
+    if not has_role(user, role, department=department):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            f"هذا الإجراء يتطلب دور «{Role(role).label}» ضمن نطاقك.",
+            required_role=role,
+        )
+
+
+def can_request_grant(actor: User, role: str) -> bool:
+    """The system administrator prepares any request; an office manager only for own staff."""
+    if has_role(actor, Role.SYSTEM_ADMIN):
+        return True
+    manager_role = OFFICE_MANAGER_FOR.get(role)
+    return manager_role is not None and has_role(actor, manager_role)
+
+
+def can_decide_grant(actor: User, role: str) -> bool:
+    """A role approver decides any grant; an office manager decides own staff roles."""
+    if has_role(actor, Role.ROLE_APPROVER):
+        return True
+    manager_role = OFFICE_MANAGER_FOR.get(role)
+    return manager_role is not None and has_role(actor, manager_role)
+
+
+def can_revoke(actor: User, role: str) -> bool:
+    """Removing access is always allowed to the administrator as well as to deciders."""
+    return has_role(actor, Role.SYSTEM_ADMIN) or can_decide_grant(actor, role)
