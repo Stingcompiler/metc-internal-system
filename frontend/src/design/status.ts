@@ -10,6 +10,10 @@ export const STATUS = {
   "account.active": { label: "account.active", tone: "success" },
   "account.inactive": { label: "account.inactive", tone: "neutral" },
   "account.noPassword": { label: "account.noPassword", tone: "warning" },
+  "grant.pending": { label: "grant.pending", tone: "info" },
+  "grant.approved": { label: "grant.approved", tone: "success" },
+  "grant.rejected": { label: "grant.rejected", tone: "danger" },
+  "grant.cancelled": { label: "grant.cancelled", tone: "neutral" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

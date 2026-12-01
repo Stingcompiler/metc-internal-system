@@ -151,6 +151,11 @@ export function AccountDetailPage() {
             </dd>
           </div>
         </dl>
+        {can("grants.request") && person.is_active && (
+          <Link to={`/grants/new?user=${person.id}`} className="text-base text-link">
+            {t("accountDetail.requestGrant")}
+          </Link>
+        )}
         {manage && (
           <div className="flex flex-wrap gap-2">
             {person.is_active && (

@@ -1,0 +1,317 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { t } from "../i18n";
+import { ADMIN, page, renderApp, serverFor } from "../test/app";
+import { apiError, json } from "../test/server";
+import type { FakeServer } from "../test/server";
+
+const APPROVER = { id: 2, email: "approver@example.com", full_name: "معتمِد الأدوار", ui_theme: "system" };
+const IT = { id: 1, code: "IT", name: "تقانة المعلومات" };
+const CLERK = {
+  id: 9,
+  email: "clerk@example.com",
+  full_name: "مسجل قسم التقانة",
+  is_active: true,
+  has_password: true,
+  last_login: null,
+};
+
+function role(code: string, label: string, flags: Partial<Record<string, boolean>> = {}) {
+  return {
+    role: code,
+    role_label: label,
+    department_scoped: code === "registrar" || code === "accountant",
+    single_holder: code === "finance_manager",
+    can_request: false,
+    can_decide: false,
+    can_revoke: false,
+    ...flags,
+  };
+}
+
+function grant(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 5,
+    target_user: { id: 9, full_name: CLERK.full_name },
+    role: "registrar",
+    role_label: "مسجل القسم",
+    department: IT,
+    ends_at: null,
+    reason: "تكليف بقسم التقانة",
+    requested_by: { id: ADMIN.id, full_name: ADMIN.full_name },
+    requested_at: "2026-12-01T09:00:00Z",
+    status: "pending",
+    status_label: "بانتظار الاعتماد",
+    decided_by: null,
+    decided_at: null,
+    decision_note: "",
+    ...overrides,
+  };
+}
+
+/** A grant list whose content the test can change after a decision. */
+function withGrants(server: FakeServer, initial: unknown[]) {
+  let rows = initial;
+  server.on("GET", "/access/grant-requests/?status=pending", () =>
+    json(page(rows.filter((row) => (row as { status: string }).status === "pending"))),
+  );
+  server.on("GET", "/access/grant-requests/", () => json(page(rows)));
+  return {
+    replace(next: unknown[]) {
+      rows = next;
+    },
+  };
+}
+
+function asApprover(): FakeServer {
+  const server = serverFor(["accounts.browse", "grants.decide", "assignments.revoke"], APPROVER);
+  server.on("GET", "/access/roles/", () =>
+    json([
+      role("registrar", "مسجل القسم", { can_decide: true }),
+      role("accountant", "موظف الحسابات", { can_decide: true }),
+    ]),
+  );
+  return server;
+}
+
+function asAdmin(): FakeServer {
+  const server = serverFor(["accounts.browse", "accounts.manage", "grants.request", "assignments.revoke"]);
+  server.on("GET", "/access/roles/", () =>
+    json([
+      role("registrar", "مسجل القسم", { can_request: true }),
+      role("dean", "العميد", { can_request: true }),
+    ]),
+  );
+  server.on("GET", "/college/departments/", () => json([IT, { id: 2, code: "BA", name: "إدارة الأعمال" }]));
+  return server;
+}
+
+describe("grant requests list", () => {
+  it("shows pending requests first and all of them on demand", async () => {
+    const server = asApprover();
+    withGrants(server, [
+      grant(),
+      grant({
+        id: 6,
+        status: "rejected",
+        decided_by: { id: 2, full_name: APPROVER.full_name },
+        decision_note: "لم يكتمل ملفه",
+      }),
+    ]);
+    renderApp("/grants");
+
+    expect(await screen.findByText(CLERK.full_name)).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0] as HTMLElement).getByText(t("grant.pending"))).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("radio", { name: t("grants.showAll") }));
+
+    expect(await screen.findByText(t("grant.rejected"))).toBeInTheDocument();
+    expect(screen.getByText(/لم يكتمل ملفه/)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("approves after showing who gets which role", async () => {
+    const server = asApprover();
+    const list = withGrants(server, [grant()]);
+    server.on("POST", "/access/grant-requests/5/approve/", () => {
+      list.replace([grant({ status: "approved" })]);
+      return json({ id: 40 });
+    });
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    await user.click(await screen.findByRole("button", { name: t("grants.approve") }));
+    const dialog = await screen.findByRole("dialog", { name: t("approveDialog.title") });
+    expect(dialog).toHaveTextContent("مسجل القسم");
+    expect(dialog).toHaveTextContent("تقانة المعلومات");
+    expect(dialog).toHaveTextContent(CLERK.full_name);
+    await user.click(within(dialog).getByRole("button", { name: t("approveDialog.confirm") }));
+
+    expect(await screen.findByText(t("grants.none"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/access/grant-requests/5/approve/")).toHaveLength(1);
+  });
+
+  it("keeps the dialog open with the server's reason when approval is refused", async () => {
+    const server = asApprover();
+    withGrants(server, [grant({ role: "accountant", role_label: "موظف الحسابات" })]);
+    server.on("POST", "/access/grant-requests/5/approve/", () =>
+      apiError(409, "OFFICE_MANAGER_EXISTS", "يشغل فلان هذا الدور حالياً. أنهِ تكليفه أولاً."),
+    );
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    await user.click(await screen.findByRole("button", { name: t("grants.approve") }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: t("approveDialog.confirm") }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("أنهِ تكليفه أولاً");
+    expect(server.callsTo("POST", "/access/grant-requests/5/approve/")).toHaveLength(1);
+  });
+
+  it("rejects only with a reason", async () => {
+    const server = asApprover();
+    const list = withGrants(server, [grant()]);
+    server.on("POST", "/access/grant-requests/5/reject/", () => {
+      list.replace([]);
+      return json(grant({ status: "rejected" }));
+    });
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    await user.click(await screen.findByRole("button", { name: t("grants.reject") }));
+    const dialog = await screen.findByRole("dialog", { name: t("rejectDialog.title") });
+    await user.click(within(dialog).getByRole("button", { name: t("rejectDialog.confirm") }));
+    expect(within(dialog).getByText(t("field.required"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/access/grant-requests/5/reject/")).toHaveLength(0);
+
+    await user.type(within(dialog).getByLabelText(t("rejectDialog.note")), "لم يكتمل ملفه");
+    await user.click(within(dialog).getByRole("button", { name: t("rejectDialog.confirm") }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(server.callsTo("POST", "/access/grant-requests/5/reject/")[0]?.body).toEqual({
+      note: "لم يكتمل ملفه",
+    });
+  });
+
+  it("does not offer a decision on a request the user prepared, received, or may not decide", async () => {
+    const server = asApprover();
+    withGrants(server, [
+      grant({ id: 1, requested_by: { id: APPROVER.id, full_name: APPROVER.full_name } }),
+      grant({ id: 2, target_user: { id: APPROVER.id, full_name: APPROVER.full_name } }),
+      grant({ id: 3, role: "dean", role_label: "العميد", department: null }),
+    ]);
+    renderApp("/grants");
+
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
+    expect(screen.queryByRole("button", { name: t("grants.approve") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("grants.reject") })).not.toBeInTheDocument();
+    // The one the user prepared can still be withdrawn by them.
+    expect(screen.getAllByRole("button", { name: t("grants.cancel") })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: t("grants.new") })).not.toBeInTheDocument();
+  });
+
+  it("lets the requester cancel a pending request", async () => {
+    const server = asAdmin();
+    const list = withGrants(server, [grant()]);
+    server.on("POST", "/access/grant-requests/5/cancel/", () => {
+      list.replace([]);
+      return json(grant({ status: "cancelled" }));
+    });
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    expect(await screen.findByRole("link", { name: t("grants.new") })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("grants.approve") })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: t("grants.cancel") }));
+    const dialog = await screen.findByRole("dialog", { name: t("cancelDialog.title") });
+    await user.click(within(dialog).getByRole("button", { name: t("cancelDialog.confirm") }));
+
+    expect(await screen.findByText(t("grants.none"))).toBeInTheDocument();
+  });
+
+  it("is closed to someone with no part in grants", async () => {
+    serverFor([]);
+    renderApp("/grants");
+
+    expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("nav.grants") })).not.toBeInTheDocument();
+  });
+});
+
+describe("requesting a grant", () => {
+  function withPeople(server: FakeServer) {
+    server.on("GET", "/identity/users/?search=%D9%85%D8%B3%D8%AC%D9%84", () =>
+      json(page([CLERK, { ...CLERK, id: 11, full_name: "مسجل سابق", is_active: false }])),
+    );
+    server.on("GET", "/identity/users/9/", () => json(CLERK));
+  }
+
+  it("finds the employee, asks for a department only when the role needs one, and sends the request", async () => {
+    const server = asAdmin();
+    withPeople(server);
+    withGrants(server, []);
+    server.on("POST", "/access/grant-requests/", () => json(grant(), 201));
+    const user = userEvent.setup();
+    renderApp("/grants/new");
+
+    await user.type(await screen.findByLabelText(t("grantNew.employeeSearch")), "مسجل");
+    await user.click(await screen.findByRole("button", { name: new RegExp(CLERK.full_name) }));
+    expect(screen.queryByRole("button", { name: /مسجل سابق/ })).not.toBeInTheDocument();
+    expect(screen.getByText(t("grantNew.selected"))).toBeInTheDocument();
+
+    expect(screen.queryByLabelText(t("grantNew.department"))).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "dean");
+    expect(screen.queryByLabelText(t("grantNew.department"))).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "registrar");
+    await user.selectOptions(await screen.findByLabelText(t("grantNew.department")), "1");
+    await user.type(screen.getByLabelText(t("grantNew.reason")), "تكليف بقسم التقانة");
+    await user.click(screen.getByRole("button", { name: t("grantNew.submit") }));
+
+    expect(await screen.findByText(t("grants.created"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/access/grant-requests/")[0]?.body).toEqual({
+      target_user_id: 9,
+      role: "registrar",
+      department_id: 1,
+      ends_at: null,
+      reason: "تكليف بقسم التقانة",
+    });
+  });
+
+  it("starts with the employee chosen when opened from their account", async () => {
+    const server = asAdmin();
+    withPeople(server);
+    server.on("POST", "/access/grant-requests/", () => json(grant(), 201));
+    withGrants(server, []);
+    const user = userEvent.setup();
+    renderApp("/grants/new?user=9");
+
+    expect(await screen.findByText(CLERK.full_name)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "dean");
+    await user.type(screen.getByLabelText(t("grantNew.endsOn")), "2027-06-30");
+    await user.type(screen.getByLabelText(t("grantNew.reason")), "تكليف مؤقت");
+    await user.click(screen.getByRole("button", { name: t("grantNew.submit") }));
+
+    await screen.findByText(t("grants.created"));
+    expect(server.callsTo("POST", "/access/grant-requests/")[0]?.body).toEqual({
+      target_user_id: 9,
+      role: "dean",
+      department_id: null,
+      ends_at: "2027-06-30T23:59:59+02:00",
+      reason: "تكليف مؤقت",
+    });
+  });
+
+  it("asks for what is missing and shows why the server refused", async () => {
+    const server = asAdmin();
+    withPeople(server);
+    server.on("POST", "/access/grant-requests/", () =>
+      apiError(409, "ALREADY_ASSIGNED", "للموظف تكليف قائم بهذا الدور والنطاق."),
+    );
+    const user = userEvent.setup();
+    renderApp("/grants/new");
+
+    await user.click(await screen.findByRole("button", { name: t("grantNew.submit") }));
+    expect(screen.getByText(t("grantNew.chooseEmployee"))).toBeInTheDocument();
+    expect(screen.getAllByText(t("field.required"))).toHaveLength(2);
+    expect(server.callsTo("POST", "/access/grant-requests/")).toHaveLength(0);
+
+    await user.type(screen.getByLabelText(t("grantNew.employeeSearch")), "مسجل");
+    await user.click(await screen.findByRole("button", { name: new RegExp(CLERK.full_name) }));
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "registrar");
+    await user.type(screen.getByLabelText(t("grantNew.reason")), "توزيع");
+    await user.click(screen.getByRole("button", { name: t("grantNew.submit") }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("تكليف قائم");
+  });
+
+  it("is closed to someone who may decide but not request", async () => {
+    asApprover();
+    renderApp("/grants/new");
+
+    expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+  });
+});

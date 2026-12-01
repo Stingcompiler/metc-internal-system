@@ -4,6 +4,8 @@ import { t } from "./i18n";
 import { AccountDetailPage } from "./pages/AccountDetailPage";
 import { AccountNewPage } from "./pages/AccountNewPage";
 import { AccountsPage } from "./pages/AccountsPage";
+import { GrantNewPage } from "./pages/GrantNewPage";
+import { GrantsPage } from "./pages/GrantsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
@@ -32,7 +34,7 @@ export function App() {
         <Route
           path="/accounts"
           element={
-            <Require permission="accounts.browse">
+            <Require anyOf={["accounts.browse"]}>
               <AccountsPage />
             </Require>
           }
@@ -40,7 +42,7 @@ export function App() {
         <Route
           path="/accounts/new"
           element={
-            <Require permission="accounts.manage">
+            <Require anyOf={["accounts.manage"]}>
               <AccountNewPage />
             </Require>
           }
@@ -48,8 +50,24 @@ export function App() {
         <Route
           path="/accounts/:id"
           element={
-            <Require permission="accounts.browse">
+            <Require anyOf={["accounts.browse"]}>
               <AccountDetailPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/grants"
+          element={
+            <Require anyOf={["grants.request", "grants.decide"]}>
+              <GrantsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/grants/new"
+          element={
+            <Require anyOf={["grants.request"]}>
+              <GrantNewPage />
             </Require>
           }
         />
