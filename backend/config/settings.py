@@ -124,6 +124,9 @@ SIMPLE_JWT = {
     "CHECK_REVOKE_TOKEN": True,
     "UPDATE_LAST_LOGIN": False,
 }
+# How long a just-exchanged refresh token is still accepted, in case its replacement was
+# lost on a weak connection. Zero turns the grace off.
+REFRESH_REUSE_GRACE_SECONDS = int(os.environ.get("DJANGO_REFRESH_GRACE_SECONDS", "30"))
 REFRESH_COOKIE_NAME = "metc_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth/"
 REFRESH_COOKIE_SECURE = not DEBUG

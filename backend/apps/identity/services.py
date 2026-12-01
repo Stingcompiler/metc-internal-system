@@ -8,15 +8,16 @@ reads the caller's assignments from the database.
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import RefreshToken, Token, UntypedToken
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
-from apps.identity.models import LoginAttempt, User
+from apps.identity.models import LoginAttempt, RotatedRefreshToken, User
 from apps.kernel.errors import RateLimited, Unauthenticated
 
 MAX_FAILED_ATTEMPTS = 5
@@ -62,30 +63,71 @@ def _session_expired() -> Unauthenticated:
     return Unauthenticated("SESSION_EXPIRED", "انتهت الجلسة. سجّل الدخول من جديد.")
 
 
-def rotate_session(raw_refresh: str | None) -> tuple[User, RefreshToken]:
-    """Exchange a refresh token for a new one. The old one stops working at once."""
-    if not raw_refresh:
-        raise _session_expired()
+def _recently_rotated(raw_refresh: str) -> Token:
+    """Accept a token exchanged moments ago, whose replacement may never have arrived.
+
+    The signature and expiry are still verified. Only the "already used" mark is
+    forgiven, and only inside the grace period. Signing out ends the grace.
+    """
     try:
-        old = RefreshToken(raw_refresh)  # type: ignore[arg-type]
+        token = UntypedToken(raw_refresh)  # type: ignore[arg-type]
     except TokenError:
         raise _session_expired() from None
+    if token.get(jwt_settings.TOKEN_TYPE_CLAIM) != RefreshToken.token_type:
+        raise _session_expired()
+    grace_starts = timezone.now() - timedelta(seconds=settings.REFRESH_REUSE_GRACE_SECONDS)
+    in_grace = RotatedRefreshToken.objects.filter(
+        jti=token.get(jwt_settings.JTI_CLAIM), rotated_at__gte=grace_starts
+    ).exists()
+    if not in_grace:
+        raise _session_expired()
+    return token
 
-    user = User.objects.filter(pk=old.get(jwt_settings.USER_ID_CLAIM)).first()
+
+def rotate_session(raw_refresh: str | None) -> tuple[User, RefreshToken]:
+    """Exchange a refresh token for a new one.
+
+    The used token stops working, except for a short grace period that covers
+    a response lost on the way back.
+    """
+    if not raw_refresh:
+        raise _session_expired()
+    current: RefreshToken | None
+    try:
+        current = RefreshToken(raw_refresh)  # type: ignore[arg-type]
+        claims: Token = current
+    except TokenError:
+        current = None
+        claims = _recently_rotated(raw_refresh)
+
+    user = User.objects.filter(pk=claims.get(jwt_settings.USER_ID_CLAIM)).first()
     if user is None or not user.is_active:
         raise _session_expired()
     # A password change ends every session opened before it.
-    if old.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
+    if claims.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
         raise _session_expired()
 
-    old.blacklist()
+    if current is not None:
+        current.blacklist()
+        RotatedRefreshToken.objects.get_or_create(
+            jti=current[jwt_settings.JTI_CLAIM], defaults={"user": user}
+        )
+        RotatedRefreshToken.objects.filter(
+            rotated_at__lt=timezone.now() - timedelta(days=1)
+        ).delete()
     return user, RefreshToken.for_user(user)
 
 
 def sign_out(raw_refresh: str | None) -> None:
-    """Blacklist the refresh token. Signing out twice is not an error."""
+    """End the session. Signing out twice is not an error."""
     if not raw_refresh:
         return
+    try:
+        # Whatever state the token is in, a valid signature tells us whose grace to end.
+        owner = UntypedToken(raw_refresh).get(jwt_settings.USER_ID_CLAIM)  # type: ignore[arg-type]
+    except TokenError:
+        return
+    RotatedRefreshToken.objects.filter(user_id=owner).delete()
     try:
         RefreshToken(raw_refresh).blacklist()  # type: ignore[arg-type]
     except TokenError:

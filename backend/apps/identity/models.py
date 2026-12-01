@@ -6,6 +6,7 @@ AUTH_USER_MODEL later is costly. Roles, assignments and delegations build on it.
 
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
@@ -88,6 +89,31 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_short_name(self) -> str:
         return self.full_name
+
+
+class RotatedRefreshToken(models.Model):
+    """A refresh token that was just exchanged for a new one.
+
+    If the response carrying the new token never reaches the browser, the old
+    token is all it has. For a short grace period the old token is accepted
+    once more, so a dropped connection does not sign the employee out.
+    """
+
+    jti = models.CharField("معرّف الرمز", max_length=64, unique=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="الموظف", on_delete=models.CASCADE, related_name="+"
+    )
+    rotated_at = models.DateTimeField("وقت الاستبدال", default=timezone.now)
+
+    class Meta:
+        verbose_name = "رمز تجديد مستبدَل"
+        verbose_name_plural = "رموز التجديد المستبدَلة"
+        indexes: ClassVar = [
+            models.Index(fields=["rotated_at"], name="identity_rotated_at_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.jti
 
 
 class LoginAttempt(models.Model):
