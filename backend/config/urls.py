@@ -1,5 +1,6 @@
 from django.urls import include, path
 
+from apps.access import accounts_api
 from apps.access import api as access_api
 from apps.identity import api as identity_api
 from config.health import health
@@ -11,6 +12,28 @@ api_v1 = [
     path("auth/logout/", identity_api.LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", access_api.MeView.as_view(), name="auth-me"),
     path("auth/me/theme/", identity_api.ThemeView.as_view(), name="auth-theme"),
+    path("auth/set-password/", accounts_api.SetPasswordView.as_view(), name="auth-set-password"),
+    path(
+        "auth/change-password/",
+        accounts_api.ChangePasswordView.as_view(),
+        name="auth-change-password",
+    ),
+    path("identity/users/", accounts_api.AccountListCreateView.as_view(), name="accounts"),
+    path(
+        "identity/users/<int:pk>/deactivate/",
+        accounts_api.AccountDeactivateView.as_view(),
+        name="account-deactivate",
+    ),
+    path(
+        "identity/users/<int:pk>/activate/",
+        accounts_api.AccountActivateView.as_view(),
+        name="account-activate",
+    ),
+    path(
+        "identity/users/<int:pk>/password-setup/",
+        accounts_api.AccountPasswordSetupView.as_view(),
+        name="account-password-setup",
+    ),
     path("college/departments/", access_api.DepartmentListView.as_view(), name="departments"),
     path(
         "college/departments/<int:pk>/",

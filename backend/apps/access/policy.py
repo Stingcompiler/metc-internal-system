@@ -145,3 +145,8 @@ def assignments_for(user: User) -> QuerySet[RoleAssignment]:
     if _oversees_access(user):
         return assignments
     return assignments.filter(Q(role__in=_managed_roles(user)) | Q(user=user))
+
+
+def can_browse_accounts(user: User) -> bool:
+    """Whoever prepares or decides grants needs to look people up by name."""
+    return _oversees_access(user) or bool(_managed_roles(user))
