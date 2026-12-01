@@ -88,3 +88,22 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def get_short_name(self) -> str:
         return self.full_name
+
+
+class LoginAttempt(models.Model):
+    """Every sign-in attempt, kept to lock an address out after repeated failures."""
+
+    email = models.CharField("البريد المُدخل", max_length=254)
+    succeeded = models.BooleanField("نجحت")
+    ip_address = models.GenericIPAddressField("عنوان الشبكة", null=True, blank=True)
+    at = models.DateTimeField("الوقت", default=timezone.now)
+
+    class Meta:
+        verbose_name = "محاولة دخول"
+        verbose_name_plural = "محاولات الدخول"
+        indexes: ClassVar = [
+            models.Index(fields=["email", "at"], name="identity_login_email_at_idx")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.email} · {'نجحت' if self.succeeded else 'فشلت'}"

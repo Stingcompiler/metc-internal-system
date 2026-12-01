@@ -6,7 +6,9 @@ takes effect on the very next command.
 
 from datetime import datetime
 
-from apps.access.models import OFFICE_MANAGER_FOR, Role, RoleAssignment
+from django.db.models import Q, QuerySet
+
+from apps.access.models import OFFICE_MANAGER_FOR, Role, RoleAssignment, RoleGrantRequest
 from apps.college.models import Department
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
@@ -83,3 +85,63 @@ def can_decide_grant(actor: User, role: str) -> bool:
 def can_revoke(actor: User, role: str) -> bool:
     """Removing access is always allowed to the administrator as well as to deciders."""
     return has_role(actor, Role.SYSTEM_ADMIN) or can_decide_grant(actor, role)
+
+
+def visible_departments(user: User) -> set[int] | None:
+    """Departments the user works in under any role.
+
+    None means every department: the user holds at least one role that covers
+    the college. An empty set means none, which is what a user without any
+    assignment gets.
+    """
+    if not user.is_active:
+        return set()
+    rows = list(
+        RoleAssignment.objects.active().filter(user=user).values_list("department_id", flat=True)
+    )
+    if not rows:
+        return set()
+    if any(department_id is None for department_id in rows):
+        return None
+    return {department_id for department_id in rows if department_id is not None}
+
+
+def departments_for(user: User) -> QuerySet[Department]:
+    """Active departments inside the user's scope. Use it instead of Department.objects."""
+    departments = Department.objects.filter(is_active=True)
+    scope = visible_departments(user)
+    return departments if scope is None else departments.filter(pk__in=scope)
+
+
+def _managed_roles(user: User) -> list[str]:
+    return [
+        staff_role
+        for staff_role, manager_role in OFFICE_MANAGER_FOR.items()
+        if has_role(user, manager_role)
+    ]
+
+
+def _oversees_access(user: User) -> bool:
+    return any(
+        has_role(user, role) for role in (Role.SYSTEM_ADMIN, Role.ROLE_APPROVER, Role.REVIEWER)
+    )
+
+
+def grant_requests_for(user: User) -> QuerySet[RoleGrantRequest]:
+    """Requests the user may see: all for overseers, own office for managers, own otherwise."""
+    requests = RoleGrantRequest.objects.select_related(
+        "target_user", "requested_by", "decided_by", "department"
+    )
+    if _oversees_access(user):
+        return requests
+    return requests.filter(
+        Q(role__in=_managed_roles(user)) | Q(target_user=user) | Q(requested_by=user)
+    )
+
+
+def assignments_for(user: User) -> QuerySet[RoleAssignment]:
+    """Assignments the user may see, by the same rule as grant requests."""
+    assignments = RoleAssignment.objects.select_related("user", "department", "revoked_by")
+    if _oversees_access(user):
+        return assignments
+    return assignments.filter(Q(role__in=_managed_roles(user)) | Q(user=user))

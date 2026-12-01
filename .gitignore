@@ -38,3 +38,6 @@ test-results/
 
 # Local agent settings (the launch file is shared, personal settings are not)
 .claude/settings.local.json
+
+# Scratch copy written by the contract check
+backend/.openapi-check.yaml

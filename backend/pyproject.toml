@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "METC internal system: registration, student finance, treasury and certificates"
 requires-python = ">=3.13"
 dependencies = [
+    "argon2-cffi>=25.1.0",
     "dj-database-url>=3.1.2",
     "django>=5.2,<5.3",
     "djangorestframework>=3.18.3",
+    "djangorestframework-simplejwt>=5.5.1",
+    "drf-spectacular>=0.30.0",
     "psycopg[binary]>=3.3.9",
 ]
 
