@@ -1,0 +1,89 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useLocation } from "react-router";
+
+import { ApiError } from "../api/client";
+import { t } from "../i18n";
+import { useSession } from "../session/SessionProvider";
+import { Alert } from "../ui/Alert";
+import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
+import { PageFrame } from "../ui/PageFrame";
+import { ServerStatus } from "../ui/ServerStatus";
+
+export function LoginPage() {
+  const { signIn } = useSession();
+  const location = useLocation();
+  const passwordSaved = (location.state as { passwordSaved?: boolean } | null)?.passwordSaved;
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [missing, setMissing] = useState<{ email?: boolean; password?: boolean }>({});
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const blanks = { email: !email.trim(), password: !password };
+    setMissing(blanks);
+    if (blanks.email || blanks.password) {
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
+    try {
+      await signIn(email.trim(), password);
+    } catch (error) {
+      setFailure(error instanceof ApiError ? error : new ApiError(0, {}));
+      setBusy(false);
+    }
+  }
+
+  const fieldError = (name: "email" | "password") =>
+    missing[name] ? t("field.required") : failure?.fieldErrors[name]?.[0];
+
+  return (
+    <PageFrame title={t("login.title")}>
+      {passwordSaved && !failure && <Alert tone="success">{t("login.passwordSaved")}</Alert>}
+      {failure && Object.keys(failure.fieldErrors).length === 0 && (
+        <Alert tone="danger">{failure.message}</Alert>
+      )}
+      <form
+        onSubmit={(event) => void submit(event)}
+        noValidate
+        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+      >
+        <Field
+          id="login-email"
+          label={t("login.email")}
+          type="email"
+          dir="ltr"
+          autoComplete="username"
+          inputMode="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={fieldError("email")}
+        />
+        <Field
+          id="login-password"
+          label={t("login.password")}
+          type="password"
+          dir="ltr"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={fieldError("password")}
+        />
+        <Button type="submit" busy={busy}>
+          {t("login.submit")}
+        </Button>
+      </form>
+      <Link to="/set-password" className="text-base text-link">
+        {t("login.setPasswordLink")}
+      </Link>
+      <div className="rounded-control border border-line bg-surface p-4">
+        <ServerStatus />
+      </div>
+    </PageFrame>
+  );
+}
