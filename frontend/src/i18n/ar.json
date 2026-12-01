@@ -1,0 +1,15 @@
+{
+  "app.name": "كلية الشرق الأوسط التكنولوجية",
+  "app.subtitle": "النظام الداخلي",
+  "server.title": "حالة الخادم",
+  "server.checking": "جارٍ التحقق",
+  "server.online": "متصل",
+  "server.offline": "غير متصل",
+  "server.offlineHint": "تعذّر الوصول إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.",
+  "server.retry": "إعادة المحاولة",
+  "theme.label": "وضع الواجهة",
+  "theme.system": "حسب الجهاز",
+  "theme.light": "فاتح",
+  "theme.dark": "داكن",
+  "theme.warm": "دافئ"
+}

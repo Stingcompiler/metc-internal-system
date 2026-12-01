@@ -35,3 +35,6 @@ test-results/
 .DS_Store
 .idea/
 .vscode/
+
+# Local agent settings (the launch file is shared, personal settings are not)
+.claude/settings.local.json

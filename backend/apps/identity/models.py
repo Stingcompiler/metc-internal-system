@@ -1,0 +1,90 @@
+"""Staff accounts.
+
+The custom user model is fixed before the first migration because changing
+AUTH_USER_MODEL later is costly. Roles, assignments and delegations build on it.
+"""
+
+from typing import Any, ClassVar
+
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
+from django.db import models
+from django.db.models.functions import Lower
+from django.utils import timezone
+
+
+class UserManager(BaseUserManager["User"]):
+    use_in_migrations = True
+
+    def _create(self, email: str, full_name: str, password: str | None, **extra: Any) -> "User":
+        if not email:
+            raise ValueError("An email address is required.")
+        if not full_name or not full_name.strip():
+            raise ValueError("The full name is required; it is printed on receipts.")
+        user = self.model(
+            email=self.normalize_email(email).lower(),
+            full_name=full_name.strip(),
+            **extra,
+        )
+        user.set_password(password)
+        user.full_clean(exclude=["password"])
+        user.save(using=self._db)
+        return user
+
+    def create_user(
+        self, email: str, full_name: str, password: str | None = None, **extra: Any
+    ) -> "User":
+        extra.setdefault("is_staff", False)
+        extra.setdefault("is_superuser", False)
+        return self._create(email, full_name, password, **extra)
+
+    def create_superuser(
+        self, email: str, full_name: str, password: str | None = None, **extra: Any
+    ) -> "User":
+        extra["is_staff"] = True
+        extra["is_superuser"] = True
+        return self._create(email, full_name, password, **extra)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    class Theme(models.TextChoices):
+        SYSTEM = "system", "حسب الجهاز"
+        LIGHT = "light", "فاتح"
+        DARK = "dark", "داكن"
+        WARM = "warm", "دافئ"
+
+    email = models.EmailField("البريد الإلكتروني", unique=True)
+    full_name = models.CharField("الاسم الكامل", max_length=150)
+    is_active = models.BooleanField("نشط", default=True)
+    is_staff = models.BooleanField("دخول لوحة الإدارة التقنية", default=False)
+    ui_theme = models.CharField(
+        "وضع الواجهة", max_length=10, choices=Theme.choices, default=Theme.SYSTEM
+    )
+    date_joined = models.DateTimeField("تاريخ الإنشاء", default=timezone.now)
+
+    objects: ClassVar[UserManager] = UserManager()
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS: ClassVar[list[str]] = ["full_name"]
+
+    class Meta:
+        verbose_name = "مستخدم"
+        verbose_name_plural = "المستخدمون"
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=~models.Q(full_name=""), name="identity_user_full_name_not_blank"
+            ),
+            # The unique index on email is case-sensitive, so the stored form is always lowercase.
+            models.CheckConstraint(
+                condition=models.Q(email=Lower("email")), name="identity_user_email_lowercase"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.full_name
+
+    def get_full_name(self) -> str:
+        return self.full_name
+
+    def get_short_name(self) -> str:
+        return self.full_name
