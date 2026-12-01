@@ -1,0 +1,102 @@
+/*
+ * Design tokens. The only place colours are written.
+ * Three themes share one set of names; components never know which theme is active.
+ * Values and their computed contrast are documented in docs/02-design-system.md.
+ */
+
+:root,
+[data-theme="light"] {
+  --canvas: #f3f5f6;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --ink: #162f48;
+  --heading: #102d56;
+  --muted: #566679;
+  --line: #d8dfe4;
+  --field-border: #8696a6;
+  --primary: #115098;
+  --on-primary: #ffffff;
+  --link: #1749ae;
+  --focus: #2f74b5;
+  --sidebar: #102d4c;
+  --sidebar-text: #dbe6f1;
+  --sidebar-active: #20496e;
+  --on-sidebar-active: #ffffff;
+  --accent: #65c8bb;
+  --danger-solid: #b42318;
+  --on-danger-solid: #ffffff;
+  --success-text: #116455;
+  --success-bg: #e7f2f0;
+  --info-text: #375a7a;
+  --info-bg: #e9eff7;
+  --warning-text: #7a4a00;
+  --warning-bg: #fdf1d8;
+  --danger-text: #9b1c1c;
+  --danger-bg: #fdecec;
+  --neutral-text: #566679;
+  --neutral-bg: #eef1f3;
+}
+
+[data-theme="dark"] {
+  --canvas: #0f1a26;
+  --surface: #16263a;
+  --surface-raised: #1d3149;
+  --ink: #e6edf3;
+  --heading: #f2f6fa;
+  --muted: #a3b3c4;
+  --line: #2a3d52;
+  --field-border: #6f8296;
+  --primary: #2f74b5;
+  --on-primary: #ffffff;
+  --link: #8dbbf0;
+  --focus: #8dbbf0;
+  --sidebar: #0b141e;
+  --sidebar-text: #c8d7e5;
+  --sidebar-active: #1d3149;
+  --on-sidebar-active: #ffffff;
+  --accent: #65c8bb;
+  --danger-solid: #c8372b;
+  --on-danger-solid: #ffffff;
+  --success-text: #7fd6c2;
+  --success-bg: #12332e;
+  --info-text: #a9c7e8;
+  --info-bg: #1b3350;
+  --warning-text: #f0c674;
+  --warning-bg: #3a2c0d;
+  --danger-text: #f5a3a3;
+  --danger-bg: #3d1717;
+  --neutral-text: #b3c0cc;
+  --neutral-bg: #223040;
+}
+
+[data-theme="warm"] {
+  --canvas: #f6f1e7;
+  --surface: #fffaf0;
+  --surface-raised: #fffdf7;
+  --ink: #2d2a26;
+  --heading: #102d56;
+  --muted: #6b6257;
+  --line: #e3dac9;
+  --field-border: #8a7d6b;
+  --primary: #115098;
+  --on-primary: #ffffff;
+  --link: #1749ae;
+  --focus: #2f74b5;
+  --sidebar: #102d4c;
+  --sidebar-text: #dbe6f1;
+  --sidebar-active: #20496e;
+  --on-sidebar-active: #ffffff;
+  --accent: #65c8bb;
+  --danger-solid: #b42318;
+  --on-danger-solid: #ffffff;
+  --success-text: #116455;
+  --success-bg: #e3eedd;
+  --info-text: #375a7a;
+  --info-bg: #e6ebee;
+  --warning-text: #7a4a00;
+  --warning-bg: #f9e9c8;
+  --danger-text: #9b1c1c;
+  --danger-bg: #f8e3df;
+  --neutral-text: #6b6257;
+  --neutral-bg: #ece5d8;
+}
