@@ -91,6 +91,10 @@ REST_FRAMEWORK = {
     "COERCE_DECIMAL_TO_STRING": True,
 }
 
+# The deploy script and the reverse proxy probe health over plain HTTP on the
+# server itself, so this one path is not redirected to HTTPS.
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/$"]
+
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
