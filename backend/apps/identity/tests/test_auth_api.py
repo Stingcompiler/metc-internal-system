@@ -5,7 +5,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.identity.models import LoginAttempt, User
+from apps.identity.models import LoginAttempt, RotatedRefreshToken, User
 from conftest import ClientFor, MakeUser
 
 LOGIN = "/api/v1/auth/login/"
@@ -136,12 +136,99 @@ def test_refresh_replaces_the_cookie_and_the_old_one_stops_working(
     bearer(api, refreshed.json()["access"])
     assert api.get(ME).status_code == 200
 
+    # Once the short grace for a lost response is over, the used cookie is dead.
+    RotatedRefreshToken.objects.update(rotated_at=timezone.now() - timedelta(seconds=31))
     replay = APIClient()
     replay.cookies["metc_refresh"] = old_cookie
     replayed = replay.post(REFRESH, headers=SAME_SITE)
     assert replayed.status_code == 401
     assert replayed.json()["code"] == "SESSION_EXPIRED"
     assert replayed.cookies["metc_refresh"].value == "", "A dead cookie is removed."
+
+
+@pytest.mark.django_db
+def test_a_refresh_whose_response_was_lost_can_be_repeated_shortly_after(
+    api: APIClient, amna: User
+) -> None:
+    """The server exchanged the token but the new cookie never reached the browser."""
+    held_by_browser = sign_in(api).cookies["metc_refresh"].value
+    lost = APIClient()
+    lost.cookies["metc_refresh"] = held_by_browser
+    assert lost.post(REFRESH, headers=SAME_SITE).status_code == 200  # response dropped
+
+    retry = APIClient()
+    retry.cookies["metc_refresh"] = held_by_browser
+    recovered = retry.post(REFRESH, headers=SAME_SITE)
+
+    assert recovered.status_code == 200
+    retry.credentials(HTTP_AUTHORIZATION=f"Bearer {recovered.json()['access']}")
+    assert retry.get(ME).status_code == 200
+    # The session then continues normally on the cookie that did arrive.
+    assert retry.post(REFRESH, headers=SAME_SITE).status_code == 200
+
+
+@pytest.mark.django_db
+def test_signing_out_ends_the_grace_for_a_used_cookie(api: APIClient, amna: User) -> None:
+    used = sign_in(api).cookies["metc_refresh"].value
+    assert api.post(REFRESH, headers=SAME_SITE).status_code == 200
+
+    assert api.post(LOGOUT, headers=SAME_SITE).status_code == 204
+
+    replay = APIClient()
+    replay.cookies["metc_refresh"] = used
+    assert replay.post(REFRESH, headers=SAME_SITE).status_code == 401
+
+
+@pytest.mark.django_db
+def test_the_grace_does_not_outlive_a_password_change_or_a_deactivation(
+    api: APIClient, amna: User
+) -> None:
+    used = sign_in(api).cookies["metc_refresh"].value
+    assert api.post(REFRESH, headers=SAME_SITE).status_code == 200
+
+    amna.set_password("a-different-passphrase")
+    amna.save(update_fields=["password"])
+    replay = APIClient()
+    replay.cookies["metc_refresh"] = used
+    assert replay.post(REFRESH, headers=SAME_SITE).status_code == 401
+
+    amna.is_active = False
+    amna.save(update_fields=["is_active"])
+    assert replay.post(REFRESH, headers=SAME_SITE).status_code == 401
+
+
+@pytest.mark.django_db
+def test_a_cookie_ended_by_sign_out_gets_no_grace(api: APIClient, amna: User) -> None:
+    cookie = sign_in(api).cookies["metc_refresh"].value
+    assert api.post(LOGOUT, headers=SAME_SITE).status_code == 204
+
+    replay = APIClient()
+    replay.cookies["metc_refresh"] = cookie
+    assert replay.post(REFRESH, headers=SAME_SITE).status_code == 401
+
+
+@pytest.mark.django_db
+def test_an_access_token_is_never_accepted_in_place_of_the_refresh_cookie(
+    api: APIClient, amna: User
+) -> None:
+    access = sign_in(api).json()["access"]
+
+    impostor = APIClient()
+    impostor.cookies["metc_refresh"] = access
+
+    assert impostor.post(REFRESH, headers=SAME_SITE).status_code == 401
+
+
+@pytest.mark.django_db
+@override_settings(REFRESH_REUSE_GRACE_SECONDS=0)
+def test_the_grace_can_be_turned_off(api: APIClient, amna: User) -> None:
+    used = sign_in(api).cookies["metc_refresh"].value
+    assert api.post(REFRESH, headers=SAME_SITE).status_code == 200
+    RotatedRefreshToken.objects.update(rotated_at=timezone.now() - timedelta(seconds=1))
+
+    replay = APIClient()
+    replay.cookies["metc_refresh"] = used
+    assert replay.post(REFRESH, headers=SAME_SITE).status_code == 401
 
 
 @pytest.mark.django_db
