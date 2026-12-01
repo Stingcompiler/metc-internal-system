@@ -25,6 +25,6 @@
 cd backend && uv run python manage.py bootstrap_access --admin-email <بريد> --admin-name "<اسم>" --approver-email <بريد> --approver-name "<اسم>"
 ```
 
-ثم يضع كلٌّ منهما كلمة مروره بـ`uv run python manage.py changepassword <بريده>`.
+حسابا البداية يضع كلٌّ منهما كلمة مروره مرة واحدة بـ`uv run python manage.py changepassword <بريده>`. كل حساب بعدهما ينشئه مدير النظام من داخل النظام ويُصدر له رمزاً يختار به الموظف كلمة مروره.
 
 قاعدة البيانات تُحدَّد بالمتغير `DATABASE_URL`، وافتراضها محلياً `postgres:///metc_dev`.

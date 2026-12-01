@@ -71,7 +71,7 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
-def _session_response(user: User, refresh: RefreshToken) -> Response:
+def session_response(user: User, refresh: RefreshToken) -> Response:
     response = Response({"access": str(refresh.access_token), "user": AccountSerializer(user).data})
     _set_refresh_cookie(response, refresh)
     return response
@@ -107,7 +107,7 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
             request=request._request,
         )
-        return _session_response(user, refresh)
+        return session_response(user, refresh)
 
 
 class RefreshView(APIView):
@@ -132,7 +132,7 @@ class RefreshView(APIView):
             )
             _clear_refresh_cookie(response)
             return response
-        return _session_response(user, refresh)
+        return session_response(user, refresh)
 
 
 class LogoutView(APIView):

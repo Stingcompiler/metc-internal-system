@@ -1,0 +1,183 @@
+"""Commands for the life of a staff account: creation, suspension, and the password.
+
+No one sets another person's password. The administrator issues a one-time
+code; the employee uses it to choose their own. The code is never stored or
+written to the audit log.
+"""
+
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from apps.access import policy
+from apps.access.models import Role, RoleAssignment
+from apps.access.services import ESSENTIAL_ROLES
+from apps.audit.services import record
+from apps.identity.models import User
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed, Unauthenticated
+
+
+def _require_admin(actor: User) -> None:
+    if not actor.is_active or not policy.has_role(actor, Role.SYSTEM_ADMIN):
+        raise NotAllowed("ADMIN_REQUIRED", "إدارة الحسابات لمدير النظام.")
+
+
+def _lock_account(user_id: int) -> User:
+    try:
+        return User.objects.select_for_update().get(pk=user_id)
+    except User.DoesNotExist:
+        raise InvalidState("ACCOUNT_NOT_FOUND", "الحساب غير موجود.") from None
+
+
+def _checked_password(password: str, user: User) -> str:
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        raise InvalidInput(
+            "WEAK_PASSWORD", " ".join(str(message) for message in error.messages)
+        ) from None
+    return password
+
+
+@transaction.atomic
+def create_account(*, actor: User, email: str, full_name: str) -> User:
+    _require_admin(actor)
+    email = email.strip().lower()
+    if User.objects.filter(email=email).exists():
+        raise Conflict("EMAIL_TAKEN", "يوجد حساب بهذا البريد.")
+    try:
+        # No password: the employee chooses one with a setup code.
+        user = User.objects.create_user(email=email, full_name=full_name, password=None)
+    except ValueError:
+        raise InvalidInput("FULL_NAME_REQUIRED", "اكتب الاسم الكامل للموظف.") from None
+    except ValidationError as error:
+        raise InvalidInput(
+            "INVALID_ACCOUNT", " ".join(str(message) for message in error.messages)
+        ) from None
+    record(
+        actor=actor,
+        action="access.account_created",
+        target=user,
+        summary=f"إنشاء حساب {user.full_name}",
+        data={"email": email},
+    )
+    return user
+
+
+@transaction.atomic
+def deactivate_account(*, actor: User, user_id: int, reason: str) -> User:
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب تعطيل الحساب.")
+    _require_admin(actor)
+    if actor.pk == user_id:
+        raise NotAllowed("SELF_DEACTIVATION", "لا تعطّل حسابك بنفسك. يعطّله مدير نظام آخر.")
+    user = _lock_account(user_id)
+    if not user.is_active:
+        raise InvalidState("ACCOUNT_ALREADY_INACTIVE", "الحساب معطَّل من قبل.")
+
+    for role in ESSENTIAL_ROLES:
+        holders = list(
+            RoleAssignment.objects.select_for_update()
+            .filter(role=role, revoked_at__isnull=True)
+            .values_list("pk", flat=True)
+        )
+        active = RoleAssignment.objects.active().filter(pk__in=holders)
+        if active.filter(user=user).exists() and not active.exclude(user=user).exists():
+            raise Conflict(
+                "LAST_ESSENTIAL_HOLDER",
+                f"هذا آخر حساب نشط بدور «{Role(role).label}». امنح الدور لشخص آخر أولاً.",
+                role=role,
+            )
+
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    record(
+        actor=actor,
+        action="access.account_deactivated",
+        target=user,
+        summary=f"تعطيل حساب {user.full_name}",
+        data={"reason": reason},
+    )
+    return user
+
+
+@transaction.atomic
+def activate_account(*, actor: User, user_id: int) -> User:
+    _require_admin(actor)
+    user = _lock_account(user_id)
+    if user.is_active:
+        raise InvalidState("ACCOUNT_ALREADY_ACTIVE", "الحساب نشط.")
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    record(
+        actor=actor,
+        action="access.account_activated",
+        target=user,
+        summary=f"إعادة تفعيل حساب {user.full_name}",
+    )
+    return user
+
+
+@transaction.atomic
+def issue_password_setup_code(*, actor: User, user_id: int) -> str:
+    """A one-time code the employee uses to choose a password. Valid for a limited time."""
+    _require_admin(actor)
+    if actor.pk == user_id:
+        raise NotAllowed("SELF_PASSWORD_SETUP", "لا تُصدر رمزاً لنفسك. غيّر كلمة مرورك من حسابك.")
+    user = _lock_account(user_id)
+    if not user.is_active:
+        raise InvalidState("ACCOUNT_INACTIVE", "الحساب معطَّل. فعّله أولاً.")
+    code = default_token_generator.make_token(user)
+    record(
+        actor=actor,
+        action="access.password_setup_issued",
+        target=user,
+        summary=f"إصدار رمز وضع كلمة المرور للموظف {user.full_name}",
+    )
+    return code
+
+
+def _invalid_code() -> Unauthenticated:
+    return Unauthenticated(
+        "INVALID_SETUP_CODE", "الرمز غير صحيح أو انتهت صلاحيته. اطلب رمزاً جديداً من مدير النظام."
+    )
+
+
+@transaction.atomic
+def set_password_with_code(*, email: str, code: str, password: str) -> User:
+    """Choose a password with a setup code. The code stops working once used."""
+    user = User.objects.select_for_update().filter(email=email.strip().lower()).first()
+    if user is None or not user.is_active:
+        raise _invalid_code()
+    if not default_token_generator.check_token(user, code):
+        raise _invalid_code()
+    user.set_password(_checked_password(password, user))
+    user.save(update_fields=["password"])
+    record(
+        actor=user,
+        action="access.password_set_with_code",
+        target=user,
+        summary=f"وضع {user.full_name} كلمة مروره برمز",
+    )
+    return user
+
+
+@transaction.atomic
+def change_own_password(*, actor: User, current_password: str, new_password: str) -> User:
+    """Change one's own password. Every session opened before the change ends."""
+    user = _lock_account(actor.pk)
+    if not user.is_active or not user.check_password(current_password):
+        raise NotAllowed("WRONG_CURRENT_PASSWORD", "كلمة المرور الحالية غير صحيحة.")
+    if current_password == new_password:
+        raise InvalidInput("SAME_PASSWORD", "اختر كلمة مرور مختلفة عن الحالية.")
+    user.set_password(_checked_password(new_password, user))
+    user.save(update_fields=["password"])
+    record(
+        actor=user,
+        action="access.password_changed",
+        target=user,
+        summary=f"غيّر {user.full_name} كلمة مروره",
+    )
+    return user
