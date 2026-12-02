@@ -326,6 +326,13 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "enrollment-graduate",
+        "POST",
+        "توثيق تخرج الطالب من آخر فصل في برنامجه بمرجع أكاديمي معتمد",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "decision-cancel",
         "POST",
         "إلغاء طلب بانتظار السداد مع إذنه وما أنشأه",

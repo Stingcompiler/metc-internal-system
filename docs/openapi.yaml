@@ -3069,6 +3069,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/graduate/:
+    post:
+      operationId: enrollment_graduate
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Return'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/registrations/:
     post:
       operationId: enrollments_register_for_term
@@ -4592,12 +4648,14 @@ components:
       - unfreeze
       - withdrawal
       - return
+      - graduation
       type: string
       description: |-
         * `freeze` - تجميد
         * `unfreeze` - فك التجميد
         * `withdrawal` - انسحاب
         * `return` - عودة بعد الانسحاب
+        * `graduation` - تخرج
     DecisionPermit:
       type: object
       properties:

@@ -760,6 +760,7 @@ _STATUS_AFTER = {
     StatusDecision.Kind.UNFREEZE: Enrollment.Admin.ACTIVE,
     StatusDecision.Kind.WITHDRAWAL: Enrollment.Admin.WITHDRAWN,
     StatusDecision.Kind.RETURN: Enrollment.Admin.ACTIVE,
+    StatusDecision.Kind.GRADUATION: Enrollment.Admin.GRADUATED,
 }
 
 
@@ -914,6 +915,99 @@ def unfreeze(*, actor: User, enrollment_id: int, reason: str, reference: str) ->
         reference=reference,
         kind=StatusDecision.Kind.UNFREEZE,
     )
+
+
+@transaction.atomic
+def graduate(*, actor: User, enrollment_id: int, reason: str, reference: str) -> StatusDecision:
+    """Document a student's graduation on an approved academic reference.
+
+    The student is active and registered last in the last semester of the
+    program. Graduation stops what comes after: no promotion, no new term and
+    so no new charges, no batch permit. It lifts nothing: what the graduate
+    owes stays owed, and is paid on an individual permit. It writes no
+    financial document, so it takes no attempt key: sent twice, the second
+    arrival finds the student graduated and is refused.
+    """
+    writable = enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب التخرج.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار التخرج الأكاديمي المعتمد.")
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",))
+            .select_related("student", "program")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، والتخرج للطالب النشط.",
+            admin_status=enrollment.admin_status,
+        )
+    pending = pending_decision(enrollment)
+    if pending is not None:
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. يُبت فيه أولاً.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
+    last_semester = enrollment.program.last_semester_no
+    latest = (
+        TermRegistration.objects.filter(enrollment=enrollment)
+        .select_related("term__year")
+        .order_by("-term__year__start_year", "-term__half")
+        .first()
+    )
+    if latest is None or latest.semester_no != last_semester:
+        where = f"في الفصل {latest.semester_no}" if latest else "لا قيد له في أي فصل"
+        raise InvalidState(
+            "NOT_LAST_SEMESTER",
+            f"التخرج من آخر فصل في البرنامج ({last_semester})، والطالب {where}.",
+            last_semester_no=last_semester,
+            semester_no=latest.semester_no if latest else None,
+        )
+    if latest.term.half == Term.Half.FIRST:
+        # The first term's registration raised the second term's shares, which a
+        # graduate would never study. Lifting or keeping them waits on the
+        # college's policy on program length; no program ends on an odd semester now.
+        raise InvalidState(
+            "FIRST_TERM_GRADUATION",
+            "آخر قيد للطالب في الفصل الأول، وقد فُرضت معه رسوم الفصل الثاني. "
+            "التخرج من الفصل الأول ينتظر قرار الكلية في مدة البرامج.",
+            term_id=latest.term_id,
+        )
+    decision = decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.GRADUATION,
+        reason=reason,
+        reference=reference,
+        term=latest.term,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.graduate",
+        summary=(
+            f"وثّق تخرج الطالب {student.name_ar} ({student.system_no}) في "
+            f"{latest.term.get_half_display()} من العام {latest.term.year.name}: {reason} "
+            f"(المرجع {reference})"
+        ),
+        target=decision,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": latest.term_id,
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return decision
 
 
 _BACK_FROM = {

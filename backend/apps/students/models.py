@@ -397,7 +397,8 @@ class StatusDecision(models.Model):
     A voluntary withdrawal (and later a freeze) is requested, then paid for,
     then approved: the request issues a permit, and collecting it approves the
     decision. A withdrawal on death or dropout is recorded on its reference and
-    approved at once. A return is approved at once. A decision is never removed,
+    approved at once. A return is approved at once, and so is a graduation, on
+    its academic reference and in the last term studied. A decision is never removed,
     and once approved or cancelled it never changes (migration 0008).
     """
 
@@ -406,6 +407,7 @@ class StatusDecision(models.Model):
         UNFREEZE = "unfreeze", "فك التجميد"
         WITHDRAWAL = "withdrawal", "انسحاب"
         RETURN = "return", "عودة بعد الانسحاب"
+        GRADUATION = "graduation", "تخرج"
 
     class Cause(models.TextChoices):
         NONE = "", "—"
@@ -496,6 +498,13 @@ class StatusDecision(models.Model):
                     | (Q(kind="freeze") & Q(term__isnull=False, timing__in=["before", "after"]))
                 ),
                 name="students_decision_paid_kinds_have_term_and_timing",
+            ),
+            # A graduation is documented on an academic reference, in the term it
+            # closes, and approved at once (migration 0009).
+            models.CheckConstraint(
+                condition=~Q(kind="graduation")
+                | (~Q(reference="") & Q(term__isnull=False, state="approved")),
+                name="students_decision_graduation_on_reference",
             ),
             # Only what is paid for waits for payment.
             models.CheckConstraint(
