@@ -151,3 +151,28 @@ class MoneyField(serializers.DecimalField):
             self.fail("not_plain")
         value: Decimal = super().to_internal_value(data.strip())
         return value
+
+
+_PLAIN_PERCENT = re.compile(r"[0-9]{1,3}(\.[0-9]{1,2})?")
+
+
+class PercentField(serializers.DecimalField):
+    """A percent, as text both ways like an amount: "12.50" is twelve and a half percent."""
+
+    default_error_messages = {  # noqa: RUF012 - the name and shape are DRF's
+        "not_text": 'اكتب النسبة نصاً بين علامتي تنصيص، مثل "25".',
+        "not_plain": "اكتب النسبة بأرقام وخانتين عشريتين على الأكثر، مثل 12.50.",
+    }
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("max_digits", 5)
+        kwargs.setdefault("decimal_places", 2)
+        super().__init__(coerce_to_string=True, **kwargs)
+
+    def to_internal_value(self, data: Any) -> Decimal:
+        if not isinstance(data, str):
+            self.fail("not_text")
+        if not _PLAIN_PERCENT.fullmatch(data.strip()):
+            self.fail("not_plain")
+        value: Decimal = super().to_internal_value(data.strip())
+        return value

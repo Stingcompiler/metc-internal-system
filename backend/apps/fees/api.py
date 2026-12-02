@@ -15,10 +15,10 @@ from rest_framework.views import APIView
 
 from apps.college.models import Term
 from apps.fees import services
-from apps.fees.models import Charge
-from apps.identity.api import current_user
+from apps.fees.models import Charge, Discount
+from apps.identity.api import UserBriefSerializer, current_user
 from apps.identity.models import User
-from apps.kernel.api import ErrorSerializer, MoneyField
+from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.students.models import LAST_SEMESTER, Enrollment, Student, TermRegistration
 
 ERRORS = {
@@ -65,6 +65,16 @@ class RegistrationSerializer(serializers.ModelSerializer[TermRegistration]):
         )
 
 
+class DiscountSerializer(serializers.ModelSerializer[Discount]):
+    percent = PercentField(read_only=True)
+    amount = MoneyField(read_only=True)
+    decided_by = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = Discount
+        fields = ("id", "percent", "amount", "reason", "decided_by", "decided_at")
+
+
 class ChargeSerializer(serializers.ModelSerializer[Charge]):
     fee_label = serializers.CharField(source="get_fee_type_display", read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
@@ -73,6 +83,9 @@ class ChargeSerializer(serializers.ModelSerializer[Charge]):
     net = MoneyField(read_only=True)
     paid = MoneyField(read_only=True)
     remaining = MoneyField(read_only=True)
+    discount_given = DiscountSerializer(
+        read_only=True, allow_null=True, help_text="التخفيض الذي أنقص البند، إن وُجد."
+    )
 
     class Meta:
         model = Charge
@@ -83,6 +96,7 @@ class ChargeSerializer(serializers.ModelSerializer[Charge]):
             "currency",
             "original",
             "discount",
+            "discount_given",
             "net",
             "paid",
             "remaining",
@@ -123,6 +137,15 @@ class RegisterSerializer(serializers.Serializer[Any]):
     )
 
 
+class DiscountRequestSerializer(serializers.Serializer[Any]):
+    percent = PercentField(help_text="نسبة من دراسة الفصل، ضمن سقف تفويضك.")
+    reason = serializers.CharField(max_length=300)
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُخفَّض البند مرتين.",
+    )
+
+
 def _statement(user: User, enrollment_id: int) -> dict[str, Any]:
     try:
         return dict(StatementSerializer(services.statement(user, enrollment_id)).data)
@@ -153,3 +176,20 @@ class EnrollmentStatementView(APIView):
     )
     def get(self, request: Request, pk: int) -> Response:
         return Response(_statement(current_user(request), pk))
+
+
+class ChargeDiscountView(APIView):
+    @extend_schema(
+        operation_id="charges_discount",
+        request=DiscountRequestSerializer,
+        responses={201: StatementSerializer, **ERRORS},
+        description="يخفّض دراسة فصل بتفويض نافذ، ويرد كشف الالتحاق بعد التخفيض.",
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = DiscountRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = current_user(request)
+        discount = services.discount_tuition(actor=user, charge_id=pk, **serializer.validated_data)
+        return Response(
+            _statement(user, discount.charge.enrollment_id), status=status.HTTP_201_CREATED
+        )

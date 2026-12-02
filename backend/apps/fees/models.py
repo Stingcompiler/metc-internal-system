@@ -101,3 +101,57 @@ class Charge(models.Model):
     @property
     def remaining(self) -> Decimal:
         return self.net - self.paid
+
+    @property
+    def discount_given(self) -> "Discount | None":
+        """The discount that reduced this charge, if any."""
+        try:
+            return self.discount_record
+        except Discount.DoesNotExist:
+            return None
+
+
+class Discount(models.Model):
+    """A registrar's reduction of one term's tuition, under a delegation from academic affairs.
+
+    The charge carries the amount in `discount`, and the database keeps the two
+    equal (migration 0002). A discount is never changed or removed.
+    """
+
+    charge = models.OneToOneField(
+        Charge,
+        verbose_name="البند",
+        on_delete=models.PROTECT,
+        related_name="discount_record",
+    )
+    percent = models.DecimalField("النسبة (٪)", max_digits=5, decimal_places=2)
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    delegation = models.ForeignKey(
+        "access.DiscountDelegation",
+        verbose_name="التفويض",
+        on_delete=models.PROTECT,
+        related_name="discounts",
+    )
+    reason = models.CharField("السبب", max_length=300)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="قرّره",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField("وقت القرار", default=timezone.now)
+
+    class Meta:
+        verbose_name = "تخفيض"
+        verbose_name_plural = "التخفيضات"
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(percent__gt=0) & Q(percent__lte=100),
+                name="fees_discount_is_a_percent",
+            ),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="fees_discount_amount_positive"),
+            models.CheckConstraint(condition=~Q(reason=""), name="fees_discount_has_reason"),
+        ]
+
+    def __str__(self) -> str:
+        return f"تخفيض {self.percent}٪ · {self.charge}"

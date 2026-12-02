@@ -118,12 +118,27 @@ api_v1 = [
     path("permits/<int:pk>/cancel/", permits_api.PermitCancelView.as_view(), name="permit-cancel"),
     path("payments/receipts/", payments_api.ReceiptListCreateView.as_view(), name="receipts"),
     path("payments/receipts/<int:pk>/", payments_api.ReceiptDetailView.as_view(), name="receipt"),
+    path(
+        "fees/charges/<int:pk>/discount/",
+        fees_api.ChargeDiscountView.as_view(),
+        name="charge-discount",
+    ),
     path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),
     path(
         "access/assignments/<int:pk>/revoke/",
         access_api.AssignmentRevokeView.as_view(),
         name="assignment-revoke",
+    ),
+    path(
+        "access/discount-delegations/",
+        access_api.DelegationListCreateView.as_view(),
+        name="discount-delegations",
+    ),
+    path(
+        "access/discount-delegations/<int:pk>/revoke/",
+        access_api.DelegationRevokeView.as_view(),
+        name="discount-delegation-revoke",
     ),
     path(
         "access/grant-requests/",

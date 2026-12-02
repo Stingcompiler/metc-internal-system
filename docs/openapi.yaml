@@ -96,6 +96,152 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/access/discount-delegations/:
+    get:
+      operationId: discount_delegations_list
+      description: Academic affairs and the chief registrar see every delegation;
+        a registrar sees own.
+      parameters:
+      - in: query
+        name: in_force
+        schema:
+          type: boolean
+        description: النافذة اليوم فقط
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: registrar
+        schema:
+          type: integer
+        description: تفويضات مسجل بعينه
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDelegationList'
+          description: ''
+    post:
+      operationId: discount_delegations_create
+      description: Academic affairs and the chief registrar see every delegation;
+        a registrar sees own.
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delegation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/access/discount-delegations/{id}/revoke/:
+    post:
+      operationId: discount_delegations_revoke
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Revoke'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delegation'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/access/grant-requests/:
     get:
       operationId: grant_requests_list
@@ -1030,6 +1176,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/fees/charges/{id}/discount/:
+    post:
+      operationId: charges_discount
+      description: يخفّض دراسة فصل بتفويض نافذ، ويرد كشف الالتحاق بعد التخفيض.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - fees
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscountRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
           description: ''
         '400':
           content:
@@ -2841,6 +3044,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        discount_given:
+          allOf:
+          - $ref: '#/components/schemas/Discount'
+          readOnly: true
+          nullable: true
+          description: التخفيض الذي أنقص البند، إن وُجد.
         net:
           type: string
           format: decimal
@@ -2859,6 +3068,7 @@ components:
       required:
       - currency
       - discount
+      - discount_given
       - fee_label
       - fee_type
       - id
@@ -2997,6 +3207,98 @@ components:
         * `bachelor` - بكالوريوس
         * `higher_diploma` - دبلوم عالٍ
         * `master` - ماجستير
+    Delegation:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        registrar:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        max_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        valid_from:
+          type: string
+          format: date
+          title: يسري من
+        valid_to:
+          type: string
+          format: date
+          title: يسري حتى
+          description: آخر يوم يُمنح فيه تخفيض بهذا التفويض.
+        reference:
+          type: string
+          title: مرجع القرار
+          maxLength: 200
+        granted_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        granted_at:
+          type: string
+          format: date-time
+          title: وقت المنح
+        in_force:
+          type: boolean
+          readOnly: true
+          description: غير مسحوب، واليوم داخل مدته.
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: سُحب في
+        revoked_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        revoke_reason:
+          type: string
+          title: سبب السحب
+          maxLength: 300
+      required:
+      - granted_by
+      - id
+      - in_force
+      - max_percent
+      - reference
+      - registrar
+      - revoked_by
+      - valid_from
+      - valid_to
+    DelegationCreate:
+      type: object
+      properties:
+        registrar_id:
+          type: integer
+          minimum: 1
+        max_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          description: أعلى نسبة يخفّضها المسجل من دراسة فصل.
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+          description: آخر يوم يُمنح فيه تخفيض بهذا التفويض.
+        reference:
+          type: string
+          description: مرجع قرار الشؤون العلمية.
+          maxLength: 200
+      required:
+      - max_percent
+      - reference
+      - registrar_id
+      - valid_from
+      - valid_to
     Department:
       type: object
       properties:
@@ -3024,6 +3326,60 @@ components:
       description: |-
         * `in` - دخول
         * `out` - خروج
+    Discount:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        reason:
+          type: string
+          title: السبب
+          maxLength: 300
+        decided_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          title: وقت القرار
+      required:
+      - amount
+      - decided_by
+      - id
+      - percent
+      - reason
+    DiscountRequest:
+      type: object
+      properties:
+        percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          description: نسبة من دراسة الفصل، ضمن سقف تفويضك.
+        reason:
+          type: string
+          maxLength: 300
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُخفَّض البند مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - percent
+      - reason
     DocsStatus:
       type: object
       properties:
@@ -3579,6 +3935,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CashSession'
+    PaginatedDelegationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Delegation'
     PaginatedGrantRequestList:
       type: object
       required:
