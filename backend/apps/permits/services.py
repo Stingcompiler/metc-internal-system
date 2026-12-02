@@ -906,6 +906,19 @@ def request_freeze(
             "NOT_REGISTERED_IN_TERM",
             "الطالب غير مقيَّد في هذا الفصل. يُطلب التجميد في فصل مقيَّد فيه.",
         )
+    latest = (
+        TermRegistration.objects.filter(enrollment=enrollment)
+        .select_related("term__year")
+        .order_by("-term__year__start_year", "-term__half")
+        .first()
+    )
+    if latest is not None and latest.term_id != term.pk:
+        raise InvalidState(
+            "NOT_LATEST_TERM",
+            f"آخر قيد للطالب في {latest.term.get_half_display()} من العام "
+            f"{latest.term.year.name}، فيُطلب التجميد فيه.",
+            term_id=latest.term_id,
+        )
     _refuse_pending(enrollment)
     _refuse_open_permit(enrollment, today)
     _check_expiry(expires_on)

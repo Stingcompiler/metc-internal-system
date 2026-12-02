@@ -530,3 +530,17 @@ def test_the_api_asks_for_a_freeze_and_lifts_it(
     assert (lifted.json()["kind"], lifted.json()["state"]) == ("unfreeze", "approved")
     again = client.post(f"{base}/unfreeze/", {"reason": "عاد", "reference": "ق ١"}, format="json")
     assert (again.status_code, again.json()["code"]) == (409, "NOT_FROZEN")
+
+
+@pytest.mark.django_db
+def test_a_freeze_is_asked_in_the_students_latest_term(
+    registrar: User, registered: Enrollment, ahead: Term, second_term: Term
+) -> None:
+    fees.register_for_term(
+        actor=registrar, enrollment_id=registered.pk, term_id=second_term.pk, semester_no=2
+    )
+
+    # Moved on to the second term, the student freezes there, not in the first.
+    assert refusal(lambda: freeze(registrar, registered, ahead)) == "NOT_LATEST_TERM"
+    assert not StatusDecision.objects.exists()
+    assert freeze(registrar, registered, starts(second_term, 10)).term_id == second_term.pk
