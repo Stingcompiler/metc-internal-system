@@ -18,7 +18,10 @@ def test_me_lists_what_the_interface_may_offer(
     client_for: ClientFor, make_user: MakeUser, assign: Assign
 ) -> None:
     admin, approver, chief, clerk, teller, nobody = (make_user() for _ in range(6))
+    cashier, finance = make_user(), make_user()
     assign(admin, Role.SYSTEM_ADMIN)
+    assign(cashier, Role.TREASURY_OPERATOR)
+    assign(finance, Role.FINANCE_MANAGER)
     assign(approver, Role.ROLE_APPROVER)
     assign(chief, Role.CHIEF_REGISTRAR)
     assign(clerk, Role.REGISTRAR)
@@ -44,7 +47,17 @@ def test_me_lists_what_the_interface_may_offer(
         "students.write",
     }
     assert permissions(clerk) == {"students.read", "students.write"}
-    assert permissions(teller) == {"students.read"}
+    assert permissions(teller) == {"students.read", "treasury.read"}
+    assert permissions(cashier) == {"treasury.read", "treasury.keep"}
+    assert permissions(finance) == {
+        "accounts.browse",
+        "grants.request",
+        "grants.decide",
+        "assignments.revoke",
+        "students.read",
+        "treasury.read",
+        "treasury.keep",
+    }
     assert permissions(nobody) == set()
 
 

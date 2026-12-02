@@ -50,6 +50,12 @@ BROWSES_ACCOUNTS: frozenset[str] = frozenset(SEES_RECORDS_OF)
 ADMIN_ONLY: frozenset[str] = frozenset({Role.SYSTEM_ADMIN.value})
 CHIEF_REGISTRAR_ONLY: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value})
 
+# The cash box is one for the college. Finance keeps it; an accountant reads it to collect.
+KEEPS_TREASURY: frozenset[str] = frozenset(
+    {Role.FINANCE_MANAGER.value, Role.TREASURY_OPERATOR.value}
+)
+READS_TREASURY: frozenset[str] = KEEPS_TREASURY | {Role.ACCOUNTANT.value}
+
 # Student files: the registry writes them, and finance reads them to collect.
 WRITES_STUDENT_FILES: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value})
 READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
@@ -176,6 +182,35 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule("years", "GET", "قائمة الأعوام وفصولها ورسم تسجيلها", SIGNED_IN, reach="مشتركة للكلية"),
     Rule("currencies", "GET", "قائمة العملات", SIGNED_IN, reach="مشتركة للكلية"),
+    Rule(
+        "cash-sessions",
+        "GET",
+        "جلسات الخزينة بمعدودها وحركتها بكل عملة",
+        READS_TREASURY,
+        reach="خزينة الكلية الواحدة، أياً كان قسم المحاسب",
+    ),
+    Rule("cash-session", "GET", "قراءة جلسة خزينة", READS_TREASURY, reach="خزينة الكلية الواحدة"),
+    Rule(
+        "cash-sessions",
+        "POST",
+        "فتح خزينة اليوم بالمعدود بكل عملة",
+        KEEPS_TREASURY,
+        reach="خزينة الكلية الواحدة",
+    ),
+    Rule(
+        "cash-session-close",
+        "POST",
+        "جرد الخزينة وإقفال الجلسة",
+        KEEPS_TREASURY,
+        reach="خزينة الكلية الواحدة",
+    ),
+    Rule(
+        "money-movements",
+        "GET",
+        "دفتر حركة الأموال",
+        READS_TREASURY,
+        reach="كل الحركات",
+    ),
     Rule("programs", "POST", "إضافة برنامج", CHIEF_REGISTRAR_ONLY),
     Rule("program-tariffs", "POST", "تحديد تعرفة برنامج لدفعة", CHIEF_REGISTRAR_ONLY),
     Rule("years", "POST", "فتح عام دراسي", CHIEF_REGISTRAR_ONLY),

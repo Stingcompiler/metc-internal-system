@@ -711,6 +711,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/movements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The ledger, the latest movement first. */
+        get: operations["money_movements_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/sessions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Sessions of the cash box, the latest day first. */
+        get: operations["cash_sessions_list"];
+        put?: never;
+        /** @description Sessions of the cash box, the latest day first. */
+        post: operations["cash_sessions_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/sessions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cash_sessions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/sessions/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cash_sessions_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -740,6 +807,11 @@ export interface components {
             email: string;
             full_name: string;
         };
+        /**
+         * @description * `cash` - الخزينة
+         * @enum {string}
+         */
+        AccountKindEnum: "cash";
         /**
          * @description * `active` - نشط
          *     * `frozen` - مجمَّد
@@ -822,6 +894,75 @@ export interface components {
         Cancel: {
             reason: string;
         };
+        CashCount: {
+            currency: string;
+            /** Format: decimal */
+            counted: string;
+            /** @description إلزامي إذا اختلف عن المتوقع. */
+            explanation?: string;
+        };
+        CashCounts: {
+            /** @description معدود الخزينة بكل عملة. */
+            counts: components["schemas"]["CashCount"][];
+        };
+        CashFigures: {
+            readonly currency: string;
+            /**
+             * Format: decimal
+             * @description ما أُقفلت عليه الجلسة السابقة.
+             */
+            readonly opening_expected: string;
+            /** Format: decimal */
+            readonly opening_counted: string;
+            /** Format: decimal */
+            readonly opening_difference: string;
+            readonly opening_explanation: string;
+            /** Format: decimal */
+            readonly cash_in: string;
+            /** Format: decimal */
+            readonly cash_out: string;
+            /**
+             * Format: decimal
+             * @description المعدود عند الفتح + الداخل − الخارج: ما يجب أن يكون الآن.
+             */
+            readonly expected: string;
+            /** Format: decimal */
+            readonly closing_counted: string | null;
+            /** Format: decimal */
+            readonly closing_difference: string | null;
+            readonly closing_explanation: string;
+        };
+        CashSession: {
+            readonly id: number;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            business_date: string;
+            /** الحالة */
+            status?: components["schemas"]["CashSessionStatusEnum"];
+            readonly status_label: string;
+            readonly opened_by: string;
+            /**
+             * وقت الفتح
+             * Format: date-time
+             */
+            opened_at?: string;
+            readonly closed_by: string | null;
+            /**
+             * وقت الإقفال
+             * Format: date-time
+             */
+            closed_at?: string | null;
+            /** @description عملة في كل صف. */
+            readonly figures: components["schemas"]["CashFigures"][];
+        };
+        /**
+         * @description * `open` - مفتوحة
+         *     * `closed` - مقفلة
+         * @enum {string}
+         */
+        CashSessionStatusEnum: "open" | "closed";
         CertificateType: {
             readonly id: number;
             /** الرمز */
@@ -912,6 +1053,12 @@ export interface components {
             /** الاسم */
             name: string;
         };
+        /**
+         * @description * `in` - دخول
+         *     * `out` - خروج
+         * @enum {string}
+         */
+        DirectionEnum: "in" | "out";
         DocsStatus: {
             complete: boolean;
             /** @description المستند الناقص. */
@@ -1125,6 +1272,40 @@ export interface components {
             /** @description يُعرض رمزاً مربعاً يمسحه تطبيق المصادقة. */
             otpauth_uri: string;
         };
+        Movement: {
+            readonly id: number;
+            /**
+             * نوع المستند
+             * @description المستند الذي نشأت عنه الحركة، مثل payments.receipt.
+             */
+            document_type: string;
+            /**
+             * معرّف المستند
+             * Format: int64
+             */
+            document_id: number;
+            /** الحساب */
+            account_kind: components["schemas"]["AccountKindEnum"];
+            readonly account_label: string;
+            /** الاتجاه */
+            direction: components["schemas"]["DirectionEnum"];
+            readonly direction_label: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            business_date: string;
+            readonly session_id: number | null;
+            readonly created_by: string;
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            created_at?: string;
+        };
         PaginatedAssignmentList: {
             /** @example 123 */
             count: number;
@@ -1140,6 +1321,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Assignment"][];
         };
+        PaginatedCashSessionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CashSession"][];
+        };
         PaginatedGrantRequestList: {
             /** @example 123 */
             count: number;
@@ -1154,6 +1350,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["GrantRequest"][];
+        };
+        PaginatedMovementList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Movement"][];
         };
         PaginatedPermitList: {
             /** @example 123 */
@@ -3933,6 +4144,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Currency"][];
+                };
+            };
+        };
+    };
+    money_movements_list: {
+        parameters: {
+            query?: {
+                /** @description حركات عملة بعينها */
+                currency?: string;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description حركات جلسة خزينة بعينها */
+                session?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMovementList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cash_sessions_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description جلسات في حالة بعينها */
+                status?: "closed" | "open";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCashSessionList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cash_sessions_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashCounts"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSession"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cash_sessions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSession"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cash_sessions_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashCounts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashSession"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

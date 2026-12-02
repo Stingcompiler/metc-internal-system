@@ -149,6 +149,34 @@ def student_files_scope(user: User, *, write: bool = False) -> set[int] | None:
     return {department_id for department_id in rows if department_id is not None}
 
 
+# The cash box: one for the college, so no department narrows it. Finance keeps
+# it; an accountant reads it, since collecting cash needs it open.
+TREASURY_KEEPERS: tuple[str, ...] = (Role.FINANCE_MANAGER.value, Role.TREASURY_OPERATOR.value)
+TREASURY_READERS: tuple[str, ...] = (*TREASURY_KEEPERS, Role.ACCOUNTANT.value)
+
+
+def can_read_treasury(user: User) -> bool:
+    return any(has_role(user, role) for role in TREASURY_READERS)
+
+
+def can_keep_treasury(user: User) -> bool:
+    return any(has_role(user, role) for role in TREASURY_KEEPERS)
+
+
+def require_treasury(user: User, *, keep: bool = False) -> None:
+    """Refuse whoever has no part in the cash box: to read it, or to open and close it."""
+    if can_keep_treasury(user) if keep else can_read_treasury(user):
+        return
+    roles = TREASURY_KEEPERS if keep else TREASURY_READERS
+    raise NotAllowed(
+        "ROLE_REQUIRED",
+        "فتح الخزينة وإقفالها للمدير المالي ومن له صلاحية الخزينة."
+        if keep
+        else "الخزينة يطّلع عليها المدير المالي وموظفو الحسابات ومن له صلاحية الخزينة.",
+        required_roles=list(roles),
+    )
+
+
 def can_read_student_files(user: User) -> bool:
     return any(has_role(user, role) for role in STUDENT_FILE_READERS)
 
@@ -229,6 +257,10 @@ def permissions_for(user: User) -> list[str]:
         granted.append("students.read")
     if can_write_student_files(user):
         granted.append("students.write")
+    if can_read_treasury(user):
+        granted.append("treasury.read")
+    if can_keep_treasury(user):
+        granted.append("treasury.keep")
     return granted
 
 

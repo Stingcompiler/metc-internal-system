@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.permissions import AllowAny
 from rest_framework.test import APIClient
@@ -40,6 +41,7 @@ from apps.identity import mfa
 from apps.identity.models import User
 from apps.permits.models import Permit, PermitLine
 from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
+from apps.treasury.models import CashCount, CashSession
 from config.urls import api_v1
 from conftest import (
     Assign,
@@ -74,6 +76,8 @@ REACH_TESTED_SEPARATELY = {
     ("program", "GET"),
     ("program-tariffs", "GET"),
 }
+
+NOTHING_COUNTED = [{"currency": "SDG", "counted": "0.00"}, {"currency": "USD", "counted": "0.00"}]
 
 BOTH_CURRENCIES = [{"currency": "SDG", "amount": "600.00"}, {"currency": "USD", "amount": "300.00"}]
 
@@ -188,6 +192,23 @@ class World:
         )
         PermitLine.objects.create(permit=permit, charge=charge, amount=charge.net)
         return permit
+
+    def session(self) -> CashSession:
+        """Today's cash session, open with nothing in the box."""
+        session, created = CashSession.objects.get_or_create(
+            business_date=timezone.localdate(), defaults={"opened_by": self.preparer}
+        )
+        if created:
+            for currency in ("SDG", "USD"):
+                CashCount.objects.create(
+                    session=session,
+                    currency_id=currency,
+                    kind="opening",
+                    counted="0.00",
+                    expected="0.00",
+                    difference="0.00",
+                )
+        return session
 
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
@@ -409,6 +430,15 @@ CALLS: dict[tuple[str, str], Call] = {
     ("permit-cancel", "POST"): lambda w, a, c, _: c.post(
         _url("permit-cancel", pk=w.permit().pk), {"reason": "للاختبار"}, format="json"
     ),
+    ("cash-sessions", "GET"): lambda w, a, c, _: c.get(_url("cash-sessions")),
+    ("cash-session", "GET"): lambda w, a, c, _: c.get(_url("cash-session", pk=w.session().pk)),
+    ("cash-sessions", "POST"): lambda w, a, c, _: c.post(
+        _url("cash-sessions"), {"counts": NOTHING_COUNTED}, format="json"
+    ),
+    ("cash-session-close", "POST"): lambda w, a, c, _: c.post(
+        _url("cash-session-close", pk=w.session().pk), {"counts": NOTHING_COUNTED}, format="json"
+    ),
+    ("money-movements", "GET"): lambda w, a, c, _: c.get(_url("money-movements")),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
     ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),
