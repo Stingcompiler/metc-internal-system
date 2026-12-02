@@ -372,6 +372,93 @@ def set_registration_fee(
     return year
 
 
+WITHDRAWAL_TIMINGS = (FeeRate.Timing.BEFORE, FeeRate.Timing.AFTER)
+
+
+def withdrawal_fee(year: AcademicYear, on: date | None = None) -> dict[str, dict[str, Decimal]]:
+    """The flat withdrawal fee of a year as in force on a day: before and after the cutoff.
+
+    A timing with no amount in force is left out, so an empty result means none is set.
+    """
+    day = on or timezone.localdate()
+    rates = FeeRate.objects.filter(
+        fee_type=FeeType.WITHDRAWAL, year=year, effective_from__lte=day
+    ).order_by("effective_from", "id")
+    fee: dict[str, dict[str, Decimal]] = {}
+    for rate in rates:
+        fee.setdefault(rate.timing, {})[rate.currency_id] = rate.amount
+    return {timing: fee[timing] for timing in WITHDRAWAL_TIMINGS if timing in fee}
+
+
+@transaction.atomic
+def set_withdrawal_fee(
+    *,
+    actor: User,
+    year_id: int,
+    before: Amounts,
+    after: Amounts,
+    effective_from: date | None = None,
+) -> AcademicYear:
+    """Set the flat withdrawal fee of an open year from a day onward, both timings at once.
+
+    Each timing is in both currencies. As with the registration fee, the new date
+    may not be earlier than the latest one, and on the same date the values are
+    corrected in place while the audit keeps the old ones.
+    """
+    _require_chief_registrar(actor)
+    values = {
+        FeeRate.Timing.BEFORE: _both_currencies(before, what="رسم الانسحاب قبل الحد الفاصل"),
+        FeeRate.Timing.AFTER: _both_currencies(after, what="رسم الانسحاب بعد الحد الفاصل"),
+    }
+    year = _lock_year(year_id)
+    _require_open(year)
+    day = effective_from or timezone.localdate()
+
+    rates = FeeRate.objects.select_for_update().filter(fee_type=FeeType.WITHDRAWAL, year=year)
+    latest = max((rate.effective_from for rate in rates), default=None)
+    if latest is not None and day < latest:
+        raise InvalidInput(
+            "FEE_DATE_BEFORE_LATEST",
+            f"تاريخ النفاذ لا يسبق آخر تاريخ مسجل ({latest.isoformat()}).",
+            latest=latest.isoformat(),
+        )
+    previous = withdrawal_fee(year, on=day)
+    same_day = {
+        (rate.timing, rate.currency_id): rate for rate in rates if rate.effective_from == day
+    }
+    for timing, amounts in values.items():
+        for currency, amount in amounts.items():
+            rate = same_day.get((timing, currency))
+            if rate is None:
+                FeeRate.objects.create(
+                    fee_type=FeeType.WITHDRAWAL,
+                    timing=timing,
+                    year=year,
+                    currency_id=currency,
+                    amount=amount,
+                    effective_from=day,
+                    set_by=actor,
+                )
+            elif rate.amount != amount:
+                rate.amount = amount
+                rate.set_by = actor
+                rate.save(update_fields=["amount", "set_by"])
+
+    if previous != values:
+        record(
+            actor=actor,
+            action="college.withdrawal_fee.set",
+            summary=f"حدّد رسم الانسحاب للعام {year.name} اعتباراً من {day.isoformat()}",
+            target=year,
+            data={
+                "effective_from": day.isoformat(),
+                "before": {timing: _as_text(amounts) for timing, amounts in previous.items()},
+                "after": {timing: _as_text(amounts) for timing, amounts in values.items()},
+            },
+        )
+    return year
+
+
 @transaction.atomic
 def set_term_dates(
     *, actor: User, term_id: int, actual_start: date | None, cutoff_date: date | None

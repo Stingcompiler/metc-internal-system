@@ -68,6 +68,11 @@ api_v1 = [
         name="year-registration-fee",
     ),
     path(
+        "college/years/<int:pk>/withdrawal-fee/",
+        college_api.YearWithdrawalFeeView.as_view(),
+        name="year-withdrawal-fee",
+    ),
+    path(
         "college/years/<int:pk>/promotion/",
         fees_api.YearPromotionView.as_view(),
         name="year-promotion",

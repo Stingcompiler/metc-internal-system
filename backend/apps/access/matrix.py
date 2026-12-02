@@ -226,6 +226,12 @@ RULES: tuple[Rule, ...] = (
         "تعديل رسم التسجيل لعام مفتوح",
         CHIEF_REGISTRAR_ONLY,
     ),
+    Rule(
+        "year-withdrawal-fee",
+        "POST",
+        "تحديد رسم الانسحاب المقطوع لعام مفتوح، قبل الحد الفاصل وبعده",
+        CHIEF_REGISTRAR_ONLY,
+    ),
     Rule("term-dates", "POST", "تحديد بداية الفصل وحدّه الفاصل", CHIEF_REGISTRAR_ONLY),
     # Student files.
     Rule(

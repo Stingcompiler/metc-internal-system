@@ -1524,6 +1524,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/{id}/withdrawal-fee/:
+    post:
+      operationId: years_set_withdrawal_fee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawalFeeSet'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/fees/charges/{id}/discount/:
     post:
       operationId: charges_discount
@@ -6502,6 +6558,44 @@ components:
       required:
       - full_name
       - id
+    WithdrawalFee:
+      type: object
+      description: 'The flat withdrawal fee in force, by when it is asked for. Empty
+        lists: none set.'
+      properties:
+        before:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: قبل الحد الفاصل، بكل عملة.
+        after:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: بعد الحد الفاصل، بكل عملة.
+      required:
+      - after
+      - before
+    WithdrawalFeeSet:
+      type: object
+      properties:
+        before:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: 'قبل الحد الفاصل: قيمة بالجنيه وقيمة بالدولار.'
+        after:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: 'بعد الحد الفاصل: قيمة بالجنيه وقيمة بالدولار.'
+        effective_from:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - after
+      - before
     Year:
       type: object
       properties:
@@ -6548,6 +6642,11 @@ components:
             $ref: '#/components/schemas/Amount'
           readOnly: true
           description: رسم التسجيل السنوي النافذ اليوم، بكل عملة.
+        withdrawal_fee:
+          allOf:
+          - $ref: '#/components/schemas/WithdrawalFee'
+          readOnly: true
+          description: رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده.
       required:
       - id
       - name
@@ -6555,6 +6654,7 @@ components:
       - start_year
       - status_label
       - terms
+      - withdrawal_fee
     YearBrief:
       type: object
       properties:
