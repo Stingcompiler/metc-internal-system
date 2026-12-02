@@ -26,6 +26,7 @@ export const STATUS = {
     label: "enrollment.financially_suspended",
     tone: "danger",
   },
+  "enrollment.requestPending": { label: "enrollment.requestPending", tone: "warning" },
   "payment.unregistered": { label: "payment.unregistered", tone: "neutral" },
   "payment.registered": { label: "payment.registered", tone: "info" },
   "payment.fully_registered": { label: "payment.fully_registered", tone: "success" },
@@ -34,6 +35,9 @@ export const STATUS = {
   "permit.cancelled": { label: "permit.cancelled", tone: "neutral" },
   "permit.replaced": { label: "permit.replaced", tone: "neutral" },
   "permit.expired": { label: "permit.expired", tone: "warning" },
+  "decision.awaiting_payment": { label: "decision.awaiting_payment", tone: "warning" },
+  "decision.approved": { label: "decision.approved", tone: "success" },
+  "decision.cancelled": { label: "decision.cancelled", tone: "neutral" },
   "cash.open": { label: "cash.open", tone: "success" },
   "cash.closed": { label: "cash.closed", tone: "neutral" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;

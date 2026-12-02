@@ -21,6 +21,13 @@ export function formatDate(iso: string): string {
   return DATE.format(new Date(iso));
 }
 
+/** The given day plus some days, as a date input writes it: YYYY-MM-DD in local time. */
+export function dayAfter(days: number, from = new Date()): string {
+  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
+  const month = String(day.getMonth() + 1).padStart(2, "0");
+  return `${day.getFullYear()}-${month}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
 const COUNT = new Intl.NumberFormat("ar-SD-u-nu-arab");
 
 export function formatCount(value: number): string {

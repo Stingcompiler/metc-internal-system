@@ -8,6 +8,7 @@ import { CashClosePage } from "./pages/CashClosePage";
 import { CashOpenPage } from "./pages/CashOpenPage";
 import { CashSessionPage } from "./pages/CashSessionPage";
 import { CollectPage } from "./pages/CollectPage";
+import { FreezePage, ReturnPage, UnfreezePage, WithdrawalPage } from "./pages/DecisionPages";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
 import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
@@ -130,6 +131,22 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/permit"
             element={<PermitIssuePage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/withdrawal"
+            element={<WithdrawalPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/freeze"
+            element={<FreezePage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/unfreeze"
+            element={<UnfreezePage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/return"
+            element={<ReturnPage />}
           />
         </Route>
         <Route

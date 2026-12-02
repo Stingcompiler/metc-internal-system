@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
+import { useDecisions } from "../api/decisions";
 import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import type { Permit } from "../api/permits";
@@ -16,6 +17,7 @@ import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
+import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { PermitRow } from "./PermitsPage";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
@@ -65,6 +67,8 @@ interface EnrollmentCardProps {
 
 function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) {
   const statement = useStatement(enrollment.id);
+  const decisions = useDecisions(enrollment.id);
+  const waiting = decisions.data?.some((entry) => entry.state === "awaiting_payment") ?? false;
   const forms = `/students/${studentId}/enrollments/${enrollment.id}`;
   const headingId = `enrollment-${enrollment.id}`;
   const admin = adminStatusKey(enrollment.admin_status);
@@ -80,6 +84,7 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
         <span className="flex flex-wrap gap-2">
           {pending && <StatusBadge status="admission.docsPending" />}
           {admin && <StatusBadge status={admin} />}
+          {waiting && <StatusBadge status="enrollment.requestPending" />}
         </span>
       </div>
       <Facts>
@@ -157,13 +162,23 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
         )}
       </div>
       <EnrollmentPermits enrollmentId={enrollment.id} />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-base font-semibold text-heading">{t("decisions.title")}</h3>
+        {writes && decisions.data && (
+          <DecisionActions forms={forms} admin={enrollment.admin_status} pending={waiting} />
+        )}
+      </div>
+      <DecisionList decisions={decisions.data} error={decisions.error} writes={writes} />
     </section>
   );
 }
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted, saved, registered } = useArrival<"admitted" | "saved" | "registered">();
+  const { admitted, saved, registered, requested, decided } = useArrival<
+    "admitted" | "saved" | "registered" | "requested" | "decided"
+  >();
   const { can } = usePermissions();
   const writes = can("students.write");
   const file = useStudent(id);
@@ -196,6 +211,8 @@ export function StudentPage() {
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
       {saved && <Alert tone="success">{t("common.saved")}</Alert>}
       {registered && <Alert tone="success">{t("register.done")}</Alert>}
+      {requested && <Alert tone="success">{t("decisions.requested")}</Alert>}
+      {decided && <Alert tone="success">{t("decisions.decided")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>

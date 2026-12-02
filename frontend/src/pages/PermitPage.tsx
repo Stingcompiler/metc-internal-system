@@ -108,6 +108,8 @@ export function PermitPage() {
   }
   const found = permit.data;
   const open = found.state === "issued" || found.state === "expired";
+  // A withdrawal or freeze permit goes with its request, and is cancelled with it from the file.
+  const ofRequest = found.kind === "withdrawal" || found.kind === "freeze";
 
   return (
     <>
@@ -205,10 +207,18 @@ export function PermitPage() {
         </Link>
       )}
       {found.state === "collected" && can("payments.collect") && <PaidBy permitId={found.id} />}
-      {open && can("students.write") && (
+      {open && can("students.write") && !ofRequest && (
         <div className="flex flex-wrap gap-2">
           <CancelPermit permit={found} />
         </div>
+      )}
+      {open && ofRequest && (
+        <Alert tone="info">
+          {t("permit.ofRequest")}{" "}
+          <Link to={`/students/${found.student.id}`} className="text-link">
+            {t("permit.openFile")}
+          </Link>
+        </Alert>
       )}
 
       <Link to="/permits" className="text-base text-link">
