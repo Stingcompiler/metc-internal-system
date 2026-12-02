@@ -209,6 +209,7 @@ describe("student file", () => {
     const server = serverFor(FINANCE);
     server.on("GET", "/students/3/", () => json(student));
     server.on("GET", "/fees/enrollments/9/statement/", () => json(statement));
+    server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
     serveList(server, "/permits/", [], "enrollment=9");
     return server;
   }
@@ -474,6 +475,7 @@ describe("admitting a student", () => {
     server.on("POST", "/students/", () => {
       server.on("GET", "/students/3/", () => json(STUDENT));
       server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
       return json(STUDENT, 201);
     });
     const user = userEvent.setup();

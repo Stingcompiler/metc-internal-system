@@ -49,6 +49,7 @@ function desk(
   const server = serverFor(permissions);
   server.on("GET", "/students/3/", () => json(student));
   server.on("GET", "/fees/enrollments/9/statement/", () => json(statement));
+  server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
   server.on("GET", "/college/years/", () => json([NEXT_YEAR, OPEN_YEAR, LAST_YEAR]));
   serveList(server, "/permits/", [], "enrollment=9");
   return server;

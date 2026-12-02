@@ -9,7 +9,7 @@ import { permitKey, useAttemptKey } from "../api/permits";
 import type { Permit } from "../api/permits";
 import { useStatement } from "../api/students";
 import type { Enrollment, Statement } from "../api/students";
-import { parseAmount } from "../design/format";
+import { dayAfter, parseAmount } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -18,13 +18,6 @@ import { Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
 import { StudentFormPage } from "./StudentFormPage";
-
-/** The given day plus some days, as a date input writes it: YYYY-MM-DD in local time. */
-function dayAfter(days: number, from = new Date()): string {
-  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
-  const month = String(day.getMonth() + 1).padStart(2, "0");
-  return `${day.getFullYear()}-${month}-${String(day.getDate()).padStart(2, "0")}`;
-}
 
 /** A permit is given a week to be collected unless the registrar says otherwise. */
 const DAYS_TO_COLLECT = 7;

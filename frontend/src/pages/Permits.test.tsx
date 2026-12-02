@@ -23,6 +23,7 @@ function desk(permissions = REGISTRAR, student: unknown = STUDENT, permits: unkn
   const server = serverFor(permissions);
   server.on("GET", "/students/3/", () => json(student));
   server.on("GET", "/fees/enrollments/9/statement/", () => json(STATEMENT));
+  server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
   server.on("GET", listPath("/permits/", "enrollment=9"), () => json(page(permits)));
   return server;
 }
