@@ -527,6 +527,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Permits of the enrollments in the caller's departments, the latest first. */
+        get: operations["permits_list"];
+        put?: never;
+        /** @description Permits of the enrollments in the caller's departments, the latest first. */
+        post: operations["permits_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permits/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A permit outside the caller's departments answers 404, as if it did not exist. */
+        get: operations["permits_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permits/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["permits_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -767,6 +818,9 @@ export interface components {
             readonly revoked_by: components["schemas"]["UserBrief"] | null;
             /** سبب الإنهاء */
             revoke_reason?: string;
+        };
+        Cancel: {
+            reason: string;
         };
         CertificateType: {
             readonly id: number;
@@ -1030,13 +1084,22 @@ export interface components {
          * @enum {string}
          */
         IdDocumentKindEnum: "national_id" | "passport";
-        /**
-         * @description * `regular` - عادي
-         *     * `repeat` - إعادة
-         *     * `historical` - تاريخي
-         * @enum {string}
-         */
-        KindEnum: "regular" | "repeat" | "historical";
+        Issue: {
+            enrollment_id: number;
+            term_id: number;
+            /**
+             * Format: date
+             * @description آخر يوم يُحصَّل فيه الإذن.
+             */
+            expires_on: string;
+            /**
+             * Format: decimal
+             * @description بعملة الالتحاق. بدونه يصدر الإذن بكل المتبقي على الطالب في الفصل.
+             */
+            amount?: string | null;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يصدر إذنان. */
+            attempt_key: string;
+        };
         Login: {
             /** Format: email */
             email: string;
@@ -1092,6 +1155,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["GrantRequest"][];
         };
+        PaginatedPermitList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Permit"][];
+        };
         PaginatedProgramList: {
             /** @example 123 */
             count: number;
@@ -1144,6 +1222,72 @@ export interface components {
          * @enum {string}
          */
         PaymentStatusEnum: "unregistered" | "registered" | "fully_registered";
+        Permit: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
+            /** النوع */
+            kind: components["schemas"]["PermitKindEnum"];
+            readonly kind_label: string;
+            /** @description حالة الإذن اليوم. «expired» إذن صادر مضى آخر يوم لتحصيله. */
+            readonly state: components["schemas"]["StateEnum"];
+            readonly state_label: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly total: string;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            expires_on: string;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            readonly program_name: string;
+            readonly department_name: string;
+            /** Format: date-time */
+            readonly issued_at: string;
+            readonly issued_by: string;
+            /** سبب الإلغاء */
+            cancel_reason?: string;
+            /**
+             * وقت الإلغاء
+             * Format: date-time
+             */
+            cancelled_at?: string | null;
+            readonly cancelled_by: string | null;
+            readonly lines: components["schemas"]["PermitLine"][];
+        };
+        /**
+         * @description * `individual` - فردي
+         * @enum {string}
+         */
+        PermitKindEnum: "individual";
+        PermitLine: {
+            readonly charge_id: number;
+            readonly fee_type: string;
+            readonly fee_label: string;
+            readonly term: components["schemas"]["StatementTerm"];
+            /** Format: decimal */
+            readonly amount: string;
+        };
+        PermitStudent: {
+            readonly id: number;
+            /**
+             * رقم النظام
+             * @description رمز القسم ثم تسلسله، مثل IT-00001.
+             */
+            system_no: string;
+            /**
+             * الرقم الجامعي
+             * @description فارغ حتى يُعطى للطالب.
+             */
+            university_no?: string;
+            /** الاسم بالعربية */
+            name_ar: string;
+        };
         Program: {
             readonly id: number;
             readonly department: components["schemas"]["ProgramDepartment"];
@@ -1195,7 +1339,7 @@ export interface components {
              */
             semester_no: number;
             /** نوع القيد */
-            kind?: components["schemas"]["KindEnum"];
+            kind?: components["schemas"]["RegistrationKindEnum"];
             readonly kind_label: string;
             /** القرار الأكاديمي */
             academic_decision?: components["schemas"]["AcademicDecisionEnum"];
@@ -1222,6 +1366,13 @@ export interface components {
             /** Format: date */
             effective_from?: string | null;
         };
+        /**
+         * @description * `regular` - عادي
+         *     * `repeat` - إعادة
+         *     * `historical` - تاريخي
+         * @enum {string}
+         */
+        RegistrationKindEnum: "regular" | "repeat" | "historical";
         Reject: {
             note: string;
         };
@@ -1289,6 +1440,8 @@ export interface components {
              */
             last_login?: string | null;
         };
+        /** @enum {string} */
+        StateEnum: "issued" | "collected" | "cancelled" | "expired";
         Statement: {
             readonly enrollment_id: number;
             readonly student: components["schemas"]["StatementStudent"];
@@ -3128,6 +3281,209 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_list: {
+        parameters: {
+            query?: {
+                /** @description أذونات التحاق بعينه */
+                enrollment?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description رقم الإذن، أو جزء من اسم الطالب، أو أحد رقميه */
+                q?: string;
+                /** @description أذونات في حالة بعينها */
+                state?: "cancelled" | "collected" | "expired" | "issued";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPermitList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Issue"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Permit"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Permit"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Permit"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

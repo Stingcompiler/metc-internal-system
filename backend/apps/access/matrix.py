@@ -250,6 +250,35 @@ RULES: tuple[Rule, ...] = (
         READS_STUDENT_FILES,
         reach="التحاقات أقسامه، وغيرها يُجاب كأنه غير موجود",
     ),
+    # Payment permits: the registry issues them, and finance reads them to collect.
+    Rule(
+        "permits",
+        "GET",
+        "قائمة أذونات التوريد والبحث فيها",
+        READS_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه",
+    ),
+    Rule(
+        "permit",
+        "GET",
+        "قراءة إذن توريد",
+        READS_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "permits",
+        "POST",
+        "إصدار إذن توريد فردي لفصل مقيَّد فيه الطالب",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
+        "permit-cancel",
+        "POST",
+        "إلغاء إذن لم يُحصَّل، بسبب مكتوب",
+        WRITES_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه فقط",
+    ),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
     Rule(

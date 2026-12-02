@@ -1408,6 +1408,202 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/permits/:
+    get:
+      operationId: permits_list
+      description: Permits of the enrollments in the caller's departments, the latest
+        first.
+      parameters:
+      - in: query
+        name: enrollment
+        schema:
+          type: integer
+        description: أذونات التحاق بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: رقم الإذن، أو جزء من اسم الطالب، أو أحد رقميه
+      - in: query
+        name: state
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - collected
+          - expired
+          - issued
+        description: أذونات في حالة بعينها
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPermitList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: permits_issue
+      description: Permits of the enrollments in the caller's departments, the latest
+        first.
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Issue'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permit'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/{id}/:
+    get:
+      operationId: permits_retrieve
+      description: A permit outside the caller's departments answers 404, as if it
+        did not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permit'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/{id}/cancel/:
+    post:
+      operationId: permits_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Cancel'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permit'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -2037,6 +2233,14 @@ components:
       - role
       - role_label
       - user
+    Cancel:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+      required:
+      - reason
     CertificateType:
       type: object
       properties:
@@ -2598,16 +2802,36 @@ components:
       description: |-
         * `national_id` - الرقم الوطني
         * `passport` - جواز السفر
-    KindEnum:
-      enum:
-      - regular
-      - repeat
-      - historical
-      type: string
-      description: |-
-        * `regular` - عادي
-        * `repeat` - إعادة
-        * `historical` - تاريخي
+    Issue:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          minimum: 1
+        term_id:
+          type: integer
+          minimum: 1
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم يُحصَّل فيه الإذن.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: بعملة الالتحاق. بدونه يصدر الإذن بكل المتبقي على الطالب في
+            الفصل.
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يصدر إذنان.
+          maxLength: 80
+      required:
+      - attempt_key
+      - enrollment_id
+      - expires_on
+      - term_id
     Login:
       type: object
       properties:
@@ -2715,6 +2939,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GrantRequest'
+    PaginatedPermitList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permit'
     PaginatedProgramList:
       type: object
       required:
@@ -2794,6 +3041,156 @@ components:
         * `unregistered` - غير مسجل
         * `registered` - مسجل
         * `fully_registered` - تم التسجيل
+    Permit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/PermitKindEnum'
+          title: النوع
+        kind_label:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/StateEnum'
+          description: حالة الإذن اليوم. «expired» إذن صادر مضى آخر يوم لتحصيله.
+          readOnly: true
+        state_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        expires_on:
+          type: string
+          format: date
+          title: آخر يوم للتحصيل
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        issued_at:
+          type: string
+          format: date-time
+          readOnly: true
+        issued_by:
+          type: string
+          readOnly: true
+        cancel_reason:
+          type: string
+          title: سبب الإلغاء
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الإلغاء
+        cancelled_by:
+          type: string
+          readOnly: true
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermitLine'
+          readOnly: true
+      required:
+      - cancelled_by
+      - currency
+      - department_name
+      - enrollment_id
+      - expires_on
+      - id
+      - issued_at
+      - issued_by
+      - kind
+      - kind_label
+      - lines
+      - number
+      - program_name
+      - state
+      - state_label
+      - student
+      - total
+    PermitKindEnum:
+      enum:
+      - individual
+      type: string
+      description: '* `individual` - فردي'
+    PermitLine:
+      type: object
+      properties:
+        charge_id:
+          type: integer
+          readOnly: true
+        fee_type:
+          type: string
+          readOnly: true
+        fee_label:
+          type: string
+          readOnly: true
+        term:
+          allOf:
+          - $ref: '#/components/schemas/StatementTerm'
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - amount
+      - charge_id
+      - fee_label
+      - fee_type
+      - term
+    PermitStudent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          title: رقم النظام
+          description: رمز القسم ثم تسلسله، مثل IT-00001.
+          maxLength: 20
+        university_no:
+          type: string
+          title: الرقم الجامعي
+          description: فارغ حتى يُعطى للطالب.
+          maxLength: 30
+        name_ar:
+          type: string
+          title: الاسم بالعربية
+          maxLength: 150
+      required:
+      - id
+      - name_ar
+      - system_no
     Program:
       type: object
       properties:
@@ -2913,7 +3310,7 @@ components:
           description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
         kind:
           allOf:
-          - $ref: '#/components/schemas/KindEnum'
+          - $ref: '#/components/schemas/RegistrationKindEnum'
           title: نوع القيد
         kind_label:
           type: string
@@ -2963,6 +3360,16 @@ components:
           nullable: true
       required:
       - amounts
+    RegistrationKindEnum:
+      enum:
+      - regular
+      - repeat
+      - historical
+      type: string
+      description: |-
+        * `regular` - عادي
+        * `repeat` - إعادة
+        * `historical` - تاريخي
     Reject:
       type: object
       properties:
@@ -3108,6 +3515,13 @@ components:
       - has_password
       - id
       - mfa_enabled
+    StateEnum:
+      enum:
+      - issued
+      - collected
+      - cancelled
+      - expired
+      type: string
     Statement:
       type: object
       properties:

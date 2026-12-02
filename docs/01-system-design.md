@@ -171,12 +171,20 @@
 
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
-| `Permit` | `number`، `enrollment`، `currency`، `total`، `kind`، `expires_on`، `status`، `replaces`، `cancel_reason`، `batch` | `currency` = عملة الالتحاق. `total` > ٠ |
-| `PermitLine` | `permit`، `charge`، `amount` | مجموع البنود = `total` |
+| `Permit` | `number`، `enrollment`، `year`، `currency`، `total`، `kind`، `expires_on`، `status`، `cancel_reason`، `cancelled_by`، `cancelled_at`، `created_by`، `created_at` | `number` فريد. `currency` = عملة الالتحاق. `total` > ٠. إذن صادر واحد لكل التحاق. الملغى له سبب ومن ألغاه ومتى، وغيره بلا شيء منها. ما يقوله الإذن لا يُعدَّل، ولا يُحذف، ويغادر «صادر» مرة واحدة |
+| `PermitLine` | `permit`، `charge`، `amount` | مجموع البنود = `total` (يُفحص عند نهاية المعاملة). `amount` > ٠. البند مرة واحدة في الإذن. لا يُعدَّل ولا يُحذف |
 | `PermitBatch` | `year`، `semester_no`، `status`، `expires_on`، `issued_count`، `excluded_count` | فريد (`year`، `semester_no`) |
 | `PermitBatchRow` | `batch`، `registration`، `outcome` (صدر / استُبعد)، `reason`، `permit` | يُبنى منه تقرير التنفيذ ويُستأنف منه عند التعطل |
 
-`kind`: جماعي، فردي، تسوية، تجميد، انسحاب، امتحانات، شهادة، فصلان مقدماً.
+`kind`: جماعي، فردي، تسوية، تجميد، انسحاب، امتحانات، شهادة، فصلان مقدماً. المبني حتى الآن الفردي؛ `replaces` و`batch` وبقية الأنواع تأتي بهجرة مع أوامرها في المرحلة ٤.
+
+`year` هو العام الذي صدر فيه الإذن: العام المغلق لا يصدر فيه إذن ولا يُحصَّل، وإذن التسوية لاحقاً يصدر في عام مفتوح عن دَين عام مغلق.
+
+**إذن قائم واحد لكل التحاق.** لا يصدر إذن ثانٍ ما دام للطالب إذن صادر، ولو انتهت صلاحيته: يُلغى الأول بسبب ثم يصدر غيره. بذلك لا يغطي إذنان البند نفسه، ولا يُحصَّل على ورقتين. القيد في القاعدة، والأمر يسمّي الإذن القائم برقمه.
+
+**انتهاء الصلاحية مشتق لا مخزَّن.** الإذن الصادر الذي مضى آخر يوم لتحصيله يُقرأ `expired` (`Permit.state_on`)، بلا مهمة ليلية تغيّر الحالة. الحالة المخزنة: `issued`، `collected`، `cancelled`.
+
+**أوامر الوحدة حتى الآن.** `issue_permit` يصدر إذناً فردياً لفصل مقيَّد فيه الطالب: بكل المتبقي من بنود الفصل، أو بمبلغ أصغر يُوزَّع على نصيب التسجيل أولاً ثم الدراسة. يرفض: العام المغلق، الطالب غير النشط، مستند القبول الناقص، الفصل الذي لا قيد فيه، انعدام المتبقي، المبلغ خارج المتبقي، وتاريخ انتهاء قبل اليوم. ينشئ مستنداً مالياً، فيأخذ مفتاح محاولة: إعادة الإرسال بالمفتاح نفسه تعيد الإذن الأول. إصداره لا يغيّر مدفوعاً ولا حالة سداد. `cancel_permit` يلغي إذناً صادراً بسبب مكتوب ويبقيه في السجل؛ لا ينشئ مستنداً فلا يأخذ مفتاحاً، وإعادته تُرفض بأن الإذن لم يعد قائماً. ترتيب الأقفال: العام، ثم الالتحاق، ثم الإذن، ثم عدّاد الترقيم.
 
 ### ٤.٦ التحصيل (`payments`)
 
@@ -257,8 +265,8 @@
 
 ```
 الإذن:        issued ──collect──► collected
-                │──cancel──► cancelled        │──expire──► expired ──replace──► replaced
-                └──replace──► replaced (البديل يشير إلى الأصل)
+                │──cancel──► cancelled        │··مضى آخر يوم··► expired (مشتق) ──cancel──► cancelled
+                └──replace──► replaced (البديل يشير إلى الأصل، المرحلة ٤)
 
 سداد الفصل:   unregistered ──أول دفعة──► registered ──اكتمال──► fully_registered   (مشتق)
 
@@ -309,7 +317,7 @@
 | `status/request-freeze` · `status/request-withdrawal` · `status/approve` · `status/graduate` | المسجل | الطلب يصدر إذناً، والاعتماد يتحقق من تحصيله |
 | `years/open` · `years/close` · `promotion/preview` · `promotion/execute` | كبير المسجلين | المعاينة لا تكتب شيئاً |
 | `fees/apply-discount` · `fees/schedule-installments` | المسجل | يتحقق من التفويض |
-| `permits/issue` · `permits/cancel` · `permits/replace` · `permits/issue-batch` | المسجل · كبير المسجلين | الإصدار الجماعي مرة واحدة ويُستأنف |
+| `permits/issue` · `permits/cancel` · `permits/replace` · `permits/issue-batch` | المسجل · كبير المسجلين | الإصدار الجماعي مرة واحدة ويُستأنف. المبني: `POST /permits/` (بـ`attempt_key` في جسم الطلب) و`POST /permits/<id>/cancel/`، والقراءة `GET /permits/` (بحث برقم الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالالتحاق أو الحالة) و`GET /permits/<id>/` |
 | `payments/collect` · `payments/post-emergency-receipt` · `payments/adjust` | المحاسب · المدير المالي | الأمر المحوري، انظر أدناه |
 | `treasury/open-session` · `treasury/close-session` · `treasury/deposit` · `treasury/withdraw` · `treasury/bank-transfer` · `fx/approve-rate` | المالية | السعر للمدير المالي وحده |
 | `expenses/submit` · `expenses/record-paper-approval` · `expenses/pay` | المالية | الدفع يشترط مرجع التصديق |
@@ -461,7 +469,10 @@ payments/collect(permit_id, parts[], change, confirmed_rate_id, attempt_key)
 | عملة الباقي إذا كان الإذن بالدولار | `ReceiptChange.currency` | الجنيه افتراضاً، ويُسمح بغيره إن كفى الرصيد |
 | الدفع الجزئي لطلب صرف مصدّق | `ExpenseVoucher` | سند واحد لكل طلب |
 | من يعتمد تعيين المديرين والحساب الأول | `RoleGrantRequest` | **مبني على الافتراض:** حسابا البداية بأمر على الخادم، ومعتمِد الأدوار (`role_approver`) يبتّ في تعيين المديرين. يبقى على الكلية تسمية من يحمل هذا الدور |
-| ما يُسمح به قبل استكمال مستند القبول | `Enrollment.docs_status` | يُفتح القيد ويُمنع إصدار الإذن |
+| ما يُسمح به قبل استكمال مستند القبول | `Enrollment.docs_status` | **مبني على الافتراض:** يُفتح القيد ويُمنع إصدار الإذن (`DOCS_PENDING`) |
+| هل يحمل الطالب أكثر من إذن قائم | `permits_permit_one_open_per_enrollment` | **مبني على الافتراض:** إذن واحد. رفع القيد هجرة واحدة إن طلبت الكلية إذنين متزامنين لبنود مختلفة |
+| إذن لفصل وعلى الطالب متبقٍّ من فصل سابق | `permits.issue_permit` | **مبني على الافتراض:** يصدر للفصل الذي يختاره المسجل، ولا يُشترط سداد السابق |
+| إذن فردي لفصل له مستحقات ولا قيد فيه (سداد مقدم) | `permits.issue_permit` | **مبني على الافتراض:** لا يصدر (`NOT_REGISTERED_IN_TERM`) حتى يأتي السداد المقدم في المرحلة ٤ |
 | رصيد طالب غادر الكلية | `CreditEntry` | يبقى ظاهراً في كشف الأرصدة الدائنة |
 | ترقيم المستندات: متصل عبر السنوات أم يبدأ كل عام | `DocumentCounter.scope` | متصل |
 | إقفال الفترة المالية والتاريخ الرجعي | `MoneyMovement.business_date` | لا قيد على يوم أُقفلت جلسته |
