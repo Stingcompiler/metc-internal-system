@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
 import { listPath, page, renderApp, serveList, serverFor } from "../test/app";
-import { CANCELLED, PERMIT } from "../test/permits";
+import { CANCELLED, PERMIT, REPLACED, REPLACEMENT } from "../test/permits";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 import { ENROLLMENT, STATEMENT, STUDENT } from "../test/students";
@@ -209,6 +209,34 @@ describe("a permit", () => {
     expect(sent?.body).toEqual({ reason: "مبلغ خاطئ" });
   });
 
+  it("shows a replaced permit with why, and leads to its replacement", async () => {
+    const server = serverFor(ACCOUNTANT);
+    server.on("GET", "/permits/21/", () => json(REPLACED));
+    renderApp("/permits/21");
+
+    expect(await screen.findByText(t("permit.replaced"))).toBeInTheDocument();
+    expect(screen.getByText(t("permit.replacedHint"), { exact: false })).toBeInTheDocument();
+    const facts = screen.getByRole("region", { name: t("permit.details") });
+    expect(fact(facts, t("permit.replaceReason"))).toHaveTextContent("السداد على قسطين");
+    expect(fact(facts, t("permit.replacedBy"))).toHaveTextContent("مسجل تقانة المعلومات");
+    expect(screen.getByRole("link", { name: `${t("permit.replacement")} 5` })).toHaveAttribute(
+      "href",
+      "/permits/22",
+    );
+    expect(screen.queryByRole("button", { name: t("permit.cancel") })).toBeNull();
+  });
+
+  it("names the permit a replacement stands in for", async () => {
+    const server = serverFor(ACCOUNTANT);
+    server.on("GET", "/permits/22/", () => json(REPLACEMENT));
+    renderApp("/permits/22");
+
+    const facts = await screen.findByRole("region", { name: t("permit.details") });
+    const replaces = fact(facts, t("permit.replaces"));
+    expect(replaces).toHaveTextContent("4");
+    expect(within(replaces).getByRole("link")).toHaveAttribute("href", "/permits/21");
+  });
+
   it("says a permit past its last day is not collected", async () => {
     const server = serverFor(REGISTRAR);
     server.on("GET", "/permits/21/", () => json({ ...PERMIT, state: "expired" }));
@@ -237,6 +265,25 @@ describe("a permit", () => {
 });
 
 describe("the permits list", () => {
+  it("narrows to the permits that were replaced", async () => {
+    const server = serverFor(ACCOUNTANT);
+    serveList(server, "/permits/", [PERMIT, REPLACED]);
+    serveList(server, "/permits/", [REPLACED], "state=replaced");
+    const user = userEvent.setup();
+    renderApp("/permits");
+
+    const list = await screen.findByRole("list", { name: t("permits.list") });
+    expect(await within(list).findAllByRole("link")).toHaveLength(2);
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: t("permits.state") }),
+      t("permit.replaced"),
+    );
+
+    await waitFor(() =>
+      expect(within(list).getByRole("link")).toHaveTextContent(t("permit.replaced")),
+    );
+  });
+
   it("lists permits and narrows them by what is typed and by state", async () => {
     const server = serverFor(ACCOUNTANT);
     serveList(server, "/permits/", [PERMIT, CANCELLED]);

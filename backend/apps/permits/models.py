@@ -3,7 +3,7 @@
 A permit names an enrollment, an amount in the enrollment's currency, and the
 charges that amount is meant for. Finance collects it whole or not at all. An
 issued permit is never edited: a wrong one is cancelled with a reason, and a
-new one is issued.
+new one is issued, or it is replaced by one that points back to it.
 """
 
 from datetime import date
@@ -21,11 +21,13 @@ from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 class Permit(models.Model):
     class Kind(models.TextChoices):
         INDIVIDUAL = "individual", "فردي"
+        ADVANCE = "advance", "فصلان مقدماً"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"
         COLLECTED = "collected", "محصَّل"
         CANCELLED = "cancelled", "ملغى"
+        REPLACED = "replaced", "مستبدل"
 
     EXPIRED = "expired"
     """Not stored: an issued permit past its last day. See `state_on`."""
@@ -59,7 +61,18 @@ class Permit(models.Model):
     status = models.CharField(
         "الحالة", max_length=10, choices=Status.choices, default=Status.ISSUED
     )
-    cancel_reason = models.TextField("سبب الإلغاء", blank=True)
+    replaces = models.OneToOneField(
+        "self",
+        verbose_name="يستبدل الإذن",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="replaced_by",
+        help_text="الإذن الذي صدر هذا بديلاً عنه. الأصل يبقى «مستبدلاً» بسببه.",
+    )
+    cancel_reason = models.TextField(
+        "سبب الإلغاء", blank=True, help_text="سبب الإلغاء أو الاستبدال."
+    )
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="ألغاه",
@@ -94,20 +107,21 @@ class Permit(models.Model):
                 condition=Q(status="issued"),
                 name="permits_permit_one_open_per_enrollment",
             ),
+            # A permit that left "issued" without being collected says why, who and when.
             models.CheckConstraint(
                 condition=(
-                    Q(status="cancelled")
+                    Q(status__in=("cancelled", "replaced"))
                     & ~Q(cancel_reason="")
                     & Q(cancelled_by__isnull=False)
                     & Q(cancelled_at__isnull=False)
                 )
                 | (
-                    ~Q(status="cancelled")
+                    ~Q(status__in=("cancelled", "replaced"))
                     & Q(cancel_reason="")
                     & Q(cancelled_by__isnull=True)
                     & Q(cancelled_at__isnull=True)
                 ),
-                name="permits_permit_cancelled_with_reason",
+                name="permits_permit_ended_with_reason",
             ),
         ]
 

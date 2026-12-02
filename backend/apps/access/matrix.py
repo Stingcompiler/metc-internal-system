@@ -330,7 +330,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "permits",
         "POST",
-        "إصدار إذن توريد فردي لفصل مقيَّد فيه الطالب",
+        "إصدار إذن توريد فردي لفصل مقيَّد فيه الطالب، أو لفصلي العام مقدماً",
         WRITES_STUDENT_FILES,
         reach="التحاقات أقسامه فقط",
     ),
@@ -340,6 +340,13 @@ RULES: tuple[Rule, ...] = (
         "إلغاء إذن لم يُحصَّل، بسبب مكتوب",
         WRITES_STUDENT_FILES,
         reach="أذونات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "permit-replace",
+        "POST",
+        "استبدال إذن لم يُحصَّل ببديل يشير إليه، بسبب مكتوب",
+        WRITES_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه في العام المفتوح فقط",
     ),
     # Collecting a permit and its receipt.
     Rule(

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
 import { page, renderApp, serveList, serverFor } from "../test/app";
-import { CANCELLED, PERMIT } from "../test/permits";
+import { CANCELLED, PERMIT, REPLACED } from "../test/permits";
 import { RECEIPT } from "../test/receipts";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
@@ -155,6 +155,18 @@ describe("collecting a permit", () => {
 
     expect(await screen.findByText(t("collect.boxClosed"))).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: t("cash.openBox") })).toBeNull();
+  });
+
+  it("collects no replaced permit, and leads to the replacement", async () => {
+    counter(ACCOUNTANT, REPLACED);
+    renderApp("/permits/21/collect");
+
+    expect(await screen.findByText(t("collect.not.replaced"), { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `${t("permit.replacement")} 5` })).toHaveAttribute(
+      "href",
+      "/permits/22/collect",
+    );
+    expect(screen.queryByRole("textbox", { name: /المقبوض نقداً/ })).toBeNull();
   });
 
   it("collects no cancelled permit", async () => {

@@ -157,6 +157,15 @@ def _refuse_closed(permit: Permit) -> None:
             f"الإذن {permit.number} ملغى: {permit.cancel_reason}",
             status=permit.status,
         )
+    if permit.status == Permit.Status.REPLACED:
+        replacement = Permit.objects.get(replaces=permit)
+        raise InvalidState(
+            "PERMIT_REPLACED",
+            f"الإذن {permit.number} استُبدل بالإذن {replacement.number}، فيُحصَّل البديل: "
+            f"{permit.cancel_reason}",
+            replacement_id=replacement.pk,
+            replacement_number=replacement.number,
+        )
     if permit.state_on(timezone.localdate()) == Permit.EXPIRED:
         raise InvalidState(
             "PERMIT_EXPIRED",

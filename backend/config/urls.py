@@ -121,6 +121,9 @@ api_v1 = [
     path("permits/", permits_api.PermitListCreateView.as_view(), name="permits"),
     path("permits/<int:pk>/", permits_api.PermitDetailView.as_view(), name="permit"),
     path("permits/<int:pk>/cancel/", permits_api.PermitCancelView.as_view(), name="permit-cancel"),
+    path(
+        "permits/<int:pk>/replace/", permits_api.PermitReplaceView.as_view(), name="permit-replace"
+    ),
     path("payments/receipts/", payments_api.ReceiptListCreateView.as_view(), name="receipts"),
     path("payments/receipts/<int:pk>/", payments_api.ReceiptDetailView.as_view(), name="receipt"),
     path(

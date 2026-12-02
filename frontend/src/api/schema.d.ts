@@ -682,6 +682,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permits/{id}/replace/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["permits_replace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -1442,6 +1458,11 @@ export interface components {
              * @description بعملة الالتحاق. بدونه يصدر الإذن بكل المتبقي على الطالب في الفصل.
              */
             amount?: string | null;
+            /**
+             * @description إذن الفصلين: من الفصل الأول، يشمل الثاني من العام نفسه في دفعة واحدة.
+             * @default false
+             */
+            advance: boolean;
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يصدر إذنان. */
             attempt_key: string;
         };
@@ -1700,7 +1721,10 @@ export interface components {
             /** Format: date-time */
             readonly issued_at: string;
             readonly issued_by: string;
-            /** سبب الإلغاء */
+            /**
+             * سبب الإلغاء
+             * @description سبب الإلغاء أو الاستبدال.
+             */
             cancel_reason?: string;
             /**
              * وقت الإلغاء
@@ -1708,13 +1732,18 @@ export interface components {
              */
             cancelled_at?: string | null;
             readonly cancelled_by: string | null;
+            /** @description الإذن الذي صدر هذا بديلاً عنه. */
+            readonly replaces: components["schemas"]["PermitLink"] | null;
+            /** @description الإذن البديل لإذن مستبدل، وهو ما يُحصَّل. */
+            readonly replaced_by: components["schemas"]["PermitLink"] | null;
             readonly lines: components["schemas"]["PermitLine"][];
         };
         /**
          * @description * `individual` - فردي
+         *     * `advance` - فصلان مقدماً
          * @enum {string}
          */
-        PermitKindEnum: "individual";
+        PermitKindEnum: "individual" | "advance";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -1722,6 +1751,14 @@ export interface components {
             readonly term: components["schemas"]["StatementTerm"];
             /** Format: decimal */
             readonly amount: string;
+        };
+        PermitLink: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
         };
         PermitStudent: {
             readonly id: number;
@@ -1905,6 +1942,20 @@ export interface components {
         Reject: {
             note: string;
         };
+        Replace: {
+            reason: string;
+            /**
+             * Format: date
+             * @description آخر يوم يُحصَّل فيه الإذن البديل.
+             */
+            expires_on: string;
+            /**
+             * Format: decimal
+             * @description بدونه يصدر البديل بكل المتبقي في فصول الأصل. الأصغر للتقسيط.
+             */
+            amount?: string | null;
+            attempt_key: string;
+        };
         ResetSecondFactor: {
             reason: string;
         };
@@ -1975,7 +2026,7 @@ export interface components {
             last_login?: string | null;
         };
         /** @enum {string} */
-        StateEnum: "issued" | "collected" | "cancelled" | "expired";
+        StateEnum: "issued" | "collected" | "cancelled" | "replaced" | "expired";
         Statement: {
             readonly enrollment_id: number;
             readonly student: components["schemas"]["StatementStudent"];
@@ -4325,7 +4376,7 @@ export interface operations {
                 /** @description رقم الإذن، أو جزء من اسم الطالب، أو أحد رقميه */
                 q?: string;
                 /** @description أذونات في حالة بعينها */
-                state?: "cancelled" | "collected" | "expired" | "issued";
+                state?: "cancelled" | "collected" | "expired" | "issued" | "replaced";
             };
             header?: never;
             path?: never;
@@ -4467,6 +4518,71 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Permit"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_replace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Replace"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -119,6 +119,14 @@ export function PermitPage() {
       </div>
       {issued && <Alert tone="success">{t("permit.issuedDone")}</Alert>}
       {found.state === "expired" && <Alert tone="warning">{t("permit.expiredHint")}</Alert>}
+      {found.replaced_by && (
+        <Alert tone="info">
+          {t("permit.replacedHint")}{" "}
+          <Link to={`/permits/${found.replaced_by.id}`} className="text-link">
+            {t("permit.replacement")} <Latin>{found.replaced_by.number}</Latin>
+          </Link>
+        </Alert>
+      )}
 
       <section aria-labelledby="permit-facts" className={CARD}>
         <h2 id="permit-facts" className="m-0 text-lg font-semibold text-heading">
@@ -142,10 +150,25 @@ export function PermitPage() {
           <Fact label={t("permit.expiresOn")}>{formatDate(found.expires_on)}</Fact>
           <Fact label={t("permit.issuedBy")}>{found.issued_by}</Fact>
           <Fact label={t("permit.issuedAt")}>{formatDateTime(found.issued_at)}</Fact>
-          {found.state === "cancelled" && (
+          {found.replaces && (
+            <Fact label={t("permit.replaces")}>
+              <Link to={`/permits/${found.replaces.id}`} className="text-link">
+                <Latin>{found.replaces.number}</Latin>
+              </Link>
+            </Fact>
+          )}
+          {(found.state === "cancelled" || found.state === "replaced") && (
             <>
-              <Fact label={t("permit.cancelReason")}>{found.cancel_reason}</Fact>
-              <Fact label={t("permit.cancelledBy")}>
+              <Fact
+                label={t(
+                  found.state === "replaced" ? "permit.replaceReason" : "permit.cancelReason",
+                )}
+              >
+                {found.cancel_reason}
+              </Fact>
+              <Fact
+                label={t(found.state === "replaced" ? "permit.replacedBy" : "permit.cancelledBy")}
+              >
                 {found.cancelled_by}
                 {found.cancelled_at && <> · {formatDateTime(found.cancelled_at)}</>}
               </Fact>

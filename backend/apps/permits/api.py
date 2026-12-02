@@ -50,6 +50,12 @@ class PermitStudentSerializer(serializers.ModelSerializer[Student]):
         fields = ("id", "system_no", "university_no", "name_ar")
 
 
+class PermitLinkSerializer(serializers.ModelSerializer[Permit]):
+    class Meta:
+        model = Permit
+        fields = ("id", "number")
+
+
 class PermitSerializer(serializers.ModelSerializer[Permit]):
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
     state = serializers.SerializerMethodField(
@@ -70,6 +76,12 @@ class PermitSerializer(serializers.ModelSerializer[Permit]):
         source="cancelled_by.full_name", read_only=True, allow_null=True
     )
     lines = PermitLineSerializer(many=True, read_only=True)
+    replaces = PermitLinkSerializer(
+        read_only=True, allow_null=True, help_text="الإذن الذي صدر هذا بديلاً عنه."
+    )
+    replaced_by = serializers.SerializerMethodField(
+        help_text="الإذن البديل لإذن مستبدل، وهو ما يُحصَّل."
+    )
 
     class Meta:
         model = Permit
@@ -92,8 +104,15 @@ class PermitSerializer(serializers.ModelSerializer[Permit]):
             "cancel_reason",
             "cancelled_at",
             "cancelled_by",
+            "replaces",
+            "replaced_by",
             "lines",
         )
+
+    @extend_schema_field(PermitLinkSerializer(allow_null=True))
+    def get_replaced_by(self, permit: Permit) -> dict[str, Any] | None:
+        replacement = getattr(permit, "replaced_by", None)
+        return None if replacement is None else dict(PermitLinkSerializer(replacement).data)
 
     @extend_schema_field(serializers.ChoiceField(choices=STATES))
     def get_state(self, permit: Permit) -> str:
@@ -113,10 +132,26 @@ class IssueSerializer(serializers.Serializer[Any]):
         allow_null=True,
         help_text="بعملة الالتحاق. بدونه يصدر الإذن بكل المتبقي على الطالب في الفصل.",
     )
+    advance = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="إذن الفصلين: من الفصل الأول، يشمل الثاني من العام نفسه في دفعة واحدة.",
+    )
     attempt_key = serializers.CharField(
         max_length=80,
         help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يصدر إذنان.",
     )
+
+
+class ReplaceSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=500)
+    expires_on = serializers.DateField(help_text="آخر يوم يُحصَّل فيه الإذن البديل.")
+    amount = MoneyField(
+        required=False,
+        allow_null=True,
+        help_text="بدونه يصدر البديل بكل المتبقي في فصول الأصل. الأصغر للتقسيط.",
+    )
+    attempt_key = serializers.CharField(max_length=80)
 
 
 class CancelSerializer(serializers.Serializer[Any]):
@@ -196,3 +231,18 @@ class PermitCancelView(APIView):
             actor=current_user(request), permit_id=pk, **serializer.validated_data
         )
         return Response(_permit(request, permit.pk))
+
+
+class PermitReplaceView(APIView):
+    @extend_schema(
+        operation_id="permits_replace",
+        request=ReplaceSerializer,
+        responses={201: PermitSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReplaceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        permit = services.replace_permit(
+            actor=current_user(request), permit_id=pk, **serializer.validated_data
+        )
+        return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
