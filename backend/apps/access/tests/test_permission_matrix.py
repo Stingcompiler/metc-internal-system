@@ -26,11 +26,19 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
-from apps.college.models import AcademicYear, Department, Program, Term
+from apps.college.models import AcademicYear, Department, Program, ProgramTariff, Term
 from apps.identity import mfa
 from apps.identity.models import User
+from apps.students.models import Enrollment, PriorCertificateType
 from config.urls import api_v1
-from conftest import Assign, ClientFor, MakeUser, code_for, enable_second_factor
+from conftest import (
+    Assign,
+    ClientFor,
+    MakeUser,
+    code_for,
+    enable_second_factor,
+    enroll_directly,
+)
 
 ANONYMOUS = "anonymous"
 NO_ROLE = "no_role"
@@ -101,6 +109,22 @@ class World:
             for half in Term.Half:
                 Term.objects.create(year=year, half=half)
         return year
+
+    def priced_program(self) -> Program:
+        program, year = self.program(), self.year()
+        for currency in ("SDG", "USD"):
+            ProgramTariff.objects.get_or_create(
+                program=program,
+                cohort_year=year,
+                currency_id=currency,
+                defaults={"annual_amount": "600.00", "set_by": self.preparer},
+            )
+        return program
+
+    def enrollment(self, department: Department | None = None) -> Enrollment:
+        program = self.program(department)
+        existing = Enrollment.objects.filter(program=program).first()
+        return existing or enroll_directly(program, self.year(), self.preparer)
 
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
@@ -204,6 +228,39 @@ def _reset_second_factor(world: World, actor: User | None, client: APIClient, _:
     )
 
 
+def _admit(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    payload = {
+        "program_id": world.priced_program().pk,
+        "admission_year_id": world.year().pk,
+        "name_ar": "أحمد إبراهيم مصطفى",
+        "name_en": "Ahmed Ibrahim Mustafa",
+        "birth_date": "2006-03-14",
+        "nationality": "سوداني",
+        "id_document_kind": "passport",
+        "id_document_no": "P7654321",
+        "phone": "0912345678",
+        "guardian_name": "إبراهيم مصطفى",
+        "guardian_phone": "0123456789",
+        "prior_certificate_type_id": PriorCertificateType.objects.get(code="sudanese").pk,
+        "prior_certificate_date": "2025-06-30",
+    }
+    return client.post(_url("students"), payload, format="json")
+
+
+def _correct(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    student = world.enrollment().student
+    payload = {
+        "reason": "للاختبار",
+        "name_ar": "سارة عثمان الطيب أحمد",
+        "name_en": student.name_en,
+        "birth_date": "2006-03-14",
+        "nationality": student.nationality,
+        "id_document_kind": student.id_document_kind,
+        "id_document_no": student.id_document_no,
+    }
+    return client.post(_url("student-correction", pk=student.pk), payload, format="json")
+
+
 CALLS: dict[tuple[str, str], Call] = {
     ("auth-me", "GET"): lambda w, a, c, _: c.get(_url("auth-me")),
     ("auth-theme", "PUT"): lambda w, a, c, _: c.put(
@@ -251,6 +308,21 @@ CALLS: dict[tuple[str, str], Call] = {
         format="json",
     ),
     ("currencies", "GET"): lambda w, a, c, _: c.get(_url("currencies")),
+    ("certificate-types", "GET"): lambda w, a, c, _: c.get(_url("certificate-types")),
+    ("students", "GET"): lambda w, a, c, _: c.get(_url("students")),
+    ("students", "POST"): _admit,
+    ("student", "GET"): lambda w, a, c, _: c.get(_url("student", pk=w.enrollment().student_id)),
+    ("student-contact", "POST"): lambda w, a, c, _: c.post(
+        _url("student-contact", pk=w.enrollment().student_id),
+        {"phone": "0999111222", "guardian_name": "عثمان الطيب", "guardian_phone": "0123456789"},
+        format="json",
+    ),
+    ("student-correction", "POST"): _correct,
+    ("enrollment-docs-status", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-docs-status", pk=w.enrollment().pk),
+        {"complete": False, "note": "أصل الشهادة"},
+        format="json",
+    ),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
     ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),
@@ -508,3 +580,45 @@ def test_programs_and_their_tariffs_are_reached_within_the_callers_departments(
         for route in ("program", "program-tariffs")
         for program in (inside, outside)
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", sorted(matrix.READS_STUDENT_FILES))
+def test_student_files_are_listed_and_reached_within_the_callers_departments(
+    world: World, actor_kind: str
+) -> None:
+    _, client = world.actor(actor_kind)
+    inside, outside = world.enrollment(world.it), world.enrollment(world.business)
+    own_only = actor_kind in matrix.WORKS_IN_OWN_DEPARTMENTS
+    expected = sorted([inside.student_id] if own_only else [inside.student_id, outside.student_id])
+
+    listed = sorted(row["id"] for row in _rows(client.get(_url("students"))))
+    reached = {
+        enrollment.pk: client.get(_url("student", pk=enrollment.student_id)).status_code
+        for enrollment in (inside, outside)
+    }
+
+    assert listed == expected
+    assert reached == {inside.pk: 200, outside.pk: 404 if own_only else 200}
+
+
+@pytest.mark.django_db
+def test_a_registrar_cannot_change_a_file_outside_own_departments(world: World) -> None:
+    _, client = world.actor(Role.REGISTRAR)
+    outside = world.enrollment(world.business)
+
+    contact = client.post(
+        _url("student-contact", pk=outside.student_id),
+        {"phone": "0999111222", "guardian_name": "عثمان الطيب", "guardian_phone": "0123456789"},
+        format="json",
+    )
+    documents = client.post(
+        _url("enrollment-docs-status", pk=outside.pk),
+        {"complete": False, "note": "أصل الشهادة"},
+        format="json",
+    )
+
+    outside.refresh_from_db()
+    assert (contact.status_code, contact.json()["code"]) == (409, "STUDENT_NOT_FOUND")
+    assert (documents.status_code, documents.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
+    assert (outside.student.phone, outside.docs_status) == ("0912345678", "complete")

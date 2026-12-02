@@ -118,8 +118,9 @@
 
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
-| `Student` | `system_no`، `university_no`، الاسمان، `name_search` (مطبَّع)، الميلاد، الجنسية، `id_document_no`، الهاتف، `email`، بيانات ولي الأمر، `prior_certificate_type`، `prior_certificate_date` | `system_no` و`university_no` و`id_document_no` فريدة |
-| `Enrollment` (التحاق) | `student`، `program`، `admission_year`، `study_start_year`، `admission_path`، `currency`، `tuition_annual_base`، `entry_discount`، `tuition_annual_net`، `docs_status`، `admin_status` | فريد (`student`، `program`، `admission_year`). `currency` لا تتغير إلا بتصحيح موثّق |
+| `PriorCertificateType` (نوع الشهادة السابقة) | `code`، `name`، `currency`، `is_active` | صفوف لا كود: كل نوع يحمل عملة رسوم حامليه، وهي الجنيه أو الدولار. الصفان الأساسيان (سودانية ← جنيه، غير سودانية ← دولار) يُستعادان بعد كل هجرة |
+| `Student` | `system_no`، `university_no`، `name_ar`، `name_en`، `name_search` (مطبَّع)، `birth_date`، `nationality`، `id_document_kind` (رقم وطني / جواز)، `id_document_no`، `phone`، `email`، `guardian_name`، `guardian_phone`، `guardian_address`، `guardian_occupation`، `prior_certificate_type`، `prior_certificate_date`، `created_by` | `system_no` و`id_document_no` فريدان. `university_no` فريد متى كُتب، ويجوز تركه فارغاً حتى يُعطى للطالب. الأرقام تُحفظ بحروف كبيرة. الاسمان والجنسية والهاتف واسم ولي الأمر وهاتفه لا تُترك فارغة |
+| `Enrollment` (التحاق) | `student`، `program`، `admission_year`، `study_start_year`، `admission_path` (قبول جديد / تحويل / تجسير)، `prior_qualification`، `entry_level_no`، `entry_decision_reference`، `currency`، `tuition_annual_base`، `entry_discount`، `tuition_annual_net`، `docs_status`، `docs_note`، `admin_status`، `created_by` | فريد (`student`، `program`، `admission_year`). العملة جنيه أو دولار، ولا تتغير إلا بتصحيح موثّق. الصافي = الأصل − تخفيض الدخول، والأصل أكبر من صفر. القبول الجديد يبدأ من المستوى ١، والتحويل والتجسير لا يُحفظان بلا مؤهل سابق ومرجع قرار. «بانتظار مستند» لا يُحفظ بلا اسم المستند الناقص |
 | `TermRegistration` (قيد فصلي) | `enrollment`، `term`، `level_no` (١–٥)، `semester_no` (١–١٠)، `kind` (عادي / إعادة / تاريخي)، `academic_decision`، `payment_status` | فريد (`enrollment`، `term`). `semester_no` ≤ `program.last_semester_no` |
 | `StatusDecision` | `enrollment`، `type` (تجميد / فك / انسحاب / عودة / تخرج / إيقاف مالي / رفع)، `state`، `reason`، `reference`، `effective_on`، `permit` | قرار قائم واحد من كل نوع لكل التحاق |
 | `PromotionDecision` | `source_registration`، `target_registration`، `method`، `reference`، `outcome` | يحفظ أصل القيد عند التصحيح |
@@ -135,6 +136,16 @@
 | سداد الفصل | `TermRegistration.payment_status` | `unregistered`، `registered`، `fully_registered` | يُحسب من التخصيصات |
 
 `payment_status` قيمة مشتقة تُحدَّث داخل معاملة التحصيل نفسها، واختبار دوري يقارنها بمجموع التخصيصات.
+
+**رقم النظام.** رمز القسم ثم تسلسله بخمس خانات (`IT-00001`)، يؤخذ من عدّاد الترقيم داخل معاملة فتح الملف. فتح مرفوض يعيد رقمه، فلا فجوة في التسلسل. الرقم لا يتغير بعد ذلك، ولو التحق الطالب ببرنامج في قسم آخر.
+
+**ما يثبّته القبول.** عملة الطالب من نوع شهادته، ورسوم دراسته السنوية من تعرفة دفعته بتلك العملة. يُنسخان في الالتحاق ولا يتبعان التعرفة بعد ذلك. تخفيض الدخول حقل في الالتحاق قيمته صفر حتى يُبنى تفويض التخفيض في المرحلة ٤، فلا يقبله أمر القبول الآن. القبول يشترط عاماً مفتوحاً وبرنامجاً نشطاً وتعرفة محددة لدفعته، ويقفل صف العام حتى لا يجري إقفاله والقبول فيه جنباً إلى جنب.
+
+**البحث.** `name_search` يحمل الاسمين بعد التطبيع: بلا تشكيل ولا تطويل، وصورة واحدة للألف والياء والتاء المربوطة والواو المهموزة، وحروف لاتينية صغيرة، وأرقام غربية (`students/names.py`). ما يكتبه الموظف يُطبَّع بالطريقة نفسها، وكل كلمة منه يجب أن توافق جزءاً من الاسم أو من رقم النظام أو الرقم الجامعي.
+
+**من يقرأ ومن يكتب.** التسجيل يكتب (كبير المسجلين في كل الأقسام، ومسجل القسم في أقسامه)، والمالية تقرأ (المدير المالي في كل الأقسام، والمحاسب في أقسامه). غيرهم يُرفض طلبه ولا يُجاب بقائمة فارغة. الطالب يظهر لمن له التحاق في أقسامه، ولا يرى من ملفه إلا التحاقات أقسامه. ملف خارج النطاق يُجاب كأنه غير موجود.
+
+**أوامر الوحدة حتى الآن.** `admit_student` (ملف جديد والتحاقه في أمر واحد)، `update_contact`، `correct_student` (الاسمان والميلاد والجنسية وإثبات الهوية والرقم الجامعي، بسبب إلزامي يُحفظ مع القيمة السابقة واللاحقة)، `set_docs_status`. لا ينشئ أي منها مستنداً مالياً، فلا يأخذ مفتاح محاولة: إعادة إرسال القبول تُرفض بتعارض يسمّي الملف القائم، وإعادة إرسال البقية لا تغيّر شيئاً. الملف القائم في قسم خارج نطاق المرسِل يُرفض دون تسميته. تصحيح نوع الشهادة يغيّر العملة، فيأتي مستنداً مستقلاً في المرحلة ٤.
 
 ### ٤.٤ الاستحقاق والرصيد (`fees`)
 
@@ -285,7 +296,7 @@
 
 | الأمر | الدور | ملاحظات |
 |---|---|---|
-| `students/create` · `students/update-contact` · `students/correct` | المسجل | التصحيح يشترط سبباً |
+| `students/create` · `students/update-contact` · `students/correct` · `enrollments/set-docs-status` | المسجل | التصحيح يشترط سبباً، و«بانتظار مستند» يشترط اسم المستند |
 | `enrollments/register-term` · `enrollments/transfer-program` | المسجل | التحويل يحسب الفرق له أو عليه |
 | `status/request-freeze` · `status/request-withdrawal` · `status/approve` · `status/graduate` | المسجل | الطلب يصدر إذناً، والاعتماد يتحقق من تحصيله |
 | `years/open` · `years/close` · `promotion/preview` · `promotion/execute` | كبير المسجلين | المعاينة لا تكتب شيئاً |
@@ -448,4 +459,9 @@ payments/collect(permit_id, parts[], change, confirmed_rate_id, attempt_key)
 | إقفال الفترة المالية والتاريخ الرجعي | `MoneyMovement.business_date` | لا قيد على يوم أُقفلت جلسته |
 | من يحدد تعرفة البرامج | `college.services.set_tariff` | **مبني على الافتراض:** كبير المسجلين، كما يحدد رسم التسجيل. تغيير الجهة سطر في الأمر وسطر في المصفوفة |
 | من يحدد بداية الفصل وحدّه الفاصل | `college.services.set_term_dates` | **مبني على الافتراض:** كبير المسجلين، لأن الفصل مشترك لكل الأقسام. الخطة تقول «المسجل» دون تحديد |
+| من يطّلع على ملفات الطلاب غير التسجيل والمالية | `access.policy.student_files_scope` | **مبني على الافتراض:** لا أحد. العميد والمراجع والشؤون العلمية يُضافون بسطر في السياسة وسطر في المصفوفة عند الحاجة (الشؤون العلمية تقرأ «المحال إليها» مع مسار الشهادات) |
+| مسارات الالتحاق | `Enrollment.admission_path` | **مبني على الافتراض:** ثلاثة: قبول جديد، تحويل، تجسير. الخطة تسمّي المحوَّل وطالب التجسير ولا تعدّد غيرهما |
+| أنواع الشهادات السابقة | `PriorCertificateType` | **مبني على الافتراض:** صفّان، سودانية وغير سودانية. الكلية تضيف ما تحتاجه صفوفاً، ولكل صف عملته |
+| ما يلزم من بيانات ولي الأمر | `Student.guardian_*` | **مبني على الافتراض:** الاسم والهاتف إلزاميان، والعنوان والمهنة اختياريان |
+| صيغة رقم النظام | `students.services.admit_student` | **مبني على الافتراض:** رمز القسم ثم تسلسل بخمس خانات. الخطة تقول «بتسلسل القسم» دون صيغة |
 | أكثر من عام مفتوح في وقت واحد | `AcademicYear.status` | مسموح، حتى يُفتح العام الجديد قبل إقفال السابق. الإقفال يأتي مع الترحيل |

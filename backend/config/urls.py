@@ -4,6 +4,7 @@ from apps.access import accounts_api
 from apps.access import api as access_api
 from apps.college import api as college_api
 from apps.identity import api as identity_api
+from apps.students import api as students_api
 from apps.treasury import api as treasury_api
 from config.health import health
 
@@ -65,6 +66,28 @@ api_v1 = [
     ),
     path("college/terms/<int:pk>/dates/", college_api.TermDatesView.as_view(), name="term-dates"),
     path("treasury/currencies/", treasury_api.CurrencyListView.as_view(), name="currencies"),
+    path(
+        "students/certificate-types/",
+        students_api.CertificateTypeListView.as_view(),
+        name="certificate-types",
+    ),
+    path("students/", students_api.StudentListCreateView.as_view(), name="students"),
+    path("students/<int:pk>/", students_api.StudentDetailView.as_view(), name="student"),
+    path(
+        "students/<int:pk>/contact/",
+        students_api.StudentContactView.as_view(),
+        name="student-contact",
+    ),
+    path(
+        "students/<int:pk>/correction/",
+        students_api.StudentCorrectionView.as_view(),
+        name="student-correction",
+    ),
+    path(
+        "students/enrollments/<int:pk>/docs-status/",
+        students_api.EnrollmentDocsView.as_view(),
+        name="enrollment-docs-status",
+    ),
     path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),
     path(

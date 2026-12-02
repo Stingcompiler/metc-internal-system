@@ -1,0 +1,544 @@
+"""Commands of the registry on the student file.
+
+Each command reads the actor's departments from the database now, checks state
+while holding a row lock, writes the change with its audit row in one
+transaction, and either completes or raises a DomainError.
+
+None of these creates a financial document, so none takes an attempt key:
+sending one twice either changes nothing or is refused as a clean conflict that
+names the file already there.
+"""
+
+import re
+from datetime import date
+from typing import Any
+
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.utils import timezone
+
+from apps.access import policy
+from apps.audit.numbering import next_number
+from apps.audit.services import record
+from apps.college.models import AcademicYear, Program, ProgramTariff
+from apps.identity.models import User
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.students.models import (
+    FIRST_LEVEL,
+    LAST_LEVEL,
+    Enrollment,
+    PriorCertificateType,
+    Student,
+)
+from apps.students.names import searchable, tidy
+
+_PHONE = re.compile(r"\+?[0-9]{7,15}")
+_PHONE_FILLER = re.compile(r"[\s\-()]")
+
+CONTACT_FIELDS: tuple[str, ...] = (
+    "phone",
+    "email",
+    "guardian_name",
+    "guardian_phone",
+    "guardian_address",
+    "guardian_occupation",
+)
+IDENTITY_FIELDS: tuple[str, ...] = (
+    "name_ar",
+    "name_en",
+    "birth_date",
+    "nationality",
+    "id_document_kind",
+    "id_document_no",
+    "university_no",
+)
+
+
+# Reading within scope.
+
+
+def _within(scope: set[int] | None) -> QuerySet[Enrollment]:
+    enrollments = Enrollment.objects.all()
+    return enrollments if scope is None else enrollments.filter(program__department_id__in=scope)
+
+
+def _students_within(scope: set[int] | None) -> QuerySet[Student]:
+    students = Student.objects.all()
+    if scope is None:
+        return students
+    return students.filter(Exists(_within(scope).filter(student=OuterRef("pk"))))
+
+
+def enrollments_for(user: User) -> QuerySet[Enrollment]:
+    """Enrollments in the departments whose student files the user may read."""
+    return _within(policy.student_files_scope(user)).select_related(
+        "program__department", "admission_year", "study_start_year"
+    )
+
+
+def students_for(user: User) -> QuerySet[Student]:
+    """Students with an enrollment in the user's departments. Use it instead of Student.objects."""
+    return _students_within(policy.student_files_scope(user)).select_related(
+        "prior_certificate_type"
+    )
+
+
+def search(students: QuerySet[Student], text: str) -> QuerySet[Student]:
+    """Narrow to students matching every word typed: part of a name, or of either number."""
+    for word in searchable(text).split():
+        students = students.filter(
+            Q(name_search__contains=word)
+            | Q(system_no__icontains=word)
+            | Q(university_no__icontains=word)
+        )
+    return students
+
+
+# Checks shared by the commands.
+
+
+def _number(text: str) -> str:
+    """A document or university number as stored: no spaces, capitals, Western digits."""
+    return searchable(text).replace(" ", "").upper()
+
+
+def _phone(text: str, *, whose: str) -> str:
+    plain = _PHONE_FILLER.sub("", searchable(text))
+    if not _PHONE.fullmatch(plain):
+        raise InvalidInput(
+            "PHONE_INVALID", f"اكتب هاتف {whose} بالأرقام، من ٧ إلى ١٥ رقماً.", whose=whose
+        )
+    return plain
+
+
+def _required(text: str, *, code: str, message: str) -> str:
+    cleaned = tidy(text)
+    if not cleaned:
+        raise InvalidInput(code, message)
+    return cleaned
+
+
+def _contact(values: dict[str, str]) -> dict[str, str]:
+    email = values["email"].strip().lower()
+    if email:
+        try:
+            validate_email(email)
+        except ValidationError:
+            raise InvalidInput("EMAIL_INVALID", "البريد الإلكتروني غير صحيح.") from None
+    return {
+        "phone": _phone(values["phone"], whose="الطالب"),
+        "email": email,
+        "guardian_name": _required(
+            values["guardian_name"], code="GUARDIAN_REQUIRED", message="اكتب اسم ولي الأمر."
+        ),
+        "guardian_phone": _phone(values["guardian_phone"], whose="ولي الأمر"),
+        "guardian_address": tidy(values["guardian_address"]),
+        "guardian_occupation": tidy(values["guardian_occupation"]),
+    }
+
+
+def _identity(values: dict[str, Any]) -> dict[str, Any]:
+    if values["id_document_kind"] not in Student.IdDocument.values:
+        raise InvalidInput("UNKNOWN_ID_DOCUMENT", "نوع إثبات الهوية غير معروف.")
+    birth_date: date = values["birth_date"]
+    if birth_date >= timezone.localdate():
+        raise InvalidInput("BIRTH_DATE_NOT_PAST", "تاريخ الميلاد يجب أن يكون في الماضي.")
+    id_document_no = _number(values["id_document_no"])
+    if not id_document_no:
+        raise InvalidInput("ID_DOCUMENT_REQUIRED", "اكتب رقم الهوية أو الجواز.")
+    return {
+        "name_ar": _required(
+            values["name_ar"], code="NAME_REQUIRED", message="اكتب اسم الطالب بالعربية."
+        ),
+        "name_en": _required(
+            values["name_en"], code="NAME_REQUIRED", message="اكتب اسم الطالب بالإنجليزية."
+        ),
+        "birth_date": birth_date,
+        "nationality": _required(
+            values["nationality"], code="NATIONALITY_REQUIRED", message="اكتب جنسية الطالب."
+        ),
+        "id_document_kind": values["id_document_kind"],
+        "id_document_no": id_document_no,
+        "university_no": _number(values["university_no"]),
+    }
+
+
+def _name_search(identity: dict[str, Any]) -> str:
+    return f"{searchable(identity['name_ar'])} {searchable(identity['name_en'])}"
+
+
+def _refuse_a_twin(
+    identity: dict[str, Any], *, scope: set[int] | None, other_than: int | None = None
+) -> None:
+    """Refuse an identity document or a university number that another file already holds.
+
+    The file is named only to an actor who may open it. Otherwise the refusal says
+    it exists elsewhere, and no more.
+    """
+    others = Student.objects.exclude(pk=other_than) if other_than else Student.objects.all()
+    checks = [("id_document_no", "STUDENT_EXISTS", "رقم الهوية أو الجواز")]
+    if identity["university_no"]:
+        checks.append(("university_no", "UNIVERSITY_NO_TAKEN", "الرقم الجامعي"))
+    for field, code, label in checks:
+        twin = others.filter(**{field: identity[field]}).first()
+        if twin is None:
+            continue
+        if _students_within(scope).filter(pk=twin.pk).exists():
+            raise Conflict(
+                code,
+                f"{label} مسجَّل للطالب {twin.name_ar} ({twin.system_no}).",
+                student_id=twin.pk,
+                system_no=twin.system_no,
+            )
+        raise Conflict(code, f"{label} مسجَّل لطالب في قسم آخر. راجع كبير المسجلين.")
+
+
+def _docs(*, complete: bool, note: str) -> tuple[str, str]:
+    if complete:
+        return Enrollment.Docs.COMPLETE, ""
+    return Enrollment.Docs.PENDING, _required(
+        note, code="DOCS_NOTE_REQUIRED", message="اكتب المستند الناقص."
+    )
+
+
+def _lock_student(actor: User, student_id: int) -> Student:
+    scope = policy.student_files_scope(actor, write=True)
+    try:
+        return _students_within(scope).select_for_update(of=("self",)).get(pk=student_id)
+    except Student.DoesNotExist:
+        raise InvalidState("STUDENT_NOT_FOUND", "ملف الطالب غير موجود أو خارج أقسامك.") from None
+
+
+def _as_text(values: dict[str, Any]) -> dict[str, str]:
+    return {
+        name: value.isoformat() if isinstance(value, date) else str(value)
+        for name, value in values.items()
+    }
+
+
+# Commands.
+
+
+@transaction.atomic
+def admit_student(
+    *,
+    actor: User,
+    program_id: int,
+    admission_year_id: int,
+    name_ar: str,
+    name_en: str,
+    birth_date: date,
+    nationality: str,
+    id_document_kind: str,
+    id_document_no: str,
+    phone: str,
+    guardian_name: str,
+    guardian_phone: str,
+    prior_certificate_type_id: int,
+    prior_certificate_date: date,
+    university_no: str = "",
+    email: str = "",
+    guardian_address: str = "",
+    guardian_occupation: str = "",
+    admission_path: str = Enrollment.Path.REGULAR,
+    prior_qualification: str = "",
+    entry_level_no: int = FIRST_LEVEL,
+    entry_decision_reference: str = "",
+    docs_complete: bool = True,
+    docs_note: str = "",
+) -> Student:
+    """Open a file for a new student and enroll them in a program.
+
+    The currency comes from the kind of certificate and the annual tuition from
+    the tariff of the admission year. Both are copied into the enrollment and
+    stay as they are whatever the tariff becomes later.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    identity = _identity(
+        {
+            "name_ar": name_ar,
+            "name_en": name_en,
+            "birth_date": birth_date,
+            "nationality": nationality,
+            "id_document_kind": id_document_kind,
+            "id_document_no": id_document_no,
+            "university_no": university_no,
+        }
+    )
+    contact = _contact(
+        {
+            "phone": phone,
+            "email": email,
+            "guardian_name": guardian_name,
+            "guardian_phone": guardian_phone,
+            "guardian_address": guardian_address,
+            "guardian_occupation": guardian_occupation,
+        }
+    )
+    if not identity["birth_date"] < prior_certificate_date <= timezone.localdate():
+        raise InvalidInput(
+            "CERTIFICATE_DATE_OUT_OF_RANGE",
+            "تاريخ الشهادة السابقة يكون بعد الميلاد ولا يتجاوز اليوم.",
+        )
+    if admission_path not in Enrollment.Path.values:
+        raise InvalidInput("UNKNOWN_ADMISSION_PATH", "مسار الالتحاق غير معروف.")
+    prior_qualification = tidy(prior_qualification)
+    entry_decision_reference = tidy(entry_decision_reference)
+    if admission_path == Enrollment.Path.REGULAR:
+        if entry_level_no != FIRST_LEVEL:
+            raise InvalidInput(
+                "ENTRY_LEVEL_NEEDS_A_DECISION",
+                "القبول الجديد يبدأ من المستوى الأول. مستوى أعلى يكون للمحوَّل أو طالب التجسير.",
+            )
+    elif not prior_qualification or not entry_decision_reference:
+        raise InvalidInput(
+            "TRANSFER_NOT_DOCUMENTED",
+            "اكتب المؤهل السابق ومرجع القرار للمحوَّل وطالب التجسير.",
+        )
+    docs_status, docs_note = _docs(complete=docs_complete, note=docs_note)
+
+    try:
+        program = _programs_within(scope).get(pk=program_id)
+    except Program.DoesNotExist:
+        raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود أو خارج أقسامك.") from None
+    if not program.is_active or not program.department.is_active:
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط.")
+    highest_level = (program.last_semester_no + 1) // 2
+    if not FIRST_LEVEL <= entry_level_no <= min(LAST_LEVEL, highest_level):
+        raise InvalidInput(
+            "ENTRY_LEVEL_OUT_OF_RANGE",
+            f"مستوى الدخول في هذا البرنامج من {FIRST_LEVEL} إلى {min(LAST_LEVEL, highest_level)}.",
+            highest_level=min(LAST_LEVEL, highest_level),
+        )
+    # The year is locked so that closing it and admitting into it never run side by side.
+    try:
+        year = AcademicYear.objects.select_for_update().get(pk=admission_year_id)
+    except AcademicYear.DoesNotExist:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.") from None
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل طلاباً جدداً.", status=year.status
+        )
+    certificate = PriorCertificateType.objects.filter(
+        pk=prior_certificate_type_id, is_active=True
+    ).first()
+    if certificate is None:
+        raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
+    currency = certificate.currency_id
+    tariff = ProgramTariff.objects.filter(
+        program=program, cohort_year=year, currency_id=currency
+    ).first()
+    if tariff is None:
+        raise InvalidState(
+            "TARIFF_NOT_SET",
+            f"لم تُحدَّد تعرفة «{program.name}» لدفعة {year.name}. "
+            "يحددها كبير المسجلين قبل قبول الطلاب.",
+            program_id=program.pk,
+            cohort_year_id=year.pk,
+        )
+
+    _refuse_a_twin(identity, scope=scope)
+    department = program.department
+    # Taken last: the counter stays locked until this command ends, and a refusal
+    # after this point rolls the number back with everything else.
+    serial = next_number("student", department.code)
+    try:
+        with transaction.atomic():
+            student = Student.objects.create(
+                system_no=f"{department.code}-{serial:05d}",
+                name_search=_name_search(identity),
+                prior_certificate_type=certificate,
+                prior_certificate_date=prior_certificate_date,
+                created_by=actor,
+                **identity,
+                **contact,
+            )
+    except IntegrityError:
+        # Another registrar opened the same file between the check and the insert.
+        _refuse_a_twin(identity, scope=scope)
+        raise
+    enrollment = Enrollment.objects.create(
+        student=student,
+        program=program,
+        admission_year=year,
+        study_start_year=year,
+        admission_path=admission_path,
+        prior_qualification=prior_qualification,
+        entry_level_no=entry_level_no,
+        entry_decision_reference=entry_decision_reference,
+        currency_id=currency,
+        tuition_annual_base=tariff.annual_amount,
+        tuition_annual_net=tariff.annual_amount,
+        docs_status=docs_status,
+        docs_note=docs_note,
+        created_by=actor,
+    )
+    record(
+        actor=actor,
+        action="students.student.admit",
+        summary=f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}»",
+        target=student,
+        data={
+            "enrollment_id": enrollment.pk,
+            "program_id": program.pk,
+            "department": department.code,
+            "admission_year": year.name,
+            "admission_path": admission_path,
+            "certificate_type": certificate.code,
+            "currency": currency,
+            "tuition_annual": str(tariff.annual_amount),
+            "docs_status": docs_status,
+        },
+    )
+    return student
+
+
+def _programs_within(scope: set[int] | None) -> QuerySet[Program]:
+    programs = Program.objects.select_related("department")
+    return programs if scope is None else programs.filter(department_id__in=scope)
+
+
+@transaction.atomic
+def update_contact(
+    *,
+    actor: User,
+    student_id: int,
+    phone: str,
+    guardian_name: str,
+    guardian_phone: str,
+    email: str = "",
+    guardian_address: str = "",
+    guardian_occupation: str = "",
+) -> Student:
+    """Replace how the student and their guardian are reached."""
+    student = _lock_student(actor, student_id)
+    after = _contact(
+        {
+            "phone": phone,
+            "email": email,
+            "guardian_name": guardian_name,
+            "guardian_phone": guardian_phone,
+            "guardian_address": guardian_address,
+            "guardian_occupation": guardian_occupation,
+        }
+    )
+    before = {name: getattr(student, name) for name in CONTACT_FIELDS}
+    changed = [name for name in CONTACT_FIELDS if before[name] != after[name]]
+    if changed:
+        for name in changed:
+            setattr(student, name, after[name])
+        student.save(update_fields=changed)
+        record(
+            actor=actor,
+            action="students.student.contact",
+            summary=f"عدّل بيانات الاتصال للطالب {student.name_ar} ({student.system_no})",
+            target=student,
+            data={
+                "before": {name: before[name] for name in changed},
+                "after": {name: after[name] for name in changed},
+            },
+        )
+    return student
+
+
+@transaction.atomic
+def correct_student(
+    *,
+    actor: User,
+    student_id: int,
+    reason: str,
+    name_ar: str,
+    name_en: str,
+    birth_date: date,
+    nationality: str,
+    id_document_kind: str,
+    id_document_no: str,
+    university_no: str = "",
+) -> Student:
+    """Correct who the student is, with the reason kept beside the old and new values.
+
+    The system number never changes, and neither does the kind of certificate:
+    that one decides the currency, and its correction is a document of its own.
+    """
+    student = _lock_student(actor, student_id)
+    scope = policy.student_files_scope(actor, write=True)
+    after = _identity(
+        {
+            "name_ar": name_ar,
+            "name_en": name_en,
+            "birth_date": birth_date,
+            "nationality": nationality,
+            "id_document_kind": id_document_kind,
+            "id_document_no": id_document_no,
+            "university_no": university_no,
+        }
+    )
+    before = {name: getattr(student, name) for name in IDENTITY_FIELDS}
+    changed = [name for name in IDENTITY_FIELDS if before[name] != after[name]]
+    if not changed:
+        return student
+    reason = _required(reason, code="REASON_REQUIRED", message="اكتب سبب التصحيح.")
+    if after["birth_date"] >= student.prior_certificate_date:
+        raise InvalidInput(
+            "BIRTH_DATE_AFTER_CERTIFICATE", "تاريخ الميلاد يسبق تاريخ الشهادة السابقة."
+        )
+    _refuse_a_twin(after, scope=scope, other_than=student.pk)
+    for name in changed:
+        setattr(student, name, after[name])
+    student.name_search = _name_search(after)
+    try:
+        with transaction.atomic():
+            student.save(update_fields=[*changed, "name_search"])
+    except IntegrityError:
+        _refuse_a_twin(after, scope=scope, other_than=student.pk)
+        raise
+    record(
+        actor=actor,
+        action="students.student.correct",
+        summary=f"صحّح بيانات الطالب {student.name_ar} ({student.system_no})",
+        target=student,
+        data={
+            "reason": reason,
+            "before": _as_text({name: before[name] for name in changed}),
+            "after": _as_text({name: after[name] for name in changed}),
+        },
+    )
+    return student
+
+
+@transaction.atomic
+def set_docs_status(
+    *, actor: User, enrollment_id: int, complete: bool, note: str = ""
+) -> Enrollment:
+    """Say whether the admission documents are complete, or which one is still awaited."""
+    scope = policy.student_files_scope(actor, write=True)
+    try:
+        enrollment = (
+            _within(scope)
+            .select_for_update(of=("self",))
+            .select_related("student", "program")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    status, note = _docs(complete=complete, note=note)
+    before = {"docs_status": enrollment.docs_status, "docs_note": enrollment.docs_note}
+    after = {"docs_status": str(status), "docs_note": note}
+    if before != after:
+        enrollment.docs_status = status
+        enrollment.docs_note = note
+        enrollment.save(update_fields=["docs_status", "docs_note"])
+        student = enrollment.student
+        record(
+            actor=actor,
+            action="students.enrollment.docs",
+            summary=(
+                f"حدّث مستندات القبول للطالب {student.name_ar} ({student.system_no}): "
+                f"{enrollment.get_docs_status_display()}"
+            ),
+            target=enrollment,
+            data={"before": before, "after": after},
+        )
+    return enrollment

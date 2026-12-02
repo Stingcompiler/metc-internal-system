@@ -114,6 +114,49 @@ def visible_departments(user: User) -> set[int] | None:
     return {department_id for department_id in rows if department_id is not None}
 
 
+# Student files: the registry writes them, and finance reads them to collect.
+STUDENT_FILE_WRITERS: tuple[str, ...] = (Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value)
+STUDENT_FILE_READERS: tuple[str, ...] = (
+    *STUDENT_FILE_WRITERS,
+    Role.FINANCE_MANAGER.value,
+    Role.ACCOUNTANT.value,
+)
+
+
+def student_files_scope(user: User, *, write: bool = False) -> set[int] | None:
+    """Departments whose student files the user may read, or write.
+
+    None means every department. A user with no such role is refused here, so a
+    list never answers an outsider with a misleading "nothing found".
+    """
+    roles = STUDENT_FILE_WRITERS if write else STUDENT_FILE_READERS
+    # `active()` already leaves out the assignments of a deactivated account.
+    rows = list(
+        RoleAssignment.objects.active()
+        .filter(user=user, role__in=roles)
+        .values_list("department_id", flat=True)
+    )
+    if not rows:
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "فتح ملفات الطلاب وتعديلها للمسجل ضمن أقسامه."
+            if write
+            else "ملفات الطلاب يطّلع عليها التسجيل والحسابات، كلٌّ ضمن أقسامه.",
+            required_roles=list(roles),
+        )
+    if any(department_id is None for department_id in rows):
+        return None
+    return {department_id for department_id in rows if department_id is not None}
+
+
+def can_read_student_files(user: User) -> bool:
+    return any(has_role(user, role) for role in STUDENT_FILE_READERS)
+
+
+def can_write_student_files(user: User) -> bool:
+    return any(has_role(user, role) for role in STUDENT_FILE_WRITERS)
+
+
 def departments_for(user: User) -> QuerySet[Department]:
     """Active departments inside the user's scope. Use it instead of Department.objects."""
     departments = Department.objects.filter(is_active=True)
@@ -182,6 +225,10 @@ def permissions_for(user: User) -> list[str]:
         granted.append("assignments.revoke")
     if has_role(user, Role.CHIEF_REGISTRAR):
         granted.append("college.manage")
+    if can_read_student_files(user):
+        granted.append("students.read")
+    if can_write_student_files(user):
+        granted.append("students.write")
     return granted
 
 
