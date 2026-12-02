@@ -8,12 +8,15 @@ to run outside debug mode.
 
 import hashlib
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from apps.access.models import PRIVILEGED_ROLES, Role, RoleAssignment
+from apps.college import services as college
 from apps.college.models import Department
 from apps.identity.models import User
 
@@ -63,6 +66,48 @@ EXTRA_STAFF_NAME = "موظف اصطناعي"
 ACCOUNTS = len(PEOPLE) + EXTRA_STAFF
 
 
+# The college directory, built through the chief registrar's own commands.
+OPEN_YEAR = 2026
+TERM_STARTS = (date(2026, 9, 1), date(2027, 2, 1))
+REGISTRATION_FEE = {"SDG": Decimal("100000.00"), "USD": Decimal("100.00")}
+
+
+@dataclass(frozen=True)
+class Course:
+    department: str
+    name: str
+    degree: str
+    last_semester: int
+    tuition: dict[str, Decimal] | None
+
+
+PROGRAMS: tuple[Course, ...] = (
+    Course(
+        "IT",
+        "علوم الحاسوب",
+        "bachelor",
+        8,
+        {"SDG": Decimal("600000.00"), "USD": Decimal("600.00")},
+    ),
+    Course(
+        "IT",
+        "تقانة المعلومات",
+        "diploma",
+        6,
+        {"SDG": Decimal("400000.00"), "USD": Decimal("400.00")},
+    ),
+    Course(
+        "BA",
+        "إدارة الأعمال",
+        "bachelor",
+        8,
+        {"SDG": Decimal("500000.00"), "USD": Decimal("500.00")},
+    ),
+    # Left without a tariff, as a program is between being added and being priced.
+    Course("EE", "الهندسة الكهربائية", "bachelor", 10, None),
+)
+
+
 def second_factor_key(email: str) -> str:
     """The seeded device key for an address, as hex. Tests derive the same value."""
     return hashlib.sha1(f"metc-seed:{email}".encode(), usedforsecurity=False).hexdigest()
@@ -109,4 +154,24 @@ def seed(*, code_window_steps: int = 1) -> dict[str, int]:
         User.objects.create_user(
             email=f"staff.{number:02d}@demo.metc", full_name=f"{EXTRA_STAFF_NAME} {number:02d}"
         )
-    return {"departments": len(departments), "accounts": ACCOUNTS}
+    chief = User.objects.get(email="chief@demo.metc")
+    year = college.open_year(
+        actor=chief,
+        start_year=OPEN_YEAR,
+        registration_fee=REGISTRATION_FEE,
+        first_term_start=TERM_STARTS[0],
+        second_term_start=TERM_STARTS[1],
+    )
+    for course in PROGRAMS:
+        program = college.create_program(
+            actor=chief,
+            department_id=departments[course.department].pk,
+            name=course.name,
+            degree_level=course.degree,
+            last_semester_no=course.last_semester,
+        )
+        if course.tuition is not None:
+            college.set_tariff(
+                actor=chief, program_id=program.pk, cohort_year_id=year.pk, amounts=course.tuition
+            )
+    return {"departments": len(departments), "accounts": ACCOUNTS, "programs": len(PROGRAMS)}

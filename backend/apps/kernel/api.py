@@ -6,6 +6,8 @@
 the employee: what happened and what to do next.
 """
 
+import re
+from decimal import Decimal
 from typing import Any
 
 from rest_framework import exceptions, serializers, status
@@ -22,6 +24,7 @@ from apps.kernel.errors import (
     RateLimited,
     Unauthenticated,
 )
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 
 DOMAIN_STATUS: dict[type[DomainError], int] = {
     Unauthenticated: status.HTTP_401_UNAUTHORIZED,
@@ -67,15 +70,26 @@ def error_body(
     }
 
 
-def _field_errors(detail: Any) -> dict[str, list[str]]:
+def _collect(path: str, detail: Any, into: dict[str, list[str]]) -> None:
+    """Walk a validation error of any depth, keeping each message under its full path."""
     if isinstance(detail, dict):
-        return {
-            str(field): [str(item) for item in (errors if isinstance(errors, list) else [errors])]
-            for field, errors in detail.items()
-        }
-    if isinstance(detail, list):
-        return {"non_field_errors": [str(item) for item in detail]}
-    return {}
+        for key, inner in detail.items():
+            _collect(f"{path}.{key}" if path else str(key), inner, into)
+    elif isinstance(detail, list) and any(isinstance(item, dict | list) for item in detail):
+        # Rows of a list: one entry per row, empty where the row is sound.
+        for index, inner in enumerate(detail):
+            if inner:
+                _collect(f"{path}.{index}" if path else str(index), inner, into)
+    else:
+        messages = detail if isinstance(detail, list) else [detail]
+        into.setdefault(path or "non_field_errors", []).extend(str(item) for item in messages)
+
+
+def _field_errors(detail: Any) -> dict[str, list[str]]:
+    """Messages by field. A field inside a list is named by its path: `amounts.1.amount`."""
+    errors: dict[str, list[str]] = {}
+    _collect("", detail, errors)
+    return errors
 
 
 def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
@@ -107,3 +121,33 @@ class BoundedPagination(LimitOffsetPagination):
     """
 
     max_limit = 200
+
+
+_PLAIN_AMOUNT = re.compile(r"[0-9]{1,16}(\.[0-9]{1,2})?")
+
+
+class MoneyField(serializers.DecimalField):
+    """An amount: text in JSON, Decimal in Python, never a float on the way.
+
+    It goes out as text with two decimals. Coming in it must be text of plain
+    digits with at most two decimals, so a JSON number, which a client may have
+    passed through a float, is refused instead of being trusted.
+    """
+
+    default_error_messages = {  # noqa: RUF012 - the name and shape are DRF's
+        "not_text": 'اكتب المبلغ نصاً بين علامتي تنصيص، مثل "600.00".',
+        "not_plain": "اكتب المبلغ بأرقام وخانتين عشريتين على الأكثر، مثل 600.00.",
+    }
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("max_digits", MONEY_DIGITS)
+        kwargs.setdefault("decimal_places", MONEY_PLACES)
+        super().__init__(coerce_to_string=True, **kwargs)
+
+    def to_internal_value(self, data: Any) -> Decimal:
+        if not isinstance(data, str):
+            self.fail("not_text")
+        if not _PLAIN_AMOUNT.fullmatch(data.strip()):
+            self.fail("not_plain")
+        value: Decimal = super().to_internal_value(data.strip())
+        return value

@@ -30,7 +30,8 @@ class Command(BaseCommand):
         created = seed.seed(code_window_steps=20 if options["e2e"] else 1)
         self.stdout.write(
             self.style.SUCCESS(
-                f"الحسابات {created['accounts']}، الأقسام {created['departments']}. "
+                f"الحسابات {created['accounts']}، الأقسام {created['departments']}، "
+                f"البرامج {created['programs']}، والعام {seed.OPEN_YEAR} مفتوح. "
                 f"كلمة المرور المشتركة في apps/access/seed.py."
             )
         )

@@ -96,13 +96,23 @@
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
 | `Department` | `code`، `name` | `code` يدخل في رقم النظام |
-| `Program` | `department`، `degree_level`، `name`، `last_semester_no` | آخر فصل معتمد من ١ إلى ١٠ |
-| `AcademicYear` | `name` (٢٠٢٦–٢٠٢٧)، `status` (open / closed)، `close_reference` | مشترك لكل الأقسام |
-| `Term` | `year`، `half` (١ فردي / ٢ زوجي)، `actual_start`، `cutoff_date` | فريد (`year`، `half`). الحد الفاصل = `cutoff_date` أو `actual_start` إن كان فارغاً |
-| `ProgramTariff` | `program`، `cohort_year`، `currency`، `annual_amount`، `effective_from` | فريد (`program`، `cohort_year`، `currency`) |
-| `FeeRate` | `fee_type`، `year`، `currency`، `amount`، `timing` (للانسحاب: قبل الحد / بعده)، `certificate_type`، `set_by` | رسم التسجيل يقبل القسمة على ٢ بلا كسر |
+| `Program` | `department`، `degree_level` (diploma / bachelor / higher_diploma / master)، `name`، `last_semester_no`، `is_active` | فريد (`department`، `name`، `degree_level`). آخر فصل معتمد من ١ إلى ١٠ |
+| `AcademicYear` | `start_year` (٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧، والاسم مشتق منه)، `status` (open / closed)، `opened_by`، `opened_at`، `close_reference` | `start_year` فريد وبين ٢٠٠٠ و٢١٠٠. مشترك لكل الأقسام |
+| `Term` | `year`، `half` (١ فردي / ٢ زوجي)، `actual_start`، `cutoff_date` | فريد (`year`، `half`)، و`half` ١ أو ٢. الفصلان يُنشآن مع العام. الحد الفاصل = `cutoff_date` أو `actual_start` إن كان فارغاً |
+| `ProgramTariff` | `program`، `cohort_year`، `currency`، `annual_amount`، `set_by`، `set_at` | فريد (`program`، `cohort_year`، `currency`)، والمبلغ أكبر من صفر |
+| `FeeRate` | `fee_type`، `year`، `currency`، `amount`، `effective_from`، `set_by` | فريد (`fee_type`، `year`، `currency`، `effective_from`)، والمبلغ أكبر من صفر، ورسم التسجيل يقبل القسمة على ٢ بلا كسر |
 
-أنواع الرسوم (`fee_type`): `registration`، `tuition`، `withdrawal`، `exam`، `certificate`، `late_fine`. تعديل قيمة رسم ينشئ صفاً جديداً بتاريخ نفاذ، والقيود السابقة تحتفظ بقيمها.
+أنواع الرسوم (`fee_type`): `registration`، `tuition`، `withdrawal`، `exam`، `certificate`، `late_fine`. تعديل قيمة رسم ينشئ صفاً جديداً بتاريخ نفاذ، والقيود السابقة تحتفظ بقيمها. المبني حتى الآن رسم التسجيل وحده؛ حقلا `timing` (للانسحاب: قبل الحد / بعده) و`certificate_type` يُضافان إلى `FeeRate` مع رسم الانسحاب ورسوم الشهادات في مرحلتيهما.
+
+**القيمتان معاً.** كل تعرفة وكل رسم تسجيل يُدخل بقيمتين في الأمر نفسه، بالجنيه وبالدولار (`CHARGING_CURRENCIES`)، ولا يُقبل بقيمة واحدة. عملة الطالب تختار أيهما يُطبَّق عليه.
+
+**التعرفة لدفعة القبول.** صف واحد لكل برنامج ودفعة وعملة. تعديله يغيّر القيمة لمن يُقبل بعده، وسجل التدقيق يحفظ القيمة السابقة واللاحقة؛ من سبق قبوله تبقى رسومه كما نُسخت في التحاقه. يجوز تحديد تعرفة لدفعة عامها مغلق، لأن طالباً قُبل في عام سابق يحتاج تعرفة دفعته. رسوم الدراسة السنوية لا يُشترط فيها القسمة على ٢، لأن القسمة تجري على رسوم الطالب بعد تخفيض الدخول.
+
+**رسم التسجيل بعد الفتح.** يُعدَّل لعام مفتوح بصف جديد بتاريخ نفاذ لا يسبق آخر تاريخ مسجل. التصحيح في التاريخ نفسه يعدّل الصف نفسه وسجل التدقيق يحفظ القيمة السابقة.
+
+**أوامر الوحدة.** `create_program`، `set_tariff`، `open_year`، `set_registration_fee`، `set_term_dates`، وكلها لكبير المسجلين. لا ينشئ أي منها مستنداً مالياً، فلا يأخذ مفتاح محاولة: إعادة الإرسال إما لا تغيّر شيئاً (التعرفة، الرسم، المواعيد) أو تُرفض بتعارض واضح يسمّي السجل القائم (البرنامج، العام). إقفال العام يأتي مع الترحيل.
+
+**المبلغ في الواجهة البرمجية.** يخرج نصاً بخانتين عشريتين ومعه عملته (`{currency, amount}`)، ويدخل نصاً من أرقام وخانتين على الأكثر. الرقم في JSON يُرفض، لأنه قد مرّ على `float` عند المرسل (`kernel.api.MoneyField`).
 
 ### ٤.٣ الطالب ومسيرته (`students`)
 
@@ -271,6 +281,8 @@
   "field_errors": {}, "current_state": { "permit_status": "expired" } }
 ```
 
+`field_errors` رسائل عربية تحت اسم الحقل. الحقل داخل قائمة يُسمّى بمساره كاملاً، مثل `registration_fee.1.amount` للمبلغ في الصف الثاني، فتضع الشاشة الرسالة عند الخانة نفسها.
+
 | الأمر | الدور | ملاحظات |
 |---|---|---|
 | `students/create` · `students/update-contact` · `students/correct` | المسجل | التصحيح يشترط سبباً |
@@ -434,3 +446,6 @@ payments/collect(permit_id, parts[], change, confirmed_rate_id, attempt_key)
 | رصيد طالب غادر الكلية | `CreditEntry` | يبقى ظاهراً في كشف الأرصدة الدائنة |
 | ترقيم المستندات: متصل عبر السنوات أم يبدأ كل عام | `DocumentCounter.scope` | متصل |
 | إقفال الفترة المالية والتاريخ الرجعي | `MoneyMovement.business_date` | لا قيد على يوم أُقفلت جلسته |
+| من يحدد تعرفة البرامج | `college.services.set_tariff` | **مبني على الافتراض:** كبير المسجلين، كما يحدد رسم التسجيل. تغيير الجهة سطر في الأمر وسطر في المصفوفة |
+| من يحدد بداية الفصل وحدّه الفاصل | `college.services.set_term_dates` | **مبني على الافتراض:** كبير المسجلين، لأن الفصل مشترك لكل الأقسام. الخطة تقول «المسجل» دون تحديد |
+| أكثر من عام مفتوح في وقت واحد | `AcademicYear.status` | مسموح، حتى يُفتح العام الجديد قبل إقفال السابق. الإقفال يأتي مع الترحيل |

@@ -1,0 +1,392 @@
+"""Commands of the chief registrar on the college directory and the fee guide.
+
+Each command checks the role as it stands in the database now, checks state
+while holding a row lock, writes the change with its audit row in one
+transaction, and either completes or raises a DomainError.
+
+None of these creates a financial document, so none takes an attempt key:
+sending one twice either changes nothing or is refused as a clean conflict.
+"""
+
+from collections.abc import Mapping
+from datetime import date
+from decimal import Decimal
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.access import policy
+from apps.access.models import Role
+from apps.audit.services import record
+from apps.college.models import (
+    CHARGING_CURRENCIES,
+    AcademicYear,
+    Department,
+    FeeRate,
+    FeeType,
+    Program,
+    ProgramTariff,
+    Term,
+)
+from apps.identity.models import User
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+
+Amounts = Mapping[str, Decimal]
+
+_CENT = Decimal("0.01")
+_LARGEST = Decimal("9999999999999999.99")
+_FIRST_YEAR, _LAST_YEAR = 2000, 2100
+
+
+def _require_chief_registrar(actor: User) -> None:
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+
+
+def _both_currencies(amounts: Amounts, *, what: str) -> dict[str, Decimal]:
+    """The amount in each charging currency: both present, positive, to the cent."""
+    if set(amounts) != set(CHARGING_CURRENCIES):
+        raise InvalidInput(
+            "BOTH_CURRENCIES_REQUIRED",
+            f"أدخل {what} بقيمتين: بالجنيه (SDG) وبالدولار (USD).",
+            currencies=list(CHARGING_CURRENCIES),
+        )
+    checked: dict[str, Decimal] = {}
+    for currency in CHARGING_CURRENCIES:
+        amount = amounts[currency]
+        if not amount.is_finite() or amount <= 0 or amount > _LARGEST:
+            raise InvalidInput(
+                "AMOUNT_NOT_POSITIVE",
+                f"{what} بعملة {currency} يجب أن يكون أكبر من صفر.",
+                currency=currency,
+            )
+        if amount != amount.quantize(_CENT):
+            raise InvalidInput(
+                "AMOUNT_TOO_PRECISE",
+                f"{what} بعملة {currency} يُكتب بخانتين عشريتين على الأكثر.",
+                currency=currency,
+            )
+        checked[currency] = amount.quantize(_CENT)
+    return checked
+
+
+def _halves_evenly(amounts: dict[str, Decimal]) -> None:
+    for currency, amount in amounts.items():
+        half = (amount / 2).quantize(_CENT)
+        if half * 2 != amount:
+            raise InvalidInput(
+                "REGISTRATION_FEE_NOT_EVEN",
+                f"رسم التسجيل بعملة {currency} يُقسم على فصلين بالتساوي، "
+                "فاختر قيمة تقبل القسمة على ٢ بلا كسر.",
+                currency=currency,
+            )
+
+
+def _in_order(first_start: date | None, second_start: date | None) -> None:
+    if first_start and second_start and second_start <= first_start:
+        raise InvalidInput(
+            "TERMS_OUT_OF_ORDER", "بداية الفصل الثاني يجب أن تكون بعد بداية الفصل الأول."
+        )
+
+
+def _lock_year(year_id: int) -> AcademicYear:
+    try:
+        return AcademicYear.objects.select_for_update().get(pk=year_id)
+    except AcademicYear.DoesNotExist:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.") from None
+
+
+def _require_open(year: AcademicYear) -> None:
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل هذا التعديل.", status=year.status
+        )
+
+
+def _as_text(amounts: Mapping[str, Decimal]) -> dict[str, str]:
+    return {currency: str(amount) for currency, amount in amounts.items()}
+
+
+def _as_dates(days: Mapping[str, date | None]) -> dict[str, str | None]:
+    return {name: day.isoformat() if day else None for name, day in days.items()}
+
+
+# Programs.
+
+
+@transaction.atomic
+def create_program(
+    *, actor: User, department_id: int, name: str, degree_level: str, last_semester_no: int
+) -> Program:
+    _require_chief_registrar(actor)
+    name = " ".join(name.split())
+    if not name:
+        raise InvalidInput("NAME_REQUIRED", "اكتب اسم البرنامج.")
+    if degree_level not in Program.Degree.values:
+        raise InvalidInput(
+            "UNKNOWN_DEGREE", "الدرجة العلمية غير معروفة.", degree_level=degree_level
+        )
+    if not 1 <= last_semester_no <= 10:
+        raise InvalidInput("LAST_SEMESTER_OUT_OF_RANGE", "آخر فصل معتمد يكون من ١ إلى ١٠.")
+    try:
+        department = Department.objects.select_for_update().get(pk=department_id)
+    except Department.DoesNotExist:
+        raise InvalidState("DEPARTMENT_NOT_FOUND", "القسم غير موجود.") from None
+    if not department.is_active:
+        raise InvalidState("DEPARTMENT_INACTIVE", "القسم غير نشط.")
+
+    # The lock on the department makes this check and the insert one step.
+    twin = Program.objects.filter(
+        department=department, name=name, degree_level=degree_level
+    ).first()
+    if twin is not None:
+        raise Conflict(
+            "PROGRAM_EXISTS",
+            "في هذا القسم برنامج بالاسم والدرجة نفسيهما.",
+            program_id=twin.pk,
+        )
+    program = Program.objects.create(
+        department=department,
+        name=name,
+        degree_level=degree_level,
+        last_semester_no=last_semester_no,
+    )
+    record(
+        actor=actor,
+        action="college.program.create",
+        summary=f"أضاف البرنامج «{program.name}» إلى قسم {department.name}",
+        target=program,
+        data={
+            "department": department.code,
+            "degree_level": degree_level,
+            "last_semester_no": last_semester_no,
+        },
+    )
+    return program
+
+
+@transaction.atomic
+def set_tariff(
+    *, actor: User, program_id: int, cohort_year_id: int, amounts: Amounts
+) -> list[ProgramTariff]:
+    """The annual tuition of a program for students admitted in one year, in both currencies.
+
+    Setting it again replaces the values for students admitted from now on.
+    Students already enrolled keep the amount copied into their enrollment.
+    """
+    _require_chief_registrar(actor)
+    values = _both_currencies(amounts, what="رسوم الدراسة السنوية")
+    try:
+        program = Program.objects.select_for_update().get(pk=program_id)
+    except Program.DoesNotExist:
+        raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود.") from None
+    if not program.is_active:
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج غير نشط.")
+    try:
+        cohort = AcademicYear.objects.get(pk=cohort_year_id)
+    except AcademicYear.DoesNotExist:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.") from None
+
+    existing = {
+        tariff.currency_id: tariff
+        for tariff in ProgramTariff.objects.select_for_update().filter(
+            program=program, cohort_year=cohort
+        )
+    }
+    before = {currency: tariff.annual_amount for currency, tariff in existing.items()}
+    now = timezone.now()
+    for currency, amount in values.items():
+        tariff = existing.get(currency)
+        if tariff is None:
+            existing[currency] = ProgramTariff.objects.create(
+                program=program,
+                cohort_year=cohort,
+                currency_id=currency,
+                annual_amount=amount,
+                set_by=actor,
+                set_at=now,
+            )
+        elif tariff.annual_amount != amount:
+            tariff.annual_amount = amount
+            tariff.set_by = actor
+            tariff.set_at = now
+            tariff.save(update_fields=["annual_amount", "set_by", "set_at"])
+
+    if before != values:
+        record(
+            actor=actor,
+            action="college.tariff.set",
+            summary=f"حدّد تعرفة «{program.name}» لدفعة {cohort.name}",
+            target=program,
+            data={
+                "cohort_year": cohort.name,
+                "before": _as_text(before),
+                "after": _as_text(values),
+            },
+        )
+    return [existing[currency] for currency in CHARGING_CURRENCIES]
+
+
+# Years and terms.
+
+
+@transaction.atomic
+def open_year(
+    *,
+    actor: User,
+    start_year: int,
+    registration_fee: Amounts,
+    first_term_start: date | None = None,
+    second_term_start: date | None = None,
+) -> AcademicYear:
+    """Open a year for every department, with its two terms and its registration fee."""
+    _require_chief_registrar(actor)
+    if not _FIRST_YEAR <= start_year <= _LAST_YEAR:
+        raise InvalidInput(
+            "YEAR_OUT_OF_RANGE", f"سنة البداية تكون بين {_FIRST_YEAR} و{_LAST_YEAR}."
+        )
+    fee = _both_currencies(registration_fee, what="رسم التسجيل السنوي")
+    _halves_evenly(fee)
+    _in_order(first_term_start, second_term_start)
+
+    try:
+        # A savepoint: when the year already exists the refusal must leave the
+        # transaction usable.
+        with transaction.atomic():
+            year = AcademicYear.objects.create(start_year=start_year, opened_by=actor)
+    except IntegrityError:
+        existing = AcademicYear.objects.get(start_year=start_year)
+        raise Conflict(
+            "YEAR_EXISTS",
+            f"العام {existing.name} موجود من قبل.",
+            year_id=existing.pk,
+            status=existing.status,
+        ) from None
+
+    Term.objects.create(year=year, half=Term.Half.FIRST, actual_start=first_term_start)
+    Term.objects.create(year=year, half=Term.Half.SECOND, actual_start=second_term_start)
+    today = timezone.localdate()
+    for currency, amount in fee.items():
+        FeeRate.objects.create(
+            fee_type=FeeType.REGISTRATION,
+            year=year,
+            currency_id=currency,
+            amount=amount,
+            effective_from=today,
+            set_by=actor,
+        )
+    record(
+        actor=actor,
+        action="college.year.open",
+        summary=f"فتح العام الدراسي {year.name}",
+        target=year,
+        data={
+            "registration_fee": _as_text(fee),
+            "first_term_start": first_term_start.isoformat() if first_term_start else None,
+            "second_term_start": second_term_start.isoformat() if second_term_start else None,
+        },
+    )
+    return year
+
+
+def registration_fee(year: AcademicYear, on: date | None = None) -> dict[str, Decimal]:
+    """The annual registration fee of a year in each currency, as in force on a day."""
+    day = on or timezone.localdate()
+    rates = FeeRate.objects.filter(
+        fee_type=FeeType.REGISTRATION, year=year, effective_from__lte=day
+    ).order_by("effective_from", "id")
+    return {rate.currency_id: rate.amount for rate in rates}
+
+
+@transaction.atomic
+def set_registration_fee(
+    *, actor: User, year_id: int, amounts: Amounts, effective_from: date | None = None
+) -> AcademicYear:
+    """Change the registration fee of an open year from a day onward.
+
+    Charges already raised keep the amount they were raised with. The new date
+    may not be earlier than the latest one, so the history reads in order; on
+    the same date the value is corrected in place and the audit keeps the old one.
+    """
+    _require_chief_registrar(actor)
+    fee = _both_currencies(amounts, what="رسم التسجيل السنوي")
+    _halves_evenly(fee)
+    year = _lock_year(year_id)
+    _require_open(year)
+    day = effective_from or timezone.localdate()
+
+    rates = FeeRate.objects.select_for_update().filter(fee_type=FeeType.REGISTRATION, year=year)
+    latest = max((rate.effective_from for rate in rates), default=None)
+    if latest is not None and day < latest:
+        raise InvalidInput(
+            "FEE_DATE_BEFORE_LATEST",
+            f"تاريخ النفاذ لا يسبق آخر تاريخ مسجل ({latest.isoformat()}).",
+            latest=latest.isoformat(),
+        )
+    before = registration_fee(year, on=day)
+    same_day = {rate.currency_id: rate for rate in rates if rate.effective_from == day}
+    for currency, amount in fee.items():
+        rate = same_day.get(currency)
+        if rate is None:
+            FeeRate.objects.create(
+                fee_type=FeeType.REGISTRATION,
+                year=year,
+                currency_id=currency,
+                amount=amount,
+                effective_from=day,
+                set_by=actor,
+            )
+        elif rate.amount != amount:
+            rate.amount = amount
+            rate.set_by = actor
+            rate.save(update_fields=["amount", "set_by"])
+
+    if before != fee:
+        record(
+            actor=actor,
+            action="college.registration_fee.set",
+            summary=f"حدّد رسم التسجيل للعام {year.name} اعتباراً من {day.isoformat()}",
+            target=year,
+            data={
+                "effective_from": day.isoformat(),
+                "before": _as_text(before),
+                "after": _as_text(fee),
+            },
+        )
+    return year
+
+
+@transaction.atomic
+def set_term_dates(
+    *, actor: User, term_id: int, actual_start: date | None, cutoff_date: date | None
+) -> Term:
+    """Record when a term really starts, and the cutoff for freeze and withdrawal fees."""
+    _require_chief_registrar(actor)
+    found = Term.objects.filter(pk=term_id).values_list("year_id", flat=True).first()
+    if found is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    # The year is locked first so the two terms of a year are never changed side by side.
+    year = _lock_year(found)
+    _require_open(year)
+    terms = {term.half: term for term in Term.objects.select_for_update().filter(year=year)}
+    term = next(candidate for candidate in terms.values() if candidate.pk == term_id)
+    other = terms.get(Term.Half.SECOND if term.half == Term.Half.FIRST else Term.Half.FIRST)
+    other_start = other.actual_start if other is not None else None
+    if term.half == Term.Half.FIRST:
+        _in_order(actual_start, other_start)
+    else:
+        _in_order(other_start, actual_start)
+
+    before = {"actual_start": term.actual_start, "cutoff_date": term.cutoff_date}
+    after = {"actual_start": actual_start, "cutoff_date": cutoff_date}
+    if before != after:
+        term.actual_start = actual_start
+        term.cutoff_date = cutoff_date
+        term.save(update_fields=["actual_start", "cutoff_date"])
+        record(
+            actor=actor,
+            action="college.term.dates",
+            summary=f"حدّد مواعيد {term.get_half_display()} من العام {year.name}",
+            target=term,
+            data={"before": _as_dates(before), "after": _as_dates(after)},
+        )
+    return term

@@ -38,6 +38,7 @@ def test_me_lists_what_the_interface_may_offer(
         "grants.request",
         "grants.decide",
         "assignments.revoke",
+        "college.manage",
     }
     assert permissions(clerk) == set()
     assert permissions(nobody) == set()

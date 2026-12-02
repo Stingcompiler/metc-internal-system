@@ -6,7 +6,8 @@ from rest_framework.test import APIClient
 
 from apps.access import policy, seed
 from apps.access.models import Role
-from apps.college.models import Department
+from apps.college import services as college
+from apps.college.models import AcademicYear, Department, Program, ProgramTariff
 from apps.identity import mfa
 from apps.identity.models import User
 from conftest import code_for
@@ -32,6 +33,12 @@ def test_seed_builds_a_dataset_where_every_role_is_usable(debug: None, api: APIC
     # The accounts list needs more than one page of fifty for paging to be tried by hand.
     assert seed.ACCOUNTS > 50
     assert not User.objects.get(email="staff.01@demo.metc").has_usable_password()
+    # The directory a registrar needs before the first student: an open year and priced programs.
+    year = AcademicYear.objects.get()
+    assert (year.name, year.status, year.terms.count()) == ("2026-2027", "open", 2)
+    assert college.registration_fee(year) == seed.REGISTRATION_FEE
+    assert Program.objects.count() == len(seed.PROGRAMS)
+    assert ProgramTariff.objects.count() == 2 * sum(1 for c in seed.PROGRAMS if c.tuition)
 
     plain = api.post(
         "/api/v1/auth/login/",
