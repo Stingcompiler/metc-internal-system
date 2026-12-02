@@ -157,6 +157,9 @@ SPECTACULAR_SETTINGS = {
     # generated types do not depend on which serializer was met first.
     "ENUM_NAME_OVERRIDES": {
         "YearStatusEnum": "apps.college.models.AcademicYear.Status",
+        "PermitKindEnum": "apps.permits.models.Permit.Kind",
+        "PermitBatchStatusEnum": "apps.permits.models.PermitBatch.Status",
+        "RegistrationKindEnum": "apps.students.models.TermRegistration.Kind",
     },
 }
 

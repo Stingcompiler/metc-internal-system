@@ -43,7 +43,7 @@ from apps.identity import mfa
 from apps.identity.models import User
 from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.permits import services as permit_services
-from apps.permits.models import Permit, PermitLine
+from apps.permits.models import Permit, PermitBatch, PermitLine
 from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
 from apps.treasury.models import CashCount, CashSession
 from config.urls import api_v1
@@ -207,6 +207,18 @@ class World:
         )
         PermitLine.objects.create(permit=permit, charge=charge, amount=charge.net)
         return permit
+
+    def batch(self) -> PermitBatch:
+        """A batch of the first semester, started and not run, so it can be read or resumed."""
+        self.owing()
+        existing = PermitBatch.objects.first()
+        return existing or PermitBatch.objects.create(
+            year=self.year(),
+            term=self.first_term(),
+            semester_no=1,
+            expires_on="2099-12-31",
+            started_by=self.preparer,
+        )
 
     def delegate(self, registrar: User) -> DiscountDelegation:
         """A delegation in force today, granted by someone other than the registrar."""
@@ -562,6 +574,24 @@ CALLS: dict[tuple[str, str], Call] = {
             "attempt_key": "matrix-attempt-key-0006",
         },
         format="json",
+    ),
+    ("permit-batches", "GET"): lambda w, a, c, _: c.get(_url("permit-batches")),
+    ("permit-batches", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-batches"),
+        {
+            "year_id": w.owing()[1].term.year_id,
+            "semester_no": 1,
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0007",
+        },
+        format="json",
+    ),
+    ("permit-batch-preview", "GET"): lambda w, a, c, _: c.get(
+        _url("permit-batch-preview"), {"year": w.owing()[1].term.year_id, "semester_no": 1}
+    ),
+    ("permit-batch", "GET"): lambda w, a, c, _: c.get(_url("permit-batch", pk=w.batch().pk)),
+    ("permit-batch-resume", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-batch-resume", pk=w.batch().pk)
     ),
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),

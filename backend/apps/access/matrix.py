@@ -376,6 +376,42 @@ RULES: tuple[Rule, ...] = (
         WRITES_STUDENT_FILES,
         reach="أذونات طلاب أقسامه في العام المفتوح فقط",
     ),
+    # Issuing a semester's permits at once: the chief registrar, for the college.
+    Rule(
+        "permit-batches",
+        "GET",
+        "قائمة الإصدارات الجماعية وأعدادها",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام",
+    ),
+    Rule(
+        "permit-batches",
+        "POST",
+        "إصدار أذونات فصل دراسي من عام مرة واحدة، مع تقرير من صدر له ومن استُبعد ولماذا",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام، في عام مفتوح",
+    ),
+    Rule(
+        "permit-batch-preview",
+        "GET",
+        "معاينة الإصدار الجماعي: من يصدر له إذن ومن يُستبعد ولماذا",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام",
+    ),
+    Rule(
+        "permit-batch",
+        "GET",
+        "تقرير تنفيذ إصدار جماعي",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام",
+    ),
+    Rule(
+        "permit-batch-resume",
+        "POST",
+        "استئناف إصدار جماعي انقطع، دون تكرار ما صدر",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام، في عام مفتوح",
+    ),
     # Collecting a permit and its receipt.
     Rule(
         "receipts",
