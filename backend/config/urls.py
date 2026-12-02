@@ -129,6 +129,22 @@ api_v1 = [
         name="enrollment-statement",
     ),
     path("permits/", permits_api.PermitListCreateView.as_view(), name="permits"),
+    path("permits/batches/", permits_api.PermitBatchListView.as_view(), name="permit-batches"),
+    path(
+        "permits/batches/preview/",
+        permits_api.PermitBatchPreviewView.as_view(),
+        name="permit-batch-preview",
+    ),
+    path(
+        "permits/batches/<int:pk>/",
+        permits_api.PermitBatchDetailView.as_view(),
+        name="permit-batch",
+    ),
+    path(
+        "permits/batches/<int:pk>/resume/",
+        permits_api.PermitBatchResumeView.as_view(),
+        name="permit-batch-resume",
+    ),
     path("permits/<int:pk>/", permits_api.PermitDetailView.as_view(), name="permit"),
     path("permits/<int:pk>/cancel/", permits_api.PermitCancelView.as_view(), name="permit-cancel"),
     path(

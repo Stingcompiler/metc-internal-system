@@ -734,6 +734,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permits/batches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["permit_batches_list"];
+        put?: never;
+        /** @description يصدر أذونات فصل دراسي من عام مرة واحدة، ويجيب بتقرير التنفيذ. المفتاح نفسه يجيب بالإصدار نفسه ويكمله إن انقطع. */
+        post: operations["permit_batches_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permits/batches/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["permit_batches_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permits/batches/{id}/resume/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يكمل إصداراً انقطع من القيود التي لا نتيجة لها، دون تكرار ما صدر. */
+        post: operations["permit_batches_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permits/batches/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description من يصدر له إذن ومن يُستبعد ولماذا، دون إصدار شيء. */
+        get: operations["permit_batches_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -1070,6 +1137,113 @@ export interface components {
             readonly revoked_by: components["schemas"]["UserBrief"] | null;
             /** سبب الإنهاء */
             revoke_reason?: string;
+        };
+        /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
+        Batch: {
+            id: number;
+            year: components["schemas"]["BatchYear"];
+            semester_no: number;
+            half: number;
+            /** Format: date */
+            expires_on: string;
+            status: components["schemas"]["PermitBatchStatusEnum"];
+            status_label: string;
+            started_by: components["schemas"]["UserBrief"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description من صدر له إذن. */
+            issued: number;
+            /** @description من استُبعد، ولكلٍّ سببه. */
+            excluded: number;
+            /** @description قيود لم يصل إليها الإصدار بعد. صفر بعد اكتماله، وأكثر منه إن انقطع. */
+            waiting: number;
+        };
+        BatchCandidate: {
+            registration: components["schemas"]["BatchRegistration"];
+            /**
+             * Format: decimal
+             * @description المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.
+             */
+            due: string;
+            /** @description رمز الاستبعاد، فارغ لمن يصدر له إذن. */
+            reason: string;
+            note: string;
+        };
+        BatchPermit: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly total: string;
+        };
+        BatchPreview: {
+            year: components["schemas"]["BatchYear"];
+            semester_no: number;
+            half: number;
+            /** @description إصدار الفصل إن بدأ. لا يصدر غيره، والجاري يُستأنف. */
+            readonly batch: components["schemas"]["Batch"] | null;
+            to_issue: components["schemas"]["BatchCandidate"][];
+            excluded: components["schemas"]["BatchCandidate"][];
+        };
+        BatchRegistration: {
+            readonly id: number;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            department: string;
+            currency: string;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            semester_no: number;
+            /** نوع القيد */
+            kind?: components["schemas"]["RegistrationKindEnum"];
+            readonly kind_label: string;
+        };
+        /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
+        BatchReport: {
+            id: number;
+            year: components["schemas"]["BatchYear"];
+            semester_no: number;
+            half: number;
+            /** Format: date */
+            expires_on: string;
+            status: components["schemas"]["PermitBatchStatusEnum"];
+            status_label: string;
+            started_by: components["schemas"]["UserBrief"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description من صدر له إذن. */
+            issued: number;
+            /** @description من استُبعد، ولكلٍّ سببه. */
+            excluded: number;
+            /** @description قيود لم يصل إليها الإصدار بعد. صفر بعد اكتماله، وأكثر منه إن انقطع. */
+            waiting: number;
+            /** @description نتيجة كل قيد: إذن صدر، أو استبعاد وسببه. */
+            rows: components["schemas"]["BatchRow"][];
+        };
+        BatchRow: {
+            readonly registration: components["schemas"]["BatchRegistration"];
+            /** النتيجة */
+            outcome: components["schemas"]["OutcomeEnum"];
+            readonly outcome_label: string;
+            /** رمز الاستبعاد */
+            reason?: string;
+            /** سبب الاستبعاد */
+            note?: string;
+            readonly permit: components["schemas"]["BatchPermit"] | null;
+        };
+        BatchYear: {
+            readonly id: number;
+            readonly name: string;
         };
         BetweenYears: {
             year_id: number;
@@ -1641,6 +1815,12 @@ export interface components {
             /** @description issued أو expired. */
             readonly state: string;
         };
+        /**
+         * @description * `issued` - صدر
+         *     * `excluded` - استُبعد
+         * @enum {string}
+         */
+        OutcomeEnum: "issued" | "excluded";
         PaginatedAssignmentList: {
             /** @example 123 */
             count: number;
@@ -1875,11 +2055,18 @@ export interface components {
             readonly lines: components["schemas"]["PermitLine"][];
         };
         /**
-         * @description * `individual` - فردي
-         *     * `advance` - فصلان مقدماً
+         * @description * `running` - جارٍ
+         *     * `done` - اكتمل
          * @enum {string}
          */
-        PermitKindEnum: "individual" | "advance";
+        PermitBatchStatusEnum: "running" | "done";
+        /**
+         * @description * `individual` - فردي
+         *     * `advance` - فصلان مقدماً
+         *     * `batch` - جماعي
+         * @enum {string}
+         */
+        PermitKindEnum: "individual" | "advance" | "batch";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -2137,6 +2324,21 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "system_admin" | "role_approver" | "chief_registrar" | "registrar" | "finance_manager" | "accountant" | "treasury_operator" | "academic_affairs" | "dean" | "reviewer";
+        RunningBatch: {
+            readonly id: number;
+            /** الفصل الدراسي */
+            semester_no: number;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            expires_on: string;
+            /**
+             * وقت البدء
+             * Format: date-time
+             */
+            started_at?: string;
+        };
         Session: {
             /** @description رمز وصول قصير العمر، يُحفظ في الذاكرة فقط. */
             access: string;
@@ -2176,6 +2378,16 @@ export interface components {
              * Format: date-time
              */
             last_login?: string | null;
+        };
+        StartBatch: {
+            year_id: number;
+            semester_no: number;
+            /**
+             * Format: date
+             * @description آخر يوم يُحصَّل فيه كل إذن من الإصدار.
+             */
+            expires_on: string;
+            attempt_key: string;
         };
         /** @enum {string} */
         StateEnum: "issued" | "collected" | "cancelled" | "replaced" | "expired";
@@ -2399,6 +2611,8 @@ export interface components {
             pending_review: components["schemas"]["PendingReview"][];
             /** @description بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا تمنع. */
             paid_ahead: components["schemas"]["PaidAhead"][];
+            /** @description إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل. */
+            running_batches: components["schemas"]["RunningBatch"][];
         };
         YearOpen: {
             /** @description 2026 للعام 2026-2027. */
@@ -5008,6 +5222,283 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Permit"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permit_batches_list: {
+        parameters: {
+            query?: {
+                /** @description إصدارات عام بعينه */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Batch"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permit_batches_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBatch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permit_batches_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permit_batches_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permit_batches_preview: {
+        parameters: {
+            query: {
+                semester_no: number;
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchPreview"];
                 };
             };
             400: {

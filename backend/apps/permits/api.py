@@ -19,8 +19,9 @@ from apps.fees.api import StatementTermSerializer
 from apps.fees.models import Charge
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
+from apps.kernel.errors import InvalidInput
 from apps.permits import services
-from apps.permits.models import Permit, PermitLine
+from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
 from apps.students.models import Student, TermRegistration
 
 ERRORS = {
@@ -330,6 +331,12 @@ class PaidAheadSerializer(serializers.ModelSerializer[Charge]):
         )
 
 
+class RunningBatchSerializer(serializers.ModelSerializer[PermitBatch]):
+    class Meta:
+        model = PermitBatch
+        fields = ("id", "semester_no", "expires_on", "started_at")
+
+
 class YearCloseSerializer(serializers.Serializer[Any]):
     year = ClosingYearSerializer()
     open_permits = OpenPermitSerializer(
@@ -340,6 +347,9 @@ class YearCloseSerializer(serializers.Serializer[Any]):
     )
     paid_ahead = PaidAheadSerializer(
         many=True, help_text="بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا تمنع."
+    )
+    running_batches = RunningBatchSerializer(
+        many=True, help_text="إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل."
     )
 
 
@@ -374,3 +384,185 @@ class YearCloseView(APIView):
             actor=current_user(request), year_id=pk, **serializer.validated_data
         )
         return Response(YearCloseSerializer(done).data)
+
+
+# Issuing a semester's permits at once.
+
+
+class BatchYearSerializer(serializers.ModelSerializer[AcademicYear]):
+    name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = AcademicYear
+        fields = ("id", "name")
+
+
+class BatchRegistrationSerializer(serializers.ModelSerializer[TermRegistration]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    department = serializers.CharField(source="enrollment.program.department.code")
+    currency = serializers.CharField(source="enrollment.currency_id")
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+
+    class Meta:
+        model = TermRegistration
+        fields = (
+            "id",
+            "enrollment_id",
+            "student",
+            "department",
+            "currency",
+            "semester_no",
+            "kind",
+            "kind_label",
+        )
+
+
+class BatchSerializer(serializers.Serializer[Any]):
+    """A batch with its counts. `waiting` is what a run cut off left to issue."""
+
+    id = serializers.IntegerField(source="batch.pk")
+    year = BatchYearSerializer(source="batch.year")
+    semester_no = serializers.IntegerField(source="batch.semester_no")
+    half = serializers.IntegerField(source="batch.term.half")
+    expires_on = serializers.DateField(source="batch.expires_on")
+    status = serializers.ChoiceField(source="batch.status", choices=PermitBatch.Status.choices)
+    status_label = serializers.CharField(source="batch.get_status_display")
+    started_by = UserBriefSerializer(source="batch.started_by")
+    started_at = serializers.DateTimeField(source="batch.started_at")
+    finished_at = serializers.DateTimeField(source="batch.finished_at", allow_null=True)
+    issued = serializers.IntegerField(help_text="من صدر له إذن.")
+    excluded = serializers.IntegerField(help_text="من استُبعد، ولكلٍّ سببه.")
+    waiting = serializers.IntegerField(
+        help_text="قيود لم يصل إليها الإصدار بعد. صفر بعد اكتماله، وأكثر منه إن انقطع."
+    )
+
+
+class BatchPermitSerializer(serializers.ModelSerializer[Permit]):
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    total = MoneyField(read_only=True)
+
+    class Meta:
+        model = Permit
+        fields = ("id", "number", "currency", "total")
+
+
+class BatchRowSerializer(serializers.ModelSerializer[PermitBatchRow]):
+    registration = BatchRegistrationSerializer(read_only=True)
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    permit = BatchPermitSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = PermitBatchRow
+        fields = ("registration", "outcome", "outcome_label", "reason", "note", "permit")
+
+
+class BatchReportSerializer(BatchSerializer):
+    rows = BatchRowSerializer(many=True, help_text="نتيجة كل قيد: إذن صدر، أو استبعاد وسببه.")
+
+
+class BatchCandidateSerializer(serializers.Serializer[Any]):
+    registration = BatchRegistrationSerializer()
+    due = MoneyField(help_text="المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.")
+    reason = serializers.CharField(help_text="رمز الاستبعاد، فارغ لمن يصدر له إذن.")
+    note = serializers.CharField()
+
+
+class BatchPreviewSerializer(serializers.Serializer[Any]):
+    year = BatchYearSerializer()
+    semester_no = serializers.IntegerField()
+    half = serializers.IntegerField(source="term.half")
+    batch = serializers.SerializerMethodField(
+        help_text="إصدار الفصل إن بدأ. لا يصدر غيره، والجاري يُستأنف."
+    )
+    to_issue = BatchCandidateSerializer(many=True)
+    excluded = BatchCandidateSerializer(many=True)
+
+    @extend_schema_field(BatchSerializer(allow_null=True))
+    def get_batch(self, preview: services.BatchPreview) -> dict[str, Any] | None:
+        if preview.batch is None:
+            return None
+        return dict(BatchSerializer(services.batch_summary(preview.batch)).data)
+
+
+class StartBatchSerializer(serializers.Serializer[Any]):
+    year_id = serializers.IntegerField(min_value=1)
+    semester_no = serializers.IntegerField(min_value=1)
+    expires_on = serializers.DateField(help_text="آخر يوم يُحصَّل فيه كل إذن من الإصدار.")
+    attempt_key = serializers.CharField(max_length=80)
+
+
+def _number(request: Request, name: str) -> int | None:
+    value = request.query_params.get(name, "")
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
+class PermitBatchListView(APIView):
+    @extend_schema(
+        operation_id="permit_batches_list",
+        parameters=[OpenApiParameter("year", int, description="إصدارات عام بعينه")],
+        responses={200: BatchSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        found = services.batches(current_user(request), _number(request, "year"))
+        return Response(BatchSerializer(found, many=True).data)
+
+    @extend_schema(
+        operation_id="permit_batches_issue",
+        request=StartBatchSerializer,
+        responses={201: BatchReportSerializer, **ERRORS},
+        description=(
+            "يصدر أذونات فصل دراسي من عام مرة واحدة، ويجيب بتقرير التنفيذ. "
+            "المفتاح نفسه يجيب بالإصدار نفسه ويكمله إن انقطع."
+        ),
+    )
+    def post(self, request: Request) -> Response:
+        serializer = StartBatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        batch = services.start_batch(actor=actor, **serializer.validated_data)
+        if batch.status == PermitBatch.Status.RUNNING:
+            services.run_batch(actor=actor, batch_id=batch.pk)
+        report = services.batch_report(actor, batch.pk)
+        return Response(BatchReportSerializer(report).data, status=status.HTTP_201_CREATED)
+
+
+class PermitBatchPreviewView(APIView):
+    @extend_schema(
+        operation_id="permit_batches_preview",
+        parameters=[
+            OpenApiParameter("year", int, required=True),
+            OpenApiParameter("semester_no", int, required=True),
+        ],
+        responses={200: BatchPreviewSerializer, **ERRORS},
+        description="من يصدر له إذن ومن يُستبعد ولماذا، دون إصدار شيء.",
+    )
+    def get(self, request: Request) -> Response:
+        year, semester_no = _number(request, "year"), _number(request, "semester_no")
+        if year is None or semester_no is None:
+            raise InvalidInput("YEAR_AND_SEMESTER_REQUIRED", "اختر العام والفصل الدراسي.")
+        preview = services.batch_preview(current_user(request), year, semester_no)
+        return Response(BatchPreviewSerializer(preview).data)
+
+
+class PermitBatchDetailView(APIView):
+    @extend_schema(
+        operation_id="permit_batches_retrieve",
+        responses={200: BatchReportSerializer, **ERRORS},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        report = services.batch_report(current_user(request), pk)
+        return Response(BatchReportSerializer(report).data)
+
+
+class PermitBatchResumeView(APIView):
+    @extend_schema(
+        operation_id="permit_batches_resume",
+        request=None,
+        responses={200: BatchReportSerializer, **ERRORS},
+        description="يكمل إصداراً انقطع من القيود التي لا نتيجة لها، دون تكرار ما صدر.",
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = current_user(request)
+        services.run_batch(actor=actor, batch_id=pk)
+        return Response(BatchReportSerializer(services.batch_report(actor, pk)).data)

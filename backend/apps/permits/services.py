@@ -11,7 +11,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, Exists, OuterRef, Q, QuerySet, When
+from django.db.models import Case, Count, Exists, F, OuterRef, Q, QuerySet, Sum, When
 from django.utils import timezone
 
 from apps.access import policy
@@ -24,7 +24,7 @@ from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
-from apps.permits.models import Permit, PermitLine
+from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
 from apps.students import services as students
 from apps.students.models import Enrollment, Student, TermRegistration
 
@@ -481,6 +481,392 @@ def mark_collected(permit: Permit) -> None:
     permit.save(update_fields=["status"])
 
 
+# Issuing a semester's permits at once.
+
+BATCH = "permits.batch"
+BATCH_CHUNK = 25
+"""Registrations worked through in one transaction. Small, so the year is not held long."""
+
+
+def _batch_half(semester_no: int) -> int:
+    """Odd semesters fall in the first term of the year, even ones in the second."""
+    return Term.Half.FIRST if semester_no % 2 == 1 else Term.Half.SECOND
+
+
+def _batch_registrations(term: Term, semester_no: int) -> QuerySet[TermRegistration]:
+    return TermRegistration.objects.filter(term=term, semester_no=semester_no)
+
+
+def _left_out(enrollment: Enrollment, held: Permit | None, today: date) -> tuple[str, str]:
+    """Why a registration gets no permit from the batch, or two empty strings.
+
+    A student who owes nothing for the term is the last check, made on the
+    charges themselves: the preview sums them, the batch takes them locked.
+    """
+    try:
+        _check_enrollment(enrollment)
+    except InvalidState as refused:
+        return refused.code, refused.message
+    if held is not None:
+        expired = held.state_on(today) == Permit.EXPIRED
+        return (
+            "PERMIT_OPEN",
+            f"للطالب إذن {'منتهي الصلاحية' if expired else 'قائم'} رقم {held.number}.",
+        )
+    return "", ""
+
+
+_NOTHING_DUE = "لا متبقٍّ على الطالب في هذا الفصل."
+
+
+@dataclass(frozen=True)
+class BatchCandidate:
+    """A registration of the semester, as the batch would meet it now."""
+
+    registration: TermRegistration
+    due: Decimal
+    reason: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class BatchPreview:
+    year: AcademicYear
+    term: Term
+    semester_no: int
+    batch: PermitBatch | None
+    """The semester's batch if one was started. Issuing again is refused."""
+    to_issue: list[BatchCandidate]
+    excluded: list[BatchCandidate]
+
+
+def _year_for_batch(year_id: int, *, lock: bool) -> AcademicYear:
+    years = AcademicYear.objects.select_for_update() if lock else AcademicYear.objects
+    year = years.filter(pk=year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.")
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يصدر فيه إذن.", status=year.status
+        )
+    return year
+
+
+def _check_semester(semester_no: int) -> None:
+    if semester_no < 1:
+        raise InvalidInput("SEMESTER_INVALID", "الفصل الدراسي رقم من ١ فأكثر.")
+
+
+def batch_preview(actor: User, year_id: int, semester_no: int) -> BatchPreview:
+    """Who the semester's batch would issue a permit to, and who it would leave out and why."""
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    _check_semester(semester_no)
+    year = _year_for_batch(year_id, lock=False)
+    term = Term.objects.get(year=year, half=_batch_half(semester_no))
+    registrations = list(
+        _batch_registrations(term, semester_no)
+        .select_related("enrollment__student", "enrollment__program__department")
+        .order_by("enrollment__program__department__code", "enrollment__student__system_no")
+    )
+    enrollment_ids = [registration.enrollment_id for registration in registrations]
+    held = {
+        permit.enrollment_id: permit
+        for permit in Permit.objects.filter(
+            enrollment_id__in=enrollment_ids, status=Permit.Status.ISSUED
+        )
+    }
+    due: dict[int, Decimal] = {
+        row["enrollment_id"]: row["due"]
+        for row in Charge.objects.filter(term=term, enrollment_id__in=enrollment_ids)
+        .values("enrollment_id")
+        .annotate(due=Sum(F("net") - F("paid")))
+    }
+    today = timezone.localdate()
+    to_issue: list[BatchCandidate] = []
+    excluded: list[BatchCandidate] = []
+    for registration in registrations:
+        owed = due.get(registration.enrollment_id, Decimal("0.00"))
+        reason, note = _left_out(
+            registration.enrollment, held.get(registration.enrollment_id), today
+        )
+        if not reason and owed <= 0:
+            reason, note = "NOTHING_DUE", _NOTHING_DUE
+        candidate = BatchCandidate(registration=registration, due=owed, reason=reason, note=note)
+        (excluded if reason else to_issue).append(candidate)
+    return BatchPreview(
+        year=year,
+        term=term,
+        semester_no=semester_no,
+        batch=PermitBatch.objects.filter(year=year, semester_no=semester_no).first(),
+        to_issue=to_issue,
+        excluded=excluded,
+    )
+
+
+@transaction.atomic
+def start_batch(
+    *, actor: User, year_id: int, semester_no: int, expires_on: date, attempt_key: str
+) -> PermitBatch:
+    """Start the one batch of a year and semester. `run_batch` then issues its permits.
+
+    Sent twice with one key, it answers with the batch the first arrival
+    started, which goes on where it stopped. Any other second batch for the
+    same year and semester is refused, however it was asked for.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    _check_semester(semester_no)
+    attempt = attempts.claim(
+        actor=actor,
+        command=BATCH,
+        key=attempt_key,
+        payload={
+            "year_id": year_id,
+            "semester_no": semester_no,
+            "expires_on": expires_on.isoformat(),
+        },
+    )
+    if attempt.replayed:
+        replayed: PermitBatch = attempt.result()
+        return replayed
+
+    year = _year_for_batch(year_id, lock=True)
+    _check_expiry(expires_on)
+    existing = PermitBatch.objects.filter(year=year, semester_no=semester_no).first()
+    if existing is not None:
+        if existing.status == PermitBatch.Status.DONE:
+            message = f"صدرت أذونات الفصل {semester_no} من العام {year.name} جماعياً من قبل."
+        else:
+            message = (
+                f"بدأ إصدار أذونات الفصل {semester_no} من العام {year.name} ولم يكتمل. "
+                "يُستأنف الإصدار نفسه."
+            )
+        raise Conflict("BATCH_EXISTS", message, batch_id=existing.pk, status=existing.status)
+    term = Term.objects.get(year=year, half=_batch_half(semester_no))
+    if not _batch_registrations(term, semester_no).exists():
+        raise InvalidState(
+            "NO_REGISTRATIONS",
+            f"لا قيود في الفصل {semester_no} من العام {year.name}. يُقيَّد الطلاب أولاً.",
+        )
+    batch = PermitBatch.objects.create(
+        year=year, term=term, semester_no=semester_no, expires_on=expires_on, started_by=actor
+    )
+    record(
+        actor=actor,
+        action="permits.batch.start",
+        summary=f"بدأ الإصدار الجماعي لأذونات الفصل {semester_no} من العام {year.name}",
+        target=batch,
+        data={
+            "year_id": year.pk,
+            "semester_no": semester_no,
+            "expires_on": expires_on.isoformat(),
+        },
+    )
+    attempt.complete(batch)
+    return batch
+
+
+def _issue_in_batch(actor: User, batch: PermitBatch, registration: TermRegistration) -> None:
+    """Issue one registration its permit, or record why not. The batch holds the year locked."""
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=registration.enrollment_id)
+    )
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    today = timezone.localdate()
+    if batch.expires_on < today:
+        # Resumed after its last day: no permit is issued already expired, and the
+        # batch still completes, so it does not keep the year from closing.
+        reason, note = (
+            "BATCH_EXPIRED",
+            "انقضى آخر يوم للتحصيل في الإصدار قبل الوصول إلى الطالب. يصدر له إذن فردي.",
+        )
+    else:
+        reason, note = _left_out(enrollment, held, today)
+    if not reason:
+        try:
+            with transaction.atomic():
+                permit, lines = _write(
+                    actor=actor,
+                    enrollment=enrollment,
+                    year=batch.year,
+                    terms=[batch.term],
+                    amount=None,
+                    expires_on=batch.expires_on,
+                    kind=Permit.Kind.BATCH,
+                )
+        except InvalidState as refused:
+            reason, note = refused.code, refused.message
+    if reason:
+        PermitBatchRow.objects.create(
+            batch=batch,
+            registration=registration,
+            outcome=PermitBatchRow.Outcome.EXCLUDED,
+            reason=reason,
+            note=note,
+        )
+        return
+    PermitBatchRow.objects.create(
+        batch=batch, registration=registration, outcome=PermitBatchRow.Outcome.ISSUED, permit=permit
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action=ISSUE,
+        summary=(
+            f"أصدر الإذن {permit.number} ({permit.get_kind_display()}) للطالب {student.name_ar} "
+            f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}"
+        ),
+        target=permit,
+        data={
+            "number": permit.number,
+            "enrollment_id": enrollment.pk,
+            "term_id": batch.term_id,
+            "kind": permit.kind,
+            "batch_id": batch.pk,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": batch.expires_on.isoformat(),
+            "lines": _lines_data(lines),
+        },
+    )
+
+
+@transaction.atomic
+def _work_on(actor: User, batch_id: int) -> bool:
+    """Work through the next registrations that have no row yet. False once nothing is left.
+
+    The year is locked first, as every command in it locks it, then the batch,
+    so two runs of one batch take turns and neither repeats the other's rows.
+    """
+    batch = PermitBatch.objects.get(pk=batch_id)
+    _year_for_batch(batch.year_id, lock=True)
+    batch = PermitBatch.objects.select_for_update().select_related("year", "term").get(pk=batch_id)
+    if batch.status == PermitBatch.Status.DONE:
+        return False
+    worked = PermitBatchRow.objects.filter(batch=batch, registration=OuterRef("pk"))
+    chunk = list(
+        _batch_registrations(batch.term, batch.semester_no)
+        .exclude(Exists(worked))
+        .order_by("pk")[:BATCH_CHUNK]
+    )
+    for registration in chunk:
+        _issue_in_batch(actor, batch, registration)
+    if chunk:
+        return True
+    batch.status = PermitBatch.Status.DONE
+    batch.finished_at = timezone.now()
+    batch.save(update_fields=["status", "finished_at"])
+    counts = _counts(batch)
+    record(
+        actor=actor,
+        action="permits.batch.finish",
+        summary=(
+            f"اكتمل الإصدار الجماعي لأذونات الفصل {batch.semester_no} من العام "
+            f"{batch.year.name}: صدر {counts['issued']} واستُبعد {counts['excluded']}"
+        ),
+        target=batch,
+        data=counts,
+    )
+    return False
+
+
+def _counts(batch: PermitBatch) -> dict[str, int]:
+    return batch.rows.aggregate(
+        issued=Count("pk", filter=Q(outcome=PermitBatchRow.Outcome.ISSUED)),
+        excluded=Count("pk", filter=Q(outcome=PermitBatchRow.Outcome.EXCLUDED)),
+    )
+
+
+def run_batch(*, actor: User, batch_id: int) -> PermitBatch:
+    """Issue a started batch's permits, a few registrations to a transaction, until none is left.
+
+    Each part commits on its own. A run cut off part way leaves the batch
+    running with the rows it wrote, and running it again goes on from the
+    registrations that have none. A batch that is done is not run again.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    batch = PermitBatch.objects.filter(pk=batch_id).first()
+    if batch is None:
+        raise InvalidState("BATCH_NOT_FOUND", "الإصدار الجماعي غير موجود.")
+    if batch.status == PermitBatch.Status.DONE:
+        raise InvalidState(
+            "BATCH_DONE",
+            f"اكتمل إصدار أذونات الفصل {batch.semester_no} ولا يُعاد.",
+            status=batch.status,
+        )
+    while _work_on(actor, batch_id):
+        pass
+    return PermitBatch.objects.get(pk=batch_id)
+
+
+@dataclass(frozen=True)
+class BatchReport:
+    batch: PermitBatch
+    issued: int
+    excluded: int
+    waiting: int
+    """Registrations of the semester with no row yet. None once the batch is done."""
+    rows: list[PermitBatchRow]
+
+
+def _batches(actor: User) -> QuerySet[PermitBatch]:
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    return PermitBatch.objects.select_related("year", "term", "started_by")
+
+
+def batches(actor: User, year_id: int | None = None) -> list[BatchReport]:
+    """The batches started, the latest first, with their counts and no rows."""
+    found = _batches(actor)
+    if year_id is not None:
+        found = found.filter(year_id=year_id)
+    return [_report(batch, rows=False) for batch in found]
+
+
+def batch_summary(batch: PermitBatch) -> BatchReport:
+    """A batch's counts, for a reading that has already passed the role check."""
+    return _report(batch, rows=False)
+
+
+def batch_report(actor: User, batch_id: int) -> BatchReport:
+    """Who the batch issued a permit to, and who it left out and why."""
+    batch = _batches(actor).filter(pk=batch_id).first()
+    if batch is None:
+        raise InvalidState("BATCH_NOT_FOUND", "الإصدار الجماعي غير موجود.")
+    return _report(batch, rows=True)
+
+
+def _report(batch: PermitBatch, *, rows: bool) -> BatchReport:
+    counts = _counts(batch)
+    worked = PermitBatchRow.objects.filter(batch=batch, registration=OuterRef("pk"))
+    waiting = (
+        0
+        if batch.status == PermitBatch.Status.DONE
+        else _batch_registrations(batch.term, batch.semester_no).exclude(Exists(worked)).count()
+    )
+    listed = (
+        list(
+            batch.rows.select_related(
+                "registration__enrollment__student",
+                "registration__enrollment__program__department",
+                "permit",
+            ).order_by(
+                "registration__enrollment__program__department__code",
+                "registration__enrollment__student__system_no",
+            )
+        )
+        if rows
+        else []
+    )
+    return BatchReport(
+        batch=batch,
+        issued=counts["issued"],
+        excluded=counts["excluded"],
+        waiting=waiting,
+        rows=listed,
+    )
+
+
 # Closing a year.
 
 CLOSE_YEAR = "college.year.close"
@@ -501,6 +887,8 @@ class YearClose:
     """Registrations moved on before their academic review, still awaiting it."""
     paid_ahead: list[Charge]
     """Charges paid on a term the student is not registered in."""
+    running_batches: list[PermitBatch]
+    """Batches started and not done. They keep the year open, as open permits do."""
 
 
 def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
@@ -541,8 +929,17 @@ def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
             "pk",
         )
     )
+    running_batches = list(
+        PermitBatch.objects.filter(year=year, status=PermitBatch.Status.RUNNING).order_by(
+            "semester_no"
+        )
+    )
     return YearClose(
-        year=year, open_permits=open_permits, pending_review=pending_review, paid_ahead=paid_ahead
+        year=year,
+        open_permits=open_permits,
+        pending_review=pending_review,
+        paid_ahead=paid_ahead,
+        running_batches=running_batches,
     )
 
 
@@ -577,6 +974,14 @@ def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
             f"لا يُقفل العام {year.name} وفيه أذونات صادرة لم تُحصَّل ({len(numbers)}). "
             "يُحصَّل كل إذن أو يُلغى بسبب قبل الإقفال.",
             permits=numbers,
+        )
+    if seen.running_batches:
+        semesters = [batch.semester_no for batch in seen.running_batches]
+        raise InvalidState(
+            "BATCH_RUNNING",
+            f"لا يُقفل العام {year.name} وفيه إصدار جماعي لم يكتمل (الفصل "
+            f"{'، '.join(str(n) for n in semesters)}). يُستأنف الإصدار حتى يكتمل.",
+            semesters=semesters,
         )
     college.mark_closed(actor=actor, year=year, reference=reference)
     record(
