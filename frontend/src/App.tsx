@@ -4,6 +4,9 @@ import { t } from "./i18n";
 import { AccountDetailPage } from "./pages/AccountDetailPage";
 import { AccountNewPage } from "./pages/AccountNewPage";
 import { AccountsPage } from "./pages/AccountsPage";
+import { CashClosePage } from "./pages/CashClosePage";
+import { CashOpenPage } from "./pages/CashOpenPage";
+import { CashSessionPage } from "./pages/CashSessionPage";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
 import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
@@ -24,6 +27,7 @@ import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
+import { TreasuryPage } from "./pages/TreasuryPage";
 import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
@@ -139,6 +143,26 @@ export function App() {
         >
           <Route path="/permits" element={<PermitsPage />} />
           <Route path="/permits/:id" element={<PermitPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["treasury.read"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/treasury" element={<TreasuryPage />} />
+          <Route path="/treasury/sessions/:id" element={<CashSessionPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["treasury.keep"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/treasury/open" element={<CashOpenPage />} />
+          <Route path="/treasury/sessions/:id/close" element={<CashClosePage />} />
         </Route>
         <Route
           element={

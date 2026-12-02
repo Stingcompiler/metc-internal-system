@@ -1,0 +1,56 @@
+import { useQuery } from "@tanstack/react-query";
+
+import type { StatusKey } from "../design/status";
+import { api } from "./client";
+import type { Schemas } from "./client";
+import type { Listing } from "./paging";
+
+export type Currency = Schemas["Currency"];
+export type CashSession = Schemas["CashSession"];
+export type CashFigures = Schemas["CashFigures"];
+export type Movement = Schemas["Movement"];
+
+export const SESSION_STATE: Record<Schemas["CashSessionStatusEnum"], StatusKey> = {
+  open: "cash.open",
+  closed: "cash.closed",
+};
+
+export const cashSessionKey = (id: number) => ["treasury", "session", id] as const;
+
+/** The currencies in use, the base one first: the box is counted in each of them. */
+export function useCurrencies() {
+  return useQuery({
+    queryKey: ["treasury", "currencies"],
+    queryFn: () => api<Currency[]>("/treasury/currencies/"),
+    staleTime: Infinity,
+  });
+}
+
+export function useCashSession(id: number) {
+  return useQuery({
+    queryKey: cashSessionKey(id),
+    queryFn: () => api<CashSession>(`/treasury/sessions/${id}/`),
+  });
+}
+
+/**
+ * The latest session in one state, or null when there is none: the open one is the box
+ * as it stands, and the last closed one holds what the next opening should find.
+ */
+export function useLatestSession(status: "open" | "closed") {
+  return useQuery({
+    queryKey: ["treasury", "sessions", "latest", status],
+    queryFn: async () => {
+      const page = await api<Listing<CashSession>>(
+        `/treasury/sessions/?status=${status}&limit=1&offset=0`,
+      );
+      return page.results[0] ?? null;
+    },
+  });
+}
+
+/** What the box should hold in each currency when it opens: what it last closed with. */
+export function openingExpected(lastClosed: CashSession | null, currency: string): string {
+  const figures = lastClosed?.figures.find((row) => row.currency === currency);
+  return figures?.closing_counted ?? "0.00";
+}
