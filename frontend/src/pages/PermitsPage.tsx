@@ -16,7 +16,7 @@ import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 
-const STATES: PermitState[] = ["issued", "expired", "collected", "cancelled"];
+const STATES: PermitState[] = ["issued", "expired", "collected", "replaced", "cancelled"];
 
 /** One permit in a list: whose it is, for how much, and where it stands. */
 export function PermitRow({ permit }: { permit: Permit }) {

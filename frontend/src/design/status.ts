@@ -32,6 +32,7 @@ export const STATUS = {
   "permit.issued": { label: "permit.issued", tone: "info" },
   "permit.collected": { label: "permit.collected", tone: "success" },
   "permit.cancelled": { label: "permit.cancelled", tone: "neutral" },
+  "permit.replaced": { label: "permit.replaced", tone: "neutral" },
   "permit.expired": { label: "permit.expired", tone: "warning" },
   "cash.open": { label: "cash.open", tone: "success" },
   "cash.closed": { label: "cash.closed", tone: "neutral" },

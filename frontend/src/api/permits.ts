@@ -22,6 +22,7 @@ export const PERMIT_STATE: Record<PermitState, StatusKey> = {
   issued: "permit.issued",
   collected: "permit.collected",
   cancelled: "permit.cancelled",
+  replaced: "permit.replaced",
   expired: "permit.expired",
 };
 

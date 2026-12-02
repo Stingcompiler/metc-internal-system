@@ -189,7 +189,17 @@ export function CollectPage() {
           <CollectForm permit={found} />
         </BoxState>
       ) : (
-        <Alert tone="info">{t(`collect.not.${found.state}`)}</Alert>
+        <Alert tone="info">
+          {t(`collect.not.${found.state}`)}
+          {found.replaced_by && (
+            <>
+              {" "}
+              <Link to={`/permits/${found.replaced_by.id}/collect`} className="text-link">
+                {t("permit.replacement")} <Latin>{found.replaced_by.number}</Latin>
+              </Link>
+            </>
+          )}
+        </Alert>
       )}
 
       <Link to={`/permits/${found.id}`} className="text-base text-link">
