@@ -1,0 +1,423 @@
+"""Every endpoint, called as every kind of user, against the declared matrix.
+
+`apps.access.matrix` says who may call what. These tests make that statement
+true in three ways: no route exists without a row, every row answers each role
+as declared, and the gates that are set on the view classes (public, open
+before the second factor) match their rows.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+from django.urls import reverse
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from rest_framework.permissions import AllowAny
+from rest_framework.test import APIClient
+
+from apps.access import matrix
+from apps.access.matrix import PUBLIC, RULES, Rule
+from apps.access.models import (
+    DEPARTMENT_SCOPED_ROLES,
+    PRIVILEGED_ROLES,
+    SINGLE_HOLDER_ROLES,
+    Role,
+    RoleAssignment,
+    RoleGrantRequest,
+)
+from apps.college.models import Department
+from apps.identity import mfa
+from apps.identity.models import User
+from config.urls import api_v1
+from conftest import Assign, ClientFor, MakeUser, code_for, enable_second_factor
+
+ANONYMOUS = "anonymous"
+NO_ROLE = "no_role"
+SIGNED_IN_ACTORS: tuple[str, ...] = (NO_ROLE, *Role.values)
+ACTORS: tuple[str, ...] = (ANONYMOUS, *SIGNED_IN_ACTORS)
+
+PASSWORD = "matrix-passphrase-71"
+
+# Refusals that mean "you may not", as opposed to "not now" or "not like this".
+PERMISSION_CODES = {
+    "ADMIN_REQUIRED",
+    "CANNOT_BROWSE_ACCOUNTS",
+    "CANNOT_REQUEST_GRANT",
+    "CANNOT_DECIDE_GRANT",
+    "CANNOT_CANCEL_GRANT",
+    "CANNOT_REVOKE",
+}
+
+# Rows whose answer depends on the object reached; they have their own tests below.
+REACH_TESTED_SEPARATELY = {("department", "GET")}
+
+
+@dataclass
+class World:
+    it: Department
+    business: Department
+    preparer: User
+    staff: User
+    make_user: MakeUser
+    assign: Assign
+    client_for: ClientFor
+
+    def department_for(self, role: str) -> Department | None:
+        return self.it if role in DEPARTMENT_SCOPED_ROLES else None
+
+    def actor(self, kind: str, *, second_factor: bool = True) -> tuple[User | None, APIClient]:
+        if kind == ANONYMOUS:
+            return None, APIClient()
+        user = self.make_user("صاحب الطلب", password=PASSWORD)
+        if kind != NO_ROLE:
+            self.assign(user, kind, self.department_for(kind), mfa=second_factor)
+        return user, self.client_for(user)
+
+    def holder_of(self, role: str) -> RoleAssignment:
+        return self.assign(self.make_user("حامل الدور"), role, self.department_for(role))
+
+    def pending(self, role: str) -> RoleGrantRequest:
+        return RoleGrantRequest.objects.create(
+            target_user=self.staff,
+            role=role,
+            department=self.department_for(role),
+            reason="للاختبار",
+            requested_by=self.preparer,
+        )
+
+
+@pytest.fixture
+def world(
+    make_user: MakeUser,
+    assign: Assign,
+    client_for: ClientFor,
+    it_department: Department,
+    business_department: Department,
+) -> World:
+    preparer = make_user("مدير نظام آخر")
+    assign(preparer, Role.SYSTEM_ADMIN)
+    return World(
+        it=it_department,
+        business=business_department,
+        preparer=preparer,
+        staff=make_user("موظف"),
+        make_user=make_user,
+        assign=assign,
+        client_for=client_for,
+    )
+
+
+# One valid request per route. A permitted caller must get a 2xx from it, so
+# every refusal seen by the tests is about who is asking and nothing else.
+
+Call = Callable[[World, User | None, APIClient, str], Any]
+
+
+def _url(name: str, **kwargs: int) -> str:
+    return reverse(f"v1:{name}", kwargs=kwargs or None)
+
+
+def _without_second_factor(actor: User | None) -> None:
+    if actor is not None:
+        TOTPDevice.objects.filter(user=actor).delete()
+
+
+def _confirm_second_factor(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    code = ""
+    if actor is not None:
+        _without_second_factor(actor)
+        mfa.begin_setup(actor)
+        code = code_for(actor, confirmed=False)
+    return client.post(_url("auth-mfa-confirm"), {"code": code}, format="json")
+
+
+def _start_second_factor(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    _without_second_factor(actor)
+    return client.post(_url("auth-mfa-setup"))
+
+
+def _request_grant(world: World, actor: User | None, client: APIClient, role: str) -> Any:
+    department = world.department_for(role)
+    payload = {
+        "target_user_id": world.staff.pk,
+        "role": role,
+        "reason": "للاختبار",
+        "department_id": department.pk if department else None,
+    }
+    return client.post(_url("grant-requests"), payload, format="json")
+
+
+def _revoke(world: World, actor: User | None, client: APIClient, role: str) -> Any:
+    own = (
+        RoleAssignment.objects.filter(user=actor, role=role).first() if actor is not None else None
+    )
+    if own is not None and role in SINGLE_HOLDER_ROLES:
+        # A second open holder cannot exist, so the only assignment to aim at is the caller's.
+        assignment = own
+    else:
+        assignment = world.holder_of(role)
+        if role == Role.ROLE_APPROVER:
+            # The last holder of an essential role is protected; leave another one.
+            world.holder_of(role)
+    return client.post(
+        _url("assignment-revoke", pk=assignment.pk), {"reason": "للاختبار"}, format="json"
+    )
+
+
+def _reactivate(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    User.objects.filter(pk=world.staff.pk).update(is_active=False)
+    return client.post(_url("account-activate", pk=world.staff.pk))
+
+
+def _reset_second_factor(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    enable_second_factor(world.staff)
+    return client.post(
+        _url("account-reset-second-factor", pk=world.staff.pk),
+        {"reason": "للاختبار"},
+        format="json",
+    )
+
+
+CALLS: dict[tuple[str, str], Call] = {
+    ("auth-me", "GET"): lambda w, a, c, _: c.get(_url("auth-me")),
+    ("auth-theme", "PUT"): lambda w, a, c, _: c.put(
+        _url("auth-theme"), {"ui_theme": "dark"}, format="json"
+    ),
+    ("auth-change-password", "POST"): lambda w, a, c, _: c.post(
+        _url("auth-change-password"),
+        {"current_password": PASSWORD, "new_password": "another-passphrase-82"},
+        format="json",
+    ),
+    ("auth-mfa-setup", "POST"): _start_second_factor,
+    ("auth-mfa-confirm", "POST"): _confirm_second_factor,
+    ("departments", "GET"): lambda w, a, c, _: c.get(_url("departments")),
+    ("department", "GET"): lambda w, a, c, _: c.get(_url("department", pk=w.it.pk)),
+    ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
+    ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
+    ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),
+    ("grant-requests", "POST"): _request_grant,
+    ("grant-request-approve", "POST"): lambda w, a, c, role: c.post(
+        _url("grant-request-approve", pk=w.pending(role).pk)
+    ),
+    ("grant-request-reject", "POST"): lambda w, a, c, role: c.post(
+        _url("grant-request-reject", pk=w.pending(role).pk), {"note": "للاختبار"}, format="json"
+    ),
+    ("grant-request-cancel", "POST"): lambda w, a, c, _: c.post(
+        _url("grant-request-cancel", pk=w.pending(Role.REGISTRAR).pk)
+    ),
+    ("assignment-revoke", "POST"): _revoke,
+    ("accounts", "GET"): lambda w, a, c, _: c.get(_url("accounts")),
+    ("account", "GET"): lambda w, a, c, _: c.get(_url("account", pk=w.staff.pk)),
+    ("accounts", "POST"): lambda w, a, c, _: c.post(
+        _url("accounts"), {"email": "new@example.com", "full_name": "موظف جديد"}, format="json"
+    ),
+    ("account-password-setup", "POST"): lambda w, a, c, _: c.post(
+        _url("account-password-setup", pk=w.staff.pk)
+    ),
+    ("account-deactivate", "POST"): lambda w, a, c, _: c.post(
+        _url("account-deactivate", pk=w.staff.pk), {"reason": "للاختبار"}, format="json"
+    ),
+    ("account-activate", "POST"): _reactivate,
+    ("account-reset-second-factor", "POST"): _reset_second_factor,
+}
+
+PROTECTED: tuple[Rule, ...] = tuple(rule for rule in RULES if rule.access != PUBLIC)
+
+
+def _cases(*, actors: tuple[str, ...] = ()) -> list[Any]:
+    """Each protected row, once per role it is about (or once when it is about none).
+
+    With actors, each of those once more per kind of caller.
+    """
+    cases = []
+    for rule in PROTECTED:
+        for about in sorted(rule.about) or [""]:
+            label = f"{rule.method} {rule.route}" + (f" [{about}]" if about else "")
+            if not actors:
+                cases.append(pytest.param(rule, about, id=label))
+            for actor in actors:
+                if (rule.route, rule.method) in REACH_TESTED_SEPARATELY and actor != ANONYMOUS:
+                    continue
+                cases.append(pytest.param(rule, about, actor, id=f"{label} as {actor}"))
+    return cases
+
+
+def _served_operations() -> set[tuple[str, str]]:
+    served = set()
+    for pattern in api_v1:
+        view = pattern.callback.cls  # type: ignore[attr-defined]
+        for method in ("get", "post", "put", "patch", "delete"):
+            if hasattr(view, method):
+                served.add((str(pattern.name), method.upper()))
+    return served
+
+
+def _view(route: str) -> Any:
+    return next(p.callback.cls for p in api_v1 if p.name == route)  # type: ignore[attr-defined]
+
+
+def _rows(response: Any) -> list[dict[str, Any]]:
+    body = response.json()
+    rows: list[dict[str, Any]] = body["results"] if isinstance(body, dict) else body
+    return rows
+
+
+# Nothing undeclared, nothing untested.
+
+
+def test_every_served_operation_has_a_row_and_every_row_is_served() -> None:
+    declared = {(rule.route, rule.method) for rule in RULES}
+
+    assert declared == _served_operations()
+
+
+def test_every_protected_row_has_a_request_to_try_it_with() -> None:
+    assert {(rule.route, rule.method) for rule in PROTECTED} == set(CALLS)
+    assert {(rule.route, rule.method) for rule in PROTECTED} >= REACH_TESTED_SEPARATELY
+
+
+def test_a_row_about_roles_covers_every_role_exactly_once() -> None:
+    by_operation: dict[tuple[str, str], list[str]] = {}
+    for rule in RULES:
+        if rule.about:
+            by_operation.setdefault((rule.route, rule.method), []).extend(rule.about)
+
+    assert by_operation
+    for operation, covered in by_operation.items():
+        assert sorted(covered) == sorted(Role.values), operation
+
+
+def test_the_declaration_names_the_same_role_groups_as_the_models() -> None:
+    assert set(PRIVILEGED_ROLES) == matrix.NEEDS_SECOND_FACTOR
+    assert set(DEPARTMENT_SCOPED_ROLES) == matrix.WORKS_IN_OWN_DEPARTMENTS
+
+
+# The gates set on the view classes.
+
+
+@pytest.mark.parametrize("rule", RULES, ids=lambda rule: f"{rule.method} {rule.route}")
+def test_only_rows_declared_public_skip_sign_in(rule: Rule) -> None:
+    view = _view(rule.route)
+    open_to_all = any(permission is AllowAny for permission in view.permission_classes)
+
+    assert open_to_all == (rule.access == PUBLIC)
+
+
+@pytest.mark.parametrize("rule", RULES, ids=lambda rule: f"{rule.method} {rule.route}")
+def test_only_declared_rows_open_before_the_second_factor(rule: Rule) -> None:
+    assert bool(getattr(_view(rule.route), "mfa_exempt", False)) == rule.before_second_factor
+
+
+# Every row against every kind of user.
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("rule", "about", "actor_kind"), _cases(actors=ACTORS))
+def test_each_endpoint_answers_each_role_as_declared(
+    world: World, rule: Rule, about: str, actor_kind: str
+) -> None:
+    actor, client = world.actor(actor_kind)
+
+    response = CALLS[(rule.route, rule.method)](world, actor, client, about)
+
+    if actor_kind == ANONYMOUS:
+        assert response.status_code == 401, response.content
+        assert response.json()["code"] == "NOT_AUTHENTICATED"
+    elif matrix.allowed(rule, None if actor_kind == NO_ROLE else actor_kind):
+        assert 200 <= response.status_code < 300, response.content
+    else:
+        assert response.status_code == 403, response.content
+        assert response.json()["code"] in PERMISSION_CODES
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("rule", "about"), _cases())
+def test_an_administrator_without_a_second_factor_reaches_only_what_is_declared(
+    world: World, rule: Rule, about: str
+) -> None:
+    actor, client = world.actor(Role.SYSTEM_ADMIN, second_factor=False)
+
+    response = CALLS[(rule.route, rule.method)](world, actor, client, about)
+
+    if rule.before_second_factor:
+        assert 200 <= response.status_code < 300, response.content
+    else:
+        assert response.status_code == 403, response.content
+        assert response.json()["code"] == "MFA_SETUP_REQUIRED"
+
+
+# What each role sees and reaches.
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", SIGNED_IN_ACTORS)
+def test_departments_are_listed_and_reached_within_the_callers_own(
+    world: World, actor_kind: str
+) -> None:
+    _, client = world.actor(actor_kind)
+    if actor_kind == NO_ROLE:
+        expected: list[str] = []
+    elif actor_kind in matrix.WORKS_IN_OWN_DEPARTMENTS:
+        expected = ["IT"]
+    else:
+        expected = ["BA", "IT"]
+
+    listed = sorted(row["code"] for row in _rows(client.get(_url("departments"))))
+    reached = {
+        department.code: client.get(_url("department", pk=department.pk)).status_code
+        for department in (world.it, world.business)
+    }
+
+    assert listed == expected
+    assert reached == {
+        "IT": 200 if "IT" in expected else 404,
+        "BA": 200 if "BA" in expected else 404,
+    }
+
+
+def _others_roles(actor_kind: str) -> frozenset[str]:
+    return matrix.SEES_RECORDS_OF.get(actor_kind, frozenset())
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", SIGNED_IN_ACTORS)
+def test_assignments_listed_are_the_callers_own_and_those_they_oversee(
+    world: World, actor_kind: str
+) -> None:
+    actor, client = world.actor(actor_kind)
+    for role in (Role.REGISTRAR, Role.ACCOUNTANT, Role.TREASURY_OPERATOR, Role.DEAN):
+        world.holder_of(role)
+    assert actor is not None
+    expected = {
+        assignment.pk
+        for assignment in RoleAssignment.objects.all()
+        if assignment.user_id == actor.pk or assignment.role in _others_roles(actor_kind)
+    }
+
+    listed = {row["id"] for row in _rows(client.get(_url("assignments")))}
+
+    assert listed == expected
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", SIGNED_IN_ACTORS)
+def test_grant_requests_listed_are_the_callers_own_and_those_they_oversee(
+    world: World, actor_kind: str
+) -> None:
+    actor, client = world.actor(actor_kind)
+    assert actor is not None
+    for role in (Role.REGISTRAR, Role.ACCOUNTANT, Role.TREASURY_OPERATOR, Role.DEAN):
+        world.pending(role)
+    about_the_caller = RoleGrantRequest.objects.create(
+        target_user=actor, role=Role.REVIEWER, reason="للاختبار", requested_by=world.preparer
+    )
+    expected = {
+        request.pk
+        for request in RoleGrantRequest.objects.all()
+        if request.pk == about_the_caller.pk or request.role in _others_roles(actor_kind)
+    }
+
+    listed = {row["id"] for row in _rows(client.get(_url("grant-requests")))}
+
+    assert listed == expected

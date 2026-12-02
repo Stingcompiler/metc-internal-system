@@ -5,7 +5,7 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build openapi seed e2e
+	test test-backend test-frontend build openapi matrix seed e2e
 
 # End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
 E2E_DATABASE_URL ?= postgres:///metc_e2e
@@ -41,6 +41,8 @@ check-backend:
 	cd backend && diff -u ../docs/openapi.yaml .openapi-check.yaml \
 		|| (echo "The API contract changed. Run 'make openapi' and commit docs/openapi.yaml."; exit 1)
 	rm -f backend/.openapi-check.yaml
+	cd backend && uv run python manage.py access_matrix | diff -u ../docs/04-permission-matrix.md - \
+		|| (echo "The access matrix changed. Run 'make matrix' and commit docs/04-permission-matrix.md."; exit 1)
 
 check-frontend:
 	cd frontend && pnpm lint
@@ -64,6 +66,10 @@ openapi:
 	cd backend && uv run python manage.py spectacular --validate --fail-on-warn \
 		--file ../docs/openapi.yaml
 	cd frontend && pnpm api:types
+
+# Regenerate the access matrix document after changing who may call an endpoint.
+matrix:
+	cd backend && uv run python manage.py access_matrix > ../docs/04-permission-matrix.md
 
 # Synthetic accounts and departments for trying things locally. Wipes the dev database.
 seed:
