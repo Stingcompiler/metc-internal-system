@@ -35,9 +35,11 @@ from apps.college.models import (
     ProgramTariff,
     Term,
 )
+from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
-from apps.students.models import Enrollment, PriorCertificateType
+from apps.permits.models import Permit, PermitLine
+from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
 from config.urls import api_v1
 from conftest import (
     Assign,
@@ -146,6 +148,46 @@ class World:
         program = self.program(department)
         existing = Enrollment.objects.filter(program=program).first()
         return existing or enroll_directly(program, self.year(), self.preparer)
+
+    def owing(self, department: Department | None = None) -> tuple[Enrollment, Charge]:
+        """An enrollment registered in the first term, with its registration share still owed."""
+        enrollment, term = self.enrollment(department), self.first_term()
+        TermRegistration.objects.get_or_create(
+            enrollment=enrollment,
+            term=term,
+            defaults={"level_no": 1, "semester_no": 1, "created_by": self.preparer},
+        )
+        charge, _ = Charge.objects.get_or_create(
+            enrollment=enrollment,
+            term=term,
+            fee_type=FeeType.REGISTRATION,
+            defaults={
+                "currency_id": enrollment.currency_id,
+                "original": "50.00",
+                "net": "50.00",
+                "created_by": self.preparer,
+            },
+        )
+        return enrollment, charge
+
+    def permit(self, department: Department | None = None) -> Permit:
+        """An issued permit for what that enrollment owes."""
+        enrollment, charge = self.owing(department)
+        existing = Permit.objects.filter(enrollment=enrollment).first()
+        if existing is not None:
+            return existing
+        permit = Permit.objects.create(
+            number=Permit.objects.count() + 1,
+            enrollment=enrollment,
+            year=charge.term.year,
+            currency_id=enrollment.currency_id,
+            total=charge.net,
+            kind=Permit.Kind.INDIVIDUAL,
+            expires_on="2099-12-31",
+            created_by=self.preparer,
+        )
+        PermitLine.objects.create(permit=permit, charge=charge, amount=charge.net)
+        return permit
 
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
@@ -351,6 +393,21 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)
+    ),
+    ("permits", "GET"): lambda w, a, c, _: c.get(_url("permits")),
+    ("permit", "GET"): lambda w, a, c, _: c.get(_url("permit", pk=w.permit().pk)),
+    ("permits", "POST"): lambda w, a, c, _: c.post(
+        _url("permits"),
+        {
+            "enrollment_id": w.owing()[0].pk,
+            "term_id": w.first_term().pk,
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0001",
+        },
+        format="json",
+    ),
+    ("permit-cancel", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-cancel", pk=w.permit().pk), {"reason": "للاختبار"}, format="json"
     ),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
@@ -618,24 +675,28 @@ def test_student_files_are_listed_and_reached_within_the_callers_departments(
 ) -> None:
     _, client = world.actor(actor_kind)
     inside, outside = world.enrollment(world.it), world.enrollment(world.business)
+    permits = {inside.pk: world.permit(world.it), outside.pk: world.permit(world.business)}
     own_only = actor_kind in matrix.WORKS_IN_OWN_DEPARTMENTS
-    expected = sorted([inside.student_id] if own_only else [inside.student_id, outside.student_id])
+    within = [inside] if own_only else [inside, outside]
 
     listed = sorted(row["id"] for row in _rows(client.get(_url("students"))))
+    permits_listed = sorted(row["id"] for row in _rows(client.get(_url("permits"))))
     reached = {
         (route, enrollment.pk): client.get(_url(route, pk=pk)).status_code
         for enrollment in (inside, outside)
         for route, pk in (
             ("student", enrollment.student_id),
             ("enrollment-statement", enrollment.pk),
+            ("permit", permits[enrollment.pk].pk),
         )
     }
 
-    assert listed == expected
+    assert listed == sorted(enrollment.student_id for enrollment in within)
+    assert permits_listed == sorted(permits[enrollment.pk].pk for enrollment in within)
     assert reached == {
         (route, enrollment.pk): 404 if own_only and enrollment is outside else 200
         for enrollment in (inside, outside)
-        for route in ("student", "enrollment-statement")
+        for route in ("student", "enrollment-statement", "permit")
     }
 
 
@@ -667,3 +728,31 @@ def test_a_registrar_cannot_change_a_file_outside_own_departments(world: World) 
     assert (registration.status_code, registration.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
     assert (outside.student.phone, outside.docs_status) == ("0912345678", "complete")
     assert not outside.registrations.exists()
+
+
+@pytest.mark.django_db
+def test_a_registrar_cannot_issue_or_cancel_a_permit_outside_own_departments(
+    world: World,
+) -> None:
+    _, client = world.actor(Role.REGISTRAR)
+    outside, _ = world.owing(world.business)
+
+    issued = client.post(
+        _url("permits"),
+        {
+            "enrollment_id": outside.pk,
+            "term_id": world.first_term().pk,
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0002",
+        },
+        format="json",
+    )
+    held = world.permit(world.business)
+    cancelled = client.post(
+        _url("permit-cancel", pk=held.pk), {"reason": "للاختبار"}, format="json"
+    )
+
+    held.refresh_from_db()
+    assert (issued.status_code, issued.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
+    assert (cancelled.status_code, cancelled.json()["code"]) == (409, "PERMIT_NOT_FOUND")
+    assert (Permit.objects.count(), held.status) == (1, "issued")

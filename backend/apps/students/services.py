@@ -80,6 +80,11 @@ def enrollments_for(user: User) -> QuerySet[Enrollment]:
     )
 
 
+def enrollments_to_write(user: User) -> QuerySet[Enrollment]:
+    """Enrollments the user may act on. A command locks its enrollment through this."""
+    return _within(policy.student_files_scope(user, write=True))
+
+
 def students_for(user: User) -> QuerySet[Student]:
     """Students with an enrollment in the user's departments. Use it instead of Student.objects."""
     return _students_within(policy.student_files_scope(user)).select_related(

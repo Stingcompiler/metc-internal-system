@@ -5,6 +5,7 @@ from apps.access import api as access_api
 from apps.college import api as college_api
 from apps.fees import api as fees_api
 from apps.identity import api as identity_api
+from apps.permits import api as permits_api
 from apps.students import api as students_api
 from apps.treasury import api as treasury_api
 from config.health import health
@@ -99,6 +100,9 @@ api_v1 = [
         fees_api.EnrollmentStatementView.as_view(),
         name="enrollment-statement",
     ),
+    path("permits/", permits_api.PermitListCreateView.as_view(), name="permits"),
+    path("permits/<int:pk>/", permits_api.PermitDetailView.as_view(), name="permit"),
+    path("permits/<int:pk>/cancel/", permits_api.PermitCancelView.as_view(), name="permit-cancel"),
     path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),
     path(
