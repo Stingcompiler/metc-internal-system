@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { admit } from "./support/students";
+
+const FIRST_TERM = "الفصل الأول 2026-2027";
+
+/** The first term began in September: what a request asks for is known from its start. */
+async function startFirstTerm(page: Page) {
+  await signIn(page, PEOPLE.chief);
+  await page.goto("/college");
+  await page.getByRole("link", { name: /2026-2027/ }).click();
+  await page.getByRole("link", { name: `${text["year.setDates"]}: الفصل الأول` }).click();
+  await page.getByLabel(text["year.start"]).fill("2026-09-01");
+  await page.getByRole("button", { name: text["termDates.submit"] }).click();
+  await expect(page.getByText("١ سبتمبر ٢٠٢٦").first()).toBeVisible();
+  await signOut(page);
+}
+
+test("a registrar asks a freeze and cancels it, records a withdrawal, and brings the student back", async ({
+  page,
+}) => {
+  await startFirstTerm(page);
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, {
+    nameAr: "هالة عثمان إبراهيم",
+    nameEn: "Hala Osman Ibrahim",
+    idNo: "P0100031",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  const file = page.url();
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page.getByLabel(text["register.term"], { exact: true }).selectOption({ label: FIRST_TERM });
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  await expect(enrollment.getByText(text["decisions.none"])).toBeVisible();
+
+  // A freeze in the term the student is in: after its start, what the term asks for is owed first.
+  await enrollment.getByRole("link", { name: text["decisions.freeze"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: text["freeze.title"] })).toBeVisible();
+  await expect(page.getByText(FIRST_TERM)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel(text["decisions.reason"]).fill("ظروف أسرية اصطناعية");
+  await page.getByRole("button", { name: text["decisions.submit"] }).click();
+
+  await expect(page.getByText(text["decisions.requested"])).toBeVisible();
+  await expect(enrollment.getByText(text["enrollment.requestPending"])).toBeVisible();
+  const freeze = enrollment.getByRole("article", { name: "تجميد" });
+  await expect(freeze.getByText(text["decision.awaiting_payment"])).toBeVisible();
+  await expect(freeze).toContainText("بعد الحد الفاصل");
+  await expect(enrollment.getByRole("link", { name: text["decisions.withdraw"] })).toHaveCount(0);
+  await expect(enrollment.getByRole("link", { name: text["decisions.freeze"] })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+
+  // Its permit is collected or cancelled with the request, not on its own.
+  await freeze.getByRole("list", { name: text["decisions.permits"] }).getByRole("link").click();
+  await expect(page.getByText(text["permit.ofRequest"])).toBeVisible();
+  await expect(page.getByRole("button", { name: text["permit.cancel"] })).toHaveCount(0);
+  await page.getByRole("link", { name: text["permit.openFile"] }).click();
+
+  // Cancelled on a reason: the request and its permit stay, both cancelled.
+  await freeze.getByRole("button", { name: text["decisions.cancel"] }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(text["decisions.cancelReason"]).fill("عدل الطالب عن التجميد");
+  await dialog.getByRole("button", { name: text["decisions.cancel"] }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(freeze.getByText(text["decision.cancelled"])).toHaveCount(2);
+  await expect(freeze).toContainText("عدل الطالب عن التجميد");
+  await expect(enrollment.getByText(text["enrollment.requestPending"])).toHaveCount(0);
+
+  // A withdrawal on dropout is recorded on its reference and decided at once.
+  await enrollment.getByRole("link", { name: text["decisions.withdraw"] }).click();
+  await page.getByLabel(text["withdraw.cause"]).selectOption({ label: text["withdraw.cause.dropout"] });
+  await page.getByLabel(text["decisions.reason"]).fill("انقطع عن الدراسة");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("خطاب القسم الاصطناعي ٧");
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["decisions.submit"] }).click();
+
+  await expect(page.getByText(text["decisions.decided"])).toBeVisible();
+  await expect(enrollment.getByText(text["enrollment.withdrawn"], { exact: true })).toBeVisible();
+  const dropout = enrollment.getByRole("article", { name: "انسحاب" });
+  await expect(dropout.getByText(text["decision.approved"])).toBeVisible();
+  await expect(dropout).toContainText("خطاب القسم الاصطناعي ٧");
+
+  // Back from the withdrawal, active again, and the file says so after a reload.
+  await enrollment.getByRole("link", { name: text["decisions.return"] }).click();
+  await page.getByLabel(text["decisions.reason"]).fill("عاد إلى الدراسة");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار العودة الاصطناعي ٢");
+  await page.getByRole("button", { name: text["return.submit"] }).click();
+  await expect(page.getByText(text["decisions.decided"])).toBeVisible();
+  await page.goto(file);
+  await expect(enrollment.getByRole("article")).toHaveCount(3);
+  await expect(enrollment.getByText(text["enrollment.withdrawn"], { exact: true })).toHaveCount(0);
+  await expect(enrollment.getByRole("link", { name: text["decisions.freeze"] })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
