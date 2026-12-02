@@ -115,12 +115,22 @@ class TermSerializer(serializers.ModelSerializer[Term]):
         fields = ("id", "half", "half_label", "actual_start", "cutoff_date", "effective_cutoff")
 
 
+class WithdrawalFeeSerializer(serializers.Serializer[Any]):
+    """The flat withdrawal fee in force, by when it is asked for. Empty lists: none set."""
+
+    before = AmountSerializer(many=True, help_text="قبل الحد الفاصل، بكل عملة.")
+    after = AmountSerializer(many=True, help_text="بعد الحد الفاصل، بكل عملة.")
+
+
 class YearSerializer(serializers.ModelSerializer[AcademicYear]):
     name = serializers.CharField(read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     terms = TermSerializer(many=True, read_only=True)
     registration_fee = serializers.SerializerMethodField(
         help_text="رسم التسجيل السنوي النافذ اليوم، بكل عملة."
+    )
+    withdrawal_fee = serializers.SerializerMethodField(
+        help_text="رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده."
     )
 
     class Meta:
@@ -136,11 +146,18 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
             "closed_at",
             "terms",
             "registration_fee",
+            "withdrawal_fee",
         )
 
     @extend_schema_field(AmountSerializer(many=True))
     def get_registration_fee(self, year: AcademicYear) -> list[dict[str, Any]]:
         return AmountSerializer(_listed(services.registration_fee(year)), many=True).data  # type: ignore[return-value]
+
+    @extend_schema_field(WithdrawalFeeSerializer)
+    def get_withdrawal_fee(self, year: AcademicYear) -> dict[str, Any]:
+        fee = services.withdrawal_fee(year)
+        shown = {timing: _listed(fee.get(timing, {})) for timing in ("before", "after")}
+        return WithdrawalFeeSerializer(shown).data
 
 
 class YearOpenSerializer(serializers.Serializer[Any]):
@@ -154,6 +171,12 @@ class YearOpenSerializer(serializers.Serializer[Any]):
 
 class RegistrationFeeSerializer(serializers.Serializer[Any]):
     amounts = AmountSerializer(many=True, help_text="قيمة بالجنيه وقيمة بالدولار.")
+    effective_from = serializers.DateField(required=False, allow_null=True)
+
+
+class WithdrawalFeeSetSerializer(serializers.Serializer[Any]):
+    before = AmountSerializer(many=True, help_text="قبل الحد الفاصل: قيمة بالجنيه وقيمة بالدولار.")
+    after = AmountSerializer(many=True, help_text="بعد الحد الفاصل: قيمة بالجنيه وقيمة بالدولار.")
     effective_from = serializers.DateField(required=False, allow_null=True)
 
 
@@ -291,6 +314,26 @@ class YearRegistrationFeeView(APIView):
             actor=current_user(request),
             year_id=pk,
             amounts=_amounts(data["amounts"], "amounts"),
+            effective_from=data.get("effective_from"),
+        )
+        return Response(YearSerializer(_year(year)).data)
+
+
+class YearWithdrawalFeeView(APIView):
+    @extend_schema(
+        operation_id="years_set_withdrawal_fee",
+        request=WithdrawalFeeSetSerializer,
+        responses={200: YearSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = WithdrawalFeeSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        year = services.set_withdrawal_fee(
+            actor=current_user(request),
+            year_id=pk,
+            before=_amounts(data["before"], "before"),
+            after=_amounts(data["after"], "after"),
             effective_from=data.get("effective_from"),
         )
         return Response(YearSerializer(_year(year)).data)

@@ -486,6 +486,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/{id}/withdrawal-fee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["years_set_withdrawal_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fees/charges/{id}/discount/": {
         parameters: {
             query?: never;
@@ -2565,6 +2581,21 @@ export interface components {
             /** الاسم الكامل */
             full_name: string;
         };
+        /** @description The flat withdrawal fee in force, by when it is asked for. Empty lists: none set. */
+        WithdrawalFee: {
+            /** @description قبل الحد الفاصل، بكل عملة. */
+            before: components["schemas"]["Amount"][];
+            /** @description بعد الحد الفاصل، بكل عملة. */
+            after: components["schemas"]["Amount"][];
+        };
+        WithdrawalFeeSet: {
+            /** @description قبل الحد الفاصل: قيمة بالجنيه وقيمة بالدولار. */
+            before: components["schemas"]["Amount"][];
+            /** @description بعد الحد الفاصل: قيمة بالجنيه وقيمة بالدولار. */
+            after: components["schemas"]["Amount"][];
+            /** Format: date */
+            effective_from?: string | null;
+        };
         Year: {
             readonly id: number;
             /**
@@ -2591,6 +2622,8 @@ export interface components {
             readonly terms: components["schemas"]["Term"][];
             /** @description رسم التسجيل السنوي النافذ اليوم، بكل عملة. */
             readonly registration_fee: components["schemas"]["Amount"][];
+            /** @description رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده. */
+            readonly withdrawal_fee: components["schemas"]["WithdrawalFee"];
         };
         YearBrief: {
             readonly id: number;
@@ -4340,6 +4373,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RegistrationFee"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_set_withdrawal_fee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalFeeSet"];
             };
         };
         responses: {

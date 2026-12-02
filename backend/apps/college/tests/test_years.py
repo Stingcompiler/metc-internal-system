@@ -444,7 +444,7 @@ def test_the_table_lets_other_fees_be_odd_and_refuses_a_repeat_on_the_same_date(
     year: AcademicYear,
 ) -> None:
     rate(year)
-    rate(year, fee_type=FeeType.WITHDRAWAL, amount=Decimal("100.01"))
+    rate(year, fee_type=FeeType.EXAM, amount=Decimal("100.01"))
 
     with pytest.raises(IntegrityError), transaction.atomic():
         rate(year, amount=Decimal("200.00"))

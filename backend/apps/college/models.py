@@ -246,10 +246,24 @@ class FeeRate(models.Model):
     """The amount of a fee for a year, in one currency, from a date onward.
 
     Changing an amount adds a row with a later date. Charges already raised keep
-    the amount they were raised with.
+    the amount they were raised with. The withdrawal fee has two amounts, one
+    for a request before the term's cutoff and one after; no other fee has a timing.
     """
 
+    class Timing(models.TextChoices):
+        NONE = "", "—"
+        BEFORE = "before", "قبل الحد الفاصل"
+        AFTER = "after", "بعد الحد الفاصل"
+
     fee_type = models.CharField("نوع الرسم", max_length=16, choices=FeeType.choices)
+    timing = models.CharField(
+        "التوقيت",
+        max_length=8,
+        choices=Timing.choices,
+        blank=True,
+        default=Timing.NONE,
+        db_default=Timing.NONE,
+    )
     year = models.ForeignKey(
         AcademicYear, verbose_name="العام", on_delete=models.PROTECT, related_name="fee_rates"
     )
@@ -273,10 +287,16 @@ class FeeRate(models.Model):
         ordering: ClassVar = ["year", "fee_type", "currency", "-effective_from"]
         constraints: ClassVar = [
             models.UniqueConstraint(
-                fields=["fee_type", "year", "currency", "effective_from"],
-                name="college_fee_rate_one_per_type_year_currency_date",
+                fields=["fee_type", "timing", "year", "currency", "effective_from"],
+                name="college_fee_rate_one_per_type_timing_year_currency_date",
             ),
             models.CheckConstraint(condition=Q(amount__gt=0), name="college_fee_rate_positive"),
+            # Only the withdrawal fee is told apart by when it is asked for, and it always is.
+            models.CheckConstraint(
+                condition=Q(fee_type="withdrawal", timing__in=["before", "after"])
+                | (~Q(fee_type="withdrawal") & Q(timing="")),
+                name="college_fee_rate_timing_for_withdrawal_only",
+            ),
             # The annual registration fee is split over two terms with nothing left over.
             models.CheckConstraint(
                 condition=~Q(fee_type="registration")
