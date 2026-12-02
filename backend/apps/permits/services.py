@@ -6,16 +6,20 @@ issued. Locks are taken in the order every command uses: the year, then the
 enrollment, then the permit, then the charges, then the number counter.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, Q, QuerySet, When
+from django.db.models import Case, Exists, OuterRef, Q, QuerySet, When
 from django.utils import timezone
 
+from apps.access import policy
+from apps.access.models import Role
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
+from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees.models import Charge
 from apps.identity.models import User
@@ -475,3 +479,115 @@ def mark_collected(permit: Permit) -> None:
         )
     permit.status = Permit.Status.COLLECTED
     permit.save(update_fields=["status"])
+
+
+# Closing a year.
+
+CLOSE_YEAR = "college.year.close"
+
+
+@dataclass(frozen=True)
+class YearClose:
+    """What the chief registrar sees before closing a year.
+
+    Open permits keep the year open: once closed, the year is neither issued
+    in nor collected in, so a permit left issued would stay so for ever. The
+    other two lists are shown and do not stop the close (system design §15).
+    """
+
+    year: AcademicYear
+    open_permits: list[Permit]
+    pending_review: list[TermRegistration]
+    """Registrations moved on before their academic review, still awaiting it."""
+    paid_ahead: list[Charge]
+    """Charges paid on a term the student is not registered in."""
+
+
+def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    years = AcademicYear.objects.select_for_update() if lock else AcademicYear.objects
+    year = years.filter(pk=year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.")
+    if not year.is_open:
+        raise Conflict(
+            "YEAR_ALREADY_CLOSED",
+            f"العام {year.name} مغلق من قبل بالمرجع «{year.close_reference}».",
+            close_reference=year.close_reference,
+        )
+    open_permits = list(
+        Permit.objects.filter(year=year, status=Permit.Status.ISSUED)
+        .select_related("enrollment__student", "enrollment__program__department")
+        .order_by("number")
+    )
+    pending_review = list(
+        TermRegistration.objects.filter(
+            term__year=year, academic_decision=TermRegistration.Academic.PENDING_REVIEW
+        )
+        .select_related("term", "enrollment__student", "enrollment__program__department")
+        .order_by("enrollment__program__department__code", "enrollment__student__system_no")
+    )
+    registered = TermRegistration.objects.filter(
+        enrollment=OuterRef("enrollment"), term=OuterRef("term")
+    )
+    paid_ahead = list(
+        Charge.objects.filter(term__year=year, paid__gt=0)
+        .exclude(Exists(registered))
+        .select_related("term", "enrollment__student", "enrollment__program__department")
+        .order_by(
+            "enrollment__program__department__code",
+            "enrollment__student__system_no",
+            "term__half",
+            "pk",
+        )
+    )
+    return YearClose(
+        year=year, open_permits=open_permits, pending_review=pending_review, paid_ahead=paid_ahead
+    )
+
+
+def year_close_preview(actor: User, year_id: int) -> YearClose:
+    """What closing the year would meet, without closing it."""
+    return _year_close(actor, year_id, lock=False)
+
+
+@transaction.atomic
+def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
+    """Close a year on a written reference, once no permit of it is left open.
+
+    The year's row is locked first, as every command in the year locks it, so
+    no permit is issued or replaced and no student registered beside the close.
+    It writes no financial document, so it takes no attempt key: sent twice,
+    the second arrival is told the year is closed already.
+    """
+    reference = reference.strip()
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار إقفال العام.")
+    if len(reference) > college.CLOSE_REFERENCE_LENGTH:
+        raise InvalidInput(
+            "REFERENCE_TOO_LONG",
+            f"المرجع {college.CLOSE_REFERENCE_LENGTH} حرفاً على الأكثر.",
+        )
+    seen = _year_close(actor, year_id, lock=True)
+    year = seen.year
+    if seen.open_permits:
+        numbers = [permit.number for permit in seen.open_permits]
+        raise InvalidState(
+            "OPEN_PERMITS",
+            f"لا يُقفل العام {year.name} وفيه أذونات صادرة لم تُحصَّل ({len(numbers)}). "
+            "يُحصَّل كل إذن أو يُلغى بسبب قبل الإقفال.",
+            permits=numbers,
+        )
+    college.mark_closed(actor=actor, year=year, reference=reference)
+    record(
+        actor=actor,
+        action=CLOSE_YEAR,
+        summary=f"أقفل العام الدراسي {year.name} بالمرجع «{reference}»",
+        target=year,
+        data={
+            "reference": reference,
+            "pending_review": [row.pk for row in seen.pending_review],
+            "paid_ahead": [charge.pk for charge in seen.paid_ahead],
+        },
+    )
+    return seen

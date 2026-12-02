@@ -510,6 +510,10 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("year-promotion", "GET"): lambda w, a, c, _: c.get(_url("year-promotion", pk=w.year().pk)),
     ("year-promotion", "POST"): lambda w, a, c, _: c.post(_url("year-promotion", pk=w.year().pk)),
+    ("year-close", "GET"): lambda w, a, c, _: c.get(_url("year-close", pk=w.year().pk)),
+    ("year-close", "POST"): lambda w, a, c, _: c.post(
+        _url("year-close", pk=w.year().pk), {"reference": "محضر للاختبار"}, format="json"
+    ),
     ("charge-discount", "POST"): _discount,
     ("discount-delegations", "GET"): lambda w, a, c, _: c.get(_url("discount-delegations")),
     ("discount-delegations", "POST"): _delegate,

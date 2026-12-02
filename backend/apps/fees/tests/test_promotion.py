@@ -19,6 +19,7 @@ from django.db.models import F
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
 from apps.college.models import AcademicYear, Department, Program, Term
+from apps.college.tests.closing import close_directly
 from apps.fees import services
 from apps.fees.models import Charge
 from apps.identity.models import User
@@ -274,7 +275,7 @@ def test_a_closed_or_unknown_year_is_not_moved(
 ) -> None:
     year_id = first_term.year_id
     assert refusal(lambda: services.promotion_preview(chief, year_id + 99)) == "YEAR_NOT_FOUND"
-    AcademicYear.objects.filter(pk=year_id).update(status=AcademicYear.Status.CLOSED)
+    close_directly(year_id)
 
     assert refusal(lambda: services.promotion_preview(chief, year_id)) == "YEAR_CLOSED"
     assert refusal(lambda: services.promote_within_year(actor=chief, year_id=year_id)) == (

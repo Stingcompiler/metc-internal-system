@@ -13,8 +13,10 @@ from django.utils import timezone
 
 from apps.audit.models import AuditEvent, DocumentCounter
 from apps.college.models import AcademicYear, Department, Program, ProgramTariff
+from apps.college.tests.closing import as_closed
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
+from apps.permits import services as permits
 from apps.students.models import Enrollment, Student
 from apps.students.tests.conftest import admit, certificate
 from conftest import MakeUser, enroll_directly
@@ -301,7 +303,7 @@ def test_two_registrars_opening_the_same_file_at_once_leave_one_file(
 
 @pytest.mark.django_db(transaction=True)
 def test_an_admission_waits_for_a_change_to_its_year_and_then_sees_it(
-    registrar: User, program: Program, year: AcademicYear
+    registrar: User, chief: User, program: Program, year: AcademicYear
 ) -> None:
     """Whoever closes a year holds its row; an admission must not slip in beside that."""
     holding = threading.Event()
@@ -310,12 +312,11 @@ def test_an_admission_waits_for_a_change_to_its_year_and_then_sees_it(
     def close_the_year() -> None:
         try:
             with transaction.atomic():
-                held = AcademicYear.objects.select_for_update().get(pk=year.pk)
-                held.status = AcademicYear.Status.CLOSED
-                held.save(update_fields=["status"])
+                permits.close_year(actor=chief, year_id=year.pk, reference="محضر الإقفال ١")
                 holding.set()
                 time.sleep(0.5)
         finally:
+            holding.set()
             connection.close()
 
     def attempt() -> None:
@@ -436,7 +437,7 @@ def test_admission_needs_an_open_year_an_active_program_a_tariff_and_a_known_cer
         last_semester_no=6,
         is_active=False,
     )
-    closed = AcademicYear.objects.create(start_year=2020, status="closed", opened_by=chief)
+    closed = AcademicYear.objects.create(start_year=2020, opened_by=chief, **as_closed(chief))
     refusals: dict[str, Callable[[], Student]] = {
         "TARIFF_NOT_SET": lambda: admit(registrar, unpriced, year),
         "PROGRAM_INACTIVE": lambda: admit(registrar, idle, year),

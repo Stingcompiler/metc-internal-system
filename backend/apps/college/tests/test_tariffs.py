@@ -9,6 +9,7 @@ from django.db import IntegrityError, connection, transaction
 from apps.audit.models import AuditEvent
 from apps.college import services
 from apps.college.models import AcademicYear, Program, ProgramTariff
+from apps.college.tests.closing import as_closed
 from apps.college.tests.conftest import TUITION
 from apps.identity.models import User
 from apps.kernel.errors import InvalidInput, InvalidState, NotAllowed
@@ -95,9 +96,7 @@ def test_changing_a_tariff_replaces_the_value_and_the_audit_keeps_both(
 
 @pytest.mark.django_db
 def test_each_cohort_has_its_own_tariff(chief: User, program: Program, year: AcademicYear) -> None:
-    earlier = AcademicYear.objects.create(
-        start_year=2025, opened_by=chief, status=AcademicYear.Status.CLOSED
-    )
+    earlier = AcademicYear.objects.create(start_year=2025, opened_by=chief, **as_closed(chief))
     old = {"SDG": Decimal("400000.00"), "USD": Decimal("500.00")}
 
     services.set_tariff(actor=chief, program_id=program.pk, cohort_year_id=year.pk, amounts=TUITION)

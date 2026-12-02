@@ -288,6 +288,23 @@ def open_year(
     return year
 
 
+CLOSE_REFERENCE_LENGTH = 120
+
+
+def mark_closed(*, actor: User, year: AcademicYear, reference: str) -> None:
+    """Write that a year is closed, by whom, when, and on what reference.
+
+    The year closes from the permits module, which checks first that nothing
+    keeps it open and holds the year locked while it does (permits.close_year).
+    Once closed, the year does not change again (migration 0004).
+    """
+    year.status = AcademicYear.Status.CLOSED
+    year.close_reference = reference
+    year.closed_by = actor
+    year.closed_at = timezone.now()
+    year.save(update_fields=["status", "close_reference", "closed_by", "closed_at"])
+
+
 def registration_fee(year: AcademicYear, on: date | None = None) -> dict[str, Decimal]:
     """The annual registration fee of a year in each currency, as in force on a day."""
     day = on or timezone.localdate()

@@ -1151,6 +1151,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/{id}/close/:
+    get:
+      operationId: years_close_preview
+      description: 'ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات
+        المقدمة.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YearClose'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: years_close
+      description: يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CloseYear'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/YearClose'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/years/{id}/promotion/:
     get:
       operationId: years_promotion_preview
@@ -3234,6 +3342,50 @@ components:
       - original
       - paid
       - remaining
+    CloseYear:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: مرجع قرار الإقفال، مثل رقم المحضر.
+          maxLength: 120
+      required:
+      - reference
+    ClosingYear:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/YearStatusEnum'
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        close_reference:
+          type: string
+          title: مرجع الإقفال
+          maxLength: 120
+        closed_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الإقفال
+      required:
+      - closed_by
+      - id
+      - name
+      - status_label
     Collect:
       type: object
       properties:
@@ -4052,6 +4204,49 @@ components:
       - document_type
       - id
       - session_id
+    OpenPermit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        department:
+          type: string
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        expires_on:
+          type: string
+          format: date
+          title: آخر يوم للتحصيل
+        state:
+          type: string
+          readOnly: true
+          description: issued أو expired.
+      required:
+      - currency
+      - department
+      - expires_on
+      - id
+      - number
+      - state
+      - student
+      - total
     PaginatedAssignmentList:
       type: object
       required:
@@ -4282,6 +4477,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StudentBrief'
+    PaidAhead:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        department:
+          type: string
+        half:
+          type: integer
+        fee_type:
+          allOf:
+          - $ref: '#/components/schemas/FeeTypeEnum'
+          title: نوع الرسم
+        fee_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - currency
+      - department
+      - enrollment_id
+      - fee_label
+      - fee_type
+      - half
+      - id
+      - paid
+      - student
     Part:
       type: object
       properties:
@@ -4308,6 +4545,36 @@ components:
         * `unregistered` - غير مسجل
         * `registered` - مسجل
         * `fully_registered` - تم التسجيل
+    PendingReview:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        department:
+          type: string
+        half:
+          type: integer
+        semester_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: الفصل الدراسي في البرنامج
+          description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+      required:
+      - department
+      - enrollment_id
+      - half
+      - id
+      - semester_no
+      - student
     Permit:
       type: object
       properties:
@@ -5469,6 +5736,15 @@ components:
           type: string
           format: date-time
           title: وقت الفتح
+        close_reference:
+          type: string
+          title: مرجع الإقفال
+          maxLength: 120
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الإقفال
         terms:
           type: array
           items:
@@ -5510,6 +5786,33 @@ components:
       - id
       - name
       - start_year
+    YearClose:
+      type: object
+      properties:
+        year:
+          $ref: '#/components/schemas/ClosingYear'
+        open_permits:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenPermit'
+          description: أذونات صادرة لم تُحصَّل. يبقى العام مفتوحاً ما بقي منها شيء.
+        pending_review:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingReview'
+          description: قيود رُحِّل إليها أصحابها قبل مراجعتهم الأكاديمية. تُعرض ولا
+            تمنع.
+        paid_ahead:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaidAhead'
+          description: بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا
+            تمنع.
+      required:
+      - open_permits
+      - paid_ahead
+      - pending_review
+      - year
     YearOpen:
       type: object
       properties:
