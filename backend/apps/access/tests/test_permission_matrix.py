@@ -28,6 +28,7 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
+from apps.audit.numbering import next_number
 from apps.college.models import (
     AcademicYear,
     Department,
@@ -41,6 +42,7 @@ from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
 from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitLine
 from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
 from apps.treasury.models import CashCount, CashSession
@@ -183,7 +185,7 @@ class World:
         if existing is not None:
             return existing
         permit = Permit.objects.create(
-            number=Permit.objects.count() + 1,
+            number=next_number(permit_services.DOCUMENT),
             enrollment=enrollment,
             year=charge.term.year,
             currency_id=enrollment.currency_id,
@@ -530,6 +532,15 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("permit-cancel", "POST"): lambda w, a, c, _: c.post(
         _url("permit-cancel", pk=w.permit().pk), {"reason": "للاختبار"}, format="json"
+    ),
+    ("permit-replace", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-replace", pk=w.permit().pk),
+        {
+            "reason": "للاختبار",
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0006",
+        },
+        format="json",
     ),
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),

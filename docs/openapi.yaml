@@ -1884,6 +1884,7 @@ paths:
           - collected
           - expired
           - issued
+          - replaced
         description: أذونات في حالة بعينها
       tags:
       - permits
@@ -2008,6 +2009,62 @@ paths:
       - jwtAuth: []
       responses:
         '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permit'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/{id}/replace/:
+    post:
+      operationId: permits_replace
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Replace'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
           content:
             application/json:
               schema:
@@ -3847,6 +3904,11 @@ components:
           nullable: true
           description: بعملة الالتحاق. بدونه يصدر الإذن بكل المتبقي على الطالب في
             الفصل.
+        advance:
+          type: boolean
+          default: false
+          description: 'إذن الفصلين: من الفصل الأول، يشمل الثاني من العام نفسه في
+            دفعة واحدة.'
         attempt_key:
           type: string
           description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
@@ -4308,6 +4370,7 @@ components:
         cancel_reason:
           type: string
           title: سبب الإلغاء
+          description: سبب الإلغاء أو الاستبدال.
         cancelled_at:
           type: string
           format: date-time
@@ -4317,6 +4380,18 @@ components:
           type: string
           readOnly: true
           nullable: true
+        replaces:
+          allOf:
+          - $ref: '#/components/schemas/PermitLink'
+          readOnly: true
+          nullable: true
+          description: الإذن الذي صدر هذا بديلاً عنه.
+        replaced_by:
+          allOf:
+          - $ref: '#/components/schemas/PermitLink'
+          nullable: true
+          readOnly: true
+          description: الإذن البديل لإذن مستبدل، وهو ما يُحصَّل.
         lines:
           type: array
           items:
@@ -4336,6 +4411,8 @@ components:
       - lines
       - number
       - program_name
+      - replaced_by
+      - replaces
       - state
       - state_label
       - student
@@ -4343,8 +4420,11 @@ components:
     PermitKindEnum:
       enum:
       - individual
+      - advance
       type: string
-      description: '* `individual` - فردي'
+      description: |-
+        * `individual` - فردي
+        * `advance` - فصلان مقدماً
     PermitLine:
       type: object
       properties:
@@ -4372,6 +4452,21 @@ components:
       - fee_label
       - fee_type
       - term
+    PermitLink:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+      required:
+      - id
+      - number
     PermitStudent:
       type: object
       properties:
@@ -4780,6 +4875,29 @@ components:
           maxLength: 300
       required:
       - note
+    Replace:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم يُحصَّل فيه الإذن البديل.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: بدونه يصدر البديل بكل المتبقي في فصول الأصل. الأصغر للتقسيط.
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - expires_on
+      - reason
     ResetSecondFactor:
       type: object
       properties:
@@ -4927,6 +5045,7 @@ components:
       - issued
       - collected
       - cancelled
+      - replaced
       - expired
       type: string
     Statement:

@@ -21,6 +21,8 @@ export const PERMIT = {
   cancel_reason: "",
   cancelled_at: null,
   cancelled_by: null,
+  replaces: null,
+  replaced_by: null,
   lines: [
     {
       charge_id: 31,
@@ -46,4 +48,24 @@ export const CANCELLED = {
   cancel_reason: "مبلغ خاطئ",
   cancelled_at: "2026-12-02T09:00:00Z",
   cancelled_by: "مسجل تقانة المعلومات",
+};
+
+/** The permit above, replaced by an instalment of it. */
+export const REPLACED = {
+  ...PERMIT,
+  state: "replaced",
+  state_label: "مستبدل",
+  cancel_reason: "طلب الطالب السداد على قسطين",
+  cancelled_at: "2026-12-02T09:00:00Z",
+  cancelled_by: "مسجل تقانة المعلومات",
+  replaced_by: { id: 22, number: 5 },
+};
+
+export const REPLACEMENT = {
+  ...PERMIT,
+  id: 22,
+  number: 5,
+  total: "200000.00",
+  replaces: { id: 21, number: 4 },
+  lines: [{ ...PERMIT.lines[0] }, { ...PERMIT.lines[1], amount: "150000.00" }],
 };
