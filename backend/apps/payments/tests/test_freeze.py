@@ -27,6 +27,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
+from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, ChargeRelief
@@ -530,3 +531,171 @@ def test_the_api_asks_for_a_freeze_and_lifts_it(
     assert (lifted.json()["kind"], lifted.json()["state"]) == ("unfreeze", "approved")
     again = client.post(f"{base}/unfreeze/", {"reason": "عاد", "reference": "ق ١"}, format="json")
     assert (again.status_code, again.json()["code"]) == (409, "NOT_FROZEN")
+
+
+# Coming back: the student studies the frozen semester again, from its start
+# (the developer's decision of 2026-12-02), with that registration's own charges.
+
+
+def frozen_and_back(
+    registrar: User, accountant: User, enrollment: Enrollment, term: Term, key: str = KEY
+) -> None:
+    collect(accountant, the_permit(freeze(registrar, enrollment, term)), attempt_key=key)
+    unfreeze(registrar, enrollment)
+
+
+def next_year(chief: User, year: AcademicYear) -> AcademicYear:
+    return college.open_year(
+        actor=chief,
+        start_year=year.start_year + 1,
+        registration_fee={"SDG": D("200000.00"), "USD": D("200.00")},
+    )
+
+
+@pytest.mark.django_db
+def test_back_from_a_freeze_the_student_studies_the_frozen_semester_again_with_new_charges(
+    chief: User,
+    registrar: User,
+    accountant: User,
+    registered: Enrollment,
+    ahead: Term,
+    second_term: Term,
+    box: CashSession,
+) -> None:
+    collect(accountant, the_permit(freeze(registrar, registered, ahead)))
+
+    def register(term: Term, semester_no: int) -> Callable[[], Any]:
+        return lambda: fees.register_for_term(
+            actor=registrar, enrollment_id=registered.pk, term_id=term.pk, semester_no=semester_no
+        )
+
+    assert refusal(register(second_term, 2)) == "ENROLLMENT_NOT_ACTIVE"
+    unfreeze(registrar, registered)
+    # Not on to the next semester, in this year or the next.
+    assert refusal(register(second_term, 2)) == "FROZEN_SEMESTER_AGAIN"
+    later = next_year(chief, ahead.year)
+    first_later = Term.objects.get(year=later, half=Term.Half.FIRST)
+    assert refusal(register(first_later, 3)) == "FROZEN_SEMESTER_AGAIN"
+
+    register(first_later, 1)()
+
+    again = TermRegistration.objects.get(enrollment=registered, term=first_later)
+    assert (again.semester_no, again.level_no, again.kind) == (1, 1, "regular")
+    # A new registration with its own charges; the frozen year stays as it was left.
+    assert sorted(
+        (c.fee_type, c.term.half, c.net)
+        for c in Charge.objects.filter(enrollment=registered, term__year=later)
+    ) == [
+        ("registration", 1, D("100.00")),
+        ("registration", 2, D("100.00")),
+        ("tuition", 1, D("300.00")),
+        ("tuition", 2, D("300.00")),
+    ]
+    # After that, the usual sequence resumes.
+    second_later = Term.objects.get(year=later, half=Term.Half.SECOND)
+    register(second_later, 2)()
+
+
+@pytest.mark.django_db
+def test_moving_the_year_on_leaves_a_frozen_term_where_it_was(
+    chief: User,
+    registrar: User,
+    accountant: User,
+    registered: Enrollment,
+    ahead: Term,
+    box: CashSession,
+) -> None:
+    frozen_and_back(registrar, accountant, registered, ahead)
+
+    shown = fees.promotion_preview(chief, ahead.year_id)
+    moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    assert [(row.source.enrollment_id, row.excluded) for row in shown.excluded] == [
+        (registered.pk, "FROZEN_TERM")
+    ]
+    assert not shown.moving
+    assert [row.excluded for row in moved.excluded] == ["FROZEN_TERM"]
+    assert not TermRegistration.objects.filter(
+        enrollment=registered, term__half=Term.Half.SECOND
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_moving_into_the_next_year_leaves_a_frozen_second_term_where_it_was(
+    chief: User,
+    registrar: User,
+    accountant: User,
+    registered: Enrollment,
+    second_term: Term,
+    box: CashSession,
+) -> None:
+    fees.register_for_term(
+        actor=registrar, enrollment_id=registered.pk, term_id=second_term.pk, semester_no=2
+    )
+    frozen_and_back(registrar, accountant, registered, starts(second_term, 10))
+    later = next_year(chief, second_term.year)
+
+    shown = fees.between_years_preview(chief, later.pk)
+
+    assert [(row.source.semester_no, row.excluded) for row in shown.excluded] == [
+        (2, "FROZEN_TERM")
+    ]
+    assert not shown.moving
+    # The frozen semester is taken again in its own half of the next year.
+    fees.register_for_term(
+        actor=registrar,
+        enrollment_id=registered.pk,
+        term_id=Term.objects.get(year=later, half=Term.Half.SECOND).pk,
+        semester_no=2,
+    )
+
+
+@pytest.mark.django_db
+def test_a_freeze_that_was_only_asked_for_holds_nobody_back(
+    chief: User, registrar: User, registered: Enrollment, ahead: Term
+) -> None:
+    decision = freeze(registrar, registered, ahead)
+    assert [
+        row.source.enrollment_id for row in fees.promotion_preview(chief, ahead.year_id).moving
+    ] == [registered.pk]
+    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل")
+
+    moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    assert [row.target.semester_no for row in moved.moving if row.target] == [2]
+
+
+@pytest.mark.django_db
+def test_back_from_a_withdrawal_the_student_goes_on_as_before(
+    chief: User, registrar: User, registered: Enrollment, ahead: Term
+) -> None:
+    # Assumed (design §15): only a freeze sends the student back to its semester.
+    StatusDecision.objects.create(
+        enrollment=registered,
+        kind=StatusDecision.Kind.WITHDRAWAL,
+        cause=StatusDecision.Cause.VOLUNTARY,
+        state=StatusDecision.State.APPROVED,
+        term=ahead,
+        timing=StatusDecision.Timing.BEFORE,
+        reason="ظروف",
+        requested_by=registrar,
+        approved_at=timezone.now(),
+    )
+
+    moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    assert [row.target.semester_no for row in moved.moving if row.target] == [2]
+
+
+@pytest.mark.django_db
+def test_a_freeze_is_asked_in_the_students_latest_term(
+    registrar: User, registered: Enrollment, ahead: Term, second_term: Term
+) -> None:
+    fees.register_for_term(
+        actor=registrar, enrollment_id=registered.pk, term_id=second_term.pk, semester_no=2
+    )
+
+    # Moved on to the second term, the student freezes there, not in the first.
+    assert refusal(lambda: freeze(registrar, registered, ahead)) == "NOT_LATEST_TERM"
+    assert not StatusDecision.objects.exists()
+    assert freeze(registrar, registered, starts(second_term, 10)).term_id == second_term.pk
