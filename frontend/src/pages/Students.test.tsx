@@ -7,165 +7,28 @@ import { t } from "../i18n";
 import { listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
+import {
+  BA,
+  BRIEF,
+  CLOSED,
+  COHORT,
+  ENROLLMENT,
+  FOREIGN,
+  IT,
+  NOTHING_OWED,
+  PROGRAM,
+  RETIRED,
+  STATEMENT,
+  STUDENT,
+  SUDANESE,
+  TARIFFS,
+  TUITION,
+  YEAR,
+  charge,
+} from "../test/students";
 
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read"];
-const IT = { id: 1, code: "IT", name: "تقانة المعلومات" };
-const BA = { id: 2, code: "BA", name: "إدارة الأعمال" };
-
-const YEAR = {
-  id: 5,
-  start_year: 2026,
-  name: "2026-2027",
-  status: "open",
-  status_label: "مفتوح",
-  opened_at: "2026-08-01T08:00:00Z",
-  terms: [],
-  registration_fee: [],
-};
-const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
-const COHORT = { id: 5, start_year: 2026, name: "2026-2027", status: "open" };
-const PROGRAM = {
-  id: 7,
-  department: IT,
-  name: "علوم الحاسوب",
-  degree_level: "bachelor",
-  degree_label: "بكالوريوس",
-  last_semester_no: 8,
-  is_active: true,
-};
-const RETIRED = { ...PROGRAM, id: 8, name: "برنامج موقوف", is_active: false };
-const SUDANESE = { id: 1, code: "sudanese", name: "شهادة سودانية", currency: "SDG" };
-const FOREIGN = { id: 2, code: "foreign", name: "شهادة غير سودانية", currency: "USD" };
-const TARIFFS = [
-  { id: 1, cohort_year: COHORT, currency: "SDG", annual_amount: "600000.00" },
-  { id: 2, cohort_year: COHORT, currency: "USD", annual_amount: "600.50" },
-];
-
-const ENROLLMENT = {
-  id: 9,
-  program: PROGRAM,
-  admission_year: COHORT,
-  study_start_year: COHORT,
-  admission_path: "regular",
-  admission_path_label: "قبول جديد",
-  prior_qualification: "",
-  entry_level_no: 1,
-  entry_decision_reference: "",
-  currency: "SDG",
-  tuition_annual_base: "600000.00",
-  entry_discount: "0.00",
-  tuition_annual_net: "600000.00",
-  docs_status: "complete",
-  docs_status_label: "مستندات القبول مكتملة",
-  docs_note: "",
-  admin_status: "active",
-  admin_status_label: "نشط",
-  created_at: "2026-09-02T08:00:00Z",
-};
-const STUDENT = {
-  id: 3,
-  system_no: "IT-00001",
-  university_no: "",
-  name_ar: "منى أحمد علي",
-  name_en: "Mona Ahmed Ali",
-  birth_date: "2007-03-15",
-  nationality: "سودانية",
-  id_document_kind: "national_id",
-  id_document_kind_label: "الرقم الوطني",
-  id_document_no: "A1234567",
-  phone: "0912345678",
-  email: "",
-  guardian_name: "أحمد علي",
-  guardian_phone: "0912000000",
-  guardian_address: "",
-  guardian_occupation: "",
-  prior_certificate_type: SUDANESE,
-  prior_certificate_date: "2025-07-01",
-  enrollments: [ENROLLMENT],
-  created_at: "2026-09-02T08:00:00Z",
-};
-const BRIEF = {
-  id: 3,
-  system_no: "IT-00001",
-  university_no: "",
-  name_ar: "منى أحمد علي",
-  name_en: "Mona Ahmed Ali",
-  enrollments: [
-    {
-      id: 9,
-      program_name: "علوم الحاسوب",
-      department_code: "IT",
-      admission_year_name: "2026-2027",
-      currency: "SDG",
-      docs_status: "complete",
-      admin_status: "active",
-    },
-  ],
-};
-
-function charge(id: number, fee: [string, string], net: string, paid: string, left: string) {
-  return {
-    id,
-    fee_type: fee[0],
-    fee_label: fee[1],
-    currency: "SDG",
-    original: net,
-    discount: "0.00",
-    net,
-    paid,
-    remaining: left,
-  };
-}
-const REGISTRATION_FEE: [string, string] = ["registration", "رسم التسجيل"];
-const TUITION: [string, string] = ["tuition", "الرسوم الدراسية"];
-const TERM_1 = { id: 11, year_id: 5, year_name: "2026-2027", half: 1, half_label: "الفصل الأول" };
-const TERM_2 = { id: 12, year_id: 5, year_name: "2026-2027", half: 2, half_label: "الفصل الثاني" };
-const STATEMENT = {
-  enrollment_id: 9,
-  student: { id: 3, system_no: "IT-00001", name_ar: "منى أحمد علي" },
-  currency: "SDG",
-  terms: [
-    {
-      term: TERM_1,
-      registration: {
-        id: 21,
-        level_no: 2,
-        semester_no: 3,
-        kind: "regular",
-        kind_label: "عادي",
-        academic_decision: "approved",
-        academic_decision_label: "معتمد",
-        payment_status: "registered",
-        payment_status_label: "مسجل",
-        created_at: "2026-09-03T08:00:00Z",
-      },
-      charges: [
-        charge(31, REGISTRATION_FEE, "50000.00", "50000.00", "0.00"),
-        charge(32, TUITION, "300000.00", "100000.00", "200000.00"),
-      ],
-      net: "350000.00",
-      paid: "150000.00",
-      remaining: "200000.00",
-    },
-    {
-      term: TERM_2,
-      registration: null,
-      charges: [
-        charge(33, REGISTRATION_FEE, "50000.00", "0.00", "50000.00"),
-        charge(34, TUITION, "300000.00", "0.00", "300000.00"),
-      ],
-      net: "350000.00",
-      paid: "0.00",
-      remaining: "350000.00",
-    },
-  ],
-  net: "700000.00",
-  paid: "150000.00",
-  remaining: "550000.00",
-};
-const NOTHING_OWED = { ...STATEMENT, terms: [], net: "0.00", paid: "0.00", remaining: "0.00" };
-
 function query(filters: Record<string, string>): string {
   return new URLSearchParams(filters).toString();
 }

@@ -5,6 +5,7 @@ import { adminStatusKey, useStatement, useStudent } from "../api/students";
 import type { Enrollment } from "../api/students";
 import { formatCount, formatDate } from "../design/format";
 import { t } from "../i18n";
+import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
@@ -23,8 +24,16 @@ function Kept({ value, latin = false }: { value: string | undefined; latin?: boo
   return latin ? <Latin>{value}</Latin> : <>{value}</>;
 }
 
-function EnrollmentCard({ enrollment }: { enrollment: Enrollment }) {
+interface EnrollmentCardProps {
+  studentId: number;
+  enrollment: Enrollment;
+  /** Whether this reader may change the file: the links to its forms follow from it. */
+  writes: boolean;
+}
+
+function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) {
   const statement = useStatement(enrollment.id);
+  const forms = `/students/${studentId}/enrollments/${enrollment.id}`;
   const headingId = `enrollment-${enrollment.id}`;
   const admin = adminStatusKey(enrollment.admin_status);
   const pending = enrollment.docs_status === "pending";
@@ -81,8 +90,24 @@ function EnrollmentCard({ enrollment }: { enrollment: Enrollment }) {
           )}
         </Fact>
       </Facts>
+      {writes && (
+        <Link to={`${forms}/docs`} className="text-base text-link">
+          {t("enrollment.updateDocs")}
+        </Link>
+      )}
 
-      <h3 className="m-0 text-base font-semibold text-heading">{t("statement.title")}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-base font-semibold text-heading">{t("statement.title")}</h3>
+        {/* Only an active enrollment takes a new registration. */}
+        {writes && admin === null && (
+          <Link
+            to={`${forms}/register`}
+            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
+          >
+            {t("enrollment.register")}
+          </Link>
+        )}
+      </div>
       {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {statement.error && <Alert tone="danger">{statement.error.message}</Alert>}
       {statement.data && <StatementView statement={statement.data} />}
@@ -92,7 +117,9 @@ function EnrollmentCard({ enrollment }: { enrollment: Enrollment }) {
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted } = useArrival<"admitted">();
+  const { admitted, saved, registered } = useArrival<"admitted" | "saved" | "registered">();
+  const { can } = usePermissions();
+  const writes = can("students.write");
   const file = useStudent(id);
 
   if (file.isPending) {
@@ -121,6 +148,8 @@ export function StudentPage() {
         </p>
       </div>
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
+      {saved && <Alert tone="success">{t("common.saved")}</Alert>}
+      {registered && <Alert tone="success">{t("register.done")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>
@@ -143,6 +172,11 @@ export function StudentPage() {
             {formatDate(student.prior_certificate_date)}
           </Fact>
         </Facts>
+        {writes && (
+          <Link to={`/students/${student.id}/correction`} className="text-base text-link">
+            {t("student.correct")}
+          </Link>
+        )}
       </section>
 
       <section aria-labelledby="student-contact" className={CARD}>
@@ -167,10 +201,20 @@ export function StudentPage() {
             <Kept value={student.guardian_occupation} />
           </Fact>
         </Facts>
+        {writes && (
+          <Link to={`/students/${student.id}/contact`} className="text-base text-link">
+            {t("student.editContact")}
+          </Link>
+        )}
       </section>
 
       {student.enrollments.map((enrollment) => (
-        <EnrollmentCard key={enrollment.id} enrollment={enrollment} />
+        <EnrollmentCard
+          key={enrollment.id}
+          studentId={student.id}
+          enrollment={enrollment}
+          writes={writes}
+        />
       ))}
 
       <Link to="/students" className="text-base text-link">
