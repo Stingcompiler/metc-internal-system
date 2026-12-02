@@ -9,6 +9,7 @@ the employee: what happened and what to do next.
 from typing import Any
 
 from rest_framework import exceptions, serializers, status
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
@@ -97,3 +98,12 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
         field_errors = _field_errors(response.data)
     response.data = error_body(code, message, field_errors=field_errors)
     return response
+
+
+class BoundedPagination(LimitOffsetPagination):
+    """Pages of fifty rows, and never more than two hundred however many are asked for.
+
+    The cap also keeps an absurd `limit` from ever reaching the database.
+    """
+
+    max_limit = 200
