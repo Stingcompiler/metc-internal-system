@@ -129,6 +129,26 @@ api_v1 = [
         name="enrollment-registrations",
     ),
     path(
+        "students/enrollments/<int:pk>/decisions/",
+        permits_api.EnrollmentDecisionsView.as_view(),
+        name="enrollment-decisions",
+    ),
+    path(
+        "students/enrollments/<int:pk>/withdrawal/",
+        permits_api.EnrollmentWithdrawalView.as_view(),
+        name="enrollment-withdrawal",
+    ),
+    path(
+        "students/enrollments/<int:pk>/return/",
+        permits_api.EnrollmentReturnView.as_view(),
+        name="enrollment-return",
+    ),
+    path(
+        "students/decisions/<int:pk>/cancel/",
+        permits_api.DecisionCancelView.as_view(),
+        name="decision-cancel",
+    ),
+    path(
         "fees/enrollments/<int:pk>/statement/",
         fees_api.EnrollmentStatementView.as_view(),
         name="enrollment-statement",

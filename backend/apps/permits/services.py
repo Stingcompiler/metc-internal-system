@@ -21,12 +21,13 @@ from apps.audit.numbering import next_number
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
-from apps.fees.models import Charge
+from apps.fees import services as fees
+from apps.fees.models import Charge, ChargeRelief
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
 from apps.students import services as students
-from apps.students.models import Enrollment, Student, TermRegistration
+from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 
 ISSUE = "permits.issue"
 REPLACE = "permits.replace"
@@ -121,15 +122,18 @@ def _open_year(year_id: int) -> AcademicYear:
     return year
 
 
-def _check_enrollment(enrollment: Enrollment) -> None:
-    """A permit is issued to an active student whose admission documents are complete."""
+def _check_enrollment(enrollment: Enrollment, *, docs: bool = True) -> None:
+    """A permit is issued to an active student whose admission documents are complete.
+
+    A permit for a withdrawal asks for no documents: a student may leave before completing them.
+    """
     if enrollment.admin_status != Enrollment.Admin.ACTIVE:
         raise InvalidState(
             "ENROLLMENT_NOT_ACTIVE",
             f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بإصدار إذن.",
             admin_status=enrollment.admin_status,
         )
-    if enrollment.docs_status != Enrollment.Docs.COMPLETE:
+    if docs and enrollment.docs_status != Enrollment.Docs.COMPLETE:
         raise InvalidState(
             "DOCS_PENDING",
             f"مستندات القبول ناقصة ({enrollment.docs_note}). يصدر الإذن بعد استكمالها.",
@@ -152,19 +156,23 @@ def _write(
     expires_on: date,
     kind: str,
     replaces: Permit | None = None,
+    decision: StatusDecision | None = None,
+    charge_ids: list[int] | None = None,
 ) -> tuple[Permit, list[PermitLine]]:
     """Write a permit for what remains of the terms' charges, or for a smaller amount.
 
     The amount is laid over the charges in the order they are collected. A
     permit for two terms covers all that remains of the first and reaches into
     the second: one that stopped short of it would be a permit for the first.
+    A term's charges are its two shares; a permit for a decision names its own
+    charges instead.
     """
-    charges = sorted(
-        Charge.objects.select_for_update(of=("self",))
-        .select_related("term")
-        .filter(enrollment=enrollment, term__in=terms),
-        key=_position,
-    )
+    found = Charge.objects.select_for_update(of=("self",)).select_related("term")
+    if charge_ids is None:
+        found = found.filter(enrollment=enrollment, term__in=terms, fee_type__in=_ORDER)
+    else:
+        found = found.filter(enrollment=enrollment, pk__in=charge_ids)
+    charges = sorted(found, key=_position)
     due = sum((charge.remaining for charge in charges), Decimal("0.00"))
     where = "في هذا الفصل" if len(terms) == 1 else "في الفصلين"
     if due <= 0:
@@ -201,6 +209,7 @@ def _write(
         kind=kind,
         expires_on=expires_on,
         replaces=replaces,
+        decision=decision,
         created_by=actor,
     )
     lines = PermitLine.objects.bulk_create(
@@ -378,11 +387,15 @@ def replace_permit(
             f"الإذن {original.number} {original.get_status_display()}، ولا يُستبدل.",
             status=original.status,
         )
-    _check_enrollment(enrollment)
+    _check_enrollment(enrollment, docs=original.decision_id is None)
     _check_expiry(expires_on)
 
     terms = list(
         Term.objects.filter(pk__in=original.lines.values("charge__term_id")).order_by("half")
+    )
+    # A permit for a decision pays for the same charges again; one for terms, for their shares.
+    charge_ids = (
+        list(original.lines.values_list("charge_id", flat=True)) if original.decision_id else None
     )
     original.status = Permit.Status.REPLACED
     original.cancel_reason = reason
@@ -398,6 +411,8 @@ def replace_permit(
         expires_on=expires_on,
         kind=original.kind,
         replaces=original,
+        decision=original.decision,
+        charge_ids=charge_ids,
     )
     student = enrollment.student
     record(
@@ -451,6 +466,12 @@ def cancel_permit(*, actor: User, permit_id: int, reason: str) -> Permit:
             f"الإذن {permit.number} {permit.get_status_display()}، ولا يُلغى.",
             status=permit.status,
         )
+    if permit.decision_id is not None:
+        raise InvalidState(
+            "PERMIT_OF_A_REQUEST",
+            f"الإذن {permit.number} لطلب {permit.get_kind_display()}، ويُلغى بإلغاء الطلب نفسه.",
+            decision_id=permit.decision_id,
+        )
     permit.status = Permit.Status.CANCELLED
     permit.cancel_reason = reason
     permit.cancelled_by = actor
@@ -479,6 +500,344 @@ def mark_collected(permit: Permit) -> None:
         )
     permit.status = Permit.Status.COLLECTED
     permit.save(update_fields=["status"])
+    if permit.decision_id is not None:
+        # Paid in full: the request it paid for is approved in the same transaction.
+        students.approve_decision(permit.decision_id)
+
+
+# Withdrawal: requested, paid for, then approved.
+
+WITHDRAW = "permits.withdrawal"
+_CAUSES = StatusDecision.Cause
+
+
+def _refuse_open_permit(enrollment: Enrollment, today: date) -> None:
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    if held is not None:
+        raise Conflict(
+            "PERMIT_OPEN",
+            f"للطالب إذن قائم رقم {held.number}. يُلغى بسببه أو يُحصَّل قبل هذا الطلب.",
+            permit_id=held.pk,
+            number=held.number,
+            state=held.state_on(today),
+        )
+
+
+def _refuse_pending(enrollment: Enrollment) -> None:
+    pending = students.pending_decision(enrollment)
+    if pending is not None:
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. يُلغى أولاً.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
+
+
+def timing_on(term: Term, day: date) -> str:
+    """Before the term's cutoff or after it. The cutoff day itself is after: the term has begun."""
+    cutoff = term.effective_cutoff
+    if cutoff is None:
+        raise InvalidState(
+            "CUTOFF_NOT_SET",
+            f"لم تُحدَّد بداية {term.get_half_display()} ولا حدّه الفاصل، فلا يُعرف الرسم الواجب.",
+            term_id=term.pk,
+        )
+    return StatusDecision.Timing.BEFORE if day < cutoff else StatusDecision.Timing.AFTER
+
+
+@transaction.atomic
+def request_withdrawal(
+    *,
+    actor: User,
+    enrollment_id: int,
+    cause: str,
+    reason: str,
+    attempt_key: str,
+    reference: str = "",
+    term_id: int | None = None,
+    expires_on: date | None = None,
+) -> StatusDecision:
+    """Ask for a student's withdrawal, or record it on death or dropout.
+
+    A voluntary withdrawal is paid for first: the request raises the flat
+    withdrawal fee on the term, at its value before or after the term's cutoff
+    today, and issues a permit for it; collecting the permit approves the
+    withdrawal. On death or dropout the withdrawal is recorded on its reference
+    and approved at once, with nothing to pay; what the student owed stays owed.
+    It writes a document, so it takes an attempt key.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if cause not in (_CAUSES.VOLUNTARY, _CAUSES.DEATH, _CAUSES.DROPOUT):
+        raise InvalidInput("UNKNOWN_CAUSE", "سبب الانسحاب غير معروف.", cause=cause)
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب الانسحاب.")
+    voluntary = cause == _CAUSES.VOLUNTARY
+    if voluntary and (term_id is None or expires_on is None):
+        raise InvalidInput(
+            "TERM_AND_EXPIRY_REQUIRED",
+            "الانسحاب الاختياري يُسدَّد رسمه أولاً: اختر الفصل وآخر يوم للتحصيل.",
+        )
+    if not voluntary and not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "الوفاة والانقطاع يوثَّقان بمرجع القرار.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=WITHDRAW,
+        key=attempt_key,
+        payload={
+            "enrollment_id": enrollment_id,
+            "cause": cause,
+            "reason": reason,
+            "reference": reference,
+            "term_id": term_id,
+            "expires_on": expires_on.isoformat() if expires_on else None,
+        },
+    )
+    if attempt.replayed:
+        decision: StatusDecision = attempt.result()
+        if not writable.filter(pk=decision.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return decision
+
+    today = timezone.localdate()
+    if term_id is not None and expires_on is not None and voluntary:
+        decision = _request_paid_withdrawal(
+            actor=actor,
+            writable=writable,
+            enrollment_id=enrollment_id,
+            term_id=term_id,
+            expires_on=expires_on,
+            reason=reason,
+            reference=reference,
+            today=today,
+        )
+    else:
+        decision = _record_unpaid_withdrawal(
+            actor=actor,
+            writable=writable,
+            enrollment_id=enrollment_id,
+            cause=cause,
+            reason=reason,
+            reference=reference,
+            today=today,
+        )
+    attempt.complete(decision)
+    return decision
+
+
+def _lock_enrollment(writable: QuerySet[Enrollment], enrollment_id: int) -> Enrollment:
+    try:
+        return (
+            writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+
+
+def _request_paid_withdrawal(
+    *,
+    actor: User,
+    writable: QuerySet[Enrollment],
+    enrollment_id: int,
+    term_id: int,
+    expires_on: date,
+    reason: str,
+    reference: str,
+    today: date,
+) -> StatusDecision:
+    term = Term.objects.filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    year = _open_year(term.year_id)
+    enrollment = _lock_enrollment(writable, enrollment_id)
+    _check_enrollment(enrollment, docs=False)
+    if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+        raise InvalidState(
+            "NOT_REGISTERED_IN_TERM",
+            "الطالب غير مقيَّد في هذا الفصل. يُطلب الانسحاب في فصل مقيَّد فيه.",
+        )
+    _refuse_pending(enrollment)
+    _refuse_open_permit(enrollment, today)
+    _check_expiry(expires_on)
+    timing = timing_on(term, today)
+    amount = college.withdrawal_fee(year, on=today).get(timing, {}).get(enrollment.currency_id)
+    if amount is None:
+        raise InvalidState(
+            "WITHDRAWAL_FEE_NOT_SET",
+            f"لم يُحدَّد رسم الانسحاب للعام {year.name}. يحدده كبير المسجلين أولاً.",
+            year_id=year.pk,
+        )
+
+    decision = students.request_decision(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.WITHDRAWAL,
+        cause=_CAUSES.VOLUNTARY,
+        term=term,
+        timing=timing,
+        reason=reason,
+        reference=reference,
+    )
+    charge = fees.raise_withdrawal_charge(
+        actor=actor, enrollment=enrollment, term=term, amount=amount
+    )
+    permit, lines = _write(
+        actor=actor,
+        enrollment=enrollment,
+        year=year,
+        terms=[term],
+        amount=None,
+        expires_on=expires_on,
+        kind=Permit.Kind.WITHDRAWAL,
+        decision=decision,
+        charge_ids=[charge.pk],
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="permits.withdrawal.request",
+        summary=(
+            f"طلب انسحاب الطالب {student.name_ar} ({student.system_no}) "
+            f"{decision.get_timing_display()}، وأصدر الإذن {permit.number} "
+            f"برسمه {permit.total} {permit.currency_id}: {reason}"
+        ),
+        target=decision,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "timing": timing,
+            "reason": reason,
+            "reference": reference,
+            "charge_id": charge.pk,
+            "permit_number": permit.number,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": expires_on.isoformat(),
+            "lines": _lines_data(lines),
+        },
+    )
+    return decision
+
+
+def _record_unpaid_withdrawal(
+    *,
+    actor: User,
+    writable: QuerySet[Enrollment],
+    enrollment_id: int,
+    cause: str,
+    reason: str,
+    reference: str,
+    today: date,
+) -> StatusDecision:
+    enrollment = _lock_enrollment(writable, enrollment_id)
+    if enrollment.admin_status == Enrollment.Admin.WITHDRAWN:
+        raise InvalidState(
+            "ALREADY_WITHDRAWN", "الطالب منسحب من قبل.", admin_status=enrollment.admin_status
+        )
+    _refuse_pending(enrollment)
+    _refuse_open_permit(enrollment, today)
+    decision = students.decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.WITHDRAWAL,
+        cause=cause,
+        reason=reason,
+        reference=reference,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="permits.withdrawal.record",
+        summary=(
+            f"وثّق انسحاب الطالب {student.name_ar} ({student.system_no}) "
+            f"بسبب {decision.get_cause_display()} (المرجع {reference}): {reason}"
+        ),
+        target=decision,
+        data={
+            "enrollment_id": enrollment.pk,
+            "cause": cause,
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return decision
+
+
+@transaction.atomic
+def cancel_request(*, actor: User, decision_id: int, reason: str) -> StatusDecision:
+    """Cancel a request still waiting for payment, with its permit and what it charged.
+
+    The permit is cancelled with the same reason, and what the request raised
+    and nobody paid is lifted off the student by a relief that names the
+    request. Nothing is deleted. It writes no new financial document, so it
+    takes no attempt key: sent twice, the second arrival finds it cancelled.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إلغاء الطلب.")
+    found = StatusDecision.objects.filter(pk=decision_id, enrollment__in=writable).first()
+    if found is None:
+        raise InvalidState("DECISION_NOT_FOUND", "الطلب غير موجود أو خارج أقسامك.")
+    enrollment = _lock_enrollment(writable, found.enrollment_id)
+    decision = StatusDecision.objects.select_for_update().get(pk=found.pk)
+    if decision.state != StatusDecision.State.AWAITING_PAYMENT:
+        raise InvalidState(
+            "DECISION_NOT_PENDING",
+            f"الطلب {decision.get_state_display()}، ولا يُلغى.",
+            state=decision.state,
+        )
+    now = timezone.now()
+    cancelled: list[int] = []
+    for permit in Permit.objects.select_for_update(of=("self",)).filter(
+        decision=decision, status=Permit.Status.ISSUED
+    ):
+        permit.status = Permit.Status.CANCELLED
+        permit.cancel_reason = reason
+        permit.cancelled_by = actor
+        permit.cancelled_at = now
+        permit.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
+        cancelled.append(permit.number)
+    charge_ids = sorted(
+        set(
+            PermitLine.objects.filter(permit__decision=decision).values_list("charge_id", flat=True)
+        )
+    )
+    reliefs = [
+        relief
+        for charge_id in charge_ids
+        if (
+            relief := fees.relieve(
+                actor=actor,
+                charge_id=charge_id,
+                decision=decision,
+                reason=ChargeRelief.Reason.REQUEST_CANCELLED,
+            )
+        )
+        is not None
+    ]
+    students.cancel_decision(actor=actor, decision=decision, reason=reason)
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="permits.request.cancel",
+        summary=(
+            f"ألغى طلب {decision.get_kind_display()} للطالب {student.name_ar} "
+            f"({student.system_no}): {reason}"
+        ),
+        target=decision,
+        data={
+            "enrollment_id": enrollment.pk,
+            "reason": reason,
+            "permits_cancelled": cancelled,
+            "relieved": [
+                {"charge_id": relief.charge_id, "amount": str(relief.amount)} for relief in reliefs
+            ],
+        },
+    )
+    return decision
 
 
 # Issuing a semester's permits at once.
@@ -577,7 +936,9 @@ def batch_preview(actor: User, year_id: int, semester_no: int) -> BatchPreview:
     }
     due: dict[int, Decimal] = {
         row["enrollment_id"]: row["due"]
-        for row in Charge.objects.filter(term=term, enrollment_id__in=enrollment_ids)
+        for row in Charge.objects.filter(
+            term=term, enrollment_id__in=enrollment_ids, fee_type__in=_ORDER
+        )
         .values("enrollment_id")
         .annotate(due=Sum(F("net") - F("paid")))
     }

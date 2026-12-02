@@ -32,6 +32,7 @@ from apps.students.models import (
     Enrollment,
     PriorCertificateType,
     PromotionDecision,
+    StatusDecision,
     Student,
     TermRegistration,
 )
@@ -738,3 +739,161 @@ def set_payment_status(*, enrollment_id: int, term_id: int, status: str) -> None
     TermRegistration.objects.filter(enrollment_id=enrollment_id, term_id=term_id).update(
         payment_status=status
     )
+
+
+# Status decisions.
+
+# What an approved decision makes of the enrollment.
+_STATUS_AFTER = {
+    StatusDecision.Kind.FREEZE: Enrollment.Admin.FROZEN,
+    StatusDecision.Kind.UNFREEZE: Enrollment.Admin.ACTIVE,
+    StatusDecision.Kind.WITHDRAWAL: Enrollment.Admin.WITHDRAWN,
+    StatusDecision.Kind.RETURN: Enrollment.Admin.ACTIVE,
+}
+
+
+def pending_decision(enrollment: Enrollment) -> StatusDecision | None:
+    """The request of an enrollment still waiting for payment, if any."""
+    return StatusDecision.objects.filter(
+        enrollment=enrollment, state=StatusDecision.State.AWAITING_PAYMENT
+    ).first()
+
+
+def request_decision(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    kind: str,
+    reason: str,
+    cause: str = "",
+    term: Term | None = None,
+    timing: str = "",
+    reference: str = "",
+) -> StatusDecision:
+    """Write a request that waits for its permit to be collected.
+
+    Called by the command that issues the permit, inside its transaction and
+    with the enrollment locked.
+    """
+    return StatusDecision.objects.create(
+        enrollment=enrollment,
+        kind=kind,
+        cause=cause,
+        state=StatusDecision.State.AWAITING_PAYMENT,
+        term=term,
+        timing=timing,
+        reason=reason,
+        reference=reference,
+        requested_by=actor,
+    )
+
+
+def decide_at_once(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    kind: str,
+    reason: str,
+    reference: str,
+    cause: str = "",
+) -> StatusDecision:
+    """Write a decision that needs no payment, approved now, and apply it.
+
+    Called with the enrollment locked, inside the command's transaction.
+    """
+    now = timezone.now()
+    decision = StatusDecision.objects.create(
+        enrollment=enrollment,
+        kind=kind,
+        cause=cause,
+        state=StatusDecision.State.APPROVED,
+        reason=reason,
+        reference=reference,
+        requested_by=actor,
+        requested_at=now,
+        approved_at=now,
+    )
+    _apply(decision, enrollment)
+    return decision
+
+
+def approve_decision(decision_id: int) -> StatusDecision:
+    """Approve a request once its permit is collected, and apply it to the enrollment.
+
+    Called inside the collecting transaction, which holds the enrollment locked.
+    """
+    decision = StatusDecision.objects.select_for_update().get(pk=decision_id)
+    if decision.state != StatusDecision.State.AWAITING_PAYMENT:
+        raise InvalidState(
+            "DECISION_NOT_PENDING",
+            f"الطلب {decision.get_state_display()}، ولا يُعتمد.",
+            state=decision.state,
+        )
+    decision.state = StatusDecision.State.APPROVED
+    decision.approved_at = timezone.now()
+    decision.save(update_fields=["state", "approved_at"])
+    _apply(decision, Enrollment.objects.get(pk=decision.enrollment_id))
+    return decision
+
+
+def cancel_decision(*, actor: User, decision: StatusDecision, reason: str) -> None:
+    """Cancel a request still waiting for payment. The caller holds it locked."""
+    decision.state = StatusDecision.State.CANCELLED
+    decision.cancelled_by = actor
+    decision.cancelled_at = timezone.now()
+    decision.cancel_reason = reason
+    decision.save(update_fields=["state", "cancelled_by", "cancelled_at", "cancel_reason"])
+
+
+def _apply(decision: StatusDecision, enrollment: Enrollment) -> None:
+    enrollment.admin_status = _STATUS_AFTER[StatusDecision.Kind(decision.kind)]
+    enrollment.save(update_fields=["admin_status"])
+
+
+@transaction.atomic
+def return_from_withdrawal(
+    *, actor: User, enrollment_id: int, reason: str, reference: str
+) -> StatusDecision:
+    """Bring a withdrawn student back on the same file, on a written reference.
+
+    It writes no financial document, so it takes no attempt key: sent twice,
+    the second arrival finds the student active and is refused.
+    """
+    writable = enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب العودة.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار العودة.")
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status != Enrollment.Admin.WITHDRAWN:
+        raise InvalidState(
+            "NOT_WITHDRAWN",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، والعودة لمن انسحب.",
+            admin_status=enrollment.admin_status,
+        )
+    decision = decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.RETURN,
+        reason=reason,
+        reference=reference,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.return",
+        summary=(
+            f"أعاد الطالب {student.name_ar} ({student.system_no}) بعد انسحابه: {reason} "
+            f"(المرجع {reference})"
+        ),
+        target=decision,
+        data={"enrollment_id": enrollment.pk, "reason": reason, "reference": reference},
+    )
+    return decision

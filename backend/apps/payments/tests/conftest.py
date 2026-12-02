@@ -17,6 +17,7 @@ from apps.payments import services
 from apps.payments.models import Receipt
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import (  # noqa: F401 - fixtures shared with the permits tests
+    ba_registrar,
     finance_manager,
     issue,
     registered,

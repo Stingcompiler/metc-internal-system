@@ -23,6 +23,7 @@ class Permit(models.Model):
         INDIVIDUAL = "individual", "فردي"
         ADVANCE = "advance", "فصلان مقدماً"
         BATCH = "batch", "جماعي"
+        WITHDRAWAL = "withdrawal", "انسحاب"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"
@@ -70,6 +71,15 @@ class Permit(models.Model):
         on_delete=models.PROTECT,
         related_name="replaced_by",
         help_text="الإذن الذي صدر هذا بديلاً عنه. الأصل يبقى «مستبدلاً» بسببه.",
+    )
+    decision = models.ForeignKey(
+        "students.StatusDecision",
+        verbose_name="قرار الحالة",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="permits",
+        help_text="الطلب الذي يُعتمد بتحصيل هذا الإذن، لإذن الانسحاب.",
     )
     cancel_reason = models.TextField(
         "سبب الإلغاء", blank=True, help_text="سبب الإلغاء أو الاستبدال."
@@ -123,6 +133,12 @@ class Permit(models.Model):
                     & Q(cancelled_at__isnull=True)
                 ),
                 name="permits_permit_ended_with_reason",
+            ),
+            # A withdrawal permit pays for its request; no other permit belongs to one.
+            models.CheckConstraint(
+                condition=Q(kind="withdrawal", decision__isnull=False)
+                | (~Q(kind="withdrawal") & Q(decision__isnull=True)),
+                name="permits_permit_decision_for_its_kind",
             ),
         ]
 

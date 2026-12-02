@@ -43,6 +43,14 @@ class Charge(models.Model):
     discount = models.DecimalField(
         "التخفيض", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES, default=0
     )
+    relief = models.DecimalField(
+        "الإعفاء",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        default=0,
+        db_default=0,
+        help_text="ما رُفع عن البند بقرار، كتجميد أو إلغاء طلب. لا يُحذف البند.",
+    )
     net = models.DecimalField("المستحق", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
     paid = models.DecimalField(
         "المسدَّد",
@@ -76,9 +84,16 @@ class Charge(models.Model):
             models.CheckConstraint(
                 condition=Q(original__gt=0)
                 & Q(discount__gte=0)
+                & Q(relief__gte=0)
                 & Q(net__gte=0)
-                & Q(net=F("original") - F("discount")),
-                name="fees_charge_net_is_original_less_discount",
+                & Q(net=F("original") - F("discount") - F("relief")),
+                name="fees_charge_net_is_original_less_discount_and_relief",
+            ),
+            # Relief reaches tuition (a freeze) and the withdrawal fee (a request
+            # cancelled before it was paid); the registration fee is always due.
+            models.CheckConstraint(
+                condition=Q(relief=0) | Q(fee_type__in=["tuition", "withdrawal"]),
+                name="fees_charge_relief_on_tuition_or_withdrawal",
             ),
             models.CheckConstraint(
                 condition=Q(paid__gte=0) & Q(paid__lte=F("net")),
@@ -109,6 +124,48 @@ class Charge(models.Model):
             return self.discount_record
         except Discount.DoesNotExist:
             return None
+
+
+class ChargeRelief(models.Model):
+    """What a status decision lifts off one charge, so it is no longer owed.
+
+    The charge stays on record and carries the amount in `relief`; the database
+    keeps the two equal (migration 0005). Relief never goes below what was paid:
+    what was paid stays the college's. A relief is never changed or removed.
+    """
+
+    class Reason(models.TextChoices):
+        FREEZE = "freeze", "تجميد: لا يُطالب بها"
+        REQUEST_CANCELLED = "request_cancelled", "أُلغي الطلب قبل السداد"
+
+    charge = models.OneToOneField(
+        Charge, verbose_name="البند", on_delete=models.PROTECT, related_name="relief_record"
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    reason = models.CharField("السبب", max_length=20, choices=Reason.choices)
+    decision = models.ForeignKey(
+        "students.StatusDecision",
+        verbose_name="القرار",
+        on_delete=models.PROTECT,
+        related_name="reliefs",
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="قرّره",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField("وقت القرار", default=timezone.now)
+
+    class Meta:
+        verbose_name = "إعفاء بند"
+        verbose_name_plural = "إعفاءات البنود"
+        constraints: ClassVar = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="fees_relief_amount_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_reason_display()} · {self.charge}"
 
 
 class Discount(models.Model):

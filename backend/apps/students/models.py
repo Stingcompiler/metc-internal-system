@@ -389,3 +389,150 @@ class PromotionDecision(models.Model):
 
     def __str__(self) -> str:
         return f"{self.source} ← {self.target}"
+
+
+class StatusDecision(models.Model):
+    """A decision that changes an enrollment's administrative status, and why.
+
+    A voluntary withdrawal (and later a freeze) is requested, then paid for,
+    then approved: the request issues a permit, and collecting it approves the
+    decision. A withdrawal on death or dropout is recorded on its reference and
+    approved at once. A return is approved at once. A decision is never removed,
+    and once approved or cancelled it never changes (migration 0008).
+    """
+
+    class Kind(models.TextChoices):
+        FREEZE = "freeze", "تجميد"
+        UNFREEZE = "unfreeze", "فك التجميد"
+        WITHDRAWAL = "withdrawal", "انسحاب"
+        RETURN = "return", "عودة بعد الانسحاب"
+
+    class Cause(models.TextChoices):
+        NONE = "", "—"
+        VOLUNTARY = "voluntary", "انسحاب اختياري"
+        DEATH = "death", "وفاة"
+        DROPOUT = "dropout", "انقطاع"
+
+    class State(models.TextChoices):
+        AWAITING_PAYMENT = "awaiting_payment", "بانتظار السداد"
+        APPROVED = "approved", "معتمد"
+        CANCELLED = "cancelled", "ملغى"
+
+    class Timing(models.TextChoices):
+        NONE = "", "—"
+        BEFORE = "before", "قبل الحد الفاصل"
+        AFTER = "after", "بعد الحد الفاصل"
+
+    enrollment = models.ForeignKey(
+        Enrollment,
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="status_decisions",
+    )
+    kind = models.CharField("نوع القرار", max_length=12, choices=Kind.choices)
+    cause = models.CharField(
+        "سبب الانسحاب", max_length=10, choices=Cause.choices, blank=True, default=Cause.NONE
+    )
+    state = models.CharField("الحالة", max_length=20, choices=State.choices)
+    term = models.ForeignKey(
+        "college.Term",
+        verbose_name="الفصل",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        help_text="الفصل الذي يُحسب الرسم بحدّه الفاصل.",
+    )
+    timing = models.CharField(
+        "التوقيت", max_length=8, choices=Timing.choices, blank=True, default=Timing.NONE
+    )
+    reason = models.CharField("السبب", max_length=300)
+    reference = models.CharField("المرجع", max_length=200, blank=True)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="طلبه", on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField("وقت الطلب", default=timezone.now)
+    approved_at = models.DateTimeField("وقت الاعتماد", null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="ألغاه",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    cancelled_at = models.DateTimeField("وقت الإلغاء", null=True, blank=True)
+    cancel_reason = models.CharField("سبب الإلغاء", max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = "قرار حالة"
+        verbose_name_plural = "قرارات الحالة"
+        ordering: ClassVar = ["enrollment", "requested_at", "id"]
+        constraints: ClassVar = [
+            # One request waits for payment at a time, whatever its kind.
+            models.UniqueConstraint(
+                fields=["enrollment"],
+                condition=Q(state="awaiting_payment"),
+                name="students_decision_one_pending_per_enrollment",
+            ),
+            models.CheckConstraint(condition=~Q(reason=""), name="students_decision_has_reason"),
+            # A withdrawal says why; nothing else does.
+            models.CheckConstraint(
+                condition=Q(kind="withdrawal", cause__in=["voluntary", "death", "dropout"])
+                | (~Q(kind="withdrawal") & Q(cause="")),
+                name="students_decision_cause_for_withdrawal_only",
+            ),
+            # Death and dropout are recorded on a reference, without payment.
+            models.CheckConstraint(
+                condition=~Q(cause__in=["death", "dropout"])
+                | (~Q(reference="") & Q(state__in=["approved"])),
+                name="students_decision_unpaid_withdrawal_on_reference",
+            ),
+            # What is paid for is measured against a term's cutoff.
+            models.CheckConstraint(
+                condition=(
+                    Q(cause="voluntary", term__isnull=False, timing__in=["before", "after"])
+                    | (~Q(cause="voluntary") & ~Q(kind="freeze") & Q(timing=""))
+                    | (Q(kind="freeze") & Q(term__isnull=False, timing__in=["before", "after"]))
+                ),
+                name="students_decision_paid_kinds_have_term_and_timing",
+            ),
+            # Only what is paid for waits for payment.
+            models.CheckConstraint(
+                condition=~Q(state="awaiting_payment")
+                | Q(kind="freeze")
+                | Q(kind="withdrawal", cause="voluntary"),
+                name="students_decision_only_paid_kinds_wait",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        state="awaiting_payment",
+                        approved_at__isnull=True,
+                        cancelled_by__isnull=True,
+                        cancelled_at__isnull=True,
+                        cancel_reason="",
+                    )
+                    | Q(
+                        state="approved",
+                        approved_at__isnull=False,
+                        cancelled_by__isnull=True,
+                        cancelled_at__isnull=True,
+                        cancel_reason="",
+                    )
+                    | (
+                        Q(
+                            state="cancelled",
+                            approved_at__isnull=True,
+                            cancelled_by__isnull=False,
+                            cancelled_at__isnull=False,
+                        )
+                        & ~Q(cancel_reason="")
+                    )
+                ),
+                name="students_decision_state_has_its_fields",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} · {self.enrollment} · {self.get_state_display()}"

@@ -7,6 +7,7 @@ no rules: the role is checked in the command, the scope in the queryset.
 from typing import Any
 
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
@@ -22,7 +23,8 @@ from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.kernel.errors import InvalidInput
 from apps.permits import services
 from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
-from apps.students.models import Student, TermRegistration
+from apps.students import services as students
+from apps.students.models import StatusDecision, Student, TermRegistration
 
 ERRORS = {
     400: ErrorSerializer,
@@ -249,6 +251,154 @@ class PermitReplaceView(APIView):
             actor=current_user(request), permit_id=pk, **serializer.validated_data
         )
         return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
+
+
+# Status decisions: withdrawal, its cancellation, and return.
+
+
+class DecisionPermitSerializer(serializers.ModelSerializer[Permit]):
+    total = MoneyField(read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    state = serializers.SerializerMethodField()
+    state_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Permit
+        fields = ("id", "number", "currency", "total", "expires_on", "state", "state_label")
+
+    def get_state(self, permit: Permit) -> str:
+        return permit.state_on(timezone.localdate())
+
+    def get_state_label(self, permit: Permit) -> str:
+        return Permit.STATE_LABELS[permit.state_on(timezone.localdate())]
+
+
+class StatusDecisionSerializer(serializers.ModelSerializer[StatusDecision]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    cause_label = serializers.CharField(source="get_cause_display", read_only=True)
+    state_label = serializers.CharField(source="get_state_display", read_only=True)
+    timing_label = serializers.CharField(source="get_timing_display", read_only=True)
+    term = StatementTermSerializer(read_only=True, allow_null=True)
+    requested_by = UserBriefSerializer(read_only=True)
+    cancelled_by = UserBriefSerializer(read_only=True, allow_null=True)
+    permits = DecisionPermitSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = StatusDecision
+        fields = (
+            "id",
+            "enrollment_id",
+            "kind",
+            "kind_label",
+            "cause",
+            "cause_label",
+            "state",
+            "state_label",
+            "term",
+            "timing",
+            "timing_label",
+            "reason",
+            "reference",
+            "requested_by",
+            "requested_at",
+            "approved_at",
+            "cancelled_by",
+            "cancelled_at",
+            "cancel_reason",
+            "permits",
+        )
+
+
+class WithdrawalSerializer(serializers.Serializer[Any]):
+    cause = serializers.ChoiceField(
+        choices=[c for c in StatusDecision.Cause.choices if c[0]],
+        help_text="الاختياري يُسدَّد رسمه أولاً، والوفاة والانقطاع يوثَّقان بمرجع دون سداد.",
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    term_id = serializers.IntegerField(
+        min_value=1, required=False, allow_null=True, help_text="للاختياري: الفصل المقيَّد فيه."
+    )
+    expires_on = serializers.DateField(
+        required=False, allow_null=True, help_text="للاختياري: آخر يوم لتحصيل رسم الانسحاب."
+    )
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class ReturnSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200)
+
+
+def _decision(pk: int) -> dict[str, Any]:
+    decision = StatusDecision.objects.select_related(
+        "term__year", "requested_by", "cancelled_by"
+    ).get(pk=pk)
+    return dict(StatusDecisionSerializer(decision).data)
+
+
+class EnrollmentDecisionsView(APIView):
+    """The status decisions of an enrollment, the latest first. Outside scope answers 404."""
+
+    @extend_schema(
+        operation_id="enrollment_decisions_list",
+        responses={200: StatusDecisionSerializer(many=True), 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        enrollment = get_object_or_404(students.enrollments_for(current_user(request)), pk=pk)
+        decisions = (
+            StatusDecision.objects.filter(enrollment=enrollment)
+            .select_related("term__year", "requested_by", "cancelled_by")
+            .prefetch_related("permits")
+            .order_by("-requested_at", "-id")
+        )
+        return Response(StatusDecisionSerializer(decisions, many=True).data)
+
+
+class EnrollmentWithdrawalView(APIView):
+    @extend_schema(
+        operation_id="enrollment_withdrawal",
+        request=WithdrawalSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = WithdrawalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = services.request_withdrawal(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
+class EnrollmentReturnView(APIView):
+    @extend_schema(
+        operation_id="enrollment_return",
+        request=ReturnSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = students.return_from_withdrawal(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
+class DecisionCancelView(APIView):
+    @extend_schema(
+        operation_id="decisions_cancel",
+        request=CancelSerializer,
+        responses={200: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = CancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = services.cancel_request(
+            actor=current_user(request), decision_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk))
 
 
 # Closing a year.
