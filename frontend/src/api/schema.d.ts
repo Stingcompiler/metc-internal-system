@@ -510,6 +510,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Students with an enrollment in the caller's departments. */
+        get: operations["students_list"];
+        put?: never;
+        /** @description Students with an enrollment in the caller's departments. */
+        post: operations["students_admit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A file outside the caller's departments answers 404, as if it did not exist. */
+        get: operations["students_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/contact/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_update_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/correction/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/certificate-types/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Kinds of prior certificate and the currency each one is charged in. */
+        get: operations["certificate_types_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/enrollments/{id}/docs-status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollments_set_docs_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/currencies/": {
         parameters: {
             query?: never;
@@ -548,6 +648,52 @@ export interface components {
             email: string;
             full_name: string;
         };
+        /**
+         * @description * `active` - نشط
+         *     * `frozen` - مجمَّد
+         *     * `withdrawn` - منسحب
+         *     * `graduated` - متخرج
+         *     * `financially_suspended` - موقوف مالياً
+         * @enum {string}
+         */
+        AdminStatusEnum: "active" | "frozen" | "withdrawn" | "graduated" | "financially_suspended";
+        /**
+         * @description * `regular` - قبول جديد
+         *     * `transfer` - تحويل
+         *     * `bridging` - تجسير
+         * @enum {string}
+         */
+        AdmissionPathEnum: "regular" | "transfer" | "bridging";
+        Admit: {
+            name_ar: string;
+            name_en: string;
+            /** Format: date */
+            birth_date: string;
+            nationality: string;
+            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            id_document_no: string;
+            university_no?: string;
+            phone: string;
+            email?: string;
+            guardian_name: string;
+            guardian_phone: string;
+            guardian_address?: string;
+            guardian_occupation?: string;
+            program_id: number;
+            admission_year_id: number;
+            prior_certificate_type_id: number;
+            /** Format: date */
+            prior_certificate_date: string;
+            /** @default regular */
+            admission_path: components["schemas"]["AdmissionPathEnum"];
+            prior_qualification?: string;
+            /** @default 1 */
+            entry_level_no: number;
+            entry_decision_reference?: string;
+            /** @default true */
+            docs_complete: boolean;
+            docs_note?: string;
+        };
         /** @description One amount with its currency. An amount never travels without one. */
         Amount: {
             currency: string;
@@ -581,9 +727,37 @@ export interface components {
             /** سبب الإنهاء */
             revoke_reason?: string;
         };
+        CertificateType: {
+            readonly id: number;
+            /** الرمز */
+            code: string;
+            /** الاسم */
+            name: string;
+            readonly currency: string;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        Contact: {
+            phone: string;
+            email?: string;
+            guardian_name: string;
+            guardian_phone: string;
+            guardian_address?: string;
+            guardian_occupation?: string;
+        };
+        Correction: {
+            name_ar: string;
+            name_en: string;
+            /** Format: date */
+            birth_date: string;
+            nationality: string;
+            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            id_document_no: string;
+            university_no?: string;
+            /** @description سبب التصحيح، يُحفظ في سجل التدقيق. */
+            reason: string;
         };
         Currency: {
             /**
@@ -625,6 +799,73 @@ export interface components {
             code: string;
             /** الاسم */
             name: string;
+        };
+        DocsStatus: {
+            complete: boolean;
+            /** @description المستند الناقص. */
+            note?: string;
+        };
+        /**
+         * @description * `complete` - مستندات القبول مكتملة
+         *     * `pending` - بانتظار مستند القبول
+         * @enum {string}
+         */
+        DocsStatusEnum: "complete" | "pending";
+        Enrollment: {
+            readonly id: number;
+            readonly program: components["schemas"]["Program"];
+            readonly admission_year: components["schemas"]["YearBrief"];
+            readonly study_start_year: components["schemas"]["YearBrief"];
+            /** مسار الالتحاق */
+            admission_path: components["schemas"]["AdmissionPathEnum"];
+            readonly admission_path_label: string;
+            /**
+             * المؤهل السابق
+             * @description للمحوَّل وطالب التجسير.
+             */
+            prior_qualification?: string;
+            /** مستوى الدخول */
+            entry_level_no?: number;
+            /**
+             * مرجع قرار القبول
+             * @description للمحوَّل وطالب التجسير.
+             */
+            entry_decision_reference?: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly tuition_annual_base: string;
+            /** Format: decimal */
+            readonly entry_discount: string;
+            /** Format: decimal */
+            readonly tuition_annual_net: string;
+            /** مستندات القبول */
+            docs_status?: components["schemas"]["DocsStatusEnum"];
+            readonly docs_status_label: string;
+            /**
+             * المستند الناقص
+             * @description يُكتب ما دام مستند ناقصاً.
+             */
+            docs_note?: string;
+            /** الحالة الإدارية */
+            admin_status?: components["schemas"]["AdminStatusEnum"];
+            readonly admin_status_label: string;
+            /**
+             * وقت القبول
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /** @description An enrollment as a row of the student list shows it. */
+        EnrollmentBrief: {
+            readonly id: number;
+            readonly program_name: string;
+            readonly department_code: string;
+            readonly admission_year_name: string;
+            readonly currency: string;
+            /** مستندات القبول */
+            docs_status?: components["schemas"]["DocsStatusEnum"];
+            /** الحالة الإدارية */
+            admin_status?: components["schemas"]["AdminStatusEnum"];
         };
         /** @description Documents the error body in the OpenAPI contract. */
         Error: {
@@ -715,6 +956,12 @@ export interface components {
              */
             ends_at?: string | null;
         };
+        /**
+         * @description * `national_id` - الرقم الوطني
+         *     * `passport` - جواز السفر
+         * @enum {string}
+         */
+        IdDocumentKindEnum: "national_id" | "passport";
         Login: {
             /** Format: email */
             email: string;
@@ -799,6 +1046,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["StaffAccount"][];
+        };
+        PaginatedStudentBriefList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["StudentBrief"][];
         };
         Program: {
             readonly id: number;
@@ -908,6 +1170,77 @@ export interface components {
              * Format: date-time
              */
             last_login?: string | null;
+        };
+        Student: {
+            readonly id: number;
+            /**
+             * رقم النظام
+             * @description رمز القسم ثم تسلسله، مثل IT-00001.
+             */
+            system_no: string;
+            /**
+             * الرقم الجامعي
+             * @description فارغ حتى يُعطى للطالب.
+             */
+            university_no?: string;
+            /** الاسم بالعربية */
+            name_ar: string;
+            /** الاسم بالإنجليزية */
+            name_en: string;
+            /**
+             * تاريخ الميلاد
+             * Format: date
+             */
+            birth_date: string;
+            /** الجنسية */
+            nationality: string;
+            /** نوع إثبات الهوية */
+            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            readonly id_document_kind_label: string;
+            /** رقم إثبات الهوية */
+            id_document_no: string;
+            /** الهاتف */
+            phone: string;
+            /** البريد الإلكتروني */
+            email?: string;
+            /** اسم ولي الأمر */
+            guardian_name: string;
+            /** هاتف ولي الأمر */
+            guardian_phone: string;
+            /** عنوان ولي الأمر */
+            guardian_address?: string;
+            /** مهنة ولي الأمر */
+            guardian_occupation?: string;
+            readonly prior_certificate_type: components["schemas"]["CertificateType"];
+            /**
+             * تاريخ الشهادة السابقة
+             * Format: date
+             */
+            prior_certificate_date: string;
+            readonly enrollments: components["schemas"]["Enrollment"][];
+            /**
+             * وقت فتح الملف
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        StudentBrief: {
+            readonly id: number;
+            /**
+             * رقم النظام
+             * @description رمز القسم ثم تسلسله، مثل IT-00001.
+             */
+            system_no: string;
+            /**
+             * الرقم الجامعي
+             * @description فارغ حتى يُعطى للطالب.
+             */
+            university_no?: string;
+            /** الاسم بالعربية */
+            name_ar: string;
+            /** الاسم بالإنجليزية */
+            name_en: string;
+            readonly enrollments: components["schemas"]["EnrollmentBrief"][];
         };
         Tariff: {
             readonly id: number;
@@ -2597,6 +2930,358 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_list: {
+        parameters: {
+            query?: {
+                /** @description طلاب قسم بعينه */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description طلاب برنامج بعينه */
+                program?: number;
+                /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStudentBriefList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_admit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Admit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_update_contact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Contact"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Correction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_types_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateType"][];
+                };
+            };
+        };
+    };
+    enrollments_set_docs_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocsStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

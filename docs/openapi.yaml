@@ -1374,6 +1374,325 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/:
+    get:
+      operationId: students_list
+      description: Students with an enrollment in the caller's departments.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: طلاب قسم بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: طلاب برنامج بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedStudentBriefList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: students_admit
+      description: Students with an enrollment in the caller's departments.
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Admit'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/{id}/:
+    get:
+      operationId: students_retrieve
+      description: A file outside the caller's departments answers 404, as if it did
+        not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/{id}/contact/:
+    post:
+      operationId: students_update_contact
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Contact'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/{id}/correction/:
+    post:
+      operationId: students_correct
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Correction'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/certificate-types/:
+    get:
+      operationId: certificate_types_list
+      description: Kinds of prior certificate and the currency each one is charged
+        in.
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CertificateType'
+          description: ''
+  /api/v1/students/enrollments/{id}/docs-status/:
+    post:
+      operationId: enrollments_set_docs_status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocsStatus'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/currencies/:
     get:
       operationId: currencies_list
@@ -1429,6 +1748,122 @@ components:
       required:
       - email
       - full_name
+    AdminStatusEnum:
+      enum:
+      - active
+      - frozen
+      - withdrawn
+      - graduated
+      - financially_suspended
+      type: string
+      description: |-
+        * `active` - نشط
+        * `frozen` - مجمَّد
+        * `withdrawn` - منسحب
+        * `graduated` - متخرج
+        * `financially_suspended` - موقوف مالياً
+    AdmissionPathEnum:
+      enum:
+      - regular
+      - transfer
+      - bridging
+      type: string
+      description: |-
+        * `regular` - قبول جديد
+        * `transfer` - تحويل
+        * `bridging` - تجسير
+    Admit:
+      type: object
+      properties:
+        name_ar:
+          type: string
+          maxLength: 150
+        name_en:
+          type: string
+          maxLength: 150
+        birth_date:
+          type: string
+          format: date
+        nationality:
+          type: string
+          maxLength: 60
+        id_document_kind:
+          $ref: '#/components/schemas/IdDocumentKindEnum'
+        id_document_no:
+          type: string
+          maxLength: 40
+        university_no:
+          type: string
+          maxLength: 30
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        guardian_name:
+          type: string
+          maxLength: 150
+        guardian_phone:
+          type: string
+          maxLength: 20
+        guardian_address:
+          type: string
+          maxLength: 200
+        guardian_occupation:
+          type: string
+          maxLength: 100
+        program_id:
+          type: integer
+          minimum: 1
+        admission_year_id:
+          type: integer
+          minimum: 1
+        prior_certificate_type_id:
+          type: integer
+          minimum: 1
+        prior_certificate_date:
+          type: string
+          format: date
+        admission_path:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionPathEnum'
+          default: regular
+        prior_qualification:
+          type: string
+          maxLength: 150
+        entry_level_no:
+          type: integer
+          maximum: 5
+          minimum: 1
+          default: 1
+        entry_decision_reference:
+          type: string
+          maxLength: 80
+        docs_complete:
+          type: boolean
+          default: true
+        docs_note:
+          type: string
+          maxLength: 200
+      required:
+      - admission_year_id
+      - birth_date
+      - guardian_name
+      - guardian_phone
+      - id_document_kind
+      - id_document_no
+      - name_ar
+      - name_en
+      - nationality
+      - phone
+      - prior_certificate_date
+      - prior_certificate_type_id
+      - program_id
     Amount:
       type: object
       description: One amount with its currency. An amount never travels without one.
@@ -1500,6 +1935,28 @@ components:
       - role
       - role_label
       - user
+    CertificateType:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          title: الرمز
+          maxLength: 30
+        name:
+          type: string
+          title: الاسم
+          maxLength: 80
+        currency:
+          type: string
+          readOnly: true
+      required:
+      - code
+      - currency
+      - id
+      - name
     ChangePassword:
       type: object
       properties:
@@ -1512,6 +1969,70 @@ components:
       required:
       - current_password
       - new_password
+    Contact:
+      type: object
+      properties:
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        guardian_name:
+          type: string
+          maxLength: 150
+        guardian_phone:
+          type: string
+          maxLength: 20
+        guardian_address:
+          type: string
+          maxLength: 200
+        guardian_occupation:
+          type: string
+          maxLength: 100
+      required:
+      - guardian_name
+      - guardian_phone
+      - phone
+    Correction:
+      type: object
+      properties:
+        name_ar:
+          type: string
+          maxLength: 150
+        name_en:
+          type: string
+          maxLength: 150
+        birth_date:
+          type: string
+          format: date
+        nationality:
+          type: string
+          maxLength: 60
+        id_document_kind:
+          $ref: '#/components/schemas/IdDocumentKindEnum'
+        id_document_no:
+          type: string
+          maxLength: 40
+        university_no:
+          type: string
+          maxLength: 30
+        reason:
+          type: string
+          description: سبب التصحيح، يُحفظ في سجل التدقيق.
+          maxLength: 300
+      required:
+      - birth_date
+      - id_document_kind
+      - id_document_no
+      - name_ar
+      - name_en
+      - nationality
+      - reason
     Currency:
       type: object
       properties:
@@ -1578,6 +2099,152 @@ components:
       - code
       - id
       - name
+    DocsStatus:
+      type: object
+      properties:
+        complete:
+          type: boolean
+        note:
+          type: string
+          description: المستند الناقص.
+          maxLength: 200
+      required:
+      - complete
+    DocsStatusEnum:
+      enum:
+      - complete
+      - pending
+      type: string
+      description: |-
+        * `complete` - مستندات القبول مكتملة
+        * `pending` - بانتظار مستند القبول
+    Enrollment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        program:
+          allOf:
+          - $ref: '#/components/schemas/Program'
+          readOnly: true
+        admission_year:
+          allOf:
+          - $ref: '#/components/schemas/YearBrief'
+          readOnly: true
+        study_start_year:
+          allOf:
+          - $ref: '#/components/schemas/YearBrief'
+          readOnly: true
+        admission_path:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionPathEnum'
+          title: مسار الالتحاق
+        admission_path_label:
+          type: string
+          readOnly: true
+        prior_qualification:
+          type: string
+          title: المؤهل السابق
+          description: للمحوَّل وطالب التجسير.
+          maxLength: 150
+        entry_level_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: مستوى الدخول
+        entry_decision_reference:
+          type: string
+          title: مرجع قرار القبول
+          description: للمحوَّل وطالب التجسير.
+          maxLength: 80
+        currency:
+          type: string
+          readOnly: true
+        tuition_annual_base:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        entry_discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        tuition_annual_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        docs_status:
+          allOf:
+          - $ref: '#/components/schemas/DocsStatusEnum'
+          title: مستندات القبول
+        docs_status_label:
+          type: string
+          readOnly: true
+        docs_note:
+          type: string
+          title: المستند الناقص
+          description: يُكتب ما دام مستند ناقصاً.
+          maxLength: 200
+        admin_status:
+          allOf:
+          - $ref: '#/components/schemas/AdminStatusEnum'
+          title: الحالة الإدارية
+        admin_status_label:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          title: وقت القبول
+      required:
+      - admin_status_label
+      - admission_path
+      - admission_path_label
+      - admission_year
+      - currency
+      - docs_status_label
+      - entry_discount
+      - id
+      - program
+      - study_start_year
+      - tuition_annual_base
+      - tuition_annual_net
+    EnrollmentBrief:
+      type: object
+      description: An enrollment as a row of the student list shows it.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        admission_year_name:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        docs_status:
+          allOf:
+          - $ref: '#/components/schemas/DocsStatusEnum'
+          title: مستندات القبول
+        admin_status:
+          allOf:
+          - $ref: '#/components/schemas/AdminStatusEnum'
+          title: الحالة الإدارية
+      required:
+      - admission_year_name
+      - currency
+      - department_code
+      - id
+      - program_name
     Error:
       type: object
       description: Documents the error body in the OpenAPI contract.
@@ -1754,6 +2421,14 @@ components:
       - department
       - role
       - role_label
+    IdDocumentKindEnum:
+      enum:
+      - national_id
+      - passport
+      type: string
+      description: |-
+        * `national_id` - الرقم الوطني
+        * `passport` - جواز السفر
     Login:
       type: object
       properties:
@@ -1907,6 +2582,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffAccount'
+    PaginatedStudentBriefList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentBrief'
     Program:
       type: object
       properties:
@@ -2152,6 +2850,145 @@ components:
       - has_password
       - id
       - mfa_enabled
+    Student:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          title: رقم النظام
+          description: رمز القسم ثم تسلسله، مثل IT-00001.
+          maxLength: 20
+        university_no:
+          type: string
+          title: الرقم الجامعي
+          description: فارغ حتى يُعطى للطالب.
+          maxLength: 30
+        name_ar:
+          type: string
+          title: الاسم بالعربية
+          maxLength: 150
+        name_en:
+          type: string
+          title: الاسم بالإنجليزية
+          maxLength: 150
+        birth_date:
+          type: string
+          format: date
+          title: تاريخ الميلاد
+        nationality:
+          type: string
+          title: الجنسية
+          maxLength: 60
+        id_document_kind:
+          allOf:
+          - $ref: '#/components/schemas/IdDocumentKindEnum'
+          title: نوع إثبات الهوية
+        id_document_kind_label:
+          type: string
+          readOnly: true
+        id_document_no:
+          type: string
+          title: رقم إثبات الهوية
+          maxLength: 40
+        phone:
+          type: string
+          title: الهاتف
+          maxLength: 20
+        email:
+          title: البريد الإلكتروني
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        guardian_name:
+          type: string
+          title: اسم ولي الأمر
+          maxLength: 150
+        guardian_phone:
+          type: string
+          title: هاتف ولي الأمر
+          maxLength: 20
+        guardian_address:
+          type: string
+          title: عنوان ولي الأمر
+          maxLength: 200
+        guardian_occupation:
+          type: string
+          title: مهنة ولي الأمر
+          maxLength: 100
+        prior_certificate_type:
+          allOf:
+          - $ref: '#/components/schemas/CertificateType'
+          readOnly: true
+        prior_certificate_date:
+          type: string
+          format: date
+          title: تاريخ الشهادة السابقة
+        enrollments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Enrollment'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          title: وقت فتح الملف
+      required:
+      - birth_date
+      - enrollments
+      - guardian_name
+      - guardian_phone
+      - id
+      - id_document_kind
+      - id_document_kind_label
+      - id_document_no
+      - name_ar
+      - name_en
+      - nationality
+      - phone
+      - prior_certificate_date
+      - prior_certificate_type
+      - system_no
+    StudentBrief:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          title: رقم النظام
+          description: رمز القسم ثم تسلسله، مثل IT-00001.
+          maxLength: 20
+        university_no:
+          type: string
+          title: الرقم الجامعي
+          description: فارغ حتى يُعطى للطالب.
+          maxLength: 30
+        name_ar:
+          type: string
+          title: الاسم بالعربية
+          maxLength: 150
+        name_en:
+          type: string
+          title: الاسم بالإنجليزية
+          maxLength: 150
+        enrollments:
+          type: array
+          items:
+            $ref: '#/components/schemas/EnrollmentBrief'
+          readOnly: true
+      required:
+      - enrollments
+      - id
+      - name_ar
+      - name_en
+      - system_no
     Tariff:
       type: object
       properties:

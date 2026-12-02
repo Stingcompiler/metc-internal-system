@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "apps.treasury",
     "apps.college",
     "apps.access",
+    "apps.students",
 ]
 
 MIDDLEWARE = [

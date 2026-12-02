@@ -99,3 +99,41 @@ def it_department(db: None) -> Department:
 @pytest.fixture
 def business_department(db: None) -> Department:
     return Department.objects.create(code="BA", name="إدارة الأعمال")
+
+
+def enroll_directly(
+    program: Any, year: Any, actor: User, *, serial: int = 1, **changes: Any
+) -> Any:
+    """A student file with one enrollment, made directly for tests that are not about admission."""
+    from apps.students.models import Enrollment, PriorCertificateType, Student
+
+    certificate = PriorCertificateType.objects.get(code="sudanese")
+    code = program.department.code
+    student = Student.objects.create(
+        system_no=f"{code}-{serial:05d}",
+        name_ar=changes.pop("name_ar", "سارة عثمان الطيب"),
+        name_en=changes.pop("name_en", "Sara Osman Eltayeb"),
+        name_search=changes.pop("name_search", "ساره عثمان الطيب sara osman eltayeb"),
+        birth_date="2006-03-14",
+        nationality="سودانية",
+        id_document_kind="national_id",
+        id_document_no=f"{code}{serial:09d}",
+        phone="0912345678",
+        guardian_name="عثمان الطيب",
+        guardian_phone="0123456789",
+        prior_certificate_type=certificate,
+        prior_certificate_date="2025-06-30",
+        created_by=actor,
+    )
+    return Enrollment.objects.create(
+        student=student,
+        program=program,
+        admission_year=year,
+        study_start_year=year,
+        admission_path="regular",
+        currency_id="SDG",
+        tuition_annual_base="600000.00",
+        tuition_annual_net="600000.00",
+        created_by=actor,
+        **changes,
+    )

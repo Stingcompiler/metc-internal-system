@@ -50,6 +50,13 @@ BROWSES_ACCOUNTS: frozenset[str] = frozenset(SEES_RECORDS_OF)
 ADMIN_ONLY: frozenset[str] = frozenset({Role.SYSTEM_ADMIN.value})
 CHIEF_REGISTRAR_ONLY: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value})
 
+# Student files: the registry writes them, and finance reads them to collect.
+WRITES_STUDENT_FILES: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value})
+READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
+    Role.FINANCE_MANAGER.value,
+    Role.ACCOUNTANT.value,
+}
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -179,6 +186,56 @@ RULES: tuple[Rule, ...] = (
         CHIEF_REGISTRAR_ONLY,
     ),
     Rule("term-dates", "POST", "تحديد بداية الفصل وحدّه الفاصل", CHIEF_REGISTRAR_ONLY),
+    # Student files.
+    Rule(
+        "certificate-types",
+        "GET",
+        "أنواع الشهادات السابقة وعملة كل نوع",
+        SIGNED_IN,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "students",
+        "GET",
+        "قائمة الطلاب والبحث فيها",
+        READS_STUDENT_FILES,
+        reach="طلاب أقسامه، والتحاقاتهم في أقسامه فقط",
+    ),
+    Rule(
+        "student",
+        "GET",
+        "قراءة ملف طالب",
+        READS_STUDENT_FILES,
+        reach="طلاب أقسامه، وغيرهم يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "students",
+        "POST",
+        "فتح ملف طالب جديد وقبوله في برنامج",
+        WRITES_STUDENT_FILES,
+        reach="برامج أقسامه فقط",
+    ),
+    Rule(
+        "student-contact",
+        "POST",
+        "تعديل بيانات الاتصال بالطالب وولي أمره",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه فقط",
+    ),
+    Rule(
+        "student-correction",
+        "POST",
+        "تصحيح موثّق لبيانات هوية الطالب",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه فقط",
+    ),
+    Rule(
+        "enrollment-docs-status",
+        "POST",
+        "تحديث حالة مستندات القبول",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
     Rule(
@@ -275,6 +332,10 @@ def _records_seen(role: str) -> str:
     return "ما يخصه، وما يخص: " + _labels(seen)
 
 
+def _departments_seen(role: str) -> str:
+    return "أقسام تكليفه" if role in WORKS_IN_OWN_DEPARTMENTS else "كل الأقسام"
+
+
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     lines += ["| " + " | ".join(row) + " |" for row in rows]
@@ -351,18 +412,19 @@ def render() -> str:
         "## ٤. ما يراه كل دور في القوائم",
         "",
         *_table(
-            ["الدور", "التكليفات وطلبات المنح", "الأقسام"],
+            ["الدور", "التكليفات وطلبات المنح", "الأقسام", "ملفات الطلاب"],
             [
                 [
                     _label(role),
                     _records_seen(role),
-                    "أقسام تكليفه" if role in WORKS_IN_OWN_DEPARTMENTS else "كل الأقسام",
+                    _departments_seen(role),
+                    _departments_seen(role) if role in READS_STUDENT_FILES else _NO,
                 ]
                 for role in _ROLE_ORDER
             ],
         ),
         "",
-        "حساب بلا دور يرى ما يخصه من طلبات المنح، ولا يرى قسماً.",
+        "حساب بلا دور يرى ما يخصه من طلبات المنح، ولا يرى قسماً ولا ملف طالب.",
         "",
         "## ٥. المصادقة الثنائية",
         "",
