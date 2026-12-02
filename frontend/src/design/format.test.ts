@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import { formatAmount, formatDate, parseAmount, parseWhole } from "./format";
+
+describe("formatAmount", () => {
+  it.each([
+    ["625000.00", "٦٢٥٬٠٠٠"],
+    ["600.00", "٦٠٠"],
+    ["600.50", "٦٠٠٫٥٠"],
+    ["600.5", "٦٠٠٫٥٠"],
+    ["0.02", "٠٫٠٢"],
+    ["1000", "١٬٠٠٠"],
+    ["1234567.89", "١٬٢٣٤٬٥٦٧٫٨٩"],
+  ])("writes %s as %s", (amount, shown) => {
+    expect(formatAmount(amount)).toBe(shown);
+  });
+
+  it("keeps every digit of an amount no float could hold", () => {
+    expect(formatAmount("9007199254740993.01")).toBe("٩٬٠٠٧٬١٩٩٬٢٥٤٬٧٤٠٬٩٩٣٫٠١");
+  });
+});
+
+describe("parseAmount", () => {
+  it.each([
+    ["600", "600.00"],
+    ["600.5", "600.50"],
+    ["٦٠٠", "600.00"],
+    ["٦٢٥٬٠٠٠", "625000.00"],
+    ["625,000.25", "625000.25"],
+    ["٦٠٠٫٥٠", "600.50"],
+    [" 0600 ", "600.00"],
+    ["0.02", "0.02"],
+    ["9007199254740993.01", "9007199254740993.01"],
+  ])("reads %s as %s", (typed, sent) => {
+    expect(parseAmount(typed)).toBe(sent);
+  });
+
+  it.each(["", "abc", "600.001", "-5", "1e5", "6.0.0", "12345678901234567"])(
+    "refuses %s",
+    (typed) => {
+      expect(parseAmount(typed)).toBeNull();
+    },
+  );
+});
+
+describe("parseWhole", () => {
+  it("reads a year in either kind of digit", () => {
+    expect(parseWhole("2026")).toBe(2026);
+    expect(parseWhole(" ٢٠٢٦ ")).toBe(2026);
+  });
+
+  it.each(["", "20.5", "-1", "abc"])("refuses %s", (typed) => {
+    expect(parseWhole(typed)).toBeNull();
+  });
+});
+
+describe("formatDate", () => {
+  it("writes a day with the name of its month, as it falls in Khartoum", () => {
+    expect(formatDate("2027-09-01")).toBe("١ سبتمبر ٢٠٢٧");
+    expect(formatDate("2026-12-31T22:30:00Z")).toBe("١ يناير ٢٠٢٧");
+  });
+});

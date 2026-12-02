@@ -195,6 +195,22 @@ class ProgramListCreateView(generics.ListAPIView[Program]):
         return Response(ProgramSerializer(program).data, status=status.HTTP_201_CREATED)
 
 
+class ProgramDetailView(generics.RetrieveAPIView[Program]):
+    """A program outside the caller's scope answers 404, as if it did not exist."""
+
+    serializer_class = ProgramSerializer
+
+    def get_queryset(self) -> QuerySet[Program]:
+        return policy.programs_for(current_user(self.request))
+
+    @extend_schema(
+        operation_id="programs_retrieve",
+        responses={200: ProgramSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
 class ProgramTariffView(APIView):
     """The tariffs of one program. A program outside the caller's scope answers 404."""
 

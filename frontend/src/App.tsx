@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes } from "react-router";
 
 import { t } from "./i18n";
 import { AccountDetailPage } from "./pages/AccountDetailPage";
@@ -8,8 +8,16 @@ import { GrantNewPage } from "./pages/GrantNewPage";
 import { GrantsPage } from "./pages/GrantsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProgramDetailPage } from "./pages/ProgramDetailPage";
+import { ProgramNewPage } from "./pages/ProgramNewPage";
+import { ProgramsPage } from "./pages/ProgramsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
+import { TermDatesPage } from "./pages/TermDatesPage";
+import { YearDetailPage } from "./pages/YearDetailPage";
+import { YearFeePage } from "./pages/YearFeePage";
+import { YearNewPage } from "./pages/YearNewPage";
+import { YearsPage } from "./pages/YearsPage";
 import { useSession } from "./session/SessionProvider";
 import { AppShell } from "./ui/AppShell";
 import { Require } from "./ui/Require";
@@ -73,6 +81,22 @@ export function App() {
             </Require>
           }
         />
+        <Route
+          element={
+            <Require anyOf={["college.manage"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/college" element={<YearsPage />} />
+          <Route path="/college/years/new" element={<YearNewPage />} />
+          <Route path="/college/years/:id" element={<YearDetailPage />} />
+          <Route path="/college/years/:id/fee" element={<YearFeePage />} />
+          <Route path="/college/years/:id/terms/:half" element={<TermDatesPage />} />
+          <Route path="/college/programs" element={<ProgramsPage />} />
+          <Route path="/college/programs/new" element={<ProgramNewPage />} />
+          <Route path="/college/programs/:id" element={<ProgramDetailPage />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

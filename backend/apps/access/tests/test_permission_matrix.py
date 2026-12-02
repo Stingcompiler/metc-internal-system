@@ -51,7 +51,11 @@ PERMISSION_CODES = {
 }
 
 # Rows whose answer depends on the object reached; they have their own tests below.
-REACH_TESTED_SEPARATELY = {("department", "GET"), ("program-tariffs", "GET")}
+REACH_TESTED_SEPARATELY = {
+    ("department", "GET"),
+    ("program", "GET"),
+    ("program-tariffs", "GET"),
+}
 
 BOTH_CURRENCIES = [{"currency": "SDG", "amount": "600.00"}, {"currency": "USD", "amount": "300.00"}]
 
@@ -225,6 +229,7 @@ CALLS: dict[tuple[str, str], Call] = {
         },
         format="json",
     ),
+    ("program", "GET"): lambda w, a, c, _: c.get(_url("program", pk=w.program().pk)),
     ("program-tariffs", "GET"): lambda w, a, c, _: c.get(
         _url("program-tariffs", pk=w.program().pk)
     ),
@@ -492,12 +497,14 @@ def test_programs_and_their_tariffs_are_reached_within_the_callers_departments(
 
     listed = sorted(row["id"] for row in _rows(client.get(_url("programs"))))
     reached = {
-        program.pk: client.get(_url("program-tariffs", pk=program.pk)).status_code
+        (route, program.pk): client.get(_url(route, pk=program.pk)).status_code
+        for route in ("program", "program-tariffs")
         for program in (inside, outside)
     }
 
     assert listed == expected
     assert reached == {
-        inside.pk: 200 if inside.pk in expected else 404,
-        outside.pk: 200 if outside.pk in expected else 404,
+        (route, program.pk): 200 if program.pk in expected else 404
+        for route in ("program", "program-tariffs")
+        for program in (inside, outside)
     }
