@@ -1061,6 +1061,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/fees/enrollments/{id}/statement/:
+    get:
+      operationId: enrollments_statement
+      description: An enrollment outside the caller's departments answers 404, as
+        if it did not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/health/:
     get:
       operationId: health
@@ -1693,6 +1727,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/registrations/:
+    post:
+      operationId: enrollments_register_for_term
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/currencies/:
     get:
       operationId: currencies_list
@@ -1713,6 +1803,18 @@ paths:
           description: ''
 components:
   schemas:
+    AcademicDecisionEnum:
+      enum:
+      - pending_review
+      - approved
+      - repeat
+      - suspended_academic
+      type: string
+      description: |-
+        * `pending_review` - بانتظار المراجعة الأكاديمية
+        * `approved` - معتمد
+        * `repeat` - معيد
+        * `suspended_academic` - معلَّق أكاديمياً
     Account:
       type: object
       properties:
@@ -1969,6 +2071,57 @@ components:
       required:
       - current_password
       - new_password
+    Charge:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        fee_type:
+          allOf:
+          - $ref: '#/components/schemas/FeeTypeEnum'
+          title: نوع الرسم
+        fee_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        original:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        discount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - currency
+      - discount
+      - fee_label
+      - fee_type
+      - id
+      - net
+      - original
+      - paid
+      - remaining
     Contact:
       type: object
       properties:
@@ -2267,6 +2420,22 @@ components:
       - current_state
       - field_errors
       - message
+    FeeTypeEnum:
+      enum:
+      - registration
+      - tuition
+      - withdrawal
+      - exam
+      - certificate
+      - late_fine
+      type: string
+      description: |-
+        * `registration` - رسم التسجيل
+        * `tuition` - رسوم الدراسة
+        * `withdrawal` - رسم الانسحاب
+        * `exam` - رسوم الامتحانات
+        * `certificate` - رسم الشهادة
+        * `late_fine` - غرامة التأخير
     GrantRequest:
       type: object
       properties:
@@ -2429,6 +2598,16 @@ components:
       description: |-
         * `national_id` - الرقم الوطني
         * `passport` - جواز السفر
+    KindEnum:
+      enum:
+      - regular
+      - repeat
+      - historical
+      type: string
+      description: |-
+        * `regular` - عادي
+        * `repeat` - إعادة
+        * `historical` - تاريخي
     Login:
       type: object
       properties:
@@ -2605,6 +2784,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StudentBrief'
+    PaymentStatusEnum:
+      enum:
+      - unregistered
+      - registered
+      - fully_registered
+      type: string
+      description: |-
+        * `unregistered` - غير مسجل
+        * `registered` - مسجل
+        * `fully_registered` - تم التسجيل
     Program:
       type: object
       properties:
@@ -2691,6 +2880,75 @@ components:
           description: تُعرض مرة واحدة. كل رمز يصلح مرة واحدة.
       required:
       - recovery_codes
+    Register:
+      type: object
+      properties:
+        term_id:
+          type: integer
+          minimum: 1
+        semester_no:
+          type: integer
+          maximum: 10
+          minimum: 1
+          description: الفصل الدراسي في البرنامج.
+      required:
+      - semester_no
+      - term_id
+    Registration:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        level_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: المستوى
+        semester_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: الفصل الدراسي في البرنامج
+          description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          title: نوع القيد
+        kind_label:
+          type: string
+          readOnly: true
+        academic_decision:
+          allOf:
+          - $ref: '#/components/schemas/AcademicDecisionEnum'
+          title: القرار الأكاديمي
+        academic_decision_label:
+          type: string
+          readOnly: true
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentStatusEnum'
+          title: سداد الفصل
+          description: |-
+            مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.
+
+            * `unregistered` - غير مسجل
+            * `registered` - مسجل
+            * `fully_registered` - تم التسجيل
+        payment_status_label:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          title: وقت القيد
+      required:
+      - academic_decision_label
+      - id
+      - kind_label
+      - level_no
+      - payment_status_label
+      - semester_no
     RegistrationFee:
       type: object
       properties:
@@ -2850,6 +3108,94 @@ components:
       - has_password
       - id
       - mfa_enabled
+    Statement:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/StatementStudent'
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+          description: عملة كل مبلغ في هذا الكشف.
+        terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/TermStatement'
+          readOnly: true
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - currency
+      - enrollment_id
+      - net
+      - paid
+      - remaining
+      - student
+      - terms
+    StatementStudent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          title: رقم النظام
+          description: رمز القسم ثم تسلسله، مثل IT-00001.
+          maxLength: 20
+        name_ar:
+          type: string
+          title: الاسم بالعربية
+          maxLength: 150
+      required:
+      - id
+      - name_ar
+      - system_no
+    StatementTerm:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        year_id:
+          type: integer
+          readOnly: true
+        year_name:
+          type: string
+          readOnly: true
+        half:
+          allOf:
+          - $ref: '#/components/schemas/HalfEnum'
+          title: الفصل
+          minimum: 0
+          maximum: 32767
+        half_label:
+          type: string
+          readOnly: true
+      required:
+      - half
+      - half_label
+      - id
+      - year_id
+      - year_name
     Student:
       type: object
       properties:
@@ -3085,6 +3431,46 @@ components:
       required:
       - actual_start
       - cutoff_date
+    TermStatement:
+      type: object
+      properties:
+        term:
+          allOf:
+          - $ref: '#/components/schemas/StatementTerm'
+          readOnly: true
+        registration:
+          allOf:
+          - $ref: '#/components/schemas/Registration'
+          readOnly: true
+          nullable: true
+          description: فارغ لفصل له مستحقات ولا قيد دراسي فيه.
+        charges:
+          type: array
+          items:
+            $ref: '#/components/schemas/Charge'
+          readOnly: true
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - charges
+      - net
+      - paid
+      - registration
+      - remaining
+      - term
     Theme:
       type: object
       properties:

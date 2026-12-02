@@ -3,6 +3,7 @@ from django.urls import include, path
 from apps.access import accounts_api
 from apps.access import api as access_api
 from apps.college import api as college_api
+from apps.fees import api as fees_api
 from apps.identity import api as identity_api
 from apps.students import api as students_api
 from apps.treasury import api as treasury_api
@@ -87,6 +88,16 @@ api_v1 = [
         "students/enrollments/<int:pk>/docs-status/",
         students_api.EnrollmentDocsView.as_view(),
         name="enrollment-docs-status",
+    ),
+    path(
+        "students/enrollments/<int:pk>/registrations/",
+        fees_api.EnrollmentRegistrationView.as_view(),
+        name="enrollment-registrations",
+    ),
+    path(
+        "fees/enrollments/<int:pk>/statement/",
+        fees_api.EnrollmentStatementView.as_view(),
+        name="enrollment-statement",
     ),
     path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),

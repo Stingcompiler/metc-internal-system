@@ -1,0 +1,155 @@
+"""HTTP for term registration and the statement of what an enrollment owes.
+
+Views translate a request into one command and its result into JSON. They hold
+no rules: the role is checked in the command, the scope in the queryset.
+"""
+
+from typing import Any
+
+from django.http import Http404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.college.models import Term
+from apps.fees import services
+from apps.fees.models import Charge
+from apps.identity.api import current_user
+from apps.identity.models import User
+from apps.kernel.api import ErrorSerializer, MoneyField
+from apps.students.models import LAST_SEMESTER, Enrollment, Student, TermRegistration
+
+ERRORS = {
+    400: ErrorSerializer,
+    401: ErrorSerializer,
+    403: ErrorSerializer,
+    404: ErrorSerializer,
+    409: ErrorSerializer,
+}
+
+
+class StatementTermSerializer(serializers.ModelSerializer[Term]):
+    year_id = serializers.IntegerField(read_only=True)
+    year_name = serializers.CharField(source="year.name", read_only=True)
+    half_label = serializers.CharField(source="get_half_display", read_only=True)
+
+    class Meta:
+        model = Term
+        fields = ("id", "year_id", "year_name", "half", "half_label")
+
+
+class RegistrationSerializer(serializers.ModelSerializer[TermRegistration]):
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    academic_decision_label = serializers.CharField(
+        source="get_academic_decision_display", read_only=True
+    )
+    payment_status_label = serializers.CharField(
+        source="get_payment_status_display", read_only=True
+    )
+
+    class Meta:
+        model = TermRegistration
+        fields = (
+            "id",
+            "level_no",
+            "semester_no",
+            "kind",
+            "kind_label",
+            "academic_decision",
+            "academic_decision_label",
+            "payment_status",
+            "payment_status_label",
+            "created_at",
+        )
+
+
+class ChargeSerializer(serializers.ModelSerializer[Charge]):
+    fee_label = serializers.CharField(source="get_fee_type_display", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    original = MoneyField(read_only=True)
+    discount = MoneyField(read_only=True)
+    net = MoneyField(read_only=True)
+    paid = MoneyField(read_only=True)
+    remaining = MoneyField(read_only=True)
+
+    class Meta:
+        model = Charge
+        fields = (
+            "id",
+            "fee_type",
+            "fee_label",
+            "currency",
+            "original",
+            "discount",
+            "net",
+            "paid",
+            "remaining",
+        )
+
+
+class TermStatementSerializer(serializers.Serializer[Any]):
+    term = StatementTermSerializer(read_only=True)
+    registration = RegistrationSerializer(
+        read_only=True, allow_null=True, help_text="فارغ لفصل له مستحقات ولا قيد دراسي فيه."
+    )
+    charges = ChargeSerializer(many=True, read_only=True)
+    net = MoneyField(read_only=True)
+    paid = MoneyField(read_only=True)
+    remaining = MoneyField(read_only=True)
+
+
+class StatementStudentSerializer(serializers.ModelSerializer[Student]):
+    class Meta:
+        model = Student
+        fields = ("id", "system_no", "name_ar")
+
+
+class StatementSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(source="enrollment.pk", read_only=True)
+    student = StatementStudentSerializer(source="enrollment.student", read_only=True)
+    currency = serializers.CharField(read_only=True, help_text="عملة كل مبلغ في هذا الكشف.")
+    terms = TermStatementSerializer(many=True, read_only=True)
+    net = MoneyField(read_only=True)
+    paid = MoneyField(read_only=True)
+    remaining = MoneyField(read_only=True)
+
+
+class RegisterSerializer(serializers.Serializer[Any]):
+    term_id = serializers.IntegerField(min_value=1)
+    semester_no = serializers.IntegerField(
+        min_value=1, max_value=LAST_SEMESTER, help_text="الفصل الدراسي في البرنامج."
+    )
+
+
+def _statement(user: User, enrollment_id: int) -> dict[str, Any]:
+    try:
+        return dict(StatementSerializer(services.statement(user, enrollment_id)).data)
+    except Enrollment.DoesNotExist:
+        raise Http404 from None
+
+
+class EnrollmentRegistrationView(APIView):
+    @extend_schema(
+        operation_id="enrollments_register_for_term",
+        request=RegisterSerializer,
+        responses={201: StatementSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = current_user(request)
+        services.register_for_term(actor=user, enrollment_id=pk, **serializer.validated_data)
+        return Response(_statement(user, pk), status=status.HTTP_201_CREATED)
+
+
+class EnrollmentStatementView(APIView):
+    """An enrollment outside the caller's departments answers 404, as if it did not exist."""
+
+    @extend_schema(
+        operation_id="enrollments_statement",
+        responses={200: StatementSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        return Response(_statement(current_user(request), pk))

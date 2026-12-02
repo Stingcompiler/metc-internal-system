@@ -236,6 +236,20 @@ RULES: tuple[Rule, ...] = (
         WRITES_STUDENT_FILES,
         reach="التحاقات أقسامه فقط",
     ),
+    Rule(
+        "enrollment-registrations",
+        "POST",
+        "قيد الطالب في فصل وإنشاء مستحقاته",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
+        "enrollment-statement",
+        "GET",
+        "كشف مستحقات الالتحاق وما سُدِّد منها",
+        READS_STUDENT_FILES,
+        reach="التحاقات أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
     Rule(
