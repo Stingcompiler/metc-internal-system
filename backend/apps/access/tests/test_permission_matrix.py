@@ -506,6 +506,8 @@ CALLS: dict[tuple[str, str], Call] = {
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)
     ),
+    ("year-promotion", "GET"): lambda w, a, c, _: c.get(_url("year-promotion", pk=w.year().pk)),
+    ("year-promotion", "POST"): lambda w, a, c, _: c.post(_url("year-promotion", pk=w.year().pk)),
     ("charge-discount", "POST"): _discount,
     ("discount-delegations", "GET"): lambda w, a, c, _: c.get(_url("discount-delegations")),
     ("discount-delegations", "POST"): _delegate,

@@ -193,3 +193,59 @@ class ChargeDiscountView(APIView):
         return Response(
             _statement(user, discount.charge.enrollment_id), status=status.HTTP_201_CREATED
         )
+
+
+# Moving the year on.
+
+
+class PromotionStudentSerializer(serializers.ModelSerializer[Student]):
+    class Meta:
+        model = Student
+        fields = ("id", "system_no", "name_ar")
+
+
+class PromotionRowSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(source="source.enrollment_id")
+    student = PromotionStudentSerializer(source="source.enrollment.student")
+    department = serializers.CharField(source="source.enrollment.program.department.code")
+    program = serializers.CharField(source="source.enrollment.program.name")
+    from_semester = serializers.IntegerField(source="source.semester_no")
+    to_semester = serializers.IntegerField()
+    excluded = serializers.CharField(help_text="رمز سبب البقاء، وفارغ لمن يُرحَّل.")
+    reason = serializers.CharField()
+    registration = RegistrationSerializer(
+        source="target", allow_null=True, help_text="القيد الجديد بعد الترحيل، وفارغ في المعاينة."
+    )
+
+
+class PromotionSerializer(serializers.Serializer[Any]):
+    year_id = serializers.IntegerField(source="year.pk")
+    year_name = serializers.CharField(source="year.name")
+    moves = PromotionRowSerializer(
+        source="moving", many=True, help_text="من يُرحَّل في المعاينة، ومن رُحِّل بعد التنفيذ."
+    )
+    excluded = PromotionRowSerializer(many=True)
+    already = serializers.IntegerField(help_text="مقيَّدون في الفصل الثاني من قبل، ولا يُمسّون.")
+
+
+class YearPromotionView(APIView):
+    """Moving every active student of the year's first term to the next semester."""
+
+    @extend_schema(
+        operation_id="years_promotion_preview",
+        responses={200: PromotionSerializer, **ERRORS},
+        description="معاينة بالأسماء والوجهات وأسباب الاستبعاد، دون أن يتغير شيء.",
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        preview = services.promotion_preview(current_user(request), pk)
+        return Response(PromotionSerializer(preview).data)
+
+    @extend_schema(
+        operation_id="years_promote_within_year",
+        request=None,
+        responses={200: PromotionSerializer, **ERRORS},
+        description="يرحّل من في المعاينة، ويرد من رُحِّل ومن استُبعد ولماذا.",
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        done = services.promote_within_year(actor=current_user(request), year_id=pk)
+        return Response(PromotionSerializer(done).data)

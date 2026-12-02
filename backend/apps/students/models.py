@@ -335,3 +335,49 @@ class TermRegistration(models.Model):
 
     def __str__(self) -> str:
         return f"{self.enrollment} · {self.term} · الفصل {self.semester_no}"
+
+
+class PromotionDecision(models.Model):
+    """Why a registration exists: the one it was moved on from, and how.
+
+    It keeps the origin of a registration when the move is corrected later. A
+    decision is never changed or removed, and both registrations belong to one
+    enrollment (migration 0004).
+    """
+
+    class Method(models.TextChoices):
+        WITHIN_YEAR = "within_year", "من الفصل الأول إلى الثاني في العام"
+
+    source = models.ForeignKey(
+        TermRegistration,
+        verbose_name="القيد السابق",
+        on_delete=models.PROTECT,
+        related_name="promotions",
+    )
+    target = models.OneToOneField(
+        TermRegistration,
+        verbose_name="القيد الجديد",
+        on_delete=models.PROTECT,
+        related_name="promoted_from",
+    )
+    method = models.CharField("طريقة الترحيل", max_length=16, choices=Method.choices)
+    reference = models.CharField("المرجع", max_length=200, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="رحّله",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField("وقت الترحيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "قرار ترحيل"
+        verbose_name_plural = "قرارات الترحيل"
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=~Q(source=F("target")), name="students_promotion_moves_somewhere"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.source} ← {self.target}"

@@ -416,6 +416,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/{id}/promotion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description معاينة بالأسماء والوجهات وأسباب الاستبعاد، دون أن يتغير شيء. */
+        get: operations["years_promotion_preview"];
+        put?: never;
+        /** @description يرحّل من في المعاينة، ويرد من رُحِّل ومن استُبعد ولماذا. */
+        post: operations["years_promote_within_year"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/years/{id}/registration-fee/": {
         parameters: {
             query?: never;
@@ -1751,6 +1769,38 @@ export interface components {
             code: string;
             /** الاسم */
             name: string;
+        };
+        Promotion: {
+            year_id: number;
+            year_name: string;
+            /** @description من يُرحَّل في المعاينة، ومن رُحِّل بعد التنفيذ. */
+            moves: components["schemas"]["PromotionRow"][];
+            excluded: components["schemas"]["PromotionRow"][];
+            /** @description مقيَّدون في الفصل الثاني من قبل، ولا يُمسّون. */
+            already: number;
+        };
+        PromotionRow: {
+            enrollment_id: number;
+            student: components["schemas"]["PromotionStudent"];
+            department: string;
+            program: string;
+            from_semester: number;
+            to_semester: number;
+            /** @description رمز سبب البقاء، وفارغ لمن يُرحَّل. */
+            excluded: string;
+            reason: string;
+            /** @description القيد الجديد بعد الترحيل، وفارغ في المعاينة. */
+            registration: components["schemas"]["Registration"] | null;
+        };
+        PromotionStudent: {
+            readonly id: number;
+            /**
+             * رقم النظام
+             * @description رمز القسم ثم تسلسله، مثل IT-00001.
+             */
+            system_no: string;
+            /** الاسم بالعربية */
+            name_ar: string;
         };
         Receipt: {
             readonly id: number;
@@ -3427,6 +3477,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_promotion_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Promotion"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_promote_within_year: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Promotion"];
                 };
             };
             400: {

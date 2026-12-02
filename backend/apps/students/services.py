@@ -31,6 +31,7 @@ from apps.students.models import (
     LAST_LEVEL,
     Enrollment,
     PriorCertificateType,
+    PromotionDecision,
     Student,
     TermRegistration,
 )
@@ -667,6 +668,18 @@ def open_registration(
         },
     )
     return registration
+
+
+def record_promotion(
+    *, actor: User, source: TermRegistration, target: TermRegistration, method: str
+) -> PromotionDecision:
+    """Write down that a registration was moved on from another, and how.
+
+    Called inside the transaction that opened the target registration.
+    """
+    return PromotionDecision.objects.create(
+        source=source, target=target, method=method, decided_by=actor
+    )
 
 
 def set_payment_status(*, enrollment_id: int, term_id: int, status: str) -> None:

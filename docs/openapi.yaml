@@ -1151,6 +1151,107 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/{id}/promotion/:
+    get:
+      operationId: years_promotion_preview
+      description: معاينة بالأسماء والوجهات وأسباب الاستبعاد، دون أن يتغير شيء.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Promotion'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: years_promote_within_year
+      description: يرحّل من في المعاينة، ويرد من رُحِّل ومن استُبعد ولماذا.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Promotion'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/years/{id}/registration-fee/:
     post:
       operationId: years_set_registration_fee
@@ -4371,6 +4472,85 @@ components:
       - code
       - id
       - name
+    Promotion:
+      type: object
+      properties:
+        year_id:
+          type: integer
+        year_name:
+          type: string
+        moves:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromotionRow'
+          description: من يُرحَّل في المعاينة، ومن رُحِّل بعد التنفيذ.
+        excluded:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromotionRow'
+        already:
+          type: integer
+          description: مقيَّدون في الفصل الثاني من قبل، ولا يُمسّون.
+      required:
+      - already
+      - excluded
+      - moves
+      - year_id
+      - year_name
+    PromotionRow:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+        student:
+          $ref: '#/components/schemas/PromotionStudent'
+        department:
+          type: string
+        program:
+          type: string
+        from_semester:
+          type: integer
+        to_semester:
+          type: integer
+        excluded:
+          type: string
+          description: رمز سبب البقاء، وفارغ لمن يُرحَّل.
+        reason:
+          type: string
+        registration:
+          allOf:
+          - $ref: '#/components/schemas/Registration'
+          nullable: true
+          description: القيد الجديد بعد الترحيل، وفارغ في المعاينة.
+      required:
+      - department
+      - enrollment_id
+      - excluded
+      - from_semester
+      - program
+      - reason
+      - registration
+      - student
+      - to_semester
+    PromotionStudent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          title: رقم النظام
+          description: رمز القسم ثم تسلسله، مثل IT-00001.
+          maxLength: 20
+        name_ar:
+          type: string
+          title: الاسم بالعربية
+          maxLength: 150
+      required:
+      - id
+      - name_ar
+      - system_no
     Receipt:
       type: object
       properties:
