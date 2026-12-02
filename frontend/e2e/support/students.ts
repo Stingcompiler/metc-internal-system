@@ -8,12 +8,14 @@ export interface Applicant {
   nameEn: string;
   idNo: string;
   certificate: "شهادة سودانية (ج.س)" | "شهادة غير سودانية (دولار)";
+  /** As the program list shows it; a registrar of the IT department admits to computer science. */
+  program?: string;
 }
 
-/** The admission form as a registrar of the IT department fills it for a new student. */
+/** The admission form as a registrar fills it for a new student. */
 export async function fillAdmission(page: Page, who: Applicant) {
   const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
-  await label("enrollment.program").selectOption({ label: "علوم الحاسوب (بكالوريوس)" });
+  await label("enrollment.program").selectOption({ label: who.program ?? "علوم الحاسوب (بكالوريوس)" });
   // Another test may have opened a second year, so the cohort is always chosen.
   await label("enrollment.admissionYear").selectOption({ label: "2026-2027" });
   await label("student.certificateType").selectOption({ label: who.certificate });
