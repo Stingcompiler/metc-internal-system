@@ -269,6 +269,323 @@ def promote_within_year(*, actor: User, year_id: int) -> Promotion:
     return Promotion(year=plan.year, moving=moved, excluded=excluded, already=plan.already)
 
 
+# Moving students on from one year to the next.
+
+PROMOTE_BETWEEN = "fees.promotion.between_years"
+DIRECT = "direct"
+REVIEW_FIRST = "review_first"
+MODES = (DIRECT, REVIEW_FIRST)
+REFERENCE_LENGTH = 200
+
+
+@dataclass(frozen=True)
+class ArrivalRow:
+    """One student of last year's second term: where they go next year, or why not."""
+
+    source: TermRegistration
+    to_semester: int
+    """The next semester, for a student who moves on."""
+    repeat_semester: int
+    """The first semester of the same level, for a student who repeats it."""
+    excluded: str = ""
+    reason: str = ""
+    target: TermRegistration | None = None
+
+
+@dataclass(frozen=True)
+class BetweenYears:
+    year: AcademicYear
+    """The year the students move into."""
+    source_year: AcademicYear
+    mode: str
+    moving: list[ArrivalRow]
+    """Who moves on to the next semester: in a preview, every student who could."""
+    repeating: list[ArrivalRow]
+    suspended: list[ArrivalRow]
+    excluded: list[ArrivalRow]
+    already: int
+    """Students already registered in the year, left as they are."""
+
+
+def _row(source: TermRegistration, code: str = "", reason: str = "") -> ArrivalRow:
+    return ArrivalRow(
+        source, source.semester_no + 1, source.level_no * 2 - 1, excluded=code, reason=reason
+    )
+
+
+@dataclass(frozen=True)
+class _Arrivals:
+    year: AcademicYear
+    source_year: AcademicYear
+    candidates: list[ArrivalRow]
+    excluded: list[ArrivalRow]
+    already: set[int]
+    """Enrollments of last year registered in this year already."""
+
+
+def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
+    """Last year's students as the move into this year sees them.
+
+    The candidates are the students registered in last year's second term. A
+    student of its first term with no registration in its second is shown as
+    incomplete, for review.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    years = AcademicYear.objects.select_for_update() if lock else AcademicYear.objects
+    year = years.filter(pk=year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام غير موجود.")
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل قيوداً جديدة.", status=year.status
+        )
+    source_year = AcademicYear.objects.filter(start_year=year.start_year - 1).first()
+    if source_year is None:
+        raise InvalidState("PREVIOUS_YEAR_NOT_FOUND", f"لا عام قبل {year.name} يُرحَّل منه الطلاب.")
+    here = set(
+        TermRegistration.objects.filter(term__year=year).values_list("enrollment_id", flat=True)
+    )
+    rows = list(
+        TermRegistration.objects.filter(term__year=source_year)
+        .select_related("term__year", "enrollment__student", "enrollment__program__department")
+        .order_by(
+            "enrollment__program__department__code",
+            "enrollment__student__system_no",
+            "term__half",
+        )
+    )
+    later = set(
+        TermRegistration.objects.filter(
+            enrollment__in={row.enrollment_id for row in rows},
+            term__year__start_year__gt=year.start_year,
+        ).values_list("enrollment_id", flat=True)
+    )
+    seconds = {row.enrollment_id for row in rows if row.term.half == Term.Half.SECOND}
+    candidates: list[ArrivalRow] = []
+    excluded: list[ArrivalRow] = []
+    already: set[int] = set()
+    for row in rows:
+        enrollment = row.enrollment
+        if row.term.half == Term.Half.FIRST and enrollment.pk in seconds:
+            continue
+        if enrollment.pk in here:
+            already.add(enrollment.pk)
+        elif row.term.half == Term.Half.FIRST:
+            excluded.append(
+                _row(
+                    row,
+                    "NO_SECOND_TERM",
+                    f"قُيِّد في الفصل الأول من العام {source_year.name} وحده. يُراجَع وضعه.",
+                )
+            )
+        elif enrollment.admin_status != Enrollment.Admin.ACTIVE:
+            excluded.append(
+                _row(
+                    row,
+                    "ENROLLMENT_NOT_ACTIVE",
+                    f"الحالة «{enrollment.get_admin_status_display()}».",
+                )
+            )
+        elif row.academic_decision == TermRegistration.Academic.SUSPENDED:
+            excluded.append(_row(row, "SUSPENDED_ACADEMIC", "معلَّق أكاديمياً."))
+        elif enrollment.pk in later:
+            excluded.append(
+                _row(
+                    row,
+                    "REGISTRATION_CONFLICT",
+                    f"له قيد بعد العام {year.name}. يُراجَع قبل ترحيله.",
+                )
+            )
+        else:
+            candidates.append(_row(row))
+    return _Arrivals(year, source_year, candidates, excluded, already)
+
+
+def _last_semester(row: ArrivalRow) -> ArrivalRow | None:
+    """The refusal for a student who would move past the program's last semester."""
+    last = row.source.enrollment.program.last_semester_no
+    if row.to_semester <= last:
+        return None
+    return _row(
+        row.source,
+        "LAST_SEMESTER",
+        f"بلغ آخر فصل في البرنامج ({row.source.semester_no}). يُراجَع وضعه.",
+    )
+
+
+def between_years_preview(actor: User, year_id: int) -> BetweenYears:
+    """Who would move into the year, to which semester or to repeat which, and who stays.
+
+    Every student who could move on is listed with both destinations, the next
+    semester and the repeat of the level, since the review that picks between
+    them may come with the run.
+    """
+    seen = _arrivals(actor, year_id, lock=False)
+    moving: list[ArrivalRow] = []
+    excluded = list(seen.excluded)
+    for row in seen.candidates:
+        refused = _last_semester(row)
+        if refused is None:
+            moving.append(row)
+        else:
+            excluded.append(refused)
+    return BetweenYears(
+        year=seen.year,
+        source_year=seen.source_year,
+        mode="",
+        moving=moving,
+        repeating=[],
+        suspended=[],
+        excluded=excluded,
+        already=len(seen.already),
+    )
+
+
+def _check_lists(mode: str, repeat: list[int], suspended: list[int], reference: str) -> None:
+    if mode not in MODES:
+        raise InvalidInput("MODE_UNKNOWN", "اختر الترحيل المباشر أو المراجعة أولاً.")
+    if len(reference) > REFERENCE_LENGTH:
+        raise InvalidInput("REFERENCE_TOO_LONG", f"المرجع {REFERENCE_LENGTH} حرف على الأكثر.")
+    if mode == DIRECT:
+        if repeat or suspended:
+            raise InvalidInput(
+                "LISTS_NEED_REVIEW",
+                "اختيار المعيدين والمعلّقين يكون في «المراجعة أولاً»، "
+                "والترحيل المباشر يرحّل الجميع بانتظار المراجعة.",
+            )
+        return
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع الكشف الذي أُخذ منه المعيدون والمعلّقون.")
+    both = sorted(set(repeat) & set(suspended))
+    if both:
+        raise InvalidInput(
+            "IN_BOTH_LISTS", "طالب واحد لا يكون معيداً ومعلّقاً معاً.", enrollment_ids=both
+        )
+
+
+@transaction.atomic
+def promote_between_years(
+    *,
+    actor: User,
+    year_id: int,
+    mode: str,
+    repeat: list[int] | None = None,
+    suspended: list[int] | None = None,
+    reference: str = "",
+) -> BetweenYears:
+    """Move last year's students into the first term of this year.
+
+    Direct: every student who can move goes on to the next semester, with the
+    registration awaiting the academic review. Review first: the repeaters and
+    the academically suspended are named from an external list; the repeaters
+    register again at the first semester of their level, the suspended stay
+    where they are with the decision written on their last registration, and
+    the rest move on approved. Each student is a savepoint of their own, so one
+    refusal stops no one else. Paying ahead registers no one.
+
+    It writes no financial document, so it takes no attempt key: run again, it
+    finds the students it moved already registered and moves only the rest.
+    """
+    repeat = sorted(set(repeat or []))
+    suspended = sorted(set(suspended or []))
+    reference = reference.strip()
+    _check_lists(mode, repeat, suspended, reference)
+    seen = _arrivals(actor, year_id, lock=True)
+    year, source_year = seen.year, seen.source_year
+    known = {row.source.enrollment_id for row in (*seen.candidates, *seen.excluded)}
+    strangers = sorted((set(repeat) | set(suspended)) - known - seen.already)
+    if strangers:
+        raise InvalidInput(
+            "NOT_IN_PREVIOUS_YEAR",
+            f"في القائمة من ليس من طلاب العام {source_year.name}.",
+            enrollment_ids=strangers,
+        )
+    excluded = list(seen.excluded)
+    first = Term.objects.get(year=year, half=Term.Half.FIRST)
+    moved: list[ArrivalRow] = []
+    repeated: list[ArrivalRow] = []
+    stopped: list[ArrivalRow] = []
+    for row in seen.candidates:
+        enrollment_id = row.source.enrollment_id
+        if enrollment_id in suspended:
+            students.suspend_academically(registration=row.source)
+            stopped.append(row)
+            continue
+        again = enrollment_id in repeat
+        if not again:
+            refused = _last_semester(row)
+            if refused is not None:
+                excluded.append(refused)
+                continue
+        try:
+            with transaction.atomic():
+                target = students.open_registration(
+                    actor=actor,
+                    enrollment_id=enrollment_id,
+                    term_id=first.pk,
+                    semester_no=row.repeat_semester if again else row.to_semester,
+                    kind=(TermRegistration.Kind.REPEAT if again else TermRegistration.Kind.REGULAR),
+                    academic=(
+                        TermRegistration.Academic.REPEAT
+                        if again
+                        else TermRegistration.Academic.PENDING_REVIEW
+                        if mode == DIRECT
+                        else TermRegistration.Academic.APPROVED
+                    ),
+                )
+                _raise_charges(actor, target.enrollment, first)
+                _mark_term(target.enrollment_id, first.pk)
+                students.record_promotion(
+                    actor=actor,
+                    source=row.source,
+                    target=target,
+                    method=(
+                        PromotionDecision.Method.REPEAT
+                        if again
+                        else PromotionDecision.Method.BETWEEN_YEARS
+                    ),
+                    reference=reference,
+                )
+        except DomainError as refused_by:
+            excluded.append(_row(row.source, refused_by.code, refused_by.message))
+            continue
+        target.refresh_from_db()
+        done = ArrivalRow(row.source, row.to_semester, row.repeat_semester, target=target)
+        (repeated if again else moved).append(done)
+    record(
+        actor=actor,
+        action=PROMOTE_BETWEEN,
+        summary=(
+            f"رحّل {len(moved)} طالباً من العام {source_year.name} إلى العام {year.name}، "
+            f"وأعاد {len(repeated)}، وعلّق {len(stopped)}، واستُبعد {len(excluded)}"
+        ),
+        target=year,
+        data={
+            "mode": mode,
+            "reference": reference,
+            "source_year": source_year.name,
+            "moved": [row.source.enrollment_id for row in moved],
+            "repeated": [row.source.enrollment_id for row in repeated],
+            "suspended": [row.source.enrollment_id for row in stopped],
+            "excluded": [
+                {"enrollment_id": row.source.enrollment_id, "code": row.excluded}
+                for row in excluded
+            ],
+            "already": len(seen.already),
+        },
+    )
+    return BetweenYears(
+        year=year,
+        source_year=source_year,
+        mode=mode,
+        moving=moved,
+        repeating=repeated,
+        suspended=stopped,
+        excluded=excluded,
+        already=len(seen.already),
+    )
+
+
 def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:
     """Add what a receipt allocates to each charge, and mark each term's payments.
 

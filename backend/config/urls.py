@@ -73,6 +73,11 @@ api_v1 = [
         name="year-promotion",
     ),
     path(
+        "college/years/<int:pk>/promotion-between/",
+        fees_api.YearPromotionBetweenView.as_view(),
+        name="year-promotion-between",
+    ),
+    path(
         "college/years/<int:pk>/close/",
         permits_api.YearCloseView.as_view(),
         name="year-close",

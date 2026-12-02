@@ -1360,6 +1360,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/{id}/promotion-between/:
+    get:
+      operationId: years_promotion_between_preview
+      description: معاينة بالأسماء والوجهتين وأسباب الاستبعاد، دون أن يتغير شيء.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BetweenYears'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: years_promote_between_years
+      description: يرحّل إلى الفصل الأول من العام، ويرد من رُحِّل ومن أُعيد ومن عُلِّق
+        ومن استُبعد.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoteBetween'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BetweenYears'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/years/{id}/registration-fee/:
     post:
       operationId: years_set_registration_fee
@@ -3037,6 +3145,46 @@ components:
       required:
       - amount
       - currency
+    ArrivalRow:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+        student:
+          $ref: '#/components/schemas/PromotionStudent'
+        department:
+          type: string
+        program:
+          type: string
+        from_semester:
+          type: integer
+        to_semester:
+          type: integer
+          description: الفصل الدراسي التالي لمن يُرحَّل.
+        repeat_semester:
+          type: integer
+          description: أول فصل في المستوى نفسه لمن يعيده.
+        excluded:
+          type: string
+          description: رمز سبب البقاء، وفارغ لمن يُرحَّل.
+        reason:
+          type: string
+        registration:
+          allOf:
+          - $ref: '#/components/schemas/Registration'
+          nullable: true
+          description: القيد الجديد بعد التنفيذ، وفارغ في المعاينة.
+      required:
+      - department
+      - enrollment_id
+      - excluded
+      - from_semester
+      - program
+      - reason
+      - registration
+      - repeat_semester
+      - student
+      - to_semester
     Assignment:
       type: object
       properties:
@@ -3093,6 +3241,48 @@ components:
       - role
       - role_label
       - user
+    BetweenYears:
+      type: object
+      properties:
+        year_id:
+          type: integer
+        year_name:
+          type: string
+        source_year_name:
+          type: string
+        mode:
+          type: string
+          description: direct أو review_first بعد التنفيذ، وفارغ في المعاينة.
+        moves:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrivalRow'
+          description: من يمكن ترحيله في المعاينة، ومن رُحِّل بعد التنفيذ.
+        repeats:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrivalRow'
+        suspended:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrivalRow'
+        excluded:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrivalRow'
+        already:
+          type: integer
+          description: مقيَّدون في العام من قبل، ولا يُمسّون.
+      required:
+      - already
+      - excluded
+      - mode
+      - moves
+      - repeats
+      - source_year_name
+      - suspended
+      - year_id
+      - year_name
     Cancel:
       type: object
       properties:
@@ -4137,6 +4327,14 @@ components:
       required:
       - otpauth_uri
       - secret
+    ModeEnum:
+      enum:
+      - direct
+      - review_first
+      type: string
+      description: |-
+        * `direct` - direct
+        * `review_first` - review_first
     Movement:
       type: object
       properties:
@@ -4834,6 +5032,34 @@ components:
       - code
       - id
       - name
+    PromoteBetween:
+      type: object
+      properties:
+        mode:
+          allOf:
+          - $ref: '#/components/schemas/ModeEnum'
+          description: |-
+            direct: الجميع بانتظار المراجعة. review_first: المعيدون والمعلّقون من كشف.
+
+            * `direct` - direct
+            * `review_first` - review_first
+        reference:
+          type: string
+          default: ''
+          description: مرجع الكشف الأكاديمي. إلزامي في المراجعة أولاً.
+          maxLength: 200
+        repeat:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        suspended:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required:
+      - mode
     Promotion:
       type: object
       properties:

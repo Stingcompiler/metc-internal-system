@@ -452,6 +452,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/{id}/promotion-between/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description معاينة بالأسماء والوجهتين وأسباب الاستبعاد، دون أن يتغير شيء. */
+        get: operations["years_promotion_between_preview"];
+        put?: never;
+        /** @description يرحّل إلى الفصل الأول من العام، ويرد من رُحِّل ومن أُعيد ومن عُلِّق ومن استُبعد. */
+        post: operations["years_promote_between_years"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/years/{id}/registration-fee/": {
         parameters: {
             query?: never;
@@ -1010,6 +1028,22 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
+        ArrivalRow: {
+            enrollment_id: number;
+            student: components["schemas"]["PromotionStudent"];
+            department: string;
+            program: string;
+            from_semester: number;
+            /** @description الفصل الدراسي التالي لمن يُرحَّل. */
+            to_semester: number;
+            /** @description أول فصل في المستوى نفسه لمن يعيده. */
+            repeat_semester: number;
+            /** @description رمز سبب البقاء، وفارغ لمن يُرحَّل. */
+            excluded: string;
+            reason: string;
+            /** @description القيد الجديد بعد التنفيذ، وفارغ في المعاينة. */
+            registration: components["schemas"]["Registration"] | null;
+        };
         Assignment: {
             readonly id: number;
             readonly user: components["schemas"]["UserBrief"];
@@ -1036,6 +1070,20 @@ export interface components {
             readonly revoked_by: components["schemas"]["UserBrief"] | null;
             /** سبب الإنهاء */
             revoke_reason?: string;
+        };
+        BetweenYears: {
+            year_id: number;
+            year_name: string;
+            source_year_name: string;
+            /** @description direct أو review_first بعد التنفيذ، وفارغ في المعاينة. */
+            mode: string;
+            /** @description من يمكن ترحيله في المعاينة، ومن رُحِّل بعد التنفيذ. */
+            moves: components["schemas"]["ArrivalRow"][];
+            repeats: components["schemas"]["ArrivalRow"][];
+            suspended: components["schemas"]["ArrivalRow"][];
+            excluded: components["schemas"]["ArrivalRow"][];
+            /** @description مقيَّدون في العام من قبل، ولا يُمسّون. */
+            already: number;
         };
         Cancel: {
             reason: string;
@@ -1533,6 +1581,12 @@ export interface components {
             /** @description يُعرض رمزاً مربعاً يمسحه تطبيق المصادقة. */
             otpauth_uri: string;
         };
+        /**
+         * @description * `direct` - direct
+         *     * `review_first` - review_first
+         * @enum {string}
+         */
+        ModeEnum: "direct" | "review_first";
         Movement: {
             readonly id: number;
             /**
@@ -1888,6 +1942,22 @@ export interface components {
             code: string;
             /** الاسم */
             name: string;
+        };
+        PromoteBetween: {
+            /**
+             * @description direct: الجميع بانتظار المراجعة. review_first: المعيدون والمعلّقون من كشف.
+             *
+             *     * `direct` - direct
+             *     * `review_first` - review_first
+             */
+            mode: components["schemas"]["ModeEnum"];
+            /**
+             * @description مرجع الكشف الأكاديمي. إلزامي في المراجعة أولاً.
+             * @default
+             */
+            reference: string;
+            repeat?: number[];
+            suspended?: number[];
         };
         Promotion: {
             year_id: number;
@@ -3874,6 +3944,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Promotion"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_promotion_between_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BetweenYears"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_promote_between_years: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoteBetween"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BetweenYears"];
                 };
             };
             400: {

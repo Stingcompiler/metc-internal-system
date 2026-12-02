@@ -559,12 +559,22 @@ def set_docs_status(
 
 @transaction.atomic
 def open_registration(
-    *, actor: User, enrollment_id: int, term_id: int, semester_no: int
+    *,
+    actor: User,
+    enrollment_id: int,
+    term_id: int,
+    semester_no: int,
+    kind: str = TermRegistration.Kind.REGULAR,
+    academic: str = TermRegistration.Academic.APPROVED,
 ) -> TermRegistration:
     """Register an enrollment to study one term, as a given semester of its program.
 
     This writes the registration only. The charges of the term belong to the
     fees module, whose command calls this one inside the same transaction.
+
+    A regular registration is the semester after the latest one. A repeat
+    registration goes back to the first semester of the latest one's level,
+    in a later term: the repeater stays at the level decided.
     """
     scope = policy.student_files_scope(actor, write=True)
     term = Term.objects.filter(pk=term_id).first()
@@ -622,9 +632,19 @@ def open_registration(
             semester_no=twin.semester_no,
         )
     if registered:
-        latest = max(registered, key=lambda row: row.semester_no)
+        # The latest by when it was studied: a repeater studies a semester again.
+        latest = max(registered, key=lambda row: (row.term.year.start_year, row.term.half))
         follows = (year.start_year, term.half) > (latest.term.year.start_year, latest.term.half)
-        if semester_no != latest.semester_no + 1 or not follows:
+        if kind == TermRegistration.Kind.REPEAT:
+            again = latest.level_no * 2 - 1
+            if semester_no != again or not follows:
+                raise InvalidState(
+                    "REPEAT_NOT_SAME_LEVEL",
+                    f"آخر قيد للطالب في المستوى {latest.level_no}، فيعيده من الفصل الدراسي "
+                    f"{again} في فصل لاحق.",
+                    latest_level_no=latest.level_no,
+                )
+        elif semester_no != latest.semester_no + 1 or not follows:
             raise InvalidState(
                 "SEMESTER_NOT_NEXT",
                 f"آخر قيد للطالب في الفصل الدراسي {latest.semester_no}، "
@@ -632,6 +652,8 @@ def open_registration(
                 "الإعادة وتصحيح القيد يأتيان بقرار موثّق.",
                 latest_semester_no=latest.semester_no,
             )
+    elif kind == TermRegistration.Kind.REPEAT:
+        raise InvalidState("NOTHING_TO_REPEAT", "لا قيد سابق للطالب يُعاد مستواه.")
     else:
         entry = enrollment.entry_level_no
         if semester_no not in (entry * 2 - 1, entry * 2):
@@ -647,6 +669,8 @@ def open_registration(
         term=term,
         level_no=(semester_no + 1) // 2,
         semester_no=semester_no,
+        kind=kind,
+        academic_decision=academic,
         created_by=actor,
     )
     student = enrollment.student
@@ -665,20 +689,40 @@ def open_registration(
             "half": term.half,
             "level_no": registration.level_no,
             "semester_no": semester_no,
+            "kind": kind,
+            "academic_decision": academic,
         },
     )
     return registration
 
 
 def record_promotion(
-    *, actor: User, source: TermRegistration, target: TermRegistration, method: str
+    *,
+    actor: User,
+    source: TermRegistration,
+    target: TermRegistration,
+    method: str,
+    reference: str = "",
 ) -> PromotionDecision:
-    """Write down that a registration was moved on from another, and how.
+    """Write down that a registration was moved on from another, how, and on what list.
 
     Called inside the transaction that opened the target registration.
     """
     return PromotionDecision.objects.create(
-        source=source, target=target, method=method, decided_by=actor
+        source=source, target=target, method=method, reference=reference, decided_by=actor
+    )
+
+
+def suspend_academically(*, registration: TermRegistration) -> None:
+    """Write that a student was suspended academically at the end of a registration.
+
+    Called by the promotion between years, inside its transaction, which
+    records who decided it and on what list. The enrollment is locked first,
+    as for a registration, so no registration is opened beside the decision.
+    """
+    Enrollment.objects.select_for_update(of=("self",)).get(pk=registration.enrollment_id)
+    TermRegistration.objects.filter(pk=registration.pk).update(
+        academic_decision=TermRegistration.Academic.SUSPENDED
     )
 
 

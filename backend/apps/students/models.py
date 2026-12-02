@@ -331,6 +331,12 @@ class TermRegistration(models.Model):
                 condition=Q(semester_no=F("level_no") * 2) | Q(semester_no=F("level_no") * 2 - 1),
                 name="students_registration_level_matches_semester",
             ),
+            # A repeat registration is the repeater's, and only it carries that decision.
+            models.CheckConstraint(
+                condition=Q(kind="repeat", academic_decision="repeat")
+                | (~Q(kind="repeat") & ~Q(academic_decision="repeat")),
+                name="students_registration_repeat_is_a_repeater",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -347,6 +353,8 @@ class PromotionDecision(models.Model):
 
     class Method(models.TextChoices):
         WITHIN_YEAR = "within_year", "من الفصل الأول إلى الثاني في العام"
+        BETWEEN_YEARS = "between_years", "من العام إلى العام التالي"
+        REPEAT = "repeat", "إعادة المستوى في العام التالي"
 
     source = models.ForeignKey(
         TermRegistration,

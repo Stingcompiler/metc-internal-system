@@ -128,6 +128,17 @@ class World:
                 Term.objects.create(year=year, half=half)
         return year
 
+    def next_year(self) -> AcademicYear:
+        """The year after `year`, so last year's students have somewhere to move."""
+        self.year()
+        year, created = AcademicYear.objects.get_or_create(
+            start_year=2027, defaults={"opened_by": self.preparer}
+        )
+        if created:
+            for half in Term.Half:
+                Term.objects.create(year=year, half=half)
+        return year
+
     def first_term(self) -> Term:
         """The first term of a year whose registration fee is set, ready to register into."""
         year = self.year()
@@ -510,6 +521,12 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("year-promotion", "GET"): lambda w, a, c, _: c.get(_url("year-promotion", pk=w.year().pk)),
     ("year-promotion", "POST"): lambda w, a, c, _: c.post(_url("year-promotion", pk=w.year().pk)),
+    ("year-promotion-between", "GET"): lambda w, a, c, _: c.get(
+        _url("year-promotion-between", pk=w.next_year().pk)
+    ),
+    ("year-promotion-between", "POST"): lambda w, a, c, _: c.post(
+        _url("year-promotion-between", pk=w.next_year().pk), {"mode": "direct"}, format="json"
+    ),
     ("year-close", "GET"): lambda w, a, c, _: c.get(_url("year-close", pk=w.year().pk)),
     ("year-close", "POST"): lambda w, a, c, _: c.post(
         _url("year-close", pk=w.year().pk), {"reference": "محضر للاختبار"}, format="json"
