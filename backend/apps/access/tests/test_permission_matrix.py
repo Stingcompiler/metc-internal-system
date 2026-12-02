@@ -26,7 +26,15 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
-from apps.college.models import AcademicYear, Department, Program, ProgramTariff, Term
+from apps.college.models import (
+    AcademicYear,
+    Department,
+    FeeRate,
+    FeeType,
+    Program,
+    ProgramTariff,
+    Term,
+)
 from apps.identity import mfa
 from apps.identity.models import User
 from apps.students.models import Enrollment, PriorCertificateType
@@ -109,6 +117,19 @@ class World:
             for half in Term.Half:
                 Term.objects.create(year=year, half=half)
         return year
+
+    def first_term(self) -> Term:
+        """The first term of a year whose registration fee is set, ready to register into."""
+        year = self.year()
+        for currency in ("SDG", "USD"):
+            FeeRate.objects.get_or_create(
+                fee_type=FeeType.REGISTRATION,
+                year=year,
+                currency_id=currency,
+                effective_from="2026-01-01",
+                defaults={"amount": "100.00", "set_by": self.preparer},
+            )
+        return year.terms.get(half=Term.Half.FIRST)
 
     def priced_program(self) -> Program:
         program, year = self.program(), self.year()
@@ -322,6 +343,14 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("enrollment-docs-status", pk=w.enrollment().pk),
         {"complete": False, "note": "أصل الشهادة"},
         format="json",
+    ),
+    ("enrollment-registrations", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-registrations", pk=w.enrollment().pk),
+        {"term_id": w.first_term().pk, "semester_no": 1},
+        format="json",
+    ),
+    ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
+        _url("enrollment-statement", pk=w.enrollment().pk)
     ),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
@@ -594,12 +623,20 @@ def test_student_files_are_listed_and_reached_within_the_callers_departments(
 
     listed = sorted(row["id"] for row in _rows(client.get(_url("students"))))
     reached = {
-        enrollment.pk: client.get(_url("student", pk=enrollment.student_id)).status_code
+        (route, enrollment.pk): client.get(_url(route, pk=pk)).status_code
         for enrollment in (inside, outside)
+        for route, pk in (
+            ("student", enrollment.student_id),
+            ("enrollment-statement", enrollment.pk),
+        )
     }
 
     assert listed == expected
-    assert reached == {inside.pk: 200, outside.pk: 404 if own_only else 200}
+    assert reached == {
+        (route, enrollment.pk): 404 if own_only and enrollment is outside else 200
+        for enrollment in (inside, outside)
+        for route in ("student", "enrollment-statement")
+    }
 
 
 @pytest.mark.django_db
@@ -618,7 +655,15 @@ def test_a_registrar_cannot_change_a_file_outside_own_departments(world: World) 
         format="json",
     )
 
+    registration = client.post(
+        _url("enrollment-registrations", pk=outside.pk),
+        {"term_id": world.first_term().pk, "semester_no": 1},
+        format="json",
+    )
+
     outside.refresh_from_db()
     assert (contact.status_code, contact.json()["code"]) == (409, "STUDENT_NOT_FOUND")
     assert (documents.status_code, documents.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
+    assert (registration.status_code, registration.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
     assert (outside.student.phone, outside.docs_status) == ("0912345678", "complete")
+    assert not outside.registrations.exists()

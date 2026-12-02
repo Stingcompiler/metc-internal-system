@@ -1,0 +1,192 @@
+"""Commands and readings on what students owe.
+
+A registration and the charges it raises are written in one transaction: the
+registration by the students module, the charges here. Neither creates a
+financial document, so the command takes no attempt key: sent twice, it is
+refused as a clean conflict that names the registration already there.
+"""
+
+from dataclasses import dataclass
+from decimal import ROUND_DOWN, Decimal
+
+from django.db import transaction
+
+from apps.audit.services import record
+from apps.college import services as college
+from apps.college.models import FeeType, Term
+from apps.fees.models import Charge
+from apps.identity.models import User
+from apps.kernel.errors import InvalidState
+from apps.students import services as students
+from apps.students.models import Enrollment, TermRegistration
+
+_CENT = Decimal("0.01")
+ZERO = Decimal("0.00")
+
+# Within a term the registration share is settled before tuition, and listed first.
+_ORDER: tuple[str, ...] = (FeeType.REGISTRATION.value, FeeType.TUITION.value)
+
+
+def term_shares(annual: Decimal) -> tuple[Decimal, Decimal]:
+    """An annual amount over the two terms. An odd cent falls on the second term."""
+    first = (annual / 2).quantize(_CENT, rounding=ROUND_DOWN)
+    return first, annual - first
+
+
+def _raise_charges(actor: User, enrollment: Enrollment, term: Term) -> list[Charge]:
+    """Raise the registration and tuition shares the registration makes due.
+
+    Registering for the first term raises the second term's shares as well, so
+    the year can be paid in advance; that does not register the student in it.
+    A share raised earlier is left as it is.
+    """
+    year = term.year
+    fee = college.registration_fee(year).get(enrollment.currency_id)
+    if fee is None:
+        raise InvalidState(
+            "REGISTRATION_FEE_NOT_SET",
+            f"لم يُحدَّد رسم التسجيل للعام {year.name} بعملة {enrollment.currency_id}.",
+            year_id=year.pk,
+        )
+    registration_shares = term_shares(fee)
+    tuition_shares = term_shares(enrollment.tuition_annual_net)
+    terms = [term]
+    if term.half == Term.Half.FIRST:
+        terms = list(Term.objects.filter(year=year).order_by("half"))
+    held = set(
+        Charge.objects.filter(
+            enrollment=enrollment, term__in=terms, fee_type__in=_ORDER
+        ).values_list("term_id", "fee_type")
+    )
+    raised: list[Charge] = []
+    for due in terms:
+        amounts = {
+            FeeType.REGISTRATION.value: registration_shares[due.half - 1],
+            FeeType.TUITION.value: tuition_shares[due.half - 1],
+        }
+        for fee_type in _ORDER:
+            amount = amounts[fee_type]
+            if amount <= 0 or (due.pk, fee_type) in held:
+                continue
+            raised.append(
+                Charge.objects.create(
+                    enrollment=enrollment,
+                    term=due,
+                    fee_type=fee_type,
+                    currency_id=enrollment.currency_id,
+                    original=amount,
+                    net=amount,
+                    created_by=actor,
+                )
+            )
+    if raised:
+        student = enrollment.student
+        record(
+            actor=actor,
+            action="fees.charges.raise",
+            summary=(
+                f"أنشأ مستحقات الطالب {student.name_ar} ({student.system_no}) للعام {year.name}"
+            ),
+            target=enrollment,
+            data={
+                "currency": enrollment.currency_id,
+                "charges": [
+                    {
+                        "charge_id": charge.pk,
+                        "term_id": charge.term_id,
+                        "fee_type": charge.fee_type,
+                        "amount": str(charge.net),
+                    }
+                    for charge in raised
+                ],
+            },
+        )
+    return raised
+
+
+@transaction.atomic
+def register_for_term(
+    *, actor: User, enrollment_id: int, term_id: int, semester_no: int
+) -> TermRegistration:
+    """Register a student for a term and raise what the term makes due."""
+    registration = students.open_registration(
+        actor=actor, enrollment_id=enrollment_id, term_id=term_id, semester_no=semester_no
+    )
+    _raise_charges(actor, registration.enrollment, registration.term)
+    return registration
+
+
+# Reading.
+
+
+@dataclass(frozen=True)
+class TermStatement:
+    term: Term
+    registration: TermRegistration | None
+    charges: list[Charge]
+
+    @property
+    def net(self) -> Decimal:
+        return sum((charge.net for charge in self.charges), ZERO)
+
+    @property
+    def paid(self) -> Decimal:
+        return sum((charge.paid for charge in self.charges), ZERO)
+
+    @property
+    def remaining(self) -> Decimal:
+        return self.net - self.paid
+
+
+@dataclass(frozen=True)
+class Statement:
+    enrollment: Enrollment
+    terms: list[TermStatement]
+
+    @property
+    def currency(self) -> str:
+        return self.enrollment.currency_id
+
+    @property
+    def net(self) -> Decimal:
+        return sum((term.net for term in self.terms), ZERO)
+
+    @property
+    def paid(self) -> Decimal:
+        return sum((term.paid for term in self.terms), ZERO)
+
+    @property
+    def remaining(self) -> Decimal:
+        return self.net - self.paid
+
+
+def statement(user: User, enrollment_id: int) -> Statement:
+    """What an enrollment owes, term by term. Raises Enrollment.DoesNotExist outside the scope."""
+    enrollment = students.enrollments_for(user).select_related("student").get(pk=enrollment_id)
+    registrations = {
+        row.term_id: row
+        for row in TermRegistration.objects.filter(enrollment=enrollment).select_related(
+            "term__year"
+        )
+    }
+    by_term: dict[int, list[Charge]] = {}
+    for charge in Charge.objects.filter(enrollment=enrollment).select_related("term__year"):
+        by_term.setdefault(charge.term_id, []).append(charge)
+    terms = {row.term_id: row.term for row in registrations.values()}
+    terms.update({rows[0].term_id: rows[0].term for rows in by_term.values()})
+
+    def position(charge: Charge) -> tuple[int, int]:
+        rank = _ORDER.index(charge.fee_type) if charge.fee_type in _ORDER else len(_ORDER)
+        return rank, charge.pk
+
+    return Statement(
+        enrollment=enrollment,
+        terms=[
+            TermStatement(
+                term=term,
+                registration=registrations.get(term.pk),
+                charges=sorted(by_term.get(term.pk, []), key=position),
+            )
+            for term in sorted(terms.values(), key=lambda t: (t.year.start_year, t.half))
+        ],
+    )

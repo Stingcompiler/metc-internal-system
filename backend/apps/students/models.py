@@ -17,6 +17,7 @@ from apps.college.models import CHARGING_CURRENCIES
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 
 FIRST_LEVEL, LAST_LEVEL = 1, 5
+FIRST_SEMESTER, LAST_SEMESTER = 1, 10
 
 
 class PriorCertificateType(models.Model):
@@ -259,3 +260,78 @@ class Enrollment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.student} · {self.program}"
+
+
+class TermRegistration(models.Model):
+    """A student studying one term: which semester of the program, and how it stands.
+
+    Three things are kept apart here and never folded into one field: the kind
+    of registration, the academic decision, and how far the term is paid.
+    """
+
+    class Kind(models.TextChoices):
+        REGULAR = "regular", "عادي"
+        REPEAT = "repeat", "إعادة"
+        HISTORICAL = "historical", "تاريخي"
+
+    class Academic(models.TextChoices):
+        PENDING_REVIEW = "pending_review", "بانتظار المراجعة الأكاديمية"
+        APPROVED = "approved", "معتمد"
+        REPEAT = "repeat", "معيد"
+        SUSPENDED = "suspended_academic", "معلَّق أكاديمياً"
+
+    class Payment(models.TextChoices):
+        UNREGISTERED = "unregistered", "غير مسجل"
+        REGISTERED = "registered", "مسجل"
+        FULLY_REGISTERED = "fully_registered", "تم التسجيل"
+
+    enrollment = models.ForeignKey(
+        Enrollment, verbose_name="الالتحاق", on_delete=models.PROTECT, related_name="registrations"
+    )
+    term = models.ForeignKey(
+        "college.Term", verbose_name="الفصل", on_delete=models.PROTECT, related_name="+"
+    )
+    level_no = models.PositiveSmallIntegerField("المستوى")
+    semester_no = models.PositiveSmallIntegerField(
+        "الفصل الدراسي في البرنامج", help_text="من ١ إلى ١٠. الفردي في الفصل الأول من العام."
+    )
+    kind = models.CharField("نوع القيد", max_length=12, choices=Kind.choices, default=Kind.REGULAR)
+    academic_decision = models.CharField(
+        "القرار الأكاديمي", max_length=20, choices=Academic.choices, default=Academic.APPROVED
+    )
+    payment_status = models.CharField(
+        "سداد الفصل",
+        max_length=20,
+        choices=Payment.choices,
+        default=Payment.UNREGISTERED,
+        help_text="مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="قيّده",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField("وقت القيد", default=timezone.now)
+
+    class Meta:
+        verbose_name = "قيد فصلي"
+        verbose_name_plural = "القيود الفصلية"
+        ordering: ClassVar = ["term__year__start_year", "term__half", "id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["enrollment", "term"], name="students_registration_one_per_term"
+            ),
+            models.CheckConstraint(
+                condition=Q(semester_no__gte=FIRST_SEMESTER) & Q(semester_no__lte=LAST_SEMESTER),
+                name="students_registration_semester_in_range",
+            ),
+            # Two semesters to a level: semesters 5 and 6 are level 3.
+            models.CheckConstraint(
+                condition=Q(semester_no=F("level_no") * 2) | Q(semester_no=F("level_no") * 2 - 1),
+                name="students_registration_level_matches_semester",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.enrollment} · {self.term} · الفصل {self.semester_no}"

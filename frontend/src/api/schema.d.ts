@@ -398,6 +398,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/enrollments/{id}/statement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description An enrollment outside the caller's departments answers 404, as if it did not exist. */
+        get: operations["enrollments_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -610,6 +627,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollments_register_for_term"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/currencies/": {
         parameters: {
             query?: never;
@@ -631,6 +664,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description * `pending_review` - بانتظار المراجعة الأكاديمية
+         *     * `approved` - معتمد
+         *     * `repeat` - معيد
+         *     * `suspended_academic` - معلَّق أكاديمياً
+         * @enum {string}
+         */
+        AcademicDecisionEnum: "pending_review" | "approved" | "repeat" | "suspended_academic";
         Account: {
             readonly id: number;
             /**
@@ -738,6 +779,23 @@ export interface components {
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        Charge: {
+            readonly id: number;
+            /** نوع الرسم */
+            fee_type: components["schemas"]["FeeTypeEnum"];
+            readonly fee_label: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly original: string;
+            /** Format: decimal */
+            readonly discount: string;
+            /** Format: decimal */
+            readonly net: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** Format: decimal */
+            readonly remaining: string;
         };
         Contact: {
             phone: string;
@@ -878,6 +936,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * @description * `registration` - رسم التسجيل
+         *     * `tuition` - رسوم الدراسة
+         *     * `withdrawal` - رسم الانسحاب
+         *     * `exam` - رسوم الامتحانات
+         *     * `certificate` - رسم الشهادة
+         *     * `late_fine` - غرامة التأخير
+         * @enum {string}
+         */
+        FeeTypeEnum: "registration" | "tuition" | "withdrawal" | "exam" | "certificate" | "late_fine";
         GrantRequest: {
             readonly id: number;
             readonly target_user: components["schemas"]["UserBrief"];
@@ -962,6 +1030,13 @@ export interface components {
          * @enum {string}
          */
         IdDocumentKindEnum: "national_id" | "passport";
+        /**
+         * @description * `regular` - عادي
+         *     * `repeat` - إعادة
+         *     * `historical` - تاريخي
+         * @enum {string}
+         */
+        KindEnum: "regular" | "repeat" | "historical";
         Login: {
             /** Format: email */
             email: string;
@@ -1062,6 +1137,13 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["StudentBrief"][];
         };
+        /**
+         * @description * `unregistered` - غير مسجل
+         *     * `registered` - مسجل
+         *     * `fully_registered` - تم التسجيل
+         * @enum {string}
+         */
+        PaymentStatusEnum: "unregistered" | "registered" | "fully_registered";
         Program: {
             readonly id: number;
             readonly department: components["schemas"]["ProgramDepartment"];
@@ -1097,6 +1179,42 @@ export interface components {
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
             recovery_codes: string[];
+        };
+        Register: {
+            term_id: number;
+            /** @description الفصل الدراسي في البرنامج. */
+            semester_no: number;
+        };
+        Registration: {
+            readonly id: number;
+            /** المستوى */
+            level_no: number;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            semester_no: number;
+            /** نوع القيد */
+            kind?: components["schemas"]["KindEnum"];
+            readonly kind_label: string;
+            /** القرار الأكاديمي */
+            academic_decision?: components["schemas"]["AcademicDecisionEnum"];
+            readonly academic_decision_label: string;
+            /**
+             * سداد الفصل
+             * @description مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.
+             *
+             *     * `unregistered` - غير مسجل
+             *     * `registered` - مسجل
+             *     * `fully_registered` - تم التسجيل
+             */
+            payment_status?: components["schemas"]["PaymentStatusEnum"];
+            readonly payment_status_label: string;
+            /**
+             * وقت القيد
+             * Format: date-time
+             */
+            created_at?: string;
         };
         RegistrationFee: {
             /** @description قيمة بالجنيه وقيمة بالدولار. */
@@ -1170,6 +1288,37 @@ export interface components {
              * Format: date-time
              */
             last_login?: string | null;
+        };
+        Statement: {
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["StatementStudent"];
+            /** @description عملة كل مبلغ في هذا الكشف. */
+            readonly currency: string;
+            readonly terms: components["schemas"]["TermStatement"][];
+            /** Format: decimal */
+            readonly net: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** Format: decimal */
+            readonly remaining: string;
+        };
+        StatementStudent: {
+            readonly id: number;
+            /**
+             * رقم النظام
+             * @description رمز القسم ثم تسلسله، مثل IT-00001.
+             */
+            system_no: string;
+            /** الاسم بالعربية */
+            name_ar: string;
+        };
+        StatementTerm: {
+            readonly id: number;
+            readonly year_id: number;
+            readonly year_name: string;
+            /** الفصل */
+            half: components["schemas"]["HalfEnum"];
+            readonly half_label: string;
         };
         Student: {
             readonly id: number;
@@ -1284,6 +1433,18 @@ export interface components {
             actual_start: string | null;
             /** Format: date */
             cutoff_date: string | null;
+        };
+        TermStatement: {
+            readonly term: components["schemas"]["StatementTerm"];
+            /** @description فارغ لفصل له مستحقات ولا قيد دراسي فيه. */
+            readonly registration: components["schemas"]["Registration"] | null;
+            readonly charges: components["schemas"]["Charge"][];
+            /** Format: decimal */
+            readonly net: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** Format: decimal */
+            readonly remaining: string;
         };
         Theme: {
             /** وضع الواجهة */
@@ -2582,6 +2743,43 @@ export interface operations {
             };
         };
     };
+    enrollments_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statement"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -3255,6 +3453,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollments_register_for_term: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Register"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statement"];
                 };
             };
             400: {

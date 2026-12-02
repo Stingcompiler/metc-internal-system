@@ -22,15 +22,17 @@ from django.utils import timezone
 from apps.access import policy
 from apps.audit.numbering import next_number
 from apps.audit.services import record
-from apps.college.models import AcademicYear, Program, ProgramTariff
+from apps.college.models import AcademicYear, Program, ProgramTariff, Term
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.students.models import (
     FIRST_LEVEL,
+    FIRST_SEMESTER,
     LAST_LEVEL,
     Enrollment,
     PriorCertificateType,
     Student,
+    TermRegistration,
 )
 from apps.students.names import searchable, tidy
 
@@ -542,3 +544,116 @@ def set_docs_status(
             data={"before": before, "after": after},
         )
     return enrollment
+
+
+@transaction.atomic
+def open_registration(
+    *, actor: User, enrollment_id: int, term_id: int, semester_no: int
+) -> TermRegistration:
+    """Register an enrollment to study one term, as a given semester of its program.
+
+    This writes the registration only. The charges of the term belong to the
+    fees module, whose command calls this one inside the same transaction.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    term = Term.objects.filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    # Locks are taken in one order everywhere: the year, then the enrollment.
+    year = AcademicYear.objects.select_for_update().get(pk=term.year_id)
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل قيوداً جديدة.", status=year.status
+        )
+    try:
+        enrollment = (
+            _within(scope)
+            .select_for_update(of=("self",))
+            .select_related("student", "program", "study_start_year")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بقيد جديد.",
+            admin_status=enrollment.admin_status,
+        )
+    if year.start_year < enrollment.study_start_year.start_year:
+        raise InvalidState(
+            "TERM_BEFORE_STUDY_START",
+            f"الطالب بدأ دراسته في العام {enrollment.study_start_year.name}.",
+        )
+
+    last_semester = enrollment.program.last_semester_no
+    if not FIRST_SEMESTER <= semester_no <= last_semester:
+        raise InvalidInput(
+            "SEMESTER_OUT_OF_RANGE",
+            f"فصول هذا البرنامج من {FIRST_SEMESTER} إلى {last_semester}.",
+            last_semester_no=last_semester,
+        )
+    if (semester_no % 2 == 1) != (term.half == Term.Half.FIRST):
+        raise InvalidInput(
+            "SEMESTER_TERM_MISMATCH",
+            "الفصول الفردية تُدرس في الفصل الأول من العام، والزوجية في الثاني.",
+        )
+
+    registered = list(
+        TermRegistration.objects.filter(enrollment=enrollment).select_related("term__year")
+    )
+    twin = next((row for row in registered if row.term_id == term.pk), None)
+    if twin is not None:
+        raise Conflict(
+            "REGISTRATION_EXISTS",
+            f"الطالب مقيَّد في هذا الفصل من قبل، في الفصل الدراسي {twin.semester_no}.",
+            registration_id=twin.pk,
+            semester_no=twin.semester_no,
+        )
+    if registered:
+        latest = max(registered, key=lambda row: row.semester_no)
+        follows = (year.start_year, term.half) > (latest.term.year.start_year, latest.term.half)
+        if semester_no != latest.semester_no + 1 or not follows:
+            raise InvalidState(
+                "SEMESTER_NOT_NEXT",
+                f"آخر قيد للطالب في الفصل الدراسي {latest.semester_no}، "
+                f"فالقيد التالي للفصل {latest.semester_no + 1} في فصل لاحق. "
+                "الإعادة وتصحيح القيد يأتيان بقرار موثّق.",
+                latest_semester_no=latest.semester_no,
+            )
+    else:
+        entry = enrollment.entry_level_no
+        if semester_no not in (entry * 2 - 1, entry * 2):
+            raise InvalidInput(
+                "SEMESTER_OUTSIDE_ENTRY_LEVEL",
+                f"الطالب دخل البرنامج في المستوى {entry}، "
+                f"فأول قيد له في الفصل الدراسي {entry * 2 - 1} أو {entry * 2}.",
+                entry_level_no=entry,
+            )
+
+    registration = TermRegistration.objects.create(
+        enrollment=enrollment,
+        term=term,
+        level_no=(semester_no + 1) // 2,
+        semester_no=semester_no,
+        created_by=actor,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.registration.open",
+        summary=(
+            f"قيّد الطالب {student.name_ar} ({student.system_no}) في الفصل الدراسي "
+            f"{semester_no}، {term.get_half_display()} من العام {year.name}"
+        ),
+        target=registration,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "year": year.name,
+            "half": term.half,
+            "level_no": registration.level_no,
+            "semester_no": semester_no,
+        },
+    )
+    return registration
