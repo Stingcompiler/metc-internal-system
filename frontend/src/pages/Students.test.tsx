@@ -1,0 +1,895 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { UserEvent } from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { t } from "../i18n";
+import { listPath, renderApp, serveList, serverFor } from "../test/app";
+import { apiError, json } from "../test/server";
+import type { FakeServer } from "../test/server";
+
+const REGISTRAR = ["students.read", "students.write"];
+const FINANCE = ["students.read"];
+const IT = { id: 1, code: "IT", name: "تقانة المعلومات" };
+const BA = { id: 2, code: "BA", name: "إدارة الأعمال" };
+
+const YEAR = {
+  id: 5,
+  start_year: 2026,
+  name: "2026-2027",
+  status: "open",
+  status_label: "مفتوح",
+  opened_at: "2026-08-01T08:00:00Z",
+  terms: [],
+  registration_fee: [],
+};
+const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
+const COHORT = { id: 5, start_year: 2026, name: "2026-2027", status: "open" };
+const PROGRAM = {
+  id: 7,
+  department: IT,
+  name: "علوم الحاسوب",
+  degree_level: "bachelor",
+  degree_label: "بكالوريوس",
+  last_semester_no: 8,
+  is_active: true,
+};
+const RETIRED = { ...PROGRAM, id: 8, name: "برنامج موقوف", is_active: false };
+const SUDANESE = { id: 1, code: "sudanese", name: "شهادة سودانية", currency: "SDG" };
+const FOREIGN = { id: 2, code: "foreign", name: "شهادة غير سودانية", currency: "USD" };
+const TARIFFS = [
+  { id: 1, cohort_year: COHORT, currency: "SDG", annual_amount: "600000.00" },
+  { id: 2, cohort_year: COHORT, currency: "USD", annual_amount: "600.50" },
+];
+
+const ENROLLMENT = {
+  id: 9,
+  program: PROGRAM,
+  admission_year: COHORT,
+  study_start_year: COHORT,
+  admission_path: "regular",
+  admission_path_label: "قبول جديد",
+  prior_qualification: "",
+  entry_level_no: 1,
+  entry_decision_reference: "",
+  currency: "SDG",
+  tuition_annual_base: "600000.00",
+  entry_discount: "0.00",
+  tuition_annual_net: "600000.00",
+  docs_status: "complete",
+  docs_status_label: "مستندات القبول مكتملة",
+  docs_note: "",
+  admin_status: "active",
+  admin_status_label: "نشط",
+  created_at: "2026-09-02T08:00:00Z",
+};
+const STUDENT = {
+  id: 3,
+  system_no: "IT-00001",
+  university_no: "",
+  name_ar: "منى أحمد علي",
+  name_en: "Mona Ahmed Ali",
+  birth_date: "2007-03-15",
+  nationality: "سودانية",
+  id_document_kind: "national_id",
+  id_document_kind_label: "الرقم الوطني",
+  id_document_no: "A1234567",
+  phone: "0912345678",
+  email: "",
+  guardian_name: "أحمد علي",
+  guardian_phone: "0912000000",
+  guardian_address: "",
+  guardian_occupation: "",
+  prior_certificate_type: SUDANESE,
+  prior_certificate_date: "2025-07-01",
+  enrollments: [ENROLLMENT],
+  created_at: "2026-09-02T08:00:00Z",
+};
+const BRIEF = {
+  id: 3,
+  system_no: "IT-00001",
+  university_no: "",
+  name_ar: "منى أحمد علي",
+  name_en: "Mona Ahmed Ali",
+  enrollments: [
+    {
+      id: 9,
+      program_name: "علوم الحاسوب",
+      department_code: "IT",
+      admission_year_name: "2026-2027",
+      currency: "SDG",
+      docs_status: "complete",
+      admin_status: "active",
+    },
+  ],
+};
+
+function charge(id: number, fee: [string, string], net: string, paid: string, left: string) {
+  return {
+    id,
+    fee_type: fee[0],
+    fee_label: fee[1],
+    currency: "SDG",
+    original: net,
+    discount: "0.00",
+    net,
+    paid,
+    remaining: left,
+  };
+}
+const REGISTRATION_FEE: [string, string] = ["registration", "رسم التسجيل"];
+const TUITION: [string, string] = ["tuition", "الرسوم الدراسية"];
+const TERM_1 = { id: 11, year_id: 5, year_name: "2026-2027", half: 1, half_label: "الفصل الأول" };
+const TERM_2 = { id: 12, year_id: 5, year_name: "2026-2027", half: 2, half_label: "الفصل الثاني" };
+const STATEMENT = {
+  enrollment_id: 9,
+  student: { id: 3, system_no: "IT-00001", name_ar: "منى أحمد علي" },
+  currency: "SDG",
+  terms: [
+    {
+      term: TERM_1,
+      registration: {
+        id: 21,
+        level_no: 2,
+        semester_no: 3,
+        kind: "regular",
+        kind_label: "عادي",
+        academic_decision: "approved",
+        academic_decision_label: "معتمد",
+        payment_status: "registered",
+        payment_status_label: "مسجل",
+        created_at: "2026-09-03T08:00:00Z",
+      },
+      charges: [
+        charge(31, REGISTRATION_FEE, "50000.00", "50000.00", "0.00"),
+        charge(32, TUITION, "300000.00", "100000.00", "200000.00"),
+      ],
+      net: "350000.00",
+      paid: "150000.00",
+      remaining: "200000.00",
+    },
+    {
+      term: TERM_2,
+      registration: null,
+      charges: [
+        charge(33, REGISTRATION_FEE, "50000.00", "0.00", "50000.00"),
+        charge(34, TUITION, "300000.00", "0.00", "300000.00"),
+      ],
+      net: "350000.00",
+      paid: "0.00",
+      remaining: "350000.00",
+    },
+  ],
+  net: "700000.00",
+  paid: "150000.00",
+  remaining: "550000.00",
+};
+const NOTHING_OWED = { ...STATEMENT, terms: [], net: "0.00", paid: "0.00", remaining: "0.00" };
+
+function query(filters: Record<string, string>): string {
+  return new URLSearchParams(filters).toString();
+}
+
+/** A fact as the file shows it: the value that sits under this name. */
+function fact(area: HTMLElement, label: string): HTMLElement {
+  const value = within(area).getByText(label).nextElementSibling;
+  expect(value).not.toBeNull();
+  return value as HTMLElement;
+}
+
+describe("who reaches the student files", () => {
+  it("offers them in the navigation to whoever may read them", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    renderApp("/students");
+
+    const nav = await screen.findByRole("navigation", { name: t("nav.label") });
+    await waitFor(() =>
+      expect(within(nav).getByRole("link", { name: t("nav.students") })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
+    );
+  });
+
+  it.each(["/students", "/students/new", "/students/3"])(
+    "sends anyone else home from %s",
+    async (route) => {
+      serverFor(["accounts.browse"]);
+      renderApp(route);
+
+      expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: t("nav.students") })).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps admission for those who may write: a reader is neither offered nor let in", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    const { unmount } = renderApp("/students");
+
+    expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("students.new") })).not.toBeInTheDocument();
+    unmount();
+
+    renderApp("/students/new");
+    expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+  });
+
+  it("offers admission to a registrar", async () => {
+    const server = serverFor(REGISTRAR);
+    serveList(server, "/students/", []);
+    renderApp("/students");
+
+    expect(await screen.findByRole("link", { name: t("students.new") })).toHaveAttribute(
+      "href",
+      "/students/new",
+    );
+  });
+});
+
+describe("students list", () => {
+  it("lists each file with its number, program, cohort and what stands out about it", async () => {
+    const server = serverFor(FINANCE);
+    const late = {
+      ...BRIEF,
+      id: 4,
+      system_no: "IT-00002",
+      name_ar: "خالد عمر",
+      enrollments: [{ ...BRIEF.enrollments[0], id: 10, docs_status: "pending", admin_status: "frozen" }],
+    };
+    serveList(server, "/students/", [BRIEF, late]);
+    renderApp("/students");
+
+    const list = await screen.findByRole("list", { name: t("students.list") });
+    const [first, second] = await within(list).findAllByRole("listitem");
+    expect(within(first!).getByRole("link")).toHaveAttribute("href", "/students/3");
+    expect(first).toHaveTextContent("منى أحمد علي");
+    expect(first).toHaveTextContent("IT-00001");
+    expect(first).toHaveTextContent("علوم الحاسوب · 2026-2027");
+    // A complete, active enrollment carries no badge.
+    expect(within(first!).queryByText(t("admission.docsPending"))).not.toBeInTheDocument();
+    expect(within(first!).queryByText(t("enrollment.frozen"))).not.toBeInTheDocument();
+
+    expect(within(second!).getByText(t("admission.docsPending"))).toHaveAttribute(
+      "data-tone",
+      "warning",
+    );
+    expect(within(second!).getByText(t("enrollment.frozen"))).toHaveAttribute("data-tone", "neutral");
+    expect(screen.getByText(`${t("students.count")}: ٢`)).toBeInTheDocument();
+  });
+
+  it("shows a financial suspension as a danger", async () => {
+    const server = serverFor(FINANCE);
+    const suspended = {
+      ...BRIEF,
+      enrollments: [{ ...BRIEF.enrollments[0], admin_status: "financially_suspended" }],
+    };
+    serveList(server, "/students/", [suspended]);
+    renderApp("/students");
+
+    expect(await screen.findByText(t("enrollment.financially_suspended"))).toHaveAttribute(
+      "data-tone",
+      "danger",
+    );
+  });
+
+  it("searches on the server when asked, not on every key", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    serveList(server, "/students/", [], query({ q: "خالد" }));
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await screen.findByText("منى أحمد علي");
+    await user.type(screen.getByRole("searchbox", { name: t("students.search") }), "  خالد ");
+    expect(server.calls.filter((call) => call.path.includes("q="))).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: t("common.search") }));
+
+    expect(await screen.findByText(t("students.noMatch"))).toBeInTheDocument();
+    expect(screen.queryByText("منى أحمد علي")).not.toBeInTheDocument();
+    expect(server.callsTo("GET", listPath("/students/", query({ q: "خالد" })))).toHaveLength(1);
+  });
+
+  it("tells an empty directory from a search that found nothing", async () => {
+    const server = serverFor(REGISTRAR);
+    serveList(server, "/students/", []);
+    renderApp("/students");
+
+    expect(await screen.findByText(t("students.none"))).toBeInTheDocument();
+    expect(screen.queryByText(t("students.noMatch"))).not.toBeInTheDocument();
+  });
+
+  it("narrows by department only for someone who sees more than one", async () => {
+    const server = serverFor(FINANCE);
+    server.on("GET", "/college/departments/", () => json([IT, BA]));
+    serveList(server, "/students/", [BRIEF]);
+    serveList(server, "/students/", [], query({ department: "2" }));
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await user.selectOptions(await screen.findByLabelText(t("programs.department")), BA.name);
+
+    expect(await screen.findByText(t("students.noMatch"))).toBeInTheDocument();
+  });
+
+  it("shows no department choice to a registrar of one department", async () => {
+    const server = serverFor(REGISTRAR);
+    server.on("GET", "/college/departments/", () => json([IT]));
+    serveList(server, "/students/", [BRIEF]);
+    renderApp("/students");
+
+    await screen.findByText("منى أحمد علي");
+    expect(screen.queryByLabelText(t("programs.department"))).not.toBeInTheDocument();
+  });
+
+  it("reaches the files beyond the first page", async () => {
+    const server = serverFor(FINANCE);
+    const many = Array.from({ length: 51 }, (_, index) => ({
+      ...BRIEF,
+      id: 100 + index,
+      name_ar: `طالب ${index + 1}`,
+    }));
+    serveList(server, "/students/", many);
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await screen.findByText("طالب 1");
+    await user.click(screen.getByRole("button", { name: t("pager.next") }));
+
+    expect(await screen.findByText("طالب 51")).toBeInTheDocument();
+  });
+});
+
+describe("student file", () => {
+  function file(student: unknown = STUDENT, statement: unknown = STATEMENT): FakeServer {
+    const server = serverFor(FINANCE);
+    server.on("GET", "/students/3/", () => json(student));
+    server.on("GET", "/fees/enrollments/9/statement/", () => json(statement));
+    return server;
+  }
+
+  it("shows who the student is and how to reach them", async () => {
+    file();
+    renderApp("/students/3");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "منى أحمد علي" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("IT-00001")).toBeInTheDocument();
+    const identity = screen.getByRole("region", { name: t("student.identity") });
+    expect(fact(identity, t("student.nameEn"))).toHaveTextContent("Mona Ahmed Ali");
+    expect(fact(identity, t("student.birthDate"))).toHaveTextContent("١٥ مارس ٢٠٠٧");
+    expect(fact(identity, "الرقم الوطني")).toHaveTextContent("A1234567");
+    expect(fact(identity, t("student.certificateType"))).toHaveTextContent("شهادة سودانية");
+    expect(fact(identity, t("student.certificateDate"))).toHaveTextContent("١ يوليو ٢٠٢٥");
+    // What the file does not hold is said, not left blank.
+    expect(fact(identity, t("student.universityNo"))).toHaveTextContent(t("student.notRecorded"));
+
+    const contact = screen.getByRole("region", { name: t("student.contact") });
+    expect(fact(contact, t("student.phone"))).toHaveTextContent("0912345678");
+    expect(fact(contact, t("student.guardianName"))).toHaveTextContent("أحمد علي");
+    expect(fact(contact, t("student.guardianPhone"))).toHaveTextContent("0912000000");
+    expect(fact(contact, t("student.email"))).toHaveTextContent(t("student.notRecorded"));
+    expect(fact(contact, t("student.guardianAddress"))).toHaveTextContent(t("student.notRecorded"));
+    // The word about a fresh admission belongs to the moment after it, not to every visit.
+    expect(screen.queryByText(t("student.admitted"))).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t("common.back") })).toHaveAttribute("href", "/students");
+  });
+
+  it("shows what the admission fixed: program, cohort, path and tuition in its currency", async () => {
+    file();
+    renderApp("/students/3");
+
+    const enrollment = await screen.findByRole("region", {
+      name: `${t("enrollment.title")}: علوم الحاسوب`,
+    });
+    expect(fact(enrollment, t("programs.department"))).toHaveTextContent("تقانة المعلومات");
+    expect(fact(enrollment, t("enrollment.admissionYear"))).toHaveTextContent("2026-2027");
+    expect(fact(enrollment, t("enrollment.path"))).toHaveTextContent("قبول جديد");
+    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("١");
+    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("٦٠٠٬٠٠٠ ج.س");
+    expect(fact(enrollment, t("enrollment.docs"))).toHaveTextContent(t("enrollment.docsComplete"));
+    // A new admission has no decision behind it and no discount, so neither is shown.
+    expect(within(enrollment).queryByText(t("enrollment.decisionReference"))).toBeNull();
+    expect(within(enrollment).queryByText(t("enrollment.discount"))).toBeNull();
+    expect(within(enrollment).queryByText(t("admission.docsPending"))).toBeNull();
+  });
+
+  it("shows the decision behind a transfer, a discount, and what the documents lack", async () => {
+    const transferred = {
+      ...ENROLLMENT,
+      admission_path: "transfer",
+      admission_path_label: "تحويل",
+      prior_qualification: "سنتان في كلية أخرى",
+      entry_level_no: 3,
+      entry_decision_reference: "قرار 12/2026",
+      currency: "USD",
+      tuition_annual_base: "600.00",
+      entry_discount: "60.00",
+      tuition_annual_net: "540.00",
+      docs_status: "pending",
+      docs_note: "أصل الشهادة",
+      admin_status: "financially_suspended",
+    };
+    file({ ...STUDENT, university_no: "U-77", email: "mona@example.com", enrollments: [transferred] });
+    renderApp("/students/3");
+
+    const enrollment = await screen.findByRole("region", {
+      name: `${t("enrollment.title")}: علوم الحاسوب`,
+    });
+    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("٣");
+    expect(fact(enrollment, t("enrollment.priorQualification"))).toHaveTextContent(
+      "سنتان في كلية أخرى",
+    );
+    expect(fact(enrollment, t("enrollment.decisionReference"))).toHaveTextContent("قرار 12/2026");
+    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("٦٠٠ دولار");
+    expect(fact(enrollment, t("enrollment.discount"))).toHaveTextContent("٦٠ دولار");
+    expect(fact(enrollment, t("enrollment.tuitionNet"))).toHaveTextContent("٥٤٠ دولار");
+    expect(fact(enrollment, t("enrollment.docs"))).toHaveTextContent(
+      `${t("enrollment.docsMissing")}: أصل الشهادة`,
+    );
+    expect(within(enrollment).getByText(t("admission.docsPending"))).toHaveAttribute(
+      "data-tone",
+      "warning",
+    );
+    expect(within(enrollment).getByText(t("enrollment.financially_suspended"))).toHaveAttribute(
+      "data-tone",
+      "danger",
+    );
+    const identity = screen.getByRole("region", { name: t("student.identity") });
+    expect(fact(identity, t("student.universityNo"))).toHaveTextContent("U-77");
+    expect(
+      fact(screen.getByRole("region", { name: t("student.contact") }), t("student.email")),
+    ).toHaveTextContent("mona@example.com");
+  });
+
+  it("shows what each term owes, what was paid and what is left", async () => {
+    file();
+    renderApp("/students/3");
+
+    const first = await screen.findByRole("region", { name: "الفصل الأول 2026-2027" });
+    expect(first).toHaveTextContent(`${t("statement.semester")} ٣ · ${t("enrollment.level")} ٢`);
+    expect(within(first).getByText(t("payment.registered"))).toHaveAttribute("data-tone", "info");
+    const [fee, tuition] = within(first).getAllByRole("listitem");
+    expect(fee).toHaveTextContent("رسم التسجيل");
+    expect(fact(fee!, t("statement.net"))).toHaveTextContent("٥٠٬٠٠٠ ج.س");
+    expect(fact(fee!, t("statement.paid"))).toHaveTextContent("٥٠٬٠٠٠ ج.س");
+    expect(fact(fee!, t("statement.remaining"))).toHaveTextContent("٠ ج.س");
+    expect(tuition).toHaveTextContent("الرسوم الدراسية");
+    expect(fact(tuition!, t("statement.net"))).toHaveTextContent("٣٠٠٬٠٠٠ ج.س");
+    expect(fact(tuition!, t("statement.paid"))).toHaveTextContent("١٠٠٬٠٠٠ ج.س");
+    expect(fact(tuition!, t("statement.remaining"))).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+    // No discount on these charges, so none is mentioned.
+    expect(within(first).queryByText(new RegExp(t("statement.discount")))).toBeNull();
+    const termTotal = within(first).getByText(t("statement.termTotal")).parentElement!;
+    expect(fact(termTotal, t("statement.net"))).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(fact(termTotal, t("statement.paid"))).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
+    expect(fact(termTotal, t("statement.remaining"))).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+
+    // The second term was charged with the first and has no registration of its own yet.
+    const second = screen.getByRole("region", { name: "الفصل الثاني 2026-2027" });
+    expect(within(second).getByText(t("statement.noRegistration"))).toBeInTheDocument();
+    expect(within(second).queryByText(t("payment.unregistered"))).toBeNull();
+
+    const total = screen.getByText(t("statement.total")).parentElement!;
+    expect(fact(total, t("statement.net"))).toHaveTextContent("٧٠٠٬٠٠٠ ج.س");
+    expect(fact(total, t("statement.paid"))).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
+    expect(fact(total, t("statement.remaining"))).toHaveTextContent("٥٥٠٬٠٠٠ ج.س");
+  });
+
+  it.each([
+    ["unregistered", "neutral"],
+    ["fully_registered", "success"],
+  ] as const)("words the term's payment state %s from the status guide", async (state, tone) => {
+    const [term] = STATEMENT.terms;
+    file(STUDENT, {
+      ...STATEMENT,
+      terms: [{ ...term, registration: { ...term!.registration, payment_status: state } }],
+    });
+    renderApp("/students/3");
+
+    expect(await screen.findByText(t(`payment.${state}`))).toHaveAttribute("data-tone", tone);
+  });
+
+  it("shows a charge's original amount and discount when it has one", async () => {
+    const [term] = STATEMENT.terms;
+    const discounted = {
+      ...charge(32, TUITION, "270000.00", "0.00", "270000.00"),
+      original: "300000.00",
+      discount: "30000.00",
+    };
+    file(STUDENT, { ...STATEMENT, terms: [{ ...term, charges: [discounted] }] });
+    renderApp("/students/3");
+
+    const first = await screen.findByRole("region", { name: "الفصل الأول 2026-2027" });
+    const [line] = within(first).getAllByRole("listitem");
+    expect(line).toHaveTextContent(`${t("statement.original")}: ٣٠٠٬٠٠٠ ج.س`);
+    expect(line).toHaveTextContent(`${t("statement.discount")}: ٣٠٬٠٠٠ ج.س`);
+    expect(fact(line!, t("statement.net"))).toHaveTextContent("٢٧٠٬٠٠٠ ج.س");
+  });
+
+  it("says a student not yet registered owes nothing", async () => {
+    file(STUDENT, NOTHING_OWED);
+    renderApp("/students/3");
+
+    expect(await screen.findByText(t("statement.empty"))).toBeInTheDocument();
+    expect(screen.queryByText(t("statement.total"))).not.toBeInTheDocument();
+  });
+
+  it("shows the statement's own failure without hiding the file", async () => {
+    const server = file();
+    server.on("GET", "/fees/enrollments/9/statement/", () =>
+      apiError(500, "ERROR", "تعذّر حساب الكشف."),
+    );
+    renderApp("/students/3");
+
+    expect(await screen.findByText("تعذّر حساب الكشف.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "منى أحمد علي" })).toBeInTheDocument();
+  });
+
+  it("says a file outside the reader's departments is not there, and leads back", async () => {
+    serverFor(FINANCE);
+    renderApp("/students/3");
+
+    expect(await screen.findByText(t("student.notFound"))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t("common.back") })).toHaveAttribute("href", "/students");
+  });
+
+  it("gives the server's own words for any other failure", async () => {
+    const server = serverFor(FINANCE);
+    server.on("GET", "/students/3/", () => apiError(500, "ERROR", "الخادم مشغول."));
+    renderApp("/students/3");
+
+    expect(await screen.findByText("الخادم مشغول.")).toBeInTheDocument();
+    expect(screen.queryByText(t("student.notFound"))).not.toBeInTheDocument();
+  });
+});
+
+describe("admitting a student", () => {
+  function desk(departments: unknown[] = [IT], years: unknown[] = [YEAR, CLOSED]): FakeServer {
+    const server = serverFor(REGISTRAR);
+    server.on("GET", "/college/departments/", () => json(departments));
+    server.on("GET", "/college/years/", () => json(years));
+    server.on("GET", "/students/certificate-types/", () => json([SUDANESE, FOREIGN]));
+    serveList(server, "/college/programs/", [PROGRAM, RETIRED], query({ department: "1" }));
+    serveList(server, "/college/programs/", [], query({ department: "2" }));
+    server.on("GET", "/college/programs/7/tariffs/", () => json(TARIFFS));
+    return server;
+  }
+
+  const SENT = {
+    program_id: 7,
+    admission_year_id: 5,
+    prior_certificate_type_id: 1,
+    prior_certificate_date: "2025-07-01",
+    admission_path: "regular",
+    prior_qualification: "",
+    entry_level_no: 1,
+    entry_decision_reference: "",
+    name_ar: "منى أحمد علي",
+    name_en: "Mona Ahmed Ali",
+    birth_date: "2007-03-15",
+    nationality: "سودانية",
+    id_document_kind: "national_id",
+    id_document_no: "A1234567",
+    university_no: "",
+    phone: "0912345678",
+    email: "",
+    guardian_name: "أحمد علي",
+    guardian_phone: "0912000000",
+    guardian_address: "",
+    guardian_occupation: "",
+    docs_complete: true,
+    docs_note: "",
+  };
+
+  /** Everything a new admission must say, typed as a registrar would. */
+  async function fill(user: UserEvent, certificate = SUDANESE.id) {
+    const program = await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+    await user.selectOptions(screen.getByLabelText(t("enrollment.program")), program);
+    await screen.findByRole("option", { name: /شهادة سودانية/ });
+    await user.selectOptions(screen.getByLabelText(t("student.certificateType")), String(certificate));
+    await user.type(screen.getByLabelText(t("student.certificateDate")), "2025-07-01");
+    await user.type(screen.getByLabelText(t("student.nameAr")), "منى أحمد علي");
+    await user.type(screen.getByLabelText(t("student.nameEn")), "Mona Ahmed Ali");
+    await user.type(screen.getByLabelText(t("student.birthDate")), "2007-03-15");
+    await user.type(screen.getByLabelText(t("student.nationality")), "سودانية");
+    await user.selectOptions(screen.getByLabelText(t("student.idKind")), "national_id");
+    await user.type(screen.getByLabelText(t("student.idNo")), "A1234567");
+    await user.type(screen.getByLabelText(t("student.phone")), "0912345678");
+    await user.type(screen.getByLabelText(t("student.guardianName")), "أحمد علي");
+    await user.type(screen.getByLabelText(t("student.guardianPhone")), "0912000000");
+  }
+
+  const submit = (user: UserEvent) =>
+    user.click(screen.getByRole("button", { name: t("admit.submit") }));
+
+  it("admits the student and opens the new file", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      return json(STUDENT, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await submit(user);
+
+    expect(await screen.findByText(t("student.admitted"))).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "منى أحمد علي" })).toBeInTheDocument();
+    const posts = server.callsTo("POST", "/students/");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toEqual(SENT);
+  });
+
+  it("sends once however many times the button is pressed while the answer is awaited", async () => {
+    const server = desk();
+    let answer: (response: Response) => void = () => undefined;
+    server.on("POST", "/students/", () => new Promise<Response>((resolve) => (answer = resolve)));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await submit(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: t("admit.submit") })).toBeDisabled());
+    await submit(user);
+
+    expect(server.callsTo("POST", "/students/")).toHaveLength(1);
+    answer(apiError(409, "X", "رُفض."));
+    expect(await screen.findByRole("alert")).toHaveTextContent("رُفض.");
+    expect(screen.getByRole("button", { name: t("admit.submit") })).toBeEnabled();
+  });
+
+  it("offers one department's active programs, and the one open year without asking", async () => {
+    desk();
+    renderApp("/students/new");
+
+    await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+    expect(screen.queryByRole("option", { name: /برنامج موقوف/ })).not.toBeInTheDocument();
+    // Each kind of certificate says which currency it fixes.
+    expect(await screen.findByRole("option", { name: "شهادة سودانية (ج.س)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "شهادة غير سودانية (دولار)" })).toBeInTheDocument();
+    // A registrar of one department is not asked which department.
+    expect(screen.queryByLabelText(t("programs.department"))).not.toBeInTheDocument();
+    const year = screen.getByLabelText(t("enrollment.admissionYear"));
+    await waitFor(() => expect(year).toHaveValue("5"));
+    // A closed year takes no new students and is not offered.
+    expect(within(year).queryByRole("option", { name: "2025-2026" })).not.toBeInTheDocument();
+  });
+
+  it("asks someone with several departments to choose one, then offers its programs", async () => {
+    const server = desk([IT, BA]);
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    const department = await screen.findByLabelText(t("programs.department"));
+    await screen.findByRole("option", { name: IT.name });
+    expect(screen.getByRole("option", { name: t("admit.chooseDepartmentFirst") })).toBeInTheDocument();
+    expect(server.calls.filter((call) => call.path.startsWith("/college/programs/"))).toHaveLength(0);
+    await submit(user);
+    expect(department).toHaveAttribute("aria-invalid", "true");
+
+    await user.selectOptions(department, IT.name);
+    const program = await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+    await user.selectOptions(screen.getByLabelText(t("enrollment.program")), program);
+    await submit(user);
+    expect(department).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText(t("enrollment.program"))).not.toHaveAttribute("aria-invalid");
+
+    // Another department has other programs: the choice made under the first one is dropped.
+    await user.selectOptions(department, BA.name);
+    await waitFor(() =>
+      expect(screen.queryByRole("option", { name: "علوم الحاسوب (بكالوريوس)" })).toBeNull(),
+    );
+    await submit(user);
+    expect(screen.getByLabelText(t("enrollment.program"))).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("asks for a year when more than one is open", async () => {
+    const server = desk([IT], [YEAR, { ...YEAR, id: 6, start_year: 2027, name: "2027-2028" }]);
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    expect(screen.getByLabelText(t("enrollment.admissionYear"))).toHaveValue("");
+    await submit(user);
+
+    expect(screen.getByLabelText(t("enrollment.admissionYear"))).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(server.callsTo("POST", "/students/")).toHaveLength(0);
+  });
+
+  it("warns when no year is open", async () => {
+    desk([IT], [CLOSED]);
+    renderApp("/students/new");
+
+    expect(await screen.findByText(t("admit.noOpenYear"))).toBeInTheDocument();
+  });
+
+  it("shows the tuition the admission will fix, in the certificate's currency", async () => {
+    desk();
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    expect(await screen.findByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent(
+      "٦٠٠٬٠٠٠ ج.س",
+    );
+
+    await user.selectOptions(screen.getByLabelText(t("student.certificateType")), String(FOREIGN.id));
+    expect(screen.getByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent("٦٠٠٫٥٠ دولار");
+    expect(screen.queryByText(t("admit.noTariff"))).not.toBeInTheDocument();
+  });
+
+  it("warns before sending when the program has no tariff for this cohort and currency", async () => {
+    const server = desk();
+    server.on("GET", "/college/programs/7/tariffs/", () =>
+      json([{ ...TARIFFS[0], cohort_year: { ...COHORT, id: 4 } }, TARIFFS[1]]),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+
+    expect(await screen.findByText(t("admit.noTariff"))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(t("admit.tuitionFixed")))).not.toBeInTheDocument();
+  });
+
+  it("names every missing field and sends nothing", async () => {
+    const server = desk();
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+    await submit(user);
+
+    expect(screen.getAllByText(t("field.required"))).toHaveLength(12);
+    expect(screen.getByText(t("form.fix"))).toBeInTheDocument();
+    expect(screen.getByLabelText(t("student.nameAr"))).toHaveAttribute("aria-invalid", "true");
+    // What the file may lack is not asked for.
+    for (const optional of ["student.universityNo", "student.email", "student.guardianAddress"] as const) {
+      expect(screen.getByLabelText(t(optional))).not.toHaveAttribute("aria-invalid");
+    }
+    expect(server.callsTo("POST", "/students/")).toHaveLength(0);
+  });
+
+  it("takes spaces for nothing typed", async () => {
+    const server = desk();
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await user.clear(screen.getByLabelText(t("student.guardianName")));
+    await user.type(screen.getByLabelText(t("student.guardianName")), "   ");
+    await submit(user);
+
+    expect(screen.getByLabelText(t("student.guardianName"))).toHaveAttribute("aria-invalid", "true");
+    expect(server.callsTo("POST", "/students/")).toHaveLength(0);
+  });
+
+  it("asks a transfer for its decision and sends the level it enters at", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => apiError(409, "X", "رُفض."));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    expect(screen.queryByLabelText(t("enrollment.entryLevel"))).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(t("enrollment.path")), "transfer");
+    await submit(user);
+    expect(screen.getAllByText(t("field.required"))).toHaveLength(2);
+    expect(server.callsTo("POST", "/students/")).toHaveLength(0);
+
+    await user.selectOptions(screen.getByLabelText(t("enrollment.entryLevel")), "3");
+    await user.type(screen.getByLabelText(t("enrollment.priorQualification")), "سنتان في كلية أخرى");
+    await user.type(screen.getByLabelText(t("enrollment.decisionReference")), "قرار 12/2026");
+    await submit(user);
+
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual({
+      ...SENT,
+      admission_path: "transfer",
+      entry_level_no: 3,
+      prior_qualification: "سنتان في كلية أخرى",
+      entry_decision_reference: "قرار 12/2026",
+    });
+
+    // Back to a new admission: what was typed for the transfer is not sent with it.
+    await user.selectOptions(screen.getByLabelText(t("enrollment.path")), "regular");
+    await submit(user);
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(2));
+    expect(server.callsTo("POST", "/students/")[1]?.body).toEqual(SENT);
+  });
+
+  it("records what the documents lack, and insists on it", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => apiError(409, "X", "رُفض."));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    expect(screen.queryByLabelText(t("admit.docsNote"))).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: t("enrollment.docsComplete") }));
+    await submit(user);
+    expect(screen.getByLabelText(t("admit.docsNote"))).toHaveAttribute("aria-invalid", "true");
+    expect(server.callsTo("POST", "/students/")).toHaveLength(0);
+
+    await user.type(screen.getByLabelText(t("admit.docsNote")), "أصل الشهادة");
+    await submit(user);
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual({
+      ...SENT,
+      docs_complete: false,
+      docs_note: "أصل الشهادة",
+    });
+
+    // Complete after all: the note typed before is not sent.
+    await user.click(screen.getByRole("checkbox", { name: t("enrollment.docsComplete") }));
+    await submit(user);
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(2));
+    expect(server.callsTo("POST", "/students/")[1]?.body).toEqual(SENT);
+  });
+
+  it("leads to the file that already holds this identity document", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () =>
+      json(
+        {
+          code: "STUDENT_EXISTS",
+          message: "رقم إثبات الهوية مسجَّل للطالب منى أحمد علي (IT-00001).",
+          field_errors: {},
+          current_state: { student_id: 3, system_no: "IT-00001" },
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await submit(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("مسجَّل للطالب منى أحمد علي");
+    expect(screen.getByRole("link", { name: t("admit.openExisting") })).toHaveAttribute(
+      "href",
+      "/students/3",
+    );
+  });
+
+  it("offers no way into a file the registrar may not open", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () =>
+      apiError(409, "STUDENT_EXISTS", "رقم إثبات الهوية مسجَّل لطالب في قسم آخر."),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await submit(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("في قسم آخر");
+    expect(screen.queryByRole("link", { name: t("admit.openExisting") })).not.toBeInTheDocument();
+  });
+
+  it("puts the server's word about a field under that field", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () =>
+      apiError(400, "INVALID_INPUT", "راجع الحقول.", { email: ["بريد غير صحيح."] }),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await user.type(screen.getByLabelText(t("student.email")), "mona@");
+    await submit(user);
+
+    expect(await screen.findByText("بريد غير صحيح.")).toBeInTheDocument();
+    expect(screen.getByLabelText(t("student.email"))).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});

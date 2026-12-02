@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import {
@@ -21,6 +21,7 @@ import { Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { useArrival } from "../ui/useArrival";
 
 /** Tariff rows arrive one per currency; the screen shows one line per cohort. */
 function byCohort(tariffs: Tariff[]): { cohort: Tariff["cohort_year"]; rows: Tariff[] }[] {
@@ -35,7 +36,7 @@ function byCohort(tariffs: Tariff[]): { cohort: Tariff["cohort_year"]; rows: Tar
 
 export function ProgramDetailPage() {
   const id = Number(useParams().id);
-  const created = Boolean((useLocation().state as { created?: boolean } | null)?.created);
+  const { created } = useArrival<"created">();
   const queryClient = useQueryClient();
   const [cohort, setCohort] = useState("");
   const [amounts, setAmounts] = useState<Record<Charging, string>>({ SDG: "", USD: "" });

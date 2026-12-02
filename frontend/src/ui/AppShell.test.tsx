@@ -1,0 +1,126 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { t } from "../i18n";
+import { renderApp, serverFor } from "../test/app";
+import { json } from "../test/server";
+
+// The chief registrar reaches six pages: one more than a phone's bar has places for.
+const CHIEF = [
+  "accounts.browse",
+  "grants.request",
+  "grants.decide",
+  "college.manage",
+  "students.read",
+  "students.write",
+];
+
+function bar() {
+  return screen.findByRole("navigation", { name: t("nav.label") });
+}
+
+describe("a bar with more pages than places", () => {
+  it("keeps four in the bar and moves the rest under «more»", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const nav = await bar();
+    const more = await within(nav).findByRole("button", { name: t("nav.more") });
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    // Daily work comes first; the side list of a wide screen shows all six in this order.
+    expect(names).toEqual(
+      (
+        ["nav.home", "nav.students", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const
+      ).map(t),
+    );
+    for (const kept of ["nav.home", "nav.students", "nav.college", "nav.accounts"] as const) {
+      expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
+    }
+    for (const moved of ["nav.grants", "nav.security"] as const) {
+      // Out of the phone's bar, back in the side list of a wide screen.
+      expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "wide:flex");
+    }
+    // The reverse for the button: on a wide screen there is nothing left to open.
+    expect(more).toHaveClass("wide:hidden");
+    expect(more).not.toHaveClass("hidden");
+  });
+
+  it("opens the rest from «more» and closes once one is chosen", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: t("nav.more") }));
+    const sheet = await screen.findByRole("dialog", { name: t("nav.more") });
+    expect(
+      within(sheet)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([t("nav.grants"), t("nav.security")]);
+
+    await user.click(within(sheet).getByRole("link", { name: t("nav.security") }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: t("mfa.title") })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each(["/security", "/grants/new"])("marks «more» when the open page is %s", async (route) => {
+    serverFor(CHIEF);
+    renderApp(route);
+
+    const more = await screen.findByRole("button", { name: t("nav.more") });
+    expect(more).toHaveClass("text-link", "font-bold");
+    expect(more).not.toHaveClass("text-muted");
+  });
+
+  it("leaves «more» unmarked on a page that sits in the bar", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const more = await screen.findByRole("button", { name: t("nav.more") });
+    expect(more).toHaveClass("text-muted");
+    expect(more).not.toHaveClass("text-link");
+  });
+
+  it("closes without going anywhere", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: t("nav.more") }));
+    const sheet = await screen.findByRole("dialog", { name: t("nav.more") });
+    await user.click(within(sheet).getByRole("button", { name: t("common.close") }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+  });
+});
+
+describe("a bar with a place for every page", () => {
+  it("shows five pages directly and no «more»", async () => {
+    // Everything but the student files: exactly five.
+    serverFor(CHIEF.filter((permission) => !permission.startsWith("students.")));
+    renderApp("/");
+
+    const nav = await bar();
+    await within(nav).findByRole("link", { name: t("nav.college") });
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
+    for (const link of within(nav).getAllByRole("link")) {
+      expect(link).not.toHaveClass("hidden");
+    }
+    expect(screen.queryByRole("button", { name: t("nav.more") })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing but the second-factor setup to someone who still owes it", async () => {
+    const server = serverFor(CHIEF, undefined, { mfa_required: true, mfa_enabled: false });
+    server.on("GET", "/auth/mfa/", () => json({ enabled: false }));
+    renderApp("/");
+
+    const nav = await bar();
+    await waitFor(() => expect(within(nav).queryAllByRole("link")).toHaveLength(0));
+    expect(screen.queryByRole("button", { name: t("nav.more") })).not.toBeInTheDocument();
+  });
+});

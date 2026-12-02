@@ -1,0 +1,59 @@
+import { useQuery } from "@tanstack/react-query";
+
+import type { StatusKey } from "../design/status";
+import { api } from "./client";
+import type { Schemas } from "./client";
+
+export type StudentBrief = Schemas["StudentBrief"];
+export type Student = Schemas["Student"];
+export type Enrollment = Schemas["Enrollment"];
+export type CertificateType = Schemas["CertificateType"];
+export type Statement = Schemas["Statement"];
+export type TermStatement = Schemas["TermStatement"];
+export type Charge = Schemas["Charge"];
+
+/** One file with the enrollments the reader may see. Commands answer with the same shape. */
+export function useStudent(id: number) {
+  return useQuery({
+    queryKey: ["students", "file", id],
+    queryFn: () => api<Student>(`/students/${id}/`),
+  });
+}
+
+/** What an enrollment owes, term by term, in its one currency. */
+export function useStatement(enrollmentId: number) {
+  return useQuery({
+    queryKey: ["students", "statement", enrollmentId],
+    queryFn: () => api<Statement>(`/fees/enrollments/${enrollmentId}/statement/`),
+  });
+}
+
+/** The kinds of prior certificate. The kind chosen at admission fixes the student's currency. */
+export function useCertificateTypes() {
+  return useQuery({
+    queryKey: ["certificate-types"],
+    queryFn: () => api<CertificateType[]>("/students/certificate-types/"),
+  });
+}
+
+type AdminStatus = NonNullable<Enrollment["admin_status"]>;
+
+const ADMIN_STATUS: Record<Exclude<AdminStatus, "active">, StatusKey> = {
+  frozen: "enrollment.frozen",
+  withdrawn: "enrollment.withdrawn",
+  graduated: "enrollment.graduated",
+  financially_suspended: "enrollment.financially_suspended",
+};
+
+/** The badge for an enrollment's administrative state. An active one carries none. */
+export function adminStatusKey(status: AdminStatus | undefined): StatusKey | null {
+  return status === undefined || status === "active" ? null : ADMIN_STATUS[status];
+}
+
+type PaymentStatus = NonNullable<Schemas["Registration"]["payment_status"]>;
+
+export const PAYMENT_STATUS: Record<PaymentStatus, StatusKey> = {
+  unregistered: "payment.unregistered",
+  registered: "payment.registered",
+  fully_registered: "payment.fully_registered",
+};

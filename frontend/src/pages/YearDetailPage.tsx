@@ -1,4 +1,4 @@
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { useYears } from "../api/college";
 import { formatDate } from "../design/format";
@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
+import { useArrival } from "../ui/useArrival";
 
 function Day({ iso }: { iso: string | null | undefined }) {
   return <>{iso ? formatDate(iso) : t("year.notSet")}</>;
@@ -13,7 +14,7 @@ function Day({ iso }: { iso: string | null | undefined }) {
 
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const created = Boolean((useLocation().state as { created?: boolean } | null)?.created);
+  const { created } = useArrival<"created">();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
 

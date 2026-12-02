@@ -6,7 +6,7 @@ import { api } from "./client";
 /** Rows on one page. Sent with every list request, so no screen leans on the server's default. */
 export const PAGE_SIZE = 50;
 
-interface Listing<Row> {
+export interface Listing<Row> {
   count: number;
   results: Row[];
 }

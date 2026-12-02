@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
+import { useArrival } from "../ui/useArrival";
 
 type Grant = Schemas["GrantRequest"];
 type Decision = "approve" | "reject" | "cancel";
@@ -35,7 +36,7 @@ export function GrantsPage() {
   const me = useAccount();
   const { can } = usePermissions();
   const queryClient = useQueryClient();
-  const created = (useLocation().state as { created?: boolean } | null)?.created;
+  const { created } = useArrival<"created">();
   const [pendingOnly, setPendingOnly] = useState(true);
   const [open, setOpen] = useState<{ grant: Grant; decision: Decision } | null>(null);
   const [note, setNote] = useState("");

@@ -10,7 +10,9 @@ export type Permission =
   | "grants.request"
   | "grants.decide"
   | "assignments.revoke"
-  | "college.manage";
+  | "college.manage"
+  | "students.read"
+  | "students.write";
 
 /** Roles and permissions of the signed-in user. What it allows is still checked by the server. */
 export function useMe() {

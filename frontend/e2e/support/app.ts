@@ -13,7 +13,13 @@ export const PEOPLE = {
   admin: { email: "admin@demo.metc", name: "مدير النظام التجريبي", secondFactor: true },
   approver: { email: "approver@demo.metc", name: "معتمِد الأدوار التجريبي", secondFactor: true },
   chief: { email: "chief@demo.metc", name: "كبير المسجلين التجريبي", secondFactor: true },
+  finance: { email: "finance@demo.metc", name: "المدير المالي التجريبي", secondFactor: true },
   registrarIt: { email: "registrar.it@demo.metc", name: "مسجل قسم التقانة", secondFactor: false },
+  registrarBa: {
+    email: "registrar.ba@demo.metc",
+    name: "مسجل قسم إدارة الأعمال",
+    secondFactor: false,
+  },
   dean: { email: "dean@demo.metc", name: "العميد التجريبي", secondFactor: false },
   newcomer: { email: "newcomer@demo.metc", name: "موظف جديد بلا دور", secondFactor: false },
 } as const;
@@ -44,6 +50,12 @@ export async function signOut(page: Page) {
 
 export function nav(page: Page) {
   return page.getByRole("navigation", { name: text["nav.label"] });
+}
+
+/** On a phone, the pages that found no place in the bar: opened from its last place. */
+export async function openMore(page: Page) {
+  await nav(page).getByRole("button", { name: text["nav.more"] }).click();
+  return page.getByRole("dialog", { name: text["nav.more"] });
 }
 
 /** What the automated accessibility checks object to on the page as it is now. */

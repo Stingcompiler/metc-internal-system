@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { t } from "../i18n";
@@ -10,11 +10,11 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { PageFrame } from "../ui/PageFrame";
 import { ServerStatus } from "../ui/ServerStatus";
+import { useArrival } from "../ui/useArrival";
 
 export function LoginPage() {
   const { signIn } = useSession();
-  const location = useLocation();
-  const passwordSaved = (location.state as { passwordSaved?: boolean } | null)?.passwordSaved;
+  const { passwordSaved } = useArrival<"passwordSaved">();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

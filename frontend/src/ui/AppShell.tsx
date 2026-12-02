@@ -1,4 +1,6 @@
-import { NavLink, Outlet } from "react-router";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { t, type MessageKey } from "../i18n";
 import { useAccount, useSession } from "../session/SessionProvider";
@@ -13,30 +15,50 @@ interface NavItem {
   anyOf?: Permission[];
 }
 
+// Daily work first: when a phone's bar runs out of places, the last ones move under "more".
 const NAV: NavItem[] = [
   { to: "/", label: "nav.home" },
+  { to: "/students", label: "nav.students", anyOf: ["students.read"] },
+  { to: "/college", label: "nav.college", anyOf: ["college.manage"] },
   { to: "/accounts", label: "nav.accounts", anyOf: ["accounts.browse"] },
   { to: "/grants", label: "nav.grants", anyOf: ["grants.request", "grants.decide"] },
-  { to: "/college", label: "nav.college", anyOf: ["college.manage"] },
   { to: "/security", label: "nav.security" },
 ];
 
-const ITEM =
-  "flex min-h-14 flex-1 items-center justify-center px-2 text-sm text-muted no-underline " +
-  "aria-[current=page]:font-bold aria-[current=page]:text-link " +
-  "wide:min-h-11 wide:flex-none wide:justify-start wide:rounded-control wide:px-3 wide:text-base " +
+/** A phone's bottom bar holds this many places and no more. */
+const BAR_PLACES = 5;
+
+const PLACE =
+  "min-h-14 flex-1 items-center justify-center px-2 text-center text-sm no-underline " +
+  "wide:min-h-11 wide:flex-none wide:justify-start wide:rounded-control wide:px-3 wide:text-base";
+const LINK =
+  `${PLACE} text-muted aria-[current=page]:font-bold aria-[current=page]:text-link ` +
   "wide:text-sidebar-text wide:aria-[current=page]:bg-sidebar-active " +
   "wide:aria-[current=page]:text-on-sidebar-active";
 
-/** Bottom bar on a phone, side list on a wide screen. Items depend on the user's permissions. */
+function leadsTo(item: NavItem, pathname: string): boolean {
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+/**
+ * Bottom bar on a phone, side list on a wide screen. Items depend on the user's
+ * permissions. The side list shows them all; the bar shows five places, and when there
+ * are more items than places the fifth opens the rest.
+ */
 export function AppShell() {
   const account = useAccount();
   const { signOut } = useSession();
   const { can } = usePermissions();
   const me = useMe();
+  const { pathname } = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
   // A privileged role without a second factor can do nothing else, so nothing else is shown.
   const mustSetUp = Boolean(me.data?.mfa_required && !me.data.mfa_enabled);
   const items = mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
+  const crowded = items.length > BAR_PLACES;
+  const kept = crowded ? items.slice(0, BAR_PLACES - 1) : items;
+  const rest = crowded ? items.slice(BAR_PLACES - 1) : [];
+  const inRest = rest.some((item) => leadsTo(item, pathname));
 
   return (
     <div className="min-h-screen bg-canvas text-ink wide:grid wide:grid-cols-[14rem_1fr]">
@@ -44,11 +66,55 @@ export function AppShell() {
         aria-label={t("nav.label")}
         className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface wide:static wide:flex-col wide:gap-1 wide:border-t-0 wide:bg-sidebar wide:p-3"
       >
-        {items.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === "/"} className={ITEM}>
+        {kept.map((item) => (
+          <NavLink key={item.to} to={item.to} end={item.to === "/"} className={`flex ${LINK}`}>
             {t(item.label)}
           </NavLink>
         ))}
+        {rest.map((item) => (
+          <NavLink key={item.to} to={item.to} className={`hidden wide:flex ${LINK}`}>
+            {t(item.label)}
+          </NavLink>
+        ))}
+        {rest.length > 0 && (
+          <Dialog.Root open={moreOpen} onOpenChange={setMoreOpen}>
+            <Dialog.Trigger
+              className={`flex cursor-pointer border-0 bg-transparent wide:hidden ${PLACE} ${
+                inRest ? "font-bold text-link" : "text-muted"
+              }`}
+            >
+              {t("nav.more")}
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
+              <Dialog.Content
+                dir="rtl"
+                aria-describedby={undefined}
+                className="fixed inset-x-0 bottom-0 z-30 grid gap-3 rounded-t-control border-t border-line bg-surface-raised p-4 text-ink"
+              >
+                <Dialog.Title className="m-0 text-lg font-bold text-heading">
+                  {t("nav.more")}
+                </Dialog.Title>
+                <ul className="m-0 grid list-none gap-1 p-0">
+                  {rest.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        onClick={() => setMoreOpen(false)}
+                        className="flex min-h-11 items-center rounded-control px-3 text-base text-ink no-underline aria-[current=page]:font-bold aria-[current=page]:text-link"
+                      >
+                        {t(item.label)}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+                <Dialog.Close asChild>
+                  <Button variant="secondary">{t("common.close")}</Button>
+                </Dialog.Close>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        )}
       </nav>
       <div className="pb-20 wide:pb-0">
         <header className="flex flex-wrap items-center justify-between gap-3 bg-sidebar px-4 py-3 text-sidebar-text">
