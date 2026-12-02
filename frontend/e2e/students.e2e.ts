@@ -1,40 +1,8 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
 
 import { nav, openMore, PEOPLE, signIn, signOut, text, violations } from "./support/app";
-
-interface Applicant {
-  nameAr: string;
-  nameEn: string;
-  idNo: string;
-  certificate: "شهادة سودانية (ج.س)" | "شهادة غير سودانية (دولار)";
-}
-
-/** The admission form as a registrar of the IT department fills it for a new student. */
-async function fillAdmission(page: Page, who: Applicant) {
-  const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
-  await label("enrollment.program").selectOption({ label: "علوم الحاسوب (بكالوريوس)" });
-  // Another test may have opened a second year, so the cohort is always chosen.
-  await label("enrollment.admissionYear").selectOption({ label: "2026-2027" });
-  await label("student.certificateType").selectOption({ label: who.certificate });
-  await label("student.certificateDate").fill("2025-07-01");
-  await label("student.nameAr").fill(who.nameAr);
-  await label("student.nameEn").fill(who.nameEn);
-  await label("student.birthDate").fill("2007-03-15");
-  await label("student.nationality").fill("سودانية");
-  await label("student.idKind").selectOption("passport");
-  await label("student.idNo").fill(who.idNo);
-  await label("student.phone").fill("٠٩١٢٣٤٥٦٧٨");
-  await label("student.guardianName").fill("ولي أمر اصطناعي");
-  await label("student.guardianPhone").fill("0912000000");
-}
-
-async function admit(page: Page, who: Applicant) {
-  await page.goto("/students/new");
-  await fillAdmission(page, who);
-  await page.getByRole("button", { name: text["admit.submit"] }).click();
-  await expect(page.getByText(text["student.admitted"])).toBeVisible();
-}
+import { admit, fillAdmission } from "./support/students";
+import type { Applicant } from "./support/students";
 
 test("a registrar admits a student, and the file shows the currency and tuition it fixed", async ({
   page,
@@ -158,11 +126,13 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
 
   // Five places: four pages and the way to the rest.
   await expect(nav(page).getByRole("link")).toHaveCount(4);
-  for (const kept of ["nav.home", "nav.students", "nav.college", "nav.accounts"] as const) {
+  for (const kept of ["nav.home", "nav.students", "nav.permits", "nav.college"] as const) {
     await expect(nav(page).getByRole("link", { name: text[kept] })).toBeVisible();
   }
   const sheet = await openMore(page);
-  await expect(sheet.getByRole("link")).toHaveText([text["nav.grants"], text["nav.security"]]);
+  await expect(sheet.getByRole("link")).toHaveText(
+    (["nav.accounts", "nav.grants", "nav.security"] as const).map((key) => text[key]),
+  );
   expect(await violations(page)).toEqual([]);
 
   await sheet.getByRole("link", { name: text["nav.grants"] }).click();

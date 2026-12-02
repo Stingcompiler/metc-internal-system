@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
-import { renderApp, serverFor } from "../test/app";
+import { renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 import {
@@ -50,6 +50,7 @@ function desk(
   server.on("GET", "/students/3/", () => json(student));
   server.on("GET", "/fees/enrollments/9/statement/", () => json(statement));
   server.on("GET", "/college/years/", () => json([NEXT_YEAR, OPEN_YEAR, LAST_YEAR]));
+  serveList(server, "/permits/", [], "enrollment=9");
   return server;
 }
 

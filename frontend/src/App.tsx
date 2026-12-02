@@ -10,6 +10,9 @@ import { GrantNewPage } from "./pages/GrantNewPage";
 import { GrantsPage } from "./pages/GrantsPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { PermitIssuePage } from "./pages/PermitIssuePage";
+import { PermitPage } from "./pages/PermitPage";
+import { PermitsPage } from "./pages/PermitsPage";
 import { ProgramDetailPage } from "./pages/ProgramDetailPage";
 import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
@@ -114,6 +117,10 @@ export function App() {
             path="/students/:id/enrollments/:enrollmentId/register"
             element={<EnrollmentRegisterPage />}
           />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/permit"
+            element={<PermitIssuePage />}
+          />
         </Route>
         <Route
           path="/students/:id"
@@ -123,6 +130,16 @@ export function App() {
             </Require>
           }
         />
+        <Route
+          element={
+            <Require anyOf={["students.read"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/permits" element={<PermitsPage />} />
+          <Route path="/permits/:id" element={<PermitPage />} />
+        </Route>
         <Route
           element={
             <Require anyOf={["college.manage"]}>

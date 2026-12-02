@@ -1,6 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
-import { ApiError } from "../api/client";
+import { api, ApiError } from "../api/client";
+import { pagePath } from "../api/paging";
+import type { Listing } from "../api/paging";
+import type { Permit } from "../api/permits";
 import { adminStatusKey, useStatement, useStudent } from "../api/students";
 import type { Enrollment } from "../api/students";
 import { formatCount, formatDate } from "../design/format";
@@ -12,6 +16,7 @@ import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
+import { PermitRow } from "./PermitsPage";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 const HEADING = "m-0 text-lg font-semibold text-heading";
@@ -22,6 +27,33 @@ function Kept({ value, latin = false }: { value: string | undefined; latin?: boo
     return <span className="text-muted">{t("student.notRecorded")}</span>;
   }
   return latin ? <Latin>{value}</Latin> : <>{value}</>;
+}
+
+/** The permits issued for one enrollment, the latest first. */
+function EnrollmentPermits({ enrollmentId }: { enrollmentId: number }) {
+  const filters = { enrollment: String(enrollmentId) };
+  const permits = useQuery({
+    queryKey: ["permits", "list", "enrollment", enrollmentId],
+    queryFn: () => api<Listing<Permit>>(pagePath("/permits/", filters)),
+  });
+  if (permits.isPending) {
+    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  }
+  if (permits.error) {
+    return <Alert tone="danger">{permits.error.message}</Alert>;
+  }
+  if (permits.data.count === 0) {
+    return <p className="m-0 text-muted">{t("enrollment.noPermits")}</p>;
+  }
+  return (
+    <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("enrollment.permits")}>
+      {permits.data.results.map((permit) => (
+        <li key={permit.id}>
+          <PermitRow permit={permit} />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 interface EnrollmentCardProps {
@@ -111,6 +143,20 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
       {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {statement.error && <Alert tone="danger">{statement.error.message}</Alert>}
       {statement.data && <StatementView statement={statement.data} />}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
+        {/* A permit is issued for an active student whose admission papers are complete. */}
+        {writes && admin === null && !pending && (
+          <Link
+            to={`${forms}/permit`}
+            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
+          >
+            {t("enrollment.issuePermit")}
+          </Link>
+        )}
+      </div>
+      <EnrollmentPermits enrollmentId={enrollment.id} />
     </section>
   );
 }
