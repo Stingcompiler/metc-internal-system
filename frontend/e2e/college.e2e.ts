@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { nav, PEOPLE, signIn, text, violations } from "./support/app";
+
+/** An amount field is named by its label and its currency together. */
+function amount(page: Page, label: string, currency: "SDG" | "USD") {
+  return page.getByRole("textbox", { name: `${label} ${text[`currency.${currency}`]}` });
+}
+
+test("the chief registrar opens a year and prices a program for its cohort", async ({ page }) => {
+  await signIn(page, PEOPLE.chief);
+  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await expect(page.getByRole("link", { name: /2026-2027/ })).toContainText("١٠٠٬٠٠٠ ج.س");
+  expect(await violations(page)).toEqual([]);
+
+  // A fee that does not halve to the cent is refused by the server, in words.
+  await page.getByRole("link", { name: text["years.new"] }).click();
+  await page.getByLabel(text["yearNew.startYear"]).fill("٢٠٢٧");
+  await amount(page, text["yearNew.fee"], "SDG").fill("120000.01");
+  await amount(page, text["yearNew.fee"], "USD").fill("١٢٠");
+  await page.getByRole("button", { name: text["yearNew.submit"] }).click();
+  await expect(page.getByRole("alert")).toContainText("يُقسم على فصلين بالتساوي");
+  expect(await violations(page)).toEqual([]);
+
+  // Corrected, in Arabic-Indic digits with a thousands separator.
+  await amount(page, text["yearNew.fee"], "SDG").fill("١٢٠٬٠٠٠");
+  await page.getByLabel(text["yearNew.firstStart"]).fill("2027-09-01");
+  await page.getByRole("button", { name: text["yearNew.submit"] }).click();
+  await expect(page.getByText(text["year.created"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "2027-2028" })).toBeVisible();
+  await expect(page.getByText("١٢٠٬٠٠٠ ج.س")).toBeVisible();
+  await expect(page.getByText("١٢٠ دولار")).toBeVisible();
+  await expect(page.getByText("١ سبتمبر ٢٠٢٧").first()).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  // The same year cannot be opened twice; the refusal leads to the one that exists.
+  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await page.getByRole("link", { name: text["years.new"] }).click();
+  await page.getByLabel(text["yearNew.startYear"]).fill("2027");
+  await amount(page, text["yearNew.fee"], "SDG").fill("2");
+  await amount(page, text["yearNew.fee"], "USD").fill("2");
+  await page.getByRole("button", { name: text["yearNew.submit"] }).click();
+  await page.getByRole("link", { name: text["yearNew.openExisting"] }).click();
+  await expect(page.getByText("١٢٠٬٠٠٠ ج.س")).toBeVisible();
+
+  // The cutoff of the first term is chosen; until then it was the start of the term.
+  await page.getByRole("link", { name: `${text["year.setDates"]}: الفصل الأول` }).click();
+  await expect(page.getByLabel(text["year.start"])).toHaveValue("2027-09-01");
+  await page.getByLabel(text["year.cutoff"]).fill("2027-10-15");
+  await page.getByRole("button", { name: text["termDates.submit"] }).click();
+  await expect(page.getByText("١٥ أكتوبر ٢٠٢٧")).toBeVisible();
+
+  // The seeded program without a tariff gets one for the new cohort.
+  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await page.getByRole("link", { name: text["years.programs"] }).click();
+  await page.getByLabel(text["programs.department"]).selectOption({ label: "الهندسة الكهربائية" });
+  await page.getByRole("link", { name: /الهندسة الكهربائية/ }).click();
+  await expect(page.getByText(text["program.noTariff"])).toBeVisible();
+  await page
+    .getByLabel(text["tariff.cohort"], { exact: true })
+    .selectOption({ label: "2027-2028" });
+  await amount(page, text["tariff.amount"], "SDG").fill("٧٠٠٠٠٠");
+  await amount(page, text["tariff.amount"], "USD").fill("700.5");
+  await page.getByRole("button", { name: text["tariff.submit"] }).click();
+  await expect(page.getByText(text["tariff.saved"])).toBeVisible();
+  const tariffs = page.getByRole("region", { name: text["program.tariffs"] });
+  await expect(tariffs).toContainText("٧٠٠٬٠٠٠ ج.س");
+  await expect(tariffs).toContainText("٧٠٠٫٥٠ دولار");
+  expect(await violations(page)).toEqual([]);
+
+  // What was saved is what the server holds, not only what the screen kept.
+  await page.reload();
+  await expect(tariffs).toContainText("٧٠٠٫٥٠ دولار");
+});
+
+test("a new program is added and the same one is refused the second time", async ({ page }) => {
+  await signIn(page, PEOPLE.chief);
+  await page.goto("/college/programs/new");
+  const fill = async () => {
+    await page.getByLabel(text["programs.department"]).selectOption({ label: "إدارة الأعمال" });
+    await page.getByLabel(text["programNew.name"]).fill("المحاسبة");
+    await page.getByLabel(text["programNew.degree"]).selectOption("diploma");
+    await page.getByLabel(text["programNew.lastSemester"]).fill("٦");
+    await page.getByRole("button", { name: text["programNew.submit"] }).click();
+  };
+
+  expect(await violations(page)).toEqual([]);
+  await fill();
+  await expect(page.getByText(text["program.created"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "المحاسبة" })).toBeVisible();
+
+  await page.goto("/college/programs/new");
+  await fill();
+  await page.getByRole("link", { name: text["programNew.openExisting"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "المحاسبة" })).toBeVisible();
+});
+
+test("a department registrar is not offered the college directory and cannot open it", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.registrarIt);
+
+  await expect(nav(page).getByRole("link", { name: text["nav.college"] })).toHaveCount(0);
+  await page.goto("/college/years/new");
+  await expect(page.getByRole("heading", { name: text["home.roles"] })).toBeVisible();
+});

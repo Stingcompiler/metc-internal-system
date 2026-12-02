@@ -154,6 +154,13 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule("programs", "GET", "قائمة البرامج", SIGNED_IN, reach="برامج أقسامه فقط"),
     Rule(
+        "program",
+        "GET",
+        "قراءة برنامج",
+        SIGNED_IN,
+        reach="برامج أقسامه فقط، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
         "program-tariffs",
         "GET",
         "تعرفة برنامج",

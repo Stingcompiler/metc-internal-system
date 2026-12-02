@@ -15,6 +15,9 @@ export const STATUS = {
   "grant.approved": { label: "grant.approved", tone: "success" },
   "grant.rejected": { label: "grant.rejected", tone: "danger" },
   "grant.cancelled": { label: "grant.cancelled", tone: "neutral" },
+  "year.open": { label: "year.open", tone: "success" },
+  "year.closed": { label: "year.closed", tone: "neutral" },
+  "program.inactive": { label: "program.inactive", tone: "neutral" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

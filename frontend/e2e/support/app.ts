@@ -12,6 +12,7 @@ export const PASSWORD = "metc-demo-passphrase-1";
 export const PEOPLE = {
   admin: { email: "admin@demo.metc", name: "مدير النظام التجريبي", secondFactor: true },
   approver: { email: "approver@demo.metc", name: "معتمِد الأدوار التجريبي", secondFactor: true },
+  chief: { email: "chief@demo.metc", name: "كبير المسجلين التجريبي", secondFactor: true },
   registrarIt: { email: "registrar.it@demo.metc", name: "مسجل قسم التقانة", secondFactor: false },
   dean: { email: "dean@demo.metc", name: "العميد التجريبي", secondFactor: false },
   newcomer: { email: "newcomer@demo.metc", name: "موظف جديد بلا دور", secondFactor: false },

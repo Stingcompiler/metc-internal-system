@@ -30,6 +30,7 @@
 | قائمة الأقسام | `GET /api/v1/college/departments/` | أقسامه فقط | — |
 | قراءة قسم | `GET /api/v1/college/departments/{id}/` | أقسامه فقط، وغيرها يُجاب كأنه غير موجود | — |
 | قائمة البرامج | `GET /api/v1/college/programs/` | برامج أقسامه فقط | — |
+| قراءة برنامج | `GET /api/v1/college/programs/{id}/` | برامج أقسامه فقط، وغيرها يُجاب كأنه غير موجود | — |
 | تعرفة برنامج | `GET /api/v1/college/programs/{id}/tariffs/` | برامج أقسامه فقط، وغيرها يُجاب كأنه غير موجود | — |
 | قائمة الأعوام وفصولها ورسم تسجيلها | `GET /api/v1/college/years/` | مشتركة للكلية | — |
 | قائمة العملات | `GET /api/v1/treasury/currencies/` | مشتركة للكلية | — |

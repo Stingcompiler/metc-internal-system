@@ -51,6 +51,7 @@ api_v1 = [
         name="department",
     ),
     path("college/programs/", college_api.ProgramListCreateView.as_view(), name="programs"),
+    path("college/programs/<int:pk>/", college_api.ProgramDetailView.as_view(), name="program"),
     path(
         "college/programs/<int:pk>/tariffs/",
         college_api.ProgramTariffView.as_view(),

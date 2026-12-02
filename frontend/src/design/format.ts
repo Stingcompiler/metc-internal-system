@@ -4,8 +4,11 @@ const DATE_TIME = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
   timeZone: "Africa/Khartoum",
 });
 
+// A written date names its month, as the design system asks: day, month name, year.
 const DATE = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
-  dateStyle: "medium",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
   timeZone: "Africa/Khartoum",
 });
 
@@ -22,4 +25,55 @@ const COUNT = new Intl.NumberFormat("ar-SD-u-nu-arab");
 
 export function formatCount(value: number): string {
   return COUNT.format(value);
+}
+
+// Arabic-Indic digits and separators by code point, so no interface text sits in this file.
+const ARABIC_ZERO = 0x0660;
+const THOUSANDS = String.fromCharCode(0x066c);
+const DECIMAL = String.fromCharCode(0x066b);
+
+function arabicDigits(text: string): string {
+  return text.replace(/[0-9]/g, (digit) =>
+    String.fromCharCode(ARABIC_ZERO + digit.charCodeAt(0) - 48),
+  );
+}
+
+function latinDigits(text: string): string {
+  return Array.from(text, (character) => {
+    const place = character.charCodeAt(0) - ARABIC_ZERO;
+    return place >= 0 && place <= 9 ? String(place) : character;
+  }).join("");
+}
+
+/**
+ * An amount as the API sends it ("625000.00") in Arabic-Indic digits with a thousands
+ * separator. Cents are shown only when there are any. The text is never turned into a
+ * number on the way: a float has no place near money.
+ */
+export function formatAmount(amount: string): string {
+  const [whole = "0", fraction = ""] = amount.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+  const cents = fraction.padEnd(2, "0").slice(0, 2);
+  return arabicDigits(cents === "00" ? grouped : `${grouped}${DECIMAL}${cents}`);
+}
+
+/**
+ * What the employee typed, as the API wants it: plain digits and two decimals. Either
+ * kind of digit and either separator is accepted. Returns null when it is not an amount.
+ */
+export function parseAmount(input: string): string | null {
+  const plain = latinDigits(input.trim())
+    .replace(new RegExp(`[${THOUSANDS},\\s]`, "g"), "")
+    .replace(DECIMAL, ".");
+  if (!/^[0-9]{1,16}(\.[0-9]{1,2})?$/.test(plain)) {
+    return null;
+  }
+  const [whole = "0", fraction = ""] = plain.split(".");
+  return `${whole.replace(/^0+(?=[0-9])/, "")}.${fraction.padEnd(2, "0")}`;
+}
+
+/** A whole number typed in either kind of digit, such as a year. Null when it is not one. */
+export function parseWhole(input: string): number | null {
+  const plain = latinDigits(input.trim());
+  return /^[0-9]{1,9}$/.test(plain) ? Number(plain) : null;
 }
