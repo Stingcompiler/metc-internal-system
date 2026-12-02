@@ -20,6 +20,12 @@ export const PEOPLE = {
     name: "مسجل قسم إدارة الأعمال",
     secondFactor: false,
   },
+  // Collects for the business department and keeps the cash box; no privileged role.
+  accountant: {
+    email: "accountant@demo.metc",
+    name: "موظف الحسابات التجريبي",
+    secondFactor: false,
+  },
   dean: { email: "dean@demo.metc", name: "العميد التجريبي", secondFactor: false },
   newcomer: { email: "newcomer@demo.metc", name: "موظف جديد بلا دور", secondFactor: false },
 } as const;
