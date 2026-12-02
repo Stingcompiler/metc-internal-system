@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django_otp.plugins.otp_totp",
     "apps.identity",
     "apps.audit",
+    "apps.treasury",
     "apps.college",
     "apps.access",
 ]
