@@ -295,6 +295,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/programs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Programs of the departments inside the caller's scope. */
+        get: operations["programs_list"];
+        put?: never;
+        /** @description Programs of the departments inside the caller's scope. */
+        post: operations["programs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/programs/{id}/tariffs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The tariffs of one program. A program outside the caller's scope answers 404. */
+        get: operations["program_tariffs_list"];
+        put?: never;
+        /** @description The tariffs of one program. A program outside the caller's scope answers 404. */
+        post: operations["program_tariffs_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/terms/{id}/dates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["terms_set_dates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/years/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Years are shared by every department, so everyone signed in may read them. */
+        get: operations["years_list"];
+        put?: never;
+        /** @description Years are shared by every department, so everyone signed in may read them. */
+        post: operations["years_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/years/{id}/registration-fee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["years_set_registration_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -407,6 +493,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/currencies/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The currencies in use. Reference data, the same for everyone signed in. */
+        get: operations["currencies_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -427,6 +530,12 @@ export interface components {
             /** Format: email */
             email: string;
             full_name: string;
+        };
+        /** @description One amount with its currency. An amount never travels without one. */
+        Amount: {
+            currency: string;
+            /** Format: decimal */
+            amount: string;
         };
         Assignment: {
             readonly id: number;
@@ -459,6 +568,20 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        Currency: {
+            /**
+             * الرمز
+             * @description مثل SDG أو USD.
+             */
+            code: string;
+            /** الاسم */
+            name: string;
+            /**
+             * عملة الأساس
+             * @description العملة التي تُقوَّم بها بقية العملات.
+             */
+            is_base?: boolean;
+        };
         /**
          * @description * `ok` - ok
          *     * `unreachable` - unreachable
@@ -468,6 +591,14 @@ export interface components {
         Deactivate: {
             reason: string;
         };
+        /**
+         * @description * `diploma` - دبلوم
+         *     * `bachelor` - بكالوريوس
+         *     * `higher_diploma` - دبلوم عالٍ
+         *     * `master` - ماجستير
+         * @enum {string}
+         */
+        DegreeLevelEnum: "diploma" | "bachelor" | "higher_diploma" | "master";
         Department: {
             readonly id: number;
             /**
@@ -540,6 +671,12 @@ export interface components {
          * @enum {string}
          */
         GrantRequestStatusEnum: "pending" | "approved" | "rejected" | "cancelled";
+        /**
+         * @description * `1` - الفصل الأول
+         *     * `2` - الفصل الثاني
+         * @enum {integer}
+         */
+        HalfEnum: 1 | 2;
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
             database: components["schemas"]["DatabaseEnum"];
@@ -616,6 +753,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["GrantRequest"][];
         };
+        PaginatedProgramList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Program"][];
+        };
         PaginatedStaffAccountList: {
             /** @example 123 */
             count: number;
@@ -631,9 +783,47 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["StaffAccount"][];
         };
+        Program: {
+            readonly id: number;
+            readonly department: components["schemas"]["ProgramDepartment"];
+            /** الاسم */
+            name: string;
+            /** الدرجة */
+            degree_level: components["schemas"]["DegreeLevelEnum"];
+            readonly degree_label: string;
+            /**
+             * آخر فصل معتمد
+             * @description من ١ إلى ١٠. يوقف الترحيل عنده.
+             */
+            last_semester_no: number;
+            /** نشط */
+            is_active?: boolean;
+        };
+        ProgramCreate: {
+            department_id: number;
+            name: string;
+            degree_level: components["schemas"]["DegreeLevelEnum"];
+            last_semester_no: number;
+        };
+        ProgramDepartment: {
+            readonly id: number;
+            /**
+             * الرمز
+             * @description يدخل في رقم النظام للطالب، مثل IT.
+             */
+            code: string;
+            /** الاسم */
+            name: string;
+        };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
             recovery_codes: string[];
+        };
+        RegistrationFee: {
+            /** @description قيمة بالجنيه وقيمة بالدولار. */
+            amounts: components["schemas"]["Amount"][];
+            /** Format: date */
+            effective_from?: string | null;
         };
         Reject: {
             note: string;
@@ -702,6 +892,49 @@ export interface components {
              */
             last_login?: string | null;
         };
+        Tariff: {
+            readonly id: number;
+            readonly cohort_year: components["schemas"]["YearBrief"];
+            readonly currency: string;
+            /** Format: decimal */
+            readonly annual_amount: string;
+            readonly set_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت التحديد
+             * Format: date-time
+             */
+            set_at?: string;
+        };
+        TariffSet: {
+            cohort_year_id: number;
+            /** @description قيمة بالجنيه وقيمة بالدولار. */
+            amounts: components["schemas"]["Amount"][];
+        };
+        Term: {
+            readonly id: number;
+            /** الفصل */
+            half: components["schemas"]["HalfEnum"];
+            readonly half_label: string;
+            /**
+             * بداية الدراسة الفعلية
+             * Format: date
+             */
+            actual_start?: string | null;
+            /**
+             * الحد الفاصل
+             * Format: date
+             * @description لرسوم التجميد والانسحاب. فارغ = بداية الفصل.
+             */
+            cutoff_date?: string | null;
+            /** Format: date */
+            readonly effective_cutoff: string | null;
+        };
+        TermDates: {
+            /** Format: date */
+            actual_start: string | null;
+            /** Format: date */
+            cutoff_date: string | null;
+        };
         Theme: {
             /** وضع الواجهة */
             ui_theme?: components["schemas"]["UiThemeEnum"];
@@ -719,6 +952,53 @@ export interface components {
             /** الاسم الكامل */
             full_name: string;
         };
+        Year: {
+            readonly id: number;
+            /**
+             * سنة البداية
+             * @description ٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧.
+             */
+            start_year: number;
+            readonly name: string;
+            /** الحالة */
+            status?: components["schemas"]["YearStatusEnum"];
+            readonly status_label: string;
+            /**
+             * وقت الفتح
+             * Format: date-time
+             */
+            opened_at?: string;
+            readonly terms: components["schemas"]["Term"][];
+            /** @description رسم التسجيل السنوي النافذ اليوم، بكل عملة. */
+            readonly registration_fee: components["schemas"]["Amount"][];
+        };
+        YearBrief: {
+            readonly id: number;
+            /**
+             * سنة البداية
+             * @description ٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧.
+             */
+            start_year: number;
+            readonly name: string;
+            /** الحالة */
+            status?: components["schemas"]["YearStatusEnum"];
+        };
+        YearOpen: {
+            /** @description 2026 للعام 2026-2027. */
+            start_year: number;
+            /** @description قيمة بالجنيه وقيمة بالدولار. */
+            registration_fee: components["schemas"]["Amount"][];
+            /** Format: date */
+            first_term_start?: string | null;
+            /** Format: date */
+            second_term_start?: string | null;
+        };
+        /**
+         * @description * `open` - مفتوح
+         *     * `closed` - مغلق
+         * @enum {string}
+         */
+        YearStatusEnum: "open" | "closed";
     };
     responses: never;
     parameters: never;
@@ -1528,6 +1808,401 @@ export interface operations {
             };
         };
     };
+    programs_list: {
+        parameters: {
+            query?: {
+                /** @description برامج قسم بعينه */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedProgramList"];
+                };
+            };
+        };
+    };
+    programs_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    program_tariffs_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tariff"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    program_tariffs_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TariffSet"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tariff"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    terms_set_dates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermDates"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Term"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"][];
+                };
+            };
+        };
+    };
+    years_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearOpen"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_set_registration_fee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationFee"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -1889,6 +2564,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    currencies_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Currency"][];
                 };
             };
         };

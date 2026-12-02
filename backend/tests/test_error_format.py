@@ -73,3 +73,48 @@ def test_a_refused_command_carries_its_code_message_and_state(
     assert body["code"] == "CANNOT_REQUEST_GRANT"
     assert "مسجل القسم" in body["message"]
     assert body["current_state"] == {"role": "registrar"}
+
+
+@pytest.mark.django_db
+def test_an_error_inside_a_list_names_the_row_and_the_field_in_plain_words(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign
+) -> None:
+    chief = make_user("كبير المسجلين")
+    assign(chief, Role.CHIEF_REGISTRAR)
+    fee = [{"currency": "SDG", "amount": "100.00"}, {"currency": "USD", "amount": 100}]
+
+    response = client_for(chief).post(
+        "/api/v1/college/years/", {"start_year": 2026, "registration_fee": fee}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["field_errors"] == {
+        "registration_fee.1.amount": ['اكتب المبلغ نصاً بين علامتي تنصيص، مثل "600.00".']
+    }
+
+
+@pytest.mark.django_db
+def test_several_errors_in_several_rows_each_keep_their_place(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign
+) -> None:
+    chief = make_user("كبير المسجلين")
+    assign(chief, Role.CHIEF_REGISTRAR)
+    fee = [{"amount": "1e5"}, {"currency": "USD", "amount": "100.00"}, {"currency": "US"}]
+
+    response = client_for(chief).post(
+        "/api/v1/college/years/", {"registration_fee": fee}, format="json"
+    )
+
+    errors = response.json()["field_errors"]
+    assert set(errors) == {
+        "start_year",
+        "registration_fee.0.currency",
+        "registration_fee.0.amount",
+        "registration_fee.2.currency",
+        "registration_fee.2.amount",
+    }
+    assert all(
+        isinstance(message, str) and "ErrorDetail" not in message
+        for messages in errors.values()
+        for message in messages
+    )

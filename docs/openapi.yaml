@@ -680,6 +680,359 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/programs/:
+    get:
+      operationId: programs_list
+      description: Programs of the departments inside the caller's scope.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: برامج قسم بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedProgramList'
+          description: ''
+    post:
+      operationId: programs_create
+      description: Programs of the departments inside the caller's scope.
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgramCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Program'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/programs/{id}/tariffs/:
+    get:
+      operationId: program_tariffs_list
+      description: The tariffs of one program. A program outside the caller's scope
+        answers 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tariff'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: program_tariffs_set
+      description: The tariffs of one program. A program outside the caller's scope
+        answers 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TariffSet'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tariff'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/terms/{id}/dates/:
+    post:
+      operationId: terms_set_dates
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TermDates'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Term'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/years/:
+    get:
+      operationId: years_list
+      description: Years are shared by every department, so everyone signed in may
+        read them.
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Year'
+          description: ''
+    post:
+      operationId: years_open
+      description: Years are shared by every department, so everyone signed in may
+        read them.
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/YearOpen'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/years/{id}/registration-fee/:
+    post:
+      operationId: years_set_registration_fee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationFee'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/health/:
     get:
       operationId: health
@@ -993,6 +1346,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/currencies/:
+    get:
+      operationId: currencies_list
+      description: The currencies in use. Reference data, the same for everyone signed
+        in.
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Currency'
+          description: ''
 components:
   schemas:
     Account:
@@ -1030,6 +1401,21 @@ components:
       required:
       - email
       - full_name
+    Amount:
+      type: object
+      description: One amount with its currency. An amount never travels without one.
+      properties:
+        currency:
+          type: string
+          maxLength: 3
+          minLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
     Assignment:
       type: object
       properties:
@@ -1098,6 +1484,25 @@ components:
       required:
       - current_password
       - new_password
+    Currency:
+      type: object
+      properties:
+        code:
+          type: string
+          title: الرمز
+          description: مثل SDG أو USD.
+          maxLength: 3
+        name:
+          type: string
+          title: الاسم
+          maxLength: 60
+        is_base:
+          type: boolean
+          title: عملة الأساس
+          description: العملة التي تُقوَّم بها بقية العملات.
+      required:
+      - code
+      - name
     DatabaseEnum:
       enum:
       - ok
@@ -1114,6 +1519,18 @@ components:
           maxLength: 300
       required:
       - reason
+    DegreeLevelEnum:
+      enum:
+      - diploma
+      - bachelor
+      - higher_diploma
+      - master
+      type: string
+      description: |-
+        * `diploma` - دبلوم
+        * `bachelor` - بكالوريوس
+        * `higher_diploma` - دبلوم عالٍ
+        * `master` - ماجستير
     Department:
       type: object
       properties:
@@ -1259,6 +1676,14 @@ components:
         * `approved` - معتمد
         * `rejected` - مرفوض
         * `cancelled` - ملغى
+    HalfEnum:
+      enum:
+      - 1
+      - 2
+      type: integer
+      description: |-
+        * `1` - الفصل الأول
+        * `2` - الفصل الثاني
     Health:
       type: object
       properties:
@@ -1408,6 +1833,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GrantRequest'
+    PaginatedProgramList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Program'
     PaginatedStaffAccountList:
       type: object
       required:
@@ -1431,6 +1879,82 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffAccount'
+    Program:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        department:
+          allOf:
+          - $ref: '#/components/schemas/ProgramDepartment'
+          readOnly: true
+        name:
+          type: string
+          title: الاسم
+          maxLength: 120
+        degree_level:
+          allOf:
+          - $ref: '#/components/schemas/DegreeLevelEnum'
+          title: الدرجة
+        degree_label:
+          type: string
+          readOnly: true
+        last_semester_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: آخر فصل معتمد
+          description: من ١ إلى ١٠. يوقف الترحيل عنده.
+        is_active:
+          type: boolean
+          title: نشط
+      required:
+      - degree_label
+      - degree_level
+      - department
+      - id
+      - last_semester_no
+      - name
+    ProgramCreate:
+      type: object
+      properties:
+        department_id:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+          maxLength: 120
+        degree_level:
+          $ref: '#/components/schemas/DegreeLevelEnum'
+        last_semester_no:
+          type: integer
+          maximum: 10
+          minimum: 1
+      required:
+      - degree_level
+      - department_id
+      - last_semester_no
+      - name
+    ProgramDepartment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          title: الرمز
+          description: يدخل في رقم النظام للطالب، مثل IT.
+          maxLength: 8
+        name:
+          type: string
+          title: الاسم
+          maxLength: 120
+      required:
+      - code
+      - id
+      - name
     RecoveryCodes:
       type: object
       properties:
@@ -1441,6 +1965,20 @@ components:
           description: تُعرض مرة واحدة. كل رمز يصلح مرة واحدة.
       required:
       - recovery_codes
+    RegistrationFee:
+      type: object
+      properties:
+        amounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: قيمة بالجنيه وقيمة بالدولار.
+        effective_from:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - amounts
     Reject:
       type: object
       properties:
@@ -1586,6 +2124,102 @@ components:
       - has_password
       - id
       - mfa_enabled
+    Tariff:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        cohort_year:
+          allOf:
+          - $ref: '#/components/schemas/YearBrief'
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        annual_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        set_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        set_at:
+          type: string
+          format: date-time
+          title: وقت التحديد
+      required:
+      - annual_amount
+      - cohort_year
+      - currency
+      - id
+      - set_by
+    TariffSet:
+      type: object
+      properties:
+        cohort_year_id:
+          type: integer
+          minimum: 1
+        amounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: قيمة بالجنيه وقيمة بالدولار.
+      required:
+      - amounts
+      - cohort_year_id
+    Term:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        half:
+          allOf:
+          - $ref: '#/components/schemas/HalfEnum'
+          title: الفصل
+          minimum: 0
+          maximum: 32767
+        half_label:
+          type: string
+          readOnly: true
+        actual_start:
+          type: string
+          format: date
+          nullable: true
+          title: بداية الدراسة الفعلية
+        cutoff_date:
+          type: string
+          format: date
+          nullable: true
+          title: الحد الفاصل
+          description: لرسوم التجميد والانسحاب. فارغ = بداية الفصل.
+        effective_cutoff:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+      required:
+      - effective_cutoff
+      - half
+      - half_label
+      - id
+    TermDates:
+      type: object
+      properties:
+        actual_start:
+          type: string
+          format: date
+          nullable: true
+        cutoff_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - actual_start
+      - cutoff_date
     Theme:
       type: object
       properties:
@@ -1618,6 +2252,105 @@ components:
       required:
       - full_name
       - id
+    Year:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        start_year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: سنة البداية
+          description: ٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧.
+        name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/YearStatusEnum'
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        opened_at:
+          type: string
+          format: date-time
+          title: وقت الفتح
+        terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Term'
+          readOnly: true
+        registration_fee:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          readOnly: true
+          description: رسم التسجيل السنوي النافذ اليوم، بكل عملة.
+      required:
+      - id
+      - name
+      - registration_fee
+      - start_year
+      - status_label
+      - terms
+    YearBrief:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        start_year:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: سنة البداية
+          description: ٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧.
+        name:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/YearStatusEnum'
+          title: الحالة
+      required:
+      - id
+      - name
+      - start_year
+    YearOpen:
+      type: object
+      properties:
+        start_year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+          description: 2026 للعام 2026-2027.
+        registration_fee:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: قيمة بالجنيه وقيمة بالدولار.
+        first_term_start:
+          type: string
+          format: date
+          nullable: true
+        second_term_start:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - registration_fee
+      - start_year
+    YearStatusEnum:
+      enum:
+      - open
+      - closed
+      type: string
+      description: |-
+        * `open` - مفتوح
+        * `closed` - مغلق
   securitySchemes:
     jwtAuth:
       type: http

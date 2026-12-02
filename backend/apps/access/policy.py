@@ -17,7 +17,7 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
-from apps.college.models import Department
+from apps.college.models import Department, Program
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
 
@@ -121,6 +121,13 @@ def departments_for(user: User) -> QuerySet[Department]:
     return departments if scope is None else departments.filter(pk__in=scope)
 
 
+def programs_for(user: User) -> QuerySet[Program]:
+    """Programs of the departments inside the user's scope."""
+    programs = Program.objects.select_related("department")
+    scope = visible_departments(user)
+    return programs if scope is None else programs.filter(department_id__in=scope)
+
+
 def _managed_roles(user: User) -> list[str]:
     return [
         staff_role
@@ -173,6 +180,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("grants.decide")
     if any(can_revoke(user, role) for role in Role.values):
         granted.append("assignments.revoke")
+    if has_role(user, Role.CHIEF_REGISTRAR):
+        granted.append("college.manage")
     return granted
 
 

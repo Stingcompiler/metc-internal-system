@@ -26,7 +26,7 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
-from apps.college.models import Department
+from apps.college.models import AcademicYear, Department, Program, Term
 from apps.identity import mfa
 from apps.identity.models import User
 from config.urls import api_v1
@@ -47,10 +47,13 @@ PERMISSION_CODES = {
     "CANNOT_DECIDE_GRANT",
     "CANNOT_CANCEL_GRANT",
     "CANNOT_REVOKE",
+    "ROLE_REQUIRED",
 }
 
 # Rows whose answer depends on the object reached; they have their own tests below.
-REACH_TESTED_SEPARATELY = {("department", "GET")}
+REACH_TESTED_SEPARATELY = {("department", "GET"), ("program-tariffs", "GET")}
+
+BOTH_CURRENCIES = [{"currency": "SDG", "amount": "600.00"}, {"currency": "USD", "amount": "300.00"}]
 
 
 @dataclass
@@ -76,6 +79,24 @@ class World:
 
     def holder_of(self, role: str) -> RoleAssignment:
         return self.assign(self.make_user("حامل الدور"), role, self.department_for(role))
+
+    def program(self, department: Department | None = None) -> Program:
+        program, _ = Program.objects.get_or_create(
+            department=department or self.it,
+            name="علوم الحاسوب",
+            degree_level=Program.Degree.BACHELOR,
+            defaults={"last_semester_no": 8},
+        )
+        return program
+
+    def year(self) -> AcademicYear:
+        year, created = AcademicYear.objects.get_or_create(
+            start_year=2026, defaults={"opened_by": self.preparer}
+        )
+        if created:
+            for half in Term.Half:
+                Term.objects.create(year=year, half=half)
+        return year
 
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
@@ -193,6 +214,38 @@ CALLS: dict[tuple[str, str], Call] = {
     ("auth-mfa-confirm", "POST"): _confirm_second_factor,
     ("departments", "GET"): lambda w, a, c, _: c.get(_url("departments")),
     ("department", "GET"): lambda w, a, c, _: c.get(_url("department", pk=w.it.pk)),
+    ("programs", "GET"): lambda w, a, c, _: c.get(_url("programs")),
+    ("programs", "POST"): lambda w, a, c, _: c.post(
+        _url("programs"),
+        {
+            "department_id": w.it.pk,
+            "name": "هندسة البرمجيات",
+            "degree_level": "bachelor",
+            "last_semester_no": 8,
+        },
+        format="json",
+    ),
+    ("program-tariffs", "GET"): lambda w, a, c, _: c.get(
+        _url("program-tariffs", pk=w.program().pk)
+    ),
+    ("program-tariffs", "POST"): lambda w, a, c, _: c.post(
+        _url("program-tariffs", pk=w.program().pk),
+        {"cohort_year_id": w.year().pk, "amounts": BOTH_CURRENCIES},
+        format="json",
+    ),
+    ("years", "GET"): lambda w, a, c, _: c.get(_url("years")),
+    ("years", "POST"): lambda w, a, c, _: c.post(
+        _url("years"), {"start_year": 2027, "registration_fee": BOTH_CURRENCIES}, format="json"
+    ),
+    ("year-registration-fee", "POST"): lambda w, a, c, _: c.post(
+        _url("year-registration-fee", pk=w.year().pk), {"amounts": BOTH_CURRENCIES}, format="json"
+    ),
+    ("term-dates", "POST"): lambda w, a, c, _: c.post(
+        _url("term-dates", pk=w.year().terms.get(half=1).pk),
+        {"actual_start": "2026-09-01", "cutoff_date": None},
+        format="json",
+    ),
+    ("currencies", "GET"): lambda w, a, c, _: c.get(_url("currencies")),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
     ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),
@@ -421,3 +474,30 @@ def test_grant_requests_listed_are_the_callers_own_and_those_they_oversee(
     listed = {row["id"] for row in _rows(client.get(_url("grant-requests")))}
 
     assert listed == expected
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", SIGNED_IN_ACTORS)
+def test_programs_and_their_tariffs_are_reached_within_the_callers_departments(
+    world: World, actor_kind: str
+) -> None:
+    _, client = world.actor(actor_kind)
+    inside, outside = world.program(world.it), world.program(world.business)
+    if actor_kind == NO_ROLE:
+        expected: list[int] = []
+    elif actor_kind in matrix.WORKS_IN_OWN_DEPARTMENTS:
+        expected = [inside.pk]
+    else:
+        expected = sorted([inside.pk, outside.pk])
+
+    listed = sorted(row["id"] for row in _rows(client.get(_url("programs"))))
+    reached = {
+        program.pk: client.get(_url("program-tariffs", pk=program.pk)).status_code
+        for program in (inside, outside)
+    }
+
+    assert listed == expected
+    assert reached == {
+        inside.pk: 200 if inside.pk in expected else 404,
+        outside.pk: 200 if outside.pk in expected else 404,
+    }

@@ -48,6 +48,7 @@ NEEDS_SECOND_FACTOR: frozenset[str] = frozenset(
 
 BROWSES_ACCOUNTS: frozenset[str] = frozenset(SEES_RECORDS_OF)
 ADMIN_ONLY: frozenset[str] = frozenset({Role.SYSTEM_ADMIN.value})
+CHIEF_REGISTRAR_ONLY: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value})
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,26 @@ RULES: tuple[Rule, ...] = (
         SIGNED_IN,
         reach="أقسامه فقط، وغيرها يُجاب كأنه غير موجود",
     ),
+    Rule("programs", "GET", "قائمة البرامج", SIGNED_IN, reach="برامج أقسامه فقط"),
+    Rule(
+        "program-tariffs",
+        "GET",
+        "تعرفة برنامج",
+        SIGNED_IN,
+        reach="برامج أقسامه فقط، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule("years", "GET", "قائمة الأعوام وفصولها ورسم تسجيلها", SIGNED_IN, reach="مشتركة للكلية"),
+    Rule("currencies", "GET", "قائمة العملات", SIGNED_IN, reach="مشتركة للكلية"),
+    Rule("programs", "POST", "إضافة برنامج", CHIEF_REGISTRAR_ONLY),
+    Rule("program-tariffs", "POST", "تحديد تعرفة برنامج لدفعة", CHIEF_REGISTRAR_ONLY),
+    Rule("years", "POST", "فتح عام دراسي", CHIEF_REGISTRAR_ONLY),
+    Rule(
+        "year-registration-fee",
+        "POST",
+        "تعديل رسم التسجيل لعام مفتوح",
+        CHIEF_REGISTRAR_ONLY,
+    ),
+    Rule("term-dates", "POST", "تحديد بداية الفصل وحدّه الفاصل", CHIEF_REGISTRAR_ONLY),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
     Rule(

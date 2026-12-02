@@ -149,6 +149,11 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1",
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": "/api/v1",
+    # A status shown by more than one serializer gets its name here, so the
+    # generated types do not depend on which serializer was met first.
+    "ENUM_NAME_OVERRIDES": {
+        "YearStatusEnum": "apps.college.models.AcademicYear.Status",
+    },
 }
 
 # The deploy script and the reverse proxy probe health over plain HTTP on the

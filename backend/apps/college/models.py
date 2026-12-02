@@ -1,9 +1,20 @@
-"""The college directory. Programs, years and terms join it in later phases."""
+"""The college directory: departments and programs, years and terms, and the fee guide."""
 
+from datetime import date
+from decimal import Decimal
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.db import models
-from django.db.models.functions import Upper
+from django.db.models import F, Q, Value
+from django.db.models.functions import Round, Upper
+from django.utils import timezone
+
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
+
+# The currencies students are charged in: the pound, or the dollar for holders of a
+# non-Sudanese certificate. Every tariff and every registration fee has both values.
+CHARGING_CURRENCIES: tuple[str, ...] = ("SDG", "USD")
 
 
 class Department(models.Model):
@@ -34,3 +45,222 @@ class Department(models.Model):
         self.code = self.code.strip().upper()
         self.name = self.name.strip()
         super().save(*args, **kwargs)
+
+
+class Program(models.Model):
+    class Degree(models.TextChoices):
+        DIPLOMA = "diploma", "دبلوم"
+        BACHELOR = "bachelor", "بكالوريوس"
+        HIGHER_DIPLOMA = "higher_diploma", "دبلوم عالٍ"
+        MASTER = "master", "ماجستير"
+
+    department = models.ForeignKey(
+        Department, verbose_name="القسم", on_delete=models.PROTECT, related_name="programs"
+    )
+    name = models.CharField("الاسم", max_length=120)
+    degree_level = models.CharField("الدرجة", max_length=20, choices=Degree.choices)
+    last_semester_no = models.PositiveSmallIntegerField(
+        "آخر فصل معتمد", help_text="من ١ إلى ١٠. يوقف الترحيل عنده."
+    )
+    is_active = models.BooleanField("نشط", default=True)
+
+    class Meta:
+        verbose_name = "برنامج"
+        verbose_name_plural = "البرامج"
+        ordering: ClassVar = ["department__code", "name", "id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["department", "name", "degree_level"],
+                name="college_program_one_per_department_name_degree",
+            ),
+            models.CheckConstraint(
+                condition=Q(last_semester_no__gte=1, last_semester_no__lte=10),
+                name="college_program_last_semester_in_range",
+            ),
+            models.CheckConstraint(condition=~Q(name=""), name="college_program_name_not_blank"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.get_degree_level_display()})"
+
+
+class AcademicYear(models.Model):
+    """One year for every department. Historical years enter closed."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "مفتوح"
+        CLOSED = "closed", "مغلق"
+
+    start_year = models.PositiveSmallIntegerField(
+        "سنة البداية", unique=True, help_text="٢٠٢٦ للعام ٢٠٢٦-٢٠٢٧."
+    )
+    status = models.CharField("الحالة", max_length=8, choices=Status.choices, default=Status.OPEN)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="فتحه", on_delete=models.PROTECT, related_name="+"
+    )
+    opened_at = models.DateTimeField("وقت الفتح", default=timezone.now)
+    close_reference = models.CharField("مرجع الإقفال", max_length=120, blank=True)
+
+    class Meta:
+        verbose_name = "عام دراسي"
+        verbose_name_plural = "الأعوام الدراسية"
+        ordering: ClassVar = ["-start_year"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(start_year__gte=2000, start_year__lte=2100),
+                name="college_year_start_in_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def name(self) -> str:
+        return f"{self.start_year}-{self.start_year + 1}"
+
+    @property
+    def is_open(self) -> bool:
+        return self.status == self.Status.OPEN
+
+
+class Term(models.Model):
+    """One half of a year. Both are created with the year."""
+
+    class Half(models.IntegerChoices):
+        FIRST = 1, "الفصل الأول"
+        SECOND = 2, "الفصل الثاني"
+
+    year = models.ForeignKey(
+        AcademicYear, verbose_name="العام", on_delete=models.PROTECT, related_name="terms"
+    )
+    half = models.PositiveSmallIntegerField("الفصل", choices=Half.choices)
+    actual_start = models.DateField("بداية الدراسة الفعلية", null=True, blank=True)
+    cutoff_date = models.DateField(
+        "الحد الفاصل",
+        null=True,
+        blank=True,
+        help_text="لرسوم التجميد والانسحاب. فارغ = بداية الفصل.",
+    )
+
+    class Meta:
+        verbose_name = "فصل"
+        verbose_name_plural = "الفصول"
+        ordering: ClassVar = ["year", "half"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(fields=["year", "half"], name="college_term_one_per_half"),
+            models.CheckConstraint(
+                condition=Q(half__in=[1, 2]), name="college_term_half_is_1_or_2"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.year} · {self.get_half_display()}"
+
+    @property
+    def effective_cutoff(self) -> date | None:
+        return self.cutoff_date or self.actual_start
+
+
+class ProgramTariff(models.Model):
+    """A year of study in a program, for students admitted in one year, in one currency.
+
+    An enrollment copies the amount when it is created, so a later change here
+    reaches only students admitted after it.
+    """
+
+    program = models.ForeignKey(
+        Program, verbose_name="البرنامج", on_delete=models.PROTECT, related_name="tariffs"
+    )
+    cohort_year = models.ForeignKey(
+        AcademicYear, verbose_name="عام القبول", on_delete=models.PROTECT, related_name="+"
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    annual_amount = models.DecimalField(
+        "رسوم الدراسة السنوية", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="حدّده", on_delete=models.PROTECT, related_name="+"
+    )
+    set_at = models.DateTimeField("وقت التحديد", default=timezone.now)
+
+    class Meta:
+        verbose_name = "تعرفة برنامج"
+        verbose_name_plural = "تعرفات البرامج"
+        ordering: ClassVar = ["program", "cohort_year", "currency"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["program", "cohort_year", "currency"],
+                name="college_tariff_one_per_program_cohort_currency",
+            ),
+            models.CheckConstraint(
+                condition=Q(annual_amount__gt=0), name="college_tariff_amount_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.program} · {self.cohort_year} · {self.annual_amount} {self.currency_id}"
+
+
+class FeeType(models.TextChoices):
+    """What a charge is for. Each kind has its own rules; the amounts are rows."""
+
+    REGISTRATION = "registration", "رسم التسجيل"
+    TUITION = "tuition", "رسوم الدراسة"
+    WITHDRAWAL = "withdrawal", "رسم الانسحاب"
+    EXAM = "exam", "رسوم الامتحانات"
+    CERTIFICATE = "certificate", "رسم الشهادة"
+    LATE_FINE = "late_fine", "غرامة التأخير"
+
+
+class FeeRate(models.Model):
+    """The amount of a fee for a year, in one currency, from a date onward.
+
+    Changing an amount adds a row with a later date. Charges already raised keep
+    the amount they were raised with.
+    """
+
+    fee_type = models.CharField("نوع الرسم", max_length=16, choices=FeeType.choices)
+    year = models.ForeignKey(
+        AcademicYear, verbose_name="العام", on_delete=models.PROTECT, related_name="fee_rates"
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    effective_from = models.DateField("نافذ من")
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="حدّده", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت الإدخال", default=timezone.now)
+
+    class Meta:
+        verbose_name = "قيمة رسم"
+        verbose_name_plural = "دليل الرسوم"
+        ordering: ClassVar = ["year", "fee_type", "currency", "-effective_from"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["fee_type", "year", "currency", "effective_from"],
+                name="college_fee_rate_one_per_type_year_currency_date",
+            ),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="college_fee_rate_positive"),
+            # The annual registration fee is split over two terms with nothing left over.
+            models.CheckConstraint(
+                condition=~Q(fee_type="registration")
+                | Q(amount=Round(F("amount") / Value(Decimal(2)), precision=2) * Value(Decimal(2))),
+                name="college_fee_rate_registration_halves_evenly",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_fee_type_display()} · {self.year} · {self.amount} {self.currency_id}"

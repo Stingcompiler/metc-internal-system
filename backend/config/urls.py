@@ -2,7 +2,9 @@ from django.urls import include, path
 
 from apps.access import accounts_api
 from apps.access import api as access_api
+from apps.college import api as college_api
 from apps.identity import api as identity_api
+from apps.treasury import api as treasury_api
 from config.health import health
 
 api_v1 = [
@@ -48,6 +50,20 @@ api_v1 = [
         access_api.DepartmentDetailView.as_view(),
         name="department",
     ),
+    path("college/programs/", college_api.ProgramListCreateView.as_view(), name="programs"),
+    path(
+        "college/programs/<int:pk>/tariffs/",
+        college_api.ProgramTariffView.as_view(),
+        name="program-tariffs",
+    ),
+    path("college/years/", college_api.YearListCreateView.as_view(), name="years"),
+    path(
+        "college/years/<int:pk>/registration-fee/",
+        college_api.YearRegistrationFeeView.as_view(),
+        name="year-registration-fee",
+    ),
+    path("college/terms/<int:pk>/dates/", college_api.TermDatesView.as_view(), name="term-dates"),
+    path("treasury/currencies/", treasury_api.CurrencyListView.as_view(), name="currencies"),
     path("access/roles/", access_api.RoleCatalogueView.as_view(), name="roles"),
     path("access/assignments/", access_api.AssignmentListView.as_view(), name="assignments"),
     path(
