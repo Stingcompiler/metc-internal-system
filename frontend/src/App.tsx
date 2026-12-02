@@ -13,6 +13,9 @@ import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
+import { StudentNewPage } from "./pages/StudentNewPage";
+import { StudentPage } from "./pages/StudentPage";
+import { StudentsPage } from "./pages/StudentsPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
 import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearFeePage } from "./pages/YearFeePage";
@@ -78,6 +81,30 @@ export function App() {
           element={
             <Require anyOf={["grants.request"]}>
               <GrantNewPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/students"
+          element={
+            <Require anyOf={["students.read"]}>
+              <StudentsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/students/new"
+          element={
+            <Require anyOf={["students.write"]}>
+              <StudentNewPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/students/:id"
+          element={
+            <Require anyOf={["students.read"]}>
+              <StudentPage />
             </Require>
           }
         />

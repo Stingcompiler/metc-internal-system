@@ -1,0 +1,16 @@
+import type { InputHTMLAttributes } from "react";
+
+interface CheckFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+  id: string;
+  label: string;
+}
+
+/** A yes-or-no answer. The whole line is the target, and the words say what "yes" means. */
+export function CheckField({ id, label, ...input }: CheckFieldProps) {
+  return (
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 text-base text-ink">
+      <input id={id} type="checkbox" className="size-5 accent-primary" {...input} />
+      {label}
+    </label>
+  );
+}

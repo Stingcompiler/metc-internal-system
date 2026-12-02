@@ -18,6 +18,17 @@ export const STATUS = {
   "year.open": { label: "year.open", tone: "success" },
   "year.closed": { label: "year.closed", tone: "neutral" },
   "program.inactive": { label: "program.inactive", tone: "neutral" },
+  "admission.docsPending": { label: "admission.docsPending", tone: "warning" },
+  "enrollment.frozen": { label: "enrollment.frozen", tone: "neutral" },
+  "enrollment.withdrawn": { label: "enrollment.withdrawn", tone: "neutral" },
+  "enrollment.graduated": { label: "enrollment.graduated", tone: "neutral" },
+  "enrollment.financially_suspended": {
+    label: "enrollment.financially_suspended",
+    tone: "danger",
+  },
+  "payment.unregistered": { label: "payment.unregistered", tone: "neutral" },
+  "payment.registered": { label: "payment.registered", tone: "info" },
+  "payment.fully_registered": { label: "payment.fully_registered", tone: "success" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

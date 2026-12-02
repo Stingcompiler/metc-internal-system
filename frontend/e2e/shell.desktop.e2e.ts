@@ -23,3 +23,23 @@ test("on a wide screen the navigation sits on the right and opens the accounts p
   await expect(page.getByRole("link", { name: text["accounts.new"] })).toHaveCount(0);
   await expect(page.getByText(PEOPLE.admin.name)).toBeVisible();
 });
+
+test("on a wide screen every page has its own place and nothing hides under «more»", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.chief);
+
+  await expect(nav(page).getByRole("link")).toHaveText(
+    (
+      [
+        "nav.home",
+        "nav.students",
+        "nav.college",
+        "nav.accounts",
+        "nav.grants",
+        "nav.security",
+      ] as const
+    ).map((key) => text[key]),
+  );
+  await expect(nav(page).getByRole("button", { name: text["nav.more"] })).toHaveCount(0);
+});

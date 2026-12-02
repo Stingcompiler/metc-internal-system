@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CopyField } from "../ui/CopyField";
 import { Pager } from "../ui/Pager";
 import { TextAreaField } from "../ui/TextAreaField";
+import { useArrival } from "../ui/useArrival";
 
 type Assignment = Schemas["Assignment"];
 
@@ -34,7 +35,7 @@ export function AccountDetailPage() {
   const me = useAccount();
   const { can } = usePermissions();
   const queryClient = useQueryClient();
-  const created = (useLocation().state as { created?: boolean } | null)?.created;
+  const { created } = useArrival<"created">();
 
   const account = useQuery({
     queryKey: ["accounts", "detail", id],

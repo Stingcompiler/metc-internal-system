@@ -33,6 +33,10 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await expect(page.getByText("١٢٠ دولار")).toBeVisible();
   await expect(page.getByText("١ سبتمبر ٢٠٢٧").first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
+  // The word about opening belongs to the moment after it: a reload does not repeat it.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "2027-2028" })).toBeVisible();
+  await expect(page.getByText(text["year.created"])).toHaveCount(0);
 
   // The same year cannot be opened twice; the refusal leads to the one that exists.
   await nav(page).getByRole("link", { name: text["nav.college"] }).click();
