@@ -6,7 +6,10 @@ import { admit } from "./support/students";
 
 const FIRST_TERM = "الفصل الأول 2026-2027";
 
-/** The first term began in September: what a request asks for is known from its start. */
+/**
+ * The first term began in September, so what a request asks for is known from its start,
+ * and the year has its withdrawal fee.
+ */
 async function startFirstTerm(page: Page) {
   await signIn(page, PEOPLE.chief);
   await page.goto("/college");
@@ -15,10 +18,21 @@ async function startFirstTerm(page: Page) {
   await page.getByLabel(text["year.start"]).fill("2026-09-01");
   await page.getByRole("button", { name: text["termDates.submit"] }).click();
   await expect(page.getByText("١ سبتمبر ٢٠٢٦").first()).toBeVisible();
+  const fee = page.getByRole("region", { name: text["withdrawalFee.heading"] });
+  await fee.getByRole("link", { name: text["withdrawalFee.change"] }).click();
+  for (const [label, sdg, usd] of [
+    [text["withdrawalFee.before"], "20000", "20"],
+    [text["withdrawalFee.after"], "30000", "30"],
+  ] as const) {
+    await page.getByRole("textbox", { name: `${label} ${text["currency.SDG"]}` }).fill(sdg);
+    await page.getByRole("textbox", { name: `${label} ${text["currency.USD"]}` }).fill(usd);
+  }
+  await page.getByRole("button", { name: text["withdrawalFee.submit"] }).click();
+  await expect(page.getByText(text["withdrawalFee.saved"])).toBeVisible();
   await signOut(page);
 }
 
-test("a registrar asks a freeze and cancels it, records a withdrawal, and brings the student back", async ({
+test("a registrar asks a freeze and cancels it, records a withdrawal, brings the student back, and asks one by choice", async ({
   page,
 }) => {
   await startFirstTerm(page);
@@ -95,4 +109,22 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, and brings
   await expect(enrollment.getByText(text["enrollment.withdrawn"], { exact: true })).toHaveCount(0);
   await expect(enrollment.getByRole("link", { name: text["decisions.freeze"] })).toBeVisible();
   expect(await violations(page)).toEqual([]);
+
+  // By choice: the year's fee after the cutoff, on a permit, approved when it is collected.
+  await enrollment.getByRole("link", { name: text["decisions.withdraw"] }).click();
+  await page
+    .getByLabel(text["withdraw.cause"])
+    .selectOption({ label: text["withdraw.cause.voluntary"] });
+  await expect(page.getByLabel(text["withdraw.term"])).toHaveValue(/^\d+$/);
+  await page.getByLabel(text["decisions.reason"]).fill("سفر للخارج");
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["decisions.submit"] }).click();
+  await expect(page.getByText(text["decisions.requested"])).toBeVisible();
+  const voluntary = enrollment.getByRole("article").first();
+  await expect(voluntary).toContainText(text["withdraw.cause.voluntary"]);
+  await expect(voluntary).toContainText("بعد الحد الفاصل");
+  await expect(voluntary.getByText(text["decision.awaiting_payment"])).toBeVisible();
+  await expect(
+    voluntary.getByRole("list", { name: text["decisions.permits"] }),
+  ).toContainText("٣٠٬٠٠٠ ج.س");
 });
