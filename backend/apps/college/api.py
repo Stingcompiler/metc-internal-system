@@ -132,6 +132,8 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
             "status",
             "status_label",
             "opened_at",
+            "close_reference",
+            "closed_at",
             "terms",
             "registration_fee",
         )

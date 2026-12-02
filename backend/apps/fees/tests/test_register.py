@@ -13,6 +13,7 @@ from django.utils import timezone
 from apps.access.models import DiscountDelegation
 from apps.audit.models import AuditEvent
 from apps.college.models import AcademicYear, FeeRate, Program, Term
+from apps.college.tests.closing import as_closed
 from apps.fees import services
 from apps.fees.models import Charge, Discount
 from apps.fees.tests.conftest import set_fee
@@ -437,7 +438,7 @@ def test_a_later_registration_is_the_next_semester_in_a_later_term(
 def test_registration_needs_an_open_year_an_active_student_and_a_term_not_before_the_start(
     registrar: User, chief: User, enrollment: Enrollment, first_term: Term
 ) -> None:
-    closed = AcademicYear.objects.create(start_year=2028, status="closed", opened_by=chief)
+    closed = AcademicYear.objects.create(start_year=2028, opened_by=chief, **as_closed(chief))
     earlier = AcademicYear.objects.create(start_year=2025, opened_by=chief)
     for target in (closed, earlier):
         Term.objects.create(year=target, half=1)

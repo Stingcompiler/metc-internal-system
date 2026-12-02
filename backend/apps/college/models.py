@@ -100,6 +100,15 @@ class AcademicYear(models.Model):
     )
     opened_at = models.DateTimeField("وقت الفتح", default=timezone.now)
     close_reference = models.CharField("مرجع الإقفال", max_length=120, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أقفله",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    closed_at = models.DateTimeField("وقت الإقفال", null=True, blank=True)
 
     class Meta:
         verbose_name = "عام دراسي"
@@ -109,6 +118,20 @@ class AcademicYear(models.Model):
             models.CheckConstraint(
                 condition=Q(start_year__gte=2000, start_year__lte=2100),
                 name="college_year_start_in_range",
+            ),
+            # A closed year names its reference, who closed it and when; an open one none of them.
+            models.CheckConstraint(
+                condition=(
+                    Q(status="closed", closed_by__isnull=False, closed_at__isnull=False)
+                    & ~Q(close_reference="")
+                )
+                | Q(
+                    status="open",
+                    close_reference="",
+                    closed_by__isnull=True,
+                    closed_at__isnull=True,
+                ),
+                name="college_year_closed_with_reference",
             ),
         ]
 

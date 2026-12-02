@@ -416,6 +416,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/{id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة. */
+        get: operations["years_close_preview"];
+        put?: never;
+        /** @description يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل. */
+        post: operations["years_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/years/{id}/promotion/": {
         parameters: {
             query?: never;
@@ -1122,6 +1140,25 @@ export interface components {
             /** Format: decimal */
             readonly remaining: string;
         };
+        CloseYear: {
+            /** @description مرجع قرار الإقفال، مثل رقم المحضر. */
+            reference: string;
+        };
+        ClosingYear: {
+            readonly id: number;
+            readonly name: string;
+            /** الحالة */
+            status?: components["schemas"]["YearStatusEnum"];
+            readonly status_label: string;
+            /** مرجع الإقفال */
+            close_reference?: string;
+            readonly closed_by: components["schemas"]["UserBrief"] | null;
+            /**
+             * وقت الإقفال
+             * Format: date-time
+             */
+            closed_at?: string | null;
+        };
         Collect: {
             permit_id: number;
             /** @description ما قُبض، بكل طريقة وعملة مرة واحدة. */
@@ -1530,6 +1567,26 @@ export interface components {
              */
             created_at?: string;
         };
+        OpenPermit: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            department: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly total: string;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            expires_on: string;
+            /** @description issued أو expired. */
+            readonly state: string;
+        };
         PaginatedAssignmentList: {
             /** @example 123 */
             count: number;
@@ -1680,6 +1737,19 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["StudentBrief"][];
         };
+        PaidAhead: {
+            readonly id: number;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            department: string;
+            half: number;
+            /** نوع الرسم */
+            fee_type: components["schemas"]["FeeTypeEnum"];
+            readonly fee_label: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly paid: string;
+        };
         Part: {
             method: components["schemas"]["MethodEnum"];
             currency: string;
@@ -1693,6 +1763,18 @@ export interface components {
          * @enum {string}
          */
         PaymentStatusEnum: "unregistered" | "registered" | "fully_registered";
+        PendingReview: {
+            readonly id: number;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            department: string;
+            half: number;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            semester_no: number;
+        };
         Permit: {
             readonly id: number;
             /**
@@ -2217,6 +2299,13 @@ export interface components {
              * Format: date-time
              */
             opened_at?: string;
+            /** مرجع الإقفال */
+            close_reference?: string;
+            /**
+             * وقت الإقفال
+             * Format: date-time
+             */
+            closed_at?: string | null;
             readonly terms: components["schemas"]["Term"][];
             /** @description رسم التسجيل السنوي النافذ اليوم، بكل عملة. */
             readonly registration_fee: components["schemas"]["Amount"][];
@@ -2231,6 +2320,15 @@ export interface components {
             readonly name: string;
             /** الحالة */
             status?: components["schemas"]["YearStatusEnum"];
+        };
+        YearClose: {
+            year: components["schemas"]["ClosingYear"];
+            /** @description أذونات صادرة لم تُحصَّل. يبقى العام مفتوحاً ما بقي منها شيء. */
+            open_permits: components["schemas"]["OpenPermit"][];
+            /** @description قيود رُحِّل إليها أصحابها قبل مراجعتهم الأكاديمية. تُعرض ولا تمنع. */
+            pending_review: components["schemas"]["PendingReview"][];
+            /** @description بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا تمنع. */
+            paid_ahead: components["schemas"]["PaidAhead"][];
         };
         YearOpen: {
             /** @description 2026 للعام 2026-2027. */
@@ -3528,6 +3626,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_close_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearClose"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseYear"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearClose"];
                 };
             };
             400: {

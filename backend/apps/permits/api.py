@@ -14,12 +14,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.college.models import AcademicYear
 from apps.fees.api import StatementTermSerializer
-from apps.identity.api import current_user
+from apps.fees.models import Charge
+from apps.identity.api import UserBriefSerializer, current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.permits import services
 from apps.permits.models import Permit, PermitLine
-from apps.students.models import Student
+from apps.students.models import Student, TermRegistration
 
 ERRORS = {
     400: ErrorSerializer,
@@ -246,3 +248,129 @@ class PermitReplaceView(APIView):
             actor=current_user(request), permit_id=pk, **serializer.validated_data
         )
         return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
+
+
+# Closing a year.
+
+
+class ClosingYearSerializer(serializers.ModelSerializer[AcademicYear]):
+    name = serializers.CharField(read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    closed_by = UserBriefSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = AcademicYear
+        fields = (
+            "id",
+            "name",
+            "status",
+            "status_label",
+            "close_reference",
+            "closed_by",
+            "closed_at",
+        )
+
+
+class OpenPermitSerializer(serializers.ModelSerializer[Permit]):
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    department = serializers.CharField(source="enrollment.program.department.code")
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    total = MoneyField(read_only=True)
+    state = serializers.SerializerMethodField(help_text="issued أو expired.")
+
+    class Meta:
+        model = Permit
+        fields = (
+            "id",
+            "number",
+            "student",
+            "department",
+            "currency",
+            "total",
+            "expires_on",
+            "state",
+        )
+
+    def get_state(self, permit: Permit) -> str:
+        return permit.state_on(timezone.localdate())
+
+
+class PendingReviewSerializer(serializers.ModelSerializer[TermRegistration]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    department = serializers.CharField(source="enrollment.program.department.code")
+    half = serializers.IntegerField(source="term.half")
+
+    class Meta:
+        model = TermRegistration
+        fields = ("id", "enrollment_id", "student", "department", "half", "semester_no")
+
+
+class PaidAheadSerializer(serializers.ModelSerializer[Charge]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    department = serializers.CharField(source="enrollment.program.department.code")
+    half = serializers.IntegerField(source="term.half")
+    fee_label = serializers.CharField(source="get_fee_type_display", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    paid = MoneyField(read_only=True)
+
+    class Meta:
+        model = Charge
+        fields = (
+            "id",
+            "enrollment_id",
+            "student",
+            "department",
+            "half",
+            "fee_type",
+            "fee_label",
+            "currency",
+            "paid",
+        )
+
+
+class YearCloseSerializer(serializers.Serializer[Any]):
+    year = ClosingYearSerializer()
+    open_permits = OpenPermitSerializer(
+        many=True, help_text="أذونات صادرة لم تُحصَّل. يبقى العام مفتوحاً ما بقي منها شيء."
+    )
+    pending_review = PendingReviewSerializer(
+        many=True, help_text="قيود رُحِّل إليها أصحابها قبل مراجعتهم الأكاديمية. تُعرض ولا تمنع."
+    )
+    paid_ahead = PaidAheadSerializer(
+        many=True, help_text="بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا تمنع."
+    )
+
+
+class CloseYearSerializer(serializers.Serializer[Any]):
+    reference = serializers.CharField(
+        max_length=120, help_text="مرجع قرار الإقفال، مثل رقم المحضر."
+    )
+
+
+class YearCloseView(APIView):
+    """Closing a year once no permit of it is left open."""
+
+    @extend_schema(
+        operation_id="years_close_preview",
+        responses={200: YearCloseSerializer, **ERRORS},
+        description="ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة.",
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        preview = services.year_close_preview(current_user(request), pk)
+        return Response(YearCloseSerializer(preview).data)
+
+    @extend_schema(
+        operation_id="years_close",
+        request=CloseYearSerializer,
+        responses={200: YearCloseSerializer, **ERRORS},
+        description="يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل.",
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = CloseYearSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        done = services.close_year(
+            actor=current_user(request), year_id=pk, **serializer.validated_data
+        )
+        return Response(YearCloseSerializer(done).data)

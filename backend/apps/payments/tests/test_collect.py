@@ -12,7 +12,8 @@ from django.utils import timezone
 
 from apps.access.models import Role, RoleAssignment
 from apps.audit.models import AuditEvent, DocumentCounter
-from apps.college.models import AcademicYear, Department, Term
+from apps.college.models import Department, Term
+from apps.college.tests.closing import close_directly
 from apps.fees import services as fees
 from apps.fees.models import Charge
 from apps.identity.models import User
@@ -258,7 +259,7 @@ def test_a_permit_is_collected_on_its_last_day(
 def test_nothing_is_collected_in_a_closed_year(
     accountant: User, permit: Permit, first_term: Term
 ) -> None:
-    AcademicYear.objects.filter(pk=first_term.year_id).update(status="closed")
+    close_directly(first_term.year_id)
 
     with pytest.raises(InvalidState) as refusal:
         collect(accountant, permit)

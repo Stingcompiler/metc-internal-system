@@ -17,7 +17,8 @@ from django.utils import timezone
 
 from apps.access.models import DiscountDelegation, Role
 from apps.audit.models import AuditEvent
-from apps.college.models import AcademicYear, Department, FeeType, Term
+from apps.college.models import Department, FeeType, Term
+from apps.college.tests.closing import close_directly
 from apps.fees import services
 from apps.fees.models import Charge, Discount
 from apps.identity.models import User
@@ -206,7 +207,7 @@ def test_a_term_of_a_closed_year_is_not_discounted(
     registrar: User, academic: User, registered: Enrollment, first_term: Term
 ) -> None:
     delegate(registrar, academic)
-    AcademicYear.objects.filter(pk=first_term.year_id).update(status=AcademicYear.Status.CLOSED)
+    close_directly(first_term.year_id)
 
     assert refusal(lambda: discount(registrar, share(registered, first_term))) == "YEAR_CLOSED"
     assert not Discount.objects.exists()

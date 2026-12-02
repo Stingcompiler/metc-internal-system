@@ -17,7 +17,8 @@ from django.utils import timezone
 
 from apps.access.models import DiscountDelegation, Role, RoleAssignment
 from apps.audit.models import AuditEvent, DocumentCounter
-from apps.college.models import AcademicYear, Department, Term
+from apps.college.models import Department, Term
+from apps.college.tests.closing import close_directly
 from apps.fees import services as fees
 from apps.fees.models import Charge
 from apps.identity.models import User
@@ -268,7 +269,7 @@ def test_a_student_no_longer_active_gets_no_replacement(registrar: User, permit:
 
 @pytest.mark.django_db
 def test_a_closed_year_is_closed_to_replacement(registrar: User, permit: Permit) -> None:
-    AcademicYear.objects.filter(pk=permit.year_id).update(status=AcademicYear.Status.CLOSED)
+    close_directly(permit.year_id)
 
     assert refusal(lambda: replace(registrar, permit)).code == "YEAR_CLOSED"
     assert untouched(permit)

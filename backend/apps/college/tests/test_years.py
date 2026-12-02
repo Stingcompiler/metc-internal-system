@@ -13,6 +13,7 @@ from apps.access.models import Role
 from apps.audit.models import AuditEvent
 from apps.college import services
 from apps.college.models import AcademicYear, FeeRate, FeeType, Term
+from apps.college.tests.closing import close_directly
 from apps.college.tests.conftest import FEE
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
@@ -254,7 +255,7 @@ def test_a_fee_cannot_be_dated_before_the_latest_one(chief: User, year: Academic
 def test_the_fee_of_a_closed_or_missing_year_cannot_be_changed(
     chief: User, year: AcademicYear
 ) -> None:
-    AcademicYear.objects.filter(pk=year.pk).update(status=AcademicYear.Status.CLOSED)
+    close_directly(year.pk)
 
     with pytest.raises(InvalidState) as closed:
         services.set_registration_fee(actor=chief, year_id=year.pk, amounts=FEE)
@@ -372,7 +373,7 @@ def test_the_second_term_cannot_start_before_the_first(chief: User, year: Academ
 def test_the_dates_of_a_closed_year_or_a_missing_term_cannot_be_set(
     chief: User, year: AcademicYear
 ) -> None:
-    AcademicYear.objects.filter(pk=year.pk).update(status=AcademicYear.Status.CLOSED)
+    close_directly(year.pk)
 
     with pytest.raises(InvalidState) as closed:
         services.set_term_dates(
