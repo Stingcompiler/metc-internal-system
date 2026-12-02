@@ -29,6 +29,10 @@ export const STATUS = {
   "payment.unregistered": { label: "payment.unregistered", tone: "neutral" },
   "payment.registered": { label: "payment.registered", tone: "info" },
   "payment.fully_registered": { label: "payment.fully_registered", tone: "success" },
+  "permit.issued": { label: "permit.issued", tone: "info" },
+  "permit.collected": { label: "permit.collected", tone: "success" },
+  "permit.cancelled": { label: "permit.cancelled", tone: "neutral" },
+  "permit.expired": { label: "permit.expired", tone: "warning" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

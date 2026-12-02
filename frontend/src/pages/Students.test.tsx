@@ -209,6 +209,7 @@ describe("student file", () => {
     const server = serverFor(FINANCE);
     server.on("GET", "/students/3/", () => json(student));
     server.on("GET", "/fees/enrollments/9/statement/", () => json(statement));
+    serveList(server, "/permits/", [], "enrollment=9");
     return server;
   }
 
