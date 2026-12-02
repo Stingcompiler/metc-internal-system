@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import { PERMIT_STATE, permitKey, usePermit } from "../api/permits";
+import { usePermitReceipt } from "../api/receipts";
 import type { Permit } from "../api/permits";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
@@ -68,6 +69,19 @@ function CancelPermit({ permit }: { permit: Permit }) {
         />
       </ConfirmDialog>
     </>
+  );
+}
+
+/** The receipt a collected permit was paid by, for those who collect. */
+function PaidBy({ permitId }: { permitId: number }) {
+  const receipt = usePermitReceipt(permitId, true);
+  if (!receipt.data) {
+    return null;
+  }
+  return (
+    <Link to={`/receipts/${receipt.data.id}`} className="text-base text-link">
+      {t("receipt.title")} <Latin>{receipt.data.number}</Latin>
+    </Link>
   );
 }
 
@@ -159,6 +173,15 @@ export function PermitPage() {
         </ul>
       </section>
 
+      {found.state === "issued" && can("payments.collect") && (
+        <Link
+          to={`/permits/${found.id}/collect`}
+          className="inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+        >
+          {t("permit.collect")}
+        </Link>
+      )}
+      {found.state === "collected" && can("payments.collect") && <PaidBy permitId={found.id} />}
       {open && can("students.write") && (
         <div className="flex flex-wrap gap-2">
           <CancelPermit permit={found} />

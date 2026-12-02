@@ -7,6 +7,7 @@ import { AccountsPage } from "./pages/AccountsPage";
 import { CashClosePage } from "./pages/CashClosePage";
 import { CashOpenPage } from "./pages/CashOpenPage";
 import { CashSessionPage } from "./pages/CashSessionPage";
+import { CollectPage } from "./pages/CollectPage";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
 import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
@@ -19,6 +20,8 @@ import { PermitsPage } from "./pages/PermitsPage";
 import { ProgramDetailPage } from "./pages/ProgramDetailPage";
 import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
+import { ReceiptPage } from "./pages/ReceiptPage";
+import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
@@ -163,6 +166,17 @@ export function App() {
         >
           <Route path="/treasury/open" element={<CashOpenPage />} />
           <Route path="/treasury/sessions/:id/close" element={<CashClosePage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["payments.collect"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/permits/:id/collect" element={<CollectPage />} />
+          <Route path="/receipts" element={<ReceiptsPage />} />
+          <Route path="/receipts/:id" element={<ReceiptPage />} />
         </Route>
         <Route
           element={
