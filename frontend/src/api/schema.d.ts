@@ -527,6 +527,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Receipts of the departments the caller collects for, the latest first. */
+        get: operations["receipts_list"];
+        put?: never;
+        /** @description Receipts of the departments the caller collects for, the latest first. */
+        post: operations["receipts_collect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/receipts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A receipt outside the caller's departments answers 404, as if it did not exist. */
+        get: operations["receipts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permits/": {
         parameters: {
             query?: never;
@@ -858,6 +893,14 @@ export interface components {
             docs_complete: boolean;
             docs_note?: string;
         };
+        Allocation: {
+            readonly charge_id: number;
+            readonly fee_type: string;
+            readonly fee_label: string;
+            readonly term: components["schemas"]["StatementTerm"];
+            /** Format: decimal */
+            readonly amount: string;
+        };
         /** @description One amount with its currency. An amount never travels without one. */
         Amount: {
             currency: string;
@@ -991,6 +1034,13 @@ export interface components {
             readonly paid: string;
             /** Format: decimal */
             readonly remaining: string;
+        };
+        Collect: {
+            permit_id: number;
+            /** @description ما قُبض، بكل طريقة وعملة مرة واحدة. */
+            parts: components["schemas"]["Part"][];
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُرحَّل إيصالان. */
+            attempt_key: string;
         };
         Contact: {
             phone: string;
@@ -1263,6 +1313,11 @@ export interface components {
             /** @description صحيح إذا كان للمستخدم دور يتطلب المصادقة الثنائية. */
             mfa_required: boolean;
         };
+        /**
+         * @description * `cash` - نقد
+         * @enum {string}
+         */
+        MethodEnum: "cash";
         MfaConfirm: {
             code: string;
         };
@@ -1396,6 +1451,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Program"][];
         };
+        PaginatedReceiptList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Receipt"][];
+        };
         PaginatedStaffAccountList: {
             /** @example 123 */
             count: number;
@@ -1425,6 +1495,12 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["StudentBrief"][];
+        };
+        Part: {
+            method: components["schemas"]["MethodEnum"];
+            currency: string;
+            /** Format: decimal */
+            amount: string;
         };
         /**
          * @description * `unregistered` - غير مسجل
@@ -1531,6 +1607,53 @@ export interface components {
             /** الاسم */
             name: string;
         };
+        Receipt: {
+            readonly id: number;
+            /**
+             * رقم الإيصال
+             * Format: int64
+             */
+            number: number;
+            readonly permit_id: number;
+            readonly permit_number: number;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            readonly program_name: string;
+            readonly department_name: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly total: string;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * وقت الترحيل
+             * Format: date-time
+             */
+            posted_at?: string;
+            /** المصدر */
+            source?: components["schemas"]["SourceEnum"];
+            readonly source_label: string;
+            readonly session_id: number | null;
+            readonly received_by: string;
+            /**
+             * Format: decimal
+             * @description ما بقي على الطالب بعملة التحاقه، مقروءاً لحظة الطلب.
+             */
+            readonly remaining_now: string;
+            readonly parts: components["schemas"]["ReceiptPart"][];
+            readonly allocations: components["schemas"]["Allocation"][];
+        };
+        ReceiptPart: {
+            /** الطريقة */
+            method: components["schemas"]["MethodEnum"];
+            readonly method_label: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+        };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
             recovery_codes: string[];
@@ -1632,6 +1755,11 @@ export interface components {
             code: string;
             valid_for_hours: number;
         };
+        /**
+         * @description * `direct` - مباشر
+         * @enum {string}
+         */
+        SourceEnum: "direct";
         StaffAccount: {
             readonly id: number;
             /**
@@ -3500,6 +3628,144 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    receipts_list: {
+        parameters: {
+            query?: {
+                /** @description إيصالات التحاق بعينه */
+                enrollment?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description إيصال إذن بعينه */
+                permit?: number;
+                /** @description رقم الإيصال أو الإذن، أو جزء من اسم الطالب، أو أحد رقميه */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReceiptList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    receipts_collect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Collect"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    receipts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -274,3 +274,15 @@ def cancel_permit(*, actor: User, permit_id: int, reason: str) -> Permit:
         data={"number": permit.number, "enrollment_id": enrollment.pk, "reason": reason},
     )
     return permit
+
+
+def mark_collected(permit: Permit) -> None:
+    """Record that a permit was collected. The collecting command holds it locked."""
+    if permit.status != Permit.Status.ISSUED:
+        raise InvalidState(
+            "PERMIT_NOT_OPEN",
+            f"الإذن {permit.number} {permit.get_status_display()}، ولا يُحصَّل.",
+            status=permit.status,
+        )
+    permit.status = Permit.Status.COLLECTED
+    permit.save(update_fields=["status"])

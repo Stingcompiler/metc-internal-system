@@ -1408,6 +1408,141 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/receipts/:
+    get:
+      operationId: receipts_list
+      description: Receipts of the departments the caller collects for, the latest
+        first.
+      parameters:
+      - in: query
+        name: enrollment
+        schema:
+          type: integer
+        description: إيصالات التحاق بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: permit
+        schema:
+          type: integer
+        description: إيصال إذن بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: رقم الإيصال أو الإذن، أو جزء من اسم الطالب، أو أحد رقميه
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReceiptList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: receipts_collect
+      description: Receipts of the departments the caller collects for, the latest
+        first.
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Collect'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/receipts/{id}/:
+    get:
+      operationId: receipts_retrieve
+      description: A receipt outside the caller's departments answers 404, as if it
+        did not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/permits/:
     get:
       operationId: permits_list
@@ -2391,6 +2526,33 @@ components:
       - prior_certificate_date
       - prior_certificate_type_id
       - program_id
+    Allocation:
+      type: object
+      properties:
+        charge_id:
+          type: integer
+          readOnly: true
+        fee_type:
+          type: string
+          readOnly: true
+        fee_label:
+          type: string
+          readOnly: true
+        term:
+          allOf:
+          - $ref: '#/components/schemas/StatementTerm'
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - amount
+      - charge_id
+      - fee_label
+      - fee_type
+      - term
     Amount:
       type: object
       description: One amount with its currency. An amount never travels without one.
@@ -2704,6 +2866,26 @@ components:
       - original
       - paid
       - remaining
+    Collect:
+      type: object
+      properties:
+        permit_id:
+          type: integer
+          minimum: 1
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Part'
+          description: ما قُبض، بكل طريقة وعملة مرة واحدة.
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُرحَّل إيصالان.
+          maxLength: 80
+      required:
+      - attempt_key
+      - parts
+      - permit_id
     Contact:
       type: object
       properties:
@@ -3259,6 +3441,11 @@ components:
       - permissions
       - roles
       - user
+    MethodEnum:
+      enum:
+      - cash
+      type: string
+      description: '* `cash` - نقد'
     MfaConfirm:
       type: object
       properties:
@@ -3484,6 +3671,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Program'
+    PaginatedReceiptList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Receipt'
     PaginatedStaffAccountList:
       type: object
       required:
@@ -3530,6 +3740,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StudentBrief'
+    Part:
+      type: object
+      properties:
+        method:
+          $ref: '#/components/schemas/MethodEnum'
+        currency:
+          type: string
+          maxLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - method
     PaymentStatusEnum:
       enum:
       - unregistered
@@ -3766,6 +3992,124 @@ components:
       - code
       - id
       - name
+    Receipt:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإيصال
+        permit_id:
+          type: integer
+          readOnly: true
+        permit_number:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          title: يوم العمل
+        posted_at:
+          type: string
+          format: date-time
+          title: وقت الترحيل
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          title: المصدر
+        source_label:
+          type: string
+          readOnly: true
+        session_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        received_by:
+          type: string
+          readOnly: true
+        remaining_now:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما بقي على الطالب بعملة التحاقه، مقروءاً لحظة الطلب.
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiptPart'
+          readOnly: true
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Allocation'
+          readOnly: true
+      required:
+      - allocations
+      - business_date
+      - currency
+      - department_name
+      - enrollment_id
+      - id
+      - number
+      - parts
+      - permit_id
+      - permit_number
+      - program_name
+      - received_by
+      - remaining_now
+      - session_id
+      - source_label
+      - student
+      - total
+    ReceiptPart:
+      type: object
+      properties:
+        method:
+          allOf:
+          - $ref: '#/components/schemas/MethodEnum'
+          title: الطريقة
+        method_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - amount
+      - currency
+      - method
+      - method_label
     RecoveryCodes:
       type: object
       properties:
@@ -3979,6 +4323,11 @@ components:
       required:
       - code
       - valid_for_hours
+    SourceEnum:
+      enum:
+      - direct
+      type: string
+      description: '* `direct` - مباشر'
     StaffAccount:
       type: object
       properties:

@@ -73,6 +73,11 @@ def _students_within(scope: set[int] | None) -> QuerySet[Student]:
     return students.filter(Exists(_within(scope).filter(student=OuterRef("pk"))))
 
 
+def enrollments_within(scope: set[int] | None) -> QuerySet[Enrollment]:
+    """Enrollments in these departments, for a module that works out its own scope."""
+    return _within(scope)
+
+
 def enrollments_for(user: User) -> QuerySet[Enrollment]:
     """Enrollments in the departments whose student files the user may read."""
     return _within(policy.student_files_scope(user)).select_related(
@@ -662,3 +667,17 @@ def open_registration(
         },
     )
     return registration
+
+
+def set_payment_status(*, enrollment_id: int, term_id: int, status: str) -> None:
+    """Write what the fees module worked out a term's payments come to.
+
+    Called inside the collecting transaction, which holds the enrollment locked.
+    A term the student is not registered in has no status to write: its charges
+    were raised in advance with the first term's registration.
+    """
+    if status not in TermRegistration.Payment.values:
+        raise ValueError(f"Unknown payment status: {status}")
+    TermRegistration.objects.filter(enrollment_id=enrollment_id, term_id=term_id).update(
+        payment_status=status
+    )

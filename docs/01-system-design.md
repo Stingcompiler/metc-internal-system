@@ -60,7 +60,7 @@
 | `students` | ملف الطالب، الالتحاق، القيود الفصلية، قرارات الحالة والترحيل | `college` |
 | `fees` | البنود المستحقة، التخفيضات، الأقساط، رصيد الطالب | `students` |
 | `permits` | أذونات التوريد وبنودها، الإصدار الجماعي | `fees` |
-| `payments` | الإيصالات وأجزاؤها، التخصيص، إيصال الطوارئ، التسويات | `permits`، `treasury` |
+| `payments` | الإيصالات وأجزاؤها، التخصيص، إيصال الطوارئ، التسويات | `permits`، `fees`، `treasury` |
 | `expenses` | أنواع المصروفات، الطلبات، سندات الصرف | `treasury` |
 | `certificates` | طلبات الشهادات ومسارها | `payments` |
 | `reports` | استعلامات القراءة والطباعة فقط | الكل |
@@ -190,12 +190,16 @@
 
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
-| `Receipt` | `number`، `permit`، `enrollment`، `currency`، `total`، `business_date`، `posted_at`، `received_by`، `source` (مباشر / طوارئ)، `emergency_ref`، `attempt_key` | إيصال مرحَّل واحد لكل إذن. `emergency_ref` و`attempt_key` فريدان |
-| `ReceiptPart` | `receipt`، `method` (نقد / بنك)، `currency`، `amount`، `fx_rate`، `rate_value`، `equivalent`، `bank_account`، `bank_reference`، `attachment` | فريد (`bank_account`، `bank_reference`). البنك يشترط المرجع والإشعار |
-| `ReceiptChange` (باقي التحصيل) | `receipt`، `currency`، `amount`، `rate_value` | للأجزاء النقدية فقط |
-| `Allocation` | `receipt`، `charge`، `amount` | مجموع التخصيصات = `receipt.total` |
+| `Receipt` | `number`، `permit`، `enrollment`، `currency`، `total`، `business_date`، `session`، `posted_at`، `received_by`، `source` (مباشر / طوارئ)، `emergency_ref` | إيصال واحد لكل إذن (`OneToOne`). يقول ما يقوله إذنه: الطالب والعملة والمبلغ، والإذن «محصَّل» عند التثبيت. لا يُعدَّل ولا يُحذف. مفتاح المحاولة في جدول المحاولات لا على الإيصال. `emergency_ref` يُضاف مع إيصال الطوارئ |
+| `ReceiptPart` | `receipt`، `method` (نقد / بنك)، `currency`، `amount`، `fx_rate`، `rate_value`، `equivalent`، `bank_account`، `bank_reference`، `attachment` | المبني: النقد بعملة الإيصال، ومرة لكل طريقة وعملة، ومجموعها = `receipt.total`. البنك والسعر والمقابل بهجرة في المرحلة ٥، ومعها يصير المجموع بالمقابل. فريد (`bank_account`، `bank_reference`). البنك يشترط المرجع والإشعار |
+| `ReceiptChange` (باقي التحصيل) | `receipt`، `currency`، `amount`، `rate_value` | للأجزاء النقدية فقط. المرحلة ٥ |
+| `Allocation` | `receipt`، `charge`، `amount` | مجموع التخصيصات = `receipt.total`، وبنود الطالب نفسه وعملته فقط، ومرة لكل بند. لا يُعدَّل ولا يُحذف |
 | `UnidentifiedReceipt` | `emergency_ref`، `currency`، `amount`، `owner`، `resolved_to` | مقبوضات قيد التعريف، لها مسؤول وعمر |
 | `Adjustment` | `original_document`، `kind` (عكس / إعادة تخصيص / تصحيح حساب)، `reason`، `approved_by` | يشير دائماً إلى الأصل |
+
+**أوامر الوحدة حتى الآن.** `collect` يحصّل إذناً كاملاً نقداً بعملته في خزينة اليوم المفتوحة، ويرحّل إيصاله: يخصّص على البنود التي يسمّيها الإذن بترتيب بنوده (التسجيل ثم الدراسة)، ويزيد `Charge.paid` عبر `fees.settle`، ويحدّث حالة سداد الفصل («غير مسجل» بلا سداد، «مسجل» مع أول دفعة وبقاء مستحق، «تم التسجيل» عند الاكتمال)، وينقل الإذن إلى «محصَّل» عبر `permits.mark_collected`، ويكتب حركة الخزينة باسم الإيصال عبر `treasury.take_cash`. يرفض: الإذن المحصَّل (`PERMIT_COLLECTED` ويسمّي إيصاله)، والملغى، والمنتهي، والعام المغلق، وعملة غير عملة الإذن، ومبلغاً غير مبلغه، وطريقة غير النقد، وبنداً تغيّر متبقيه بعد صدور الإذن (`CHARGE_CHANGED`)، وغياب خزينة اليوم (`NO_OPEN_SESSION`). يأخذ مفتاح محاولة: الإعادة بالمفتاح نفسه تعيد الإيصال الأول. ترتيب الأقفال: الالتحاق، ثم الإذن، ثم البنود، ثم جلسة الخزينة، ثم عدّاد الترقيم، وهو ترتيب إلغاء الإذن نفسه. القراءة: `receipts_for` بنطاق التحصيل، ومع كل إيصال ما بقي على الطالب لحظة القراءة.
+
+يحصّل المدير المالي لكل الأقسام، والمحاسب لأقسامه. المسجل يرى أثر التحصيل في حالة الإذن وكشف المستحقات، ولا يقرأ الإيصالات.
 
 ### ٤.٧ حركة الأموال (`treasury`)
 
@@ -322,7 +326,7 @@
 | `years/open` · `years/close` · `promotion/preview` · `promotion/execute` | كبير المسجلين | المعاينة لا تكتب شيئاً |
 | `fees/apply-discount` · `fees/schedule-installments` | المسجل | يتحقق من التفويض |
 | `permits/issue` · `permits/cancel` · `permits/replace` · `permits/issue-batch` | المسجل · كبير المسجلين | الإصدار الجماعي مرة واحدة ويُستأنف. المبني: `POST /permits/` (بـ`attempt_key` في جسم الطلب) و`POST /permits/<id>/cancel/`، والقراءة `GET /permits/` (بحث برقم الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالالتحاق أو الحالة) و`GET /permits/<id>/` |
-| `payments/collect` · `payments/post-emergency-receipt` · `payments/adjust` | المحاسب · المدير المالي | الأمر المحوري، انظر أدناه |
+| `payments/collect` · `payments/post-emergency-receipt` · `payments/adjust` | المحاسب · المدير المالي | الأمر المحوري، انظر أدناه. المبني: `POST /payments/receipts/` (بـ`attempt_key` في جسم الطلب)، والقراءة `GET /payments/receipts/` (بحث برقم الإيصال أو الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالإذن أو الالتحاق) و`GET /payments/receipts/<id>/` |
 | `treasury/open-session` · `treasury/close-session` · `treasury/deposit` · `treasury/withdraw` · `treasury/bank-transfer` · `fx/approve-rate` | المالية | السعر للمدير المالي وحده |
 | `expenses/submit` · `expenses/record-paper-approval` · `expenses/pay` | المالية | الدفع يشترط مرجع التصديق |
 | `certificates/submit` · `certificates/clearance` · `certificates/eligibility` · `certificates/record-print` · `certificates/deliver` | حسب المكتب | كل أمر ينقل الطلب لمكتب محدد |
@@ -473,6 +477,9 @@ payments/collect(permit_id, parts[], change, confirmed_rate_id, attempt_key)
 | عملة الباقي إذا كان الإذن بالدولار | `ReceiptChange.currency` | الجنيه افتراضاً، ويُسمح بغيره إن كفى الرصيد |
 | الدفع الجزئي لطلب صرف مصدّق | `ExpenseVoucher` | سند واحد لكل طلب |
 | من يعتمد تعيين المديرين والحساب الأول | `RoleGrantRequest` | **مبني على الافتراض:** حسابا البداية بأمر على الخادم، ومعتمِد الأدوار (`role_approver`) يبتّ في تعيين المديرين. يبقى على الكلية تسمية من يحمل هذا الدور |
+| من يحصّل ومن يقرأ الإيصالات | `access.policy.COLLECTORS` | **مبني على الافتراض:** المدير المالي لكل الأقسام والمحاسب لأقسامه، ولا يشترط التحصيل النقدي دوراً للخزينة فوق ذلك. الخطة تقول «صلاحية المحاسب على الخزينة إن وُجد نقد»، والمحاسب يقرأ الخزينة أصلاً. أمين الخزينة لا يحصّل |
+| تحصيل طالب موقوف أو مجمَّد | `payments.collect` | **مبني على الافتراض:** لا يُفحص في التحصيل. الإذن لا يصدر إلا لطالب نشط، وإيقاف التحصيل وأذونات التجميد والانسحاب تأتي في المرحلة ٤ |
+| التحصيل بعملة غير عملة الإذن | `payments.collect` | **مبني على الافتراض:** حتى المرحلة ٥ يُحصَّل الإذن بعملته نقداً وكاملاً، والقاعدة تمنع جزءاً بعملة أخرى |
 | من يفتح الخزينة ويقفلها ومن يقرؤها | `access.policy.TREASURY_KEEPERS` | **مبني على الافتراض:** يفتحها ويقفلها المدير المالي وصلاحية الخزينة، ويقرؤها معهما موظف الحسابات. لا تُفتح إلا ليوم العمل الجاري |
 | ما يُسمح به قبل استكمال مستند القبول | `Enrollment.docs_status` | **مبني على الافتراض:** يُفتح القيد ويُمنع إصدار الإذن (`DOCS_PENDING`) |
 | هل يحمل الطالب أكثر من إذن قائم | `permits_permit_one_open_per_enrollment` | **مبني على الافتراض:** إذن واحد. رفع القيد هجرة واحدة إن طلبت الكلية إذنين متزامنين لبنود مختلفة |

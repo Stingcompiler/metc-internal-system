@@ -47,7 +47,7 @@ def test_me_lists_what_the_interface_may_offer(
         "students.write",
     }
     assert permissions(clerk) == {"students.read", "students.write"}
-    assert permissions(teller) == {"students.read", "treasury.read"}
+    assert permissions(teller) == {"students.read", "treasury.read", "payments.collect"}
     assert permissions(cashier) == {"treasury.read", "treasury.keep"}
     assert permissions(finance) == {
         "accounts.browse",
@@ -57,6 +57,7 @@ def test_me_lists_what_the_interface_may_offer(
         "students.read",
         "treasury.read",
         "treasury.keep",
+        "payments.collect",
     }
     assert permissions(nobody) == set()
 

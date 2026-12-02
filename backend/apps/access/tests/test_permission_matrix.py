@@ -39,6 +39,7 @@ from apps.college.models import (
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
+from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.permits.models import Permit, PermitLine
 from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
 from apps.treasury.models import CashCount, CashSession
@@ -210,6 +211,30 @@ class World:
                 )
         return session
 
+    def receipt(self, department: Department | None = None) -> Receipt:
+        """That permit, collected in cash in today's session."""
+        permit = self.permit(department)
+        existing = Receipt.objects.filter(permit=permit).first()
+        if existing is not None:
+            return existing
+        line = permit.lines.get()
+        Permit.objects.filter(pk=permit.pk).update(status=Permit.Status.COLLECTED)
+        receipt = Receipt.objects.create(
+            number=Receipt.objects.count() + 1,
+            permit=permit,
+            enrollment=permit.enrollment,
+            currency_id=permit.currency_id,
+            total=permit.total,
+            business_date=timezone.localdate(),
+            session=self.session(),
+            received_by=self.preparer,
+        )
+        ReceiptPart.objects.create(
+            receipt=receipt, method="cash", currency_id=permit.currency_id, amount=permit.total
+        )
+        Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
+        return receipt
+
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
             target_user=self.staff,
@@ -345,6 +370,20 @@ def _correct(world: World, actor: User | None, client: APIClient, _: str) -> Any
     return client.post(_url("student-correction", pk=student.pk), payload, format="json")
 
 
+def _collect(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    permit = world.permit()
+    world.session()
+    return client.post(
+        _url("receipts"),
+        {
+            "permit_id": permit.pk,
+            "parts": [{"method": "cash", "currency": permit.currency_id, "amount": "50.00"}],
+            "attempt_key": "matrix-attempt-key-0003",
+        },
+        format="json",
+    )
+
+
 CALLS: dict[tuple[str, str], Call] = {
     ("auth-me", "GET"): lambda w, a, c, _: c.get(_url("auth-me")),
     ("auth-theme", "PUT"): lambda w, a, c, _: c.put(
@@ -430,6 +469,9 @@ CALLS: dict[tuple[str, str], Call] = {
     ("permit-cancel", "POST"): lambda w, a, c, _: c.post(
         _url("permit-cancel", pk=w.permit().pk), {"reason": "للاختبار"}, format="json"
     ),
+    ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
+    ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
+    ("receipts", "POST"): _collect,
     ("cash-sessions", "GET"): lambda w, a, c, _: c.get(_url("cash-sessions")),
     ("cash-session", "GET"): lambda w, a, c, _: c.get(_url("cash-session", pk=w.session().pk)),
     ("cash-sessions", "POST"): lambda w, a, c, _: c.post(
@@ -786,3 +828,43 @@ def test_a_registrar_cannot_issue_or_cancel_a_permit_outside_own_departments(
     assert (issued.status_code, issued.json()["code"]) == (409, "ENROLLMENT_NOT_FOUND")
     assert (cancelled.status_code, cancelled.json()["code"]) == (409, "PERMIT_NOT_FOUND")
     assert (Permit.objects.count(), held.status) == (1, "issued")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("actor_kind", sorted(matrix.COLLECTS))
+def test_receipts_are_listed_and_reached_within_the_callers_departments(
+    world: World, actor_kind: str
+) -> None:
+    _, client = world.actor(actor_kind)
+    inside, outside = world.receipt(world.it), world.receipt(world.business)
+    own_only = actor_kind in matrix.WORKS_IN_OWN_DEPARTMENTS
+
+    listed = sorted(row["id"] for row in _rows(client.get(_url("receipts"))))
+    reached = {
+        receipt.pk: client.get(_url("receipt", pk=receipt.pk)).status_code
+        for receipt in (inside, outside)
+    }
+
+    assert listed == sorted([inside.pk] if own_only else [inside.pk, outside.pk])
+    assert reached == {inside.pk: 200, outside.pk: 404 if own_only else 200}
+
+
+@pytest.mark.django_db
+def test_an_accountant_cannot_collect_a_permit_outside_own_departments(world: World) -> None:
+    _, client = world.actor(Role.ACCOUNTANT)
+    held = world.permit(world.business)
+    world.session()
+
+    response = client.post(
+        _url("receipts"),
+        {
+            "permit_id": held.pk,
+            "parts": [{"method": "cash", "currency": held.currency_id, "amount": "50.00"}],
+            "attempt_key": "matrix-attempt-key-0004",
+        },
+        format="json",
+    )
+
+    held.refresh_from_db()
+    assert (response.status_code, response.json()["code"]) == (409, "PERMIT_NOT_FOUND")
+    assert (held.status, Receipt.objects.count()) == ("issued", 0)

@@ -56,6 +56,9 @@ KEEPS_TREASURY: frozenset[str] = frozenset(
 )
 READS_TREASURY: frozenset[str] = KEEPS_TREASURY | {Role.ACCOUNTANT.value}
 
+# Collecting: the finance manager for the college, an accountant within own departments.
+COLLECTS: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value})
+
 # Student files: the registry writes them, and finance reads them to collect.
 WRITES_STUDENT_FILES: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value})
 READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
@@ -313,6 +316,28 @@ RULES: tuple[Rule, ...] = (
         "إلغاء إذن لم يُحصَّل، بسبب مكتوب",
         WRITES_STUDENT_FILES,
         reach="أذونات طلاب أقسامه فقط",
+    ),
+    # Collecting a permit and its receipt.
+    Rule(
+        "receipts",
+        "GET",
+        "قائمة الإيصالات والبحث فيها",
+        COLLECTS,
+        reach="إيصالات طلاب أقسامه",
+    ),
+    Rule(
+        "receipt",
+        "GET",
+        "قراءة إيصال، مع ما بقي على الطالب",
+        COLLECTS,
+        reach="إيصالات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "receipts",
+        "POST",
+        "تحصيل إذن كاملاً نقداً وترحيل إيصاله",
+        COLLECTS,
+        reach="أذونات طلاب أقسامه، في خزينة اليوم المفتوحة",
     ),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),

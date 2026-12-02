@@ -1,0 +1,295 @@
+"""Collecting a permit, and reading the receipts that came of it.
+
+Collecting creates a financial document, so the command takes an attempt key:
+sent twice with one key, it answers with the receipt the first arrival posted.
+Two clerks collecting the same permit at once each wait for the other's lock,
+and the second finds the permit collected.
+
+Locks are taken in one order: the enrollment, the permit, the charges, the
+day's cash session, then the number counter. Cancelling a permit takes the
+enrollment and the permit in the same order, so the two never deadlock.
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import (
+    Case,
+    DecimalField,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from apps.access import policy
+from apps.audit import attempts
+from apps.audit.numbering import next_number
+from apps.audit.services import record
+from apps.fees import services as fees
+from apps.fees.models import Charge
+from apps.identity.models import User
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
+from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.permits import services as permits
+from apps.permits.models import Permit
+from apps.students import services as students
+from apps.students.models import Enrollment, Student
+from apps.treasury import services as treasury
+
+COLLECT = "payments.collect"
+DOCUMENT = "receipt"
+ZERO = Decimal("0.00")
+_CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class Part:
+    """How part of the money came in."""
+
+    method: str
+    currency: str
+    amount: Decimal
+
+
+# Reading within scope.
+
+
+def _owed_now() -> Subquery:
+    owed = (
+        Charge.objects.filter(enrollment=OuterRef("enrollment"))
+        .values("enrollment")
+        .annotate(total=Sum(F("net") - F("paid")))
+        .values("total")
+    )
+    return Subquery(
+        owed, output_field=DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    )
+
+
+def receipts_for(user: User) -> QuerySet[Receipt]:
+    """Receipts of the departments the user collects for. Use it instead of Receipt.objects.
+
+    Each carries `remaining_now`: what the student still owes, read now.
+    """
+    within = students.enrollments_within(policy.collection_scope(user))
+    return (
+        Receipt.objects.filter(enrollment__in=within)
+        .select_related(
+            "permit", "enrollment__student", "enrollment__program__department", "received_by"
+        )
+        .prefetch_related("parts", "allocations__charge__term__year")
+        .annotate(remaining_now=Coalesce(_owed_now(), Value(ZERO)))
+    )
+
+
+def search(receipts: QuerySet[Receipt], text: str) -> QuerySet[Receipt]:
+    """Narrow to a receipt or permit by its number, or to the receipts of the students found.
+
+    Digits may be a receipt's number, a permit's, or part of a student's: the
+    receipt with that very number comes first, then the receipt of the permit
+    with it, since those are what a clerk reads off the paper.
+    """
+    text = text.strip()
+    if not text:
+        return receipts
+    found = Q(enrollment__student__in=students.search(Student.objects.all(), text))
+    if not (text.isascii() and text.isdigit()):
+        return receipts.filter(found)
+    number = int(text)
+    return (
+        receipts.filter(found | Q(number=number) | Q(permit__number=number))
+        .annotate(
+            rank=Case(When(number=number, then=0), When(permit__number=number, then=1), default=2)
+        )
+        .order_by("rank", "-number")
+    )
+
+
+# Collecting.
+
+
+def _checked(parts: list[Part]) -> list[Part]:
+    if not parts:
+        raise InvalidInput("PARTS_REQUIRED", "اكتب المبلغ المقبوض.")
+    seen: set[tuple[str, str]] = set()
+    checked: list[Part] = []
+    for part in parts:
+        if part.method not in ReceiptPart.Method.values:
+            raise InvalidInput(
+                "METHOD_NOT_AVAILABLE",
+                "التحصيل الآن نقدي. التحويل البنكي يأتي مع حسابات البنوك.",
+                method=part.method,
+            )
+        if part.amount <= 0 or part.amount != part.amount.quantize(_CENT):
+            raise InvalidInput(
+                "PART_INVALID", "المبلغ المقبوض أكبر من صفر وبخانتين عشريتين على الأكثر."
+            )
+        currency = part.currency.strip().upper()
+        if (part.method, currency) in seen:
+            raise InvalidInput("PART_REPEATED", f"اكتب المقبوض نقداً بعملة {currency} مرة واحدة.")
+        seen.add((part.method, currency))
+        checked.append(Part(part.method, currency, part.amount))
+    return checked
+
+
+def _refuse_closed(permit: Permit) -> None:
+    """A permit is collected while issued, before its last day, in an open year."""
+    if permit.status == Permit.Status.COLLECTED:
+        held = Receipt.objects.get(permit=permit)
+        raise Conflict(
+            "PERMIT_COLLECTED",
+            f"الإذن {permit.number} حُصِّل من قبل بالإيصال {held.number}.",
+            receipt_id=held.pk,
+            receipt_number=held.number,
+        )
+    if permit.status == Permit.Status.CANCELLED:
+        raise InvalidState(
+            "PERMIT_CANCELLED",
+            f"الإذن {permit.number} ملغى: {permit.cancel_reason}",
+            status=permit.status,
+        )
+    if permit.state_on(timezone.localdate()) == Permit.EXPIRED:
+        raise InvalidState(
+            "PERMIT_EXPIRED",
+            f"آخر يوم لتحصيل الإذن {permit.number} كان {permit.expires_on.isoformat()}. "
+            "يُلغى ويصدر غيره.",
+            expires_on=permit.expires_on.isoformat(),
+        )
+    if not permit.year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED",
+            f"العام {permit.year.name} مغلق ولا يُحصَّل فيه.",
+            status=permit.year.status,
+        )
+
+
+def _refuse_mismatch(permit: Permit, parts: list[Part]) -> None:
+    for part in parts:
+        if part.currency != permit.currency_id:
+            raise InvalidInput(
+                "PART_CURRENCY_MISMATCH",
+                f"الإذن بعملة {permit.currency_id} ويُحصَّل بها. "
+                "التحصيل بعملة أخرى يأتي مع السعر المعتمد.",
+                currency=permit.currency_id,
+            )
+    given = sum((part.amount for part in parts), ZERO)
+    if given != permit.total:
+        raise InvalidInput(
+            "TOTAL_MISMATCH",
+            f"الإذن بمبلغ {permit.total} {permit.currency_id}، والمقبوض {given}. الإذن يُحصَّل كاملاً.",
+            expected=str(permit.total),
+            given=str(given),
+        )
+
+
+@transaction.atomic
+def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str) -> Receipt:
+    """Collect a permit whole and post its receipt.
+
+    The receipt settles the charges the permit names, in its lines' order: the
+    registration share, then tuition. Cash goes into today's open session.
+    """
+    within = students.enrollments_within(policy.collection_scope(actor))
+    checked = _checked(parts)
+    attempt = attempts.claim(
+        actor=actor,
+        command=COLLECT,
+        key=attempt_key,
+        payload={
+            "permit_id": permit_id,
+            # The same parts however they were written or ordered are one request.
+            "parts": sorted(
+                [part.method, part.currency, str(part.amount.quantize(_CENT))] for part in checked
+            ),
+        },
+    )
+    if attempt.replayed:
+        receipt: Receipt = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not within.filter(pk=receipt.enrollment_id).exists():
+            raise InvalidState("PERMIT_NOT_FOUND", "الإذن غير موجود أو خارج أقسامك.")
+        return receipt
+
+    found = Permit.objects.filter(pk=permit_id, enrollment__in=within).first()
+    if found is None:
+        raise InvalidState("PERMIT_NOT_FOUND", "الإذن غير موجود أو خارج أقسامك.")
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=found.enrollment_id)
+    )
+    permit = Permit.objects.select_for_update(of=("self",)).select_related("year").get(pk=found.pk)
+    _refuse_closed(permit)
+    _refuse_mismatch(permit, checked)
+
+    lines = list(permit.lines.order_by("id"))
+    fees.settle([(line.charge_id, line.amount) for line in lines])
+    cash = [part for part in checked if part.method == ReceiptPart.Method.CASH]
+    session = treasury.lock_todays_session() if cash else None
+
+    receipt = Receipt.objects.create(
+        number=next_number(DOCUMENT),
+        permit=permit,
+        enrollment=enrollment,
+        currency_id=permit.currency_id,
+        total=permit.total,
+        business_date=timezone.localdate(),
+        session=session,
+        received_by=actor,
+    )
+    ReceiptPart.objects.bulk_create(
+        ReceiptPart(
+            receipt=receipt, method=part.method, currency_id=part.currency, amount=part.amount
+        )
+        for part in checked
+    )
+    Allocation.objects.bulk_create(
+        Allocation(receipt=receipt, charge_id=line.charge_id, amount=line.amount) for line in lines
+    )
+    permits.mark_collected(permit)
+    if session is not None:
+        for part in cash:
+            treasury.take_cash(
+                actor=actor,
+                session=session,
+                document=receipt,
+                currency=part.currency,
+                amount=part.amount,
+            )
+
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="payments.collect",
+        summary=(
+            f"حصّل الإذن {permit.number} بالإيصال {receipt.number} من الطالب "
+            f"{student.name_ar} ({student.system_no}): {receipt.total} {receipt.currency_id}"
+        ),
+        target=receipt,
+        data={
+            "number": receipt.number,
+            "permit_number": permit.number,
+            "enrollment_id": enrollment.pk,
+            "currency": receipt.currency_id,
+            "total": str(receipt.total),
+            "business_date": receipt.business_date.isoformat(),
+            "parts": [
+                {"method": part.method, "currency": part.currency, "amount": str(part.amount)}
+                for part in checked
+            ],
+            "allocations": [
+                {"charge_id": line.charge_id, "amount": str(line.amount)} for line in lines
+            ],
+        },
+    )
+    attempt.complete(receipt)
+    return receipt
