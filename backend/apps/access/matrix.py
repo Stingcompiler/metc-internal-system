@@ -312,6 +312,20 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "enrollment-freeze",
+        "POST",
+        "طلب تجميد بإذن ما يطلبه، أو اعتماده في الحال إن لم يبقَ ما يُسدَّد",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
+        "enrollment-unfreeze",
+        "POST",
+        "فك تجميد الطالب على ملفه بمرجع",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "decision-cancel",
         "POST",
         "إلغاء طلب بانتظار السداد مع إذنه وما أنشأه",

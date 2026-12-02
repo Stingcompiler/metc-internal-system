@@ -796,9 +796,12 @@ def decide_at_once(
     reason: str,
     reference: str,
     cause: str = "",
+    term: Term | None = None,
+    timing: str = "",
 ) -> StatusDecision:
     """Write a decision that needs no payment, approved now, and apply it.
 
+    A freeze with nothing left to pay is one: it keeps its term and timing.
     Called with the enrollment locked, inside the command's transaction.
     """
     now = timezone.now()
@@ -807,6 +810,8 @@ def decide_at_once(
         kind=kind,
         cause=cause,
         state=StatusDecision.State.APPROVED,
+        term=term,
+        timing=timing,
         reason=reason,
         reference=reference,
         requested_by=actor,
@@ -859,38 +864,85 @@ def return_from_withdrawal(
     It writes no financial document, so it takes no attempt key: sent twice,
     the second arrival finds the student active and is refused.
     """
+    return _bring_back(
+        actor=actor,
+        enrollment_id=enrollment_id,
+        reason=reason,
+        reference=reference,
+        kind=StatusDecision.Kind.RETURN,
+    )
+
+
+@transaction.atomic
+def unfreeze(*, actor: User, enrollment_id: int, reason: str, reference: str) -> StatusDecision:
+    """Lift a student's freeze on a written reference, so the usual permits resume.
+
+    The student comes back active; registering for a term is a step of its own.
+    It writes no financial document, so it takes no attempt key: sent twice,
+    the second arrival finds the student active and is refused.
+    """
+    return _bring_back(
+        actor=actor,
+        enrollment_id=enrollment_id,
+        reason=reason,
+        reference=reference,
+        kind=StatusDecision.Kind.UNFREEZE,
+    )
+
+
+_BACK_FROM = {
+    StatusDecision.Kind.RETURN: (
+        Enrollment.Admin.WITHDRAWN,
+        "NOT_WITHDRAWN",
+        "والعودة لمن انسحب",
+        "العودة",
+        "students.return",
+        "بعد انسحابه",
+    ),
+    StatusDecision.Kind.UNFREEZE: (
+        Enrollment.Admin.FROZEN,
+        "NOT_FROZEN",
+        "وفك التجميد لمن جُمِّد",
+        "فك التجميد",
+        "students.unfreeze",
+        "من التجميد",
+    ),
+}
+
+
+def _bring_back(
+    *, actor: User, enrollment_id: int, reason: str, reference: str, kind: str
+) -> StatusDecision:
+    """Make a withdrawn or frozen student active again, by a decision approved at once."""
+    status, code, only_for, what, action, from_where = _BACK_FROM[StatusDecision.Kind(kind)]
     writable = enrollments_to_write(actor)
     reason = " ".join(reason.split())
     reference = " ".join(reference.split())
     if not reason:
-        raise InvalidInput("REASON_REQUIRED", "اكتب سبب العودة.")
+        raise InvalidInput("REASON_REQUIRED", f"اكتب سبب {what}.")
     if not reference:
-        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار العودة.")
+        raise InvalidInput("REFERENCE_REQUIRED", f"اكتب مرجع قرار {what}.")
     try:
         enrollment = (
             writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
         )
     except Enrollment.DoesNotExist:
         raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
-    if enrollment.admin_status != Enrollment.Admin.WITHDRAWN:
+    if enrollment.admin_status != status:
         raise InvalidState(
-            "NOT_WITHDRAWN",
-            f"حالة الطالب «{enrollment.get_admin_status_display()}»، والعودة لمن انسحب.",
+            code,
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، {only_for}.",
             admin_status=enrollment.admin_status,
         )
     decision = decide_at_once(
-        actor=actor,
-        enrollment=enrollment,
-        kind=StatusDecision.Kind.RETURN,
-        reason=reason,
-        reference=reference,
+        actor=actor, enrollment=enrollment, kind=kind, reason=reason, reference=reference
     )
     student = enrollment.student
     record(
         actor=actor,
-        action="students.return",
+        action=action,
         summary=(
-            f"أعاد الطالب {student.name_ar} ({student.system_no}) بعد انسحابه: {reason} "
+            f"أعاد الطالب {student.name_ar} ({student.system_no}) {from_where}: {reason} "
             f"(المرجع {reference})"
         ),
         target=decision,

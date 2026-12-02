@@ -3013,6 +3013,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/freeze/:
+    post:
+      operationId: enrollment_freeze
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Freeze'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/registrations/:
     post:
       operationId: enrollments_register_for_term
@@ -3072,6 +3128,62 @@ paths:
   /api/v1/students/enrollments/{id}/return/:
     post:
       operationId: enrollment_return
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Return'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/enrollments/{id}/unfreeze/:
+    post:
+      operationId: enrollment_unfreeze
       parameters:
       - in: path
         name: id
@@ -4903,6 +5015,32 @@ components:
         * `exam` - رسوم الامتحانات
         * `certificate` - رسم الشهادة
         * `late_fine` - غرامة التأخير
+    Freeze:
+      type: object
+      properties:
+        term_id:
+          type: integer
+          minimum: 1
+          description: الفصل المقيَّد فيه الطالب.
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم لتحصيل ما يطلبه التجميد.
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          default: ''
+          maxLength: 200
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - expires_on
+      - reason
+      - term_id
     GrantRequest:
       type: object
       properties:
@@ -5743,12 +5881,14 @@ components:
       - advance
       - batch
       - withdrawal
+      - freeze
       type: string
       description: |-
         * `individual` - فردي
         * `advance` - فصلان مقدماً
         * `batch` - جماعي
         * `withdrawal` - انسحاب
+        * `freeze` - تجميد
     PermitLine:
       type: object
       properties:

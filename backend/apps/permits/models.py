@@ -24,6 +24,7 @@ class Permit(models.Model):
         ADVANCE = "advance", "فصلان مقدماً"
         BATCH = "batch", "جماعي"
         WITHDRAWAL = "withdrawal", "انسحاب"
+        FREEZE = "freeze", "تجميد"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"
@@ -134,10 +135,10 @@ class Permit(models.Model):
                 ),
                 name="permits_permit_ended_with_reason",
             ),
-            # A withdrawal permit pays for its request; no other permit belongs to one.
+            # A withdrawal or freeze permit pays for its request; no other permit belongs to one.
             models.CheckConstraint(
-                condition=Q(kind="withdrawal", decision__isnull=False)
-                | (~Q(kind="withdrawal") & Q(decision__isnull=True)),
+                condition=Q(kind__in=["withdrawal", "freeze"], decision__isnull=False)
+                | (~Q(kind__in=["withdrawal", "freeze"]) & Q(decision__isnull=True)),
                 name="permits_permit_decision_for_its_kind",
             ),
         ]

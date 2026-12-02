@@ -892,4 +892,43 @@ def relieve(
     charge.relief = lifted
     charge.net = charge.original - charge.discount - lifted
     charge.save(update_fields=["relief", "net"])
+    _mark_term(charge.enrollment_id, charge.term_id)
     return relief
+
+
+@dataclass(frozen=True)
+class FreezeSplit:
+    """A year's shares split by a freeze: what it demands, and what it lifts once approved."""
+
+    demanded: list[Charge]
+    lifted: list[Charge]
+
+
+def freeze_split(*, enrollment: Enrollment, term: Term, timing: str) -> FreezeSplit:
+    """Which of the year's shares a freeze asked in this term demands, and which it lifts.
+
+    Before the term's cutoff it demands the year's registration shares, and lifts
+    the tuition of this term and the terms after it. After the cutoff it also
+    demands the tuition of this term and the terms before it in the year, and
+    lifts only the tuition of the terms after it. What was paid stays paid in
+    both: the demand is what remains, and the lifting reaches only what remains.
+    Tuition of an earlier term asked before the cutoff is neither demanded nor
+    lifted: it stays owed.
+    """
+    charges = sorted(
+        Charge.objects.select_related("term").filter(
+            enrollment=enrollment, term__year_id=term.year_id, fee_type__in=_ORDER
+        ),
+        key=lambda c: (c.term.half, _ORDER.index(c.fee_type), c.pk),
+    )
+    before = timing == StatusDecision.Timing.BEFORE
+    demanded: list[Charge] = []
+    lifted: list[Charge] = []
+    for charge in charges:
+        if charge.fee_type == FeeType.REGISTRATION:
+            demanded.append(charge)
+        elif charge.term.half > term.half or (before and charge.term.half == term.half):
+            lifted.append(charge)
+        elif not before:
+            demanded.append(charge)
+    return FreezeSplit(demanded=demanded, lifted=lifted)

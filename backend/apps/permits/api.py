@@ -326,6 +326,14 @@ class WithdrawalSerializer(serializers.Serializer[Any]):
     attempt_key = serializers.CharField(max_length=80)
 
 
+class FreezeSerializer(serializers.Serializer[Any]):
+    term_id = serializers.IntegerField(min_value=1, help_text="الفصل المقيَّد فيه الطالب.")
+    expires_on = serializers.DateField(help_text="آخر يوم لتحصيل ما يطلبه التجميد.")
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    attempt_key = serializers.CharField(max_length=80)
+
+
 class ReturnSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=300)
     reference = serializers.CharField(max_length=200)
@@ -381,6 +389,36 @@ class EnrollmentReturnView(APIView):
         serializer = ReturnSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         decision = students.return_from_withdrawal(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
+class EnrollmentFreezeView(APIView):
+    @extend_schema(
+        operation_id="enrollment_freeze",
+        request=FreezeSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = FreezeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = services.request_freeze(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
+class EnrollmentUnfreezeView(APIView):
+    @extend_schema(
+        operation_id="enrollment_unfreeze",
+        request=ReturnSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = students.unfreeze(
             actor=current_user(request), enrollment_id=pk, **serializer.validated_data
         )
         return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
