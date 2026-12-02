@@ -249,3 +249,82 @@ class YearPromotionView(APIView):
     def post(self, request: Request, pk: int) -> Response:
         done = services.promote_within_year(actor=current_user(request), year_id=pk)
         return Response(PromotionSerializer(done).data)
+
+
+# Moving students on from one year to the next.
+
+
+class ArrivalRowSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(source="source.enrollment_id")
+    student = PromotionStudentSerializer(source="source.enrollment.student")
+    department = serializers.CharField(source="source.enrollment.program.department.code")
+    program = serializers.CharField(source="source.enrollment.program.name")
+    from_semester = serializers.IntegerField(source="source.semester_no")
+    to_semester = serializers.IntegerField(help_text="الفصل الدراسي التالي لمن يُرحَّل.")
+    repeat_semester = serializers.IntegerField(help_text="أول فصل في المستوى نفسه لمن يعيده.")
+    excluded = serializers.CharField(help_text="رمز سبب البقاء، وفارغ لمن يُرحَّل.")
+    reason = serializers.CharField()
+    registration = RegistrationSerializer(
+        source="target", allow_null=True, help_text="القيد الجديد بعد التنفيذ، وفارغ في المعاينة."
+    )
+
+
+class BetweenYearsSerializer(serializers.Serializer[Any]):
+    year_id = serializers.IntegerField(source="year.pk")
+    year_name = serializers.CharField(source="year.name")
+    source_year_name = serializers.CharField(source="source_year.name")
+    mode = serializers.CharField(help_text="direct أو review_first بعد التنفيذ، وفارغ في المعاينة.")
+    moves = ArrivalRowSerializer(
+        source="moving", many=True, help_text="من يمكن ترحيله في المعاينة، ومن رُحِّل بعد التنفيذ."
+    )
+    repeats = ArrivalRowSerializer(source="repeating", many=True)
+    suspended = ArrivalRowSerializer(many=True)
+    excluded = ArrivalRowSerializer(many=True)
+    already = serializers.IntegerField(help_text="مقيَّدون في العام من قبل، ولا يُمسّون.")
+
+
+class PromoteBetweenSerializer(serializers.Serializer[Any]):
+    mode = serializers.ChoiceField(
+        choices=services.MODES,
+        help_text="direct: الجميع بانتظار المراجعة. review_first: المعيدون والمعلّقون من كشف.",
+    )
+    reference = serializers.CharField(
+        max_length=services.REFERENCE_LENGTH,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="مرجع الكشف الأكاديمي. إلزامي في المراجعة أولاً.",
+    )
+    repeat = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, default=list
+    )
+    suspended = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, default=list
+    )
+
+
+class YearPromotionBetweenView(APIView):
+    """Moving last year's students into this year: on, back to repeat, or stopped."""
+
+    @extend_schema(
+        operation_id="years_promotion_between_preview",
+        responses={200: BetweenYearsSerializer, **ERRORS},
+        description="معاينة بالأسماء والوجهتين وأسباب الاستبعاد، دون أن يتغير شيء.",
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        preview = services.between_years_preview(current_user(request), pk)
+        return Response(BetweenYearsSerializer(preview).data)
+
+    @extend_schema(
+        operation_id="years_promote_between_years",
+        request=PromoteBetweenSerializer,
+        responses={200: BetweenYearsSerializer, **ERRORS},
+        description="يرحّل إلى الفصل الأول من العام، ويرد من رُحِّل ومن أُعيد ومن عُلِّق ومن استُبعد.",
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = PromoteBetweenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        done = services.promote_between_years(
+            actor=current_user(request), year_id=pk, **serializer.validated_data
+        )
+        return Response(BetweenYearsSerializer(done).data)
