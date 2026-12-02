@@ -292,6 +292,20 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه، وغيرها يُجاب كأنه غير موجود",
     ),
     Rule(
+        "year-promotion",
+        "GET",
+        "معاينة ترحيل الطلاب من الفصل الأول إلى الثاني",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام",
+    ),
+    Rule(
+        "year-promotion",
+        "POST",
+        "ترحيل الطلاب النشطين من الفصل الأول إلى الثاني",
+        CHIEF_REGISTRAR_ONLY,
+        reach="كل الأقسام، في عام مفتوح",
+    ),
+    Rule(
         "charge-discount",
         "POST",
         "تخفيض دراسة فصل بنسبة منها، مع السبب",

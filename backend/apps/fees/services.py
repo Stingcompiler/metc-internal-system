@@ -14,16 +14,17 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
-from apps.access.models import DiscountDelegation
+from apps.access import policy
+from apps.access.models import DiscountDelegation, Role
 from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees.models import Charge, Discount
 from apps.identity.models import User
-from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
+from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.students import services as students
-from apps.students.models import Enrollment, TermRegistration
+from apps.students.models import Enrollment, PromotionDecision, TermRegistration
 
 _CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -118,7 +119,154 @@ def register_for_term(
         actor=actor, enrollment_id=enrollment_id, term_id=term_id, semester_no=semester_no
     )
     _raise_charges(actor, registration.enrollment, registration.term)
+    # A term paid in advance is registered already paid, in part or in full.
+    _mark_term(registration.enrollment_id, registration.term_id)
     return registration
+
+
+# Moving students on from the first term of a year to the second.
+
+PROMOTE = "fees.promotion.within_year"
+
+
+@dataclass(frozen=True)
+class PromotionRow:
+    """One student as the promotion sees them: where they are, where they go, or why not."""
+
+    source: TermRegistration
+    to_semester: int
+    excluded: str = ""
+    """The refusal code when the student stays where they are; empty when they move."""
+    reason: str = ""
+    target: TermRegistration | None = None
+
+
+@dataclass(frozen=True)
+class Promotion:
+    year: AcademicYear
+    moving: list[PromotionRow]
+    excluded: list[PromotionRow]
+    already: int
+    """Students of the first term already registered in the second, left as they are."""
+
+
+def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
+    """Who moves from the first term to the second, and who stays and why.
+
+    The chief registrar moves the year as one, so it covers every department.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    years = AcademicYear.objects.select_for_update() if lock else AcademicYear.objects
+    year = years.filter(pk=year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام غير موجود.")
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل قيوداً جديدة.", status=year.status
+        )
+    first = Term.objects.get(year=year, half=Term.Half.FIRST)
+    second = Term.objects.get(year=year, half=Term.Half.SECOND)
+    moved_on = set(
+        TermRegistration.objects.filter(term=second).values_list("enrollment_id", flat=True)
+    )
+    sources = (
+        TermRegistration.objects.filter(term=first)
+        .select_related("term", "enrollment__student", "enrollment__program__department")
+        .order_by("enrollment__program__department__code", "enrollment__student__system_no")
+    )
+    moving: list[PromotionRow] = []
+    excluded: list[PromotionRow] = []
+    already = 0
+    for source in sources:
+        enrollment = source.enrollment
+        if enrollment.pk in moved_on:
+            already += 1
+            continue
+        to_semester = source.semester_no + 1
+        if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+            excluded.append(
+                PromotionRow(
+                    source,
+                    to_semester,
+                    "ENROLLMENT_NOT_ACTIVE",
+                    f"الحالة «{enrollment.get_admin_status_display()}».",
+                )
+            )
+        elif to_semester > enrollment.program.last_semester_no:
+            excluded.append(
+                PromotionRow(
+                    source,
+                    to_semester,
+                    "LAST_SEMESTER",
+                    f"بلغ آخر فصل في البرنامج ({source.semester_no}). يُراجَع وضعه.",
+                )
+            )
+        else:
+            moving.append(PromotionRow(source, to_semester))
+    return Promotion(year=year, moving=moving, excluded=excluded, already=already)
+
+
+def promotion_preview(actor: User, year_id: int) -> Promotion:
+    """What moving the year on would do, without doing it."""
+    return _promotion(actor, year_id, lock=False)
+
+
+@transaction.atomic
+def promote_within_year(*, actor: User, year_id: int) -> Promotion:
+    """Register every active student of the first term in the next semester, in the second term.
+
+    Each student moves on in the payment state they are in: the second term's
+    status comes from its own payments, and what is owed for the first stays
+    there. A student who cannot move is listed with the reason and left as is.
+    It writes no financial document, so it takes no attempt key: run again, it
+    finds the students it moved already registered and moves only the rest.
+    """
+    plan = _promotion(actor, year_id, lock=True)
+    second = Term.objects.get(year=plan.year, half=Term.Half.SECOND)
+    moved: list[PromotionRow] = []
+    excluded = list(plan.excluded)
+    for row in plan.moving:
+        try:
+            with transaction.atomic():
+                target = students.open_registration(
+                    actor=actor,
+                    enrollment_id=row.source.enrollment_id,
+                    term_id=second.pk,
+                    semester_no=row.to_semester,
+                )
+                _raise_charges(actor, target.enrollment, second)
+                _mark_term(target.enrollment_id, second.pk)
+                students.record_promotion(
+                    actor=actor,
+                    source=row.source,
+                    target=target,
+                    method=PromotionDecision.Method.WITHIN_YEAR,
+                )
+        except DomainError as refused:
+            excluded.append(
+                PromotionRow(row.source, row.to_semester, refused.code, refused.message)
+            )
+            continue
+        target.refresh_from_db()
+        moved.append(PromotionRow(row.source, row.to_semester, target=target))
+    record(
+        actor=actor,
+        action=PROMOTE,
+        summary=(
+            f"رحّل {len(moved)} طالباً إلى الفصل الثاني من العام {plan.year.name}، "
+            f"واستُبعد {len(excluded)}"
+        ),
+        target=plan.year,
+        data={
+            "moved": [row.source.enrollment_id for row in moved],
+            "excluded": [
+                {"enrollment_id": row.source.enrollment_id, "code": row.excluded}
+                for row in excluded
+            ],
+            "already": plan.already,
+        },
+    )
+    return Promotion(year=plan.year, moving=moved, excluded=excluded, already=plan.already)
 
 
 def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:

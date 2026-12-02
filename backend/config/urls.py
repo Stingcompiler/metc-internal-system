@@ -67,6 +67,11 @@ api_v1 = [
         college_api.YearRegistrationFeeView.as_view(),
         name="year-registration-fee",
     ),
+    path(
+        "college/years/<int:pk>/promotion/",
+        fees_api.YearPromotionView.as_view(),
+        name="year-promotion",
+    ),
     path("college/terms/<int:pk>/dates/", college_api.TermDatesView.as_view(), name="term-dates"),
     path("treasury/currencies/", treasury_api.CurrencyListView.as_view(), name="currencies"),
     path("treasury/sessions/", treasury_api.SessionListCreateView.as_view(), name="cash-sessions"),
