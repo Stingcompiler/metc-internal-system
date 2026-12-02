@@ -4,6 +4,8 @@ import { t } from "./i18n";
 import { AccountDetailPage } from "./pages/AccountDetailPage";
 import { AccountNewPage } from "./pages/AccountNewPage";
 import { AccountsPage } from "./pages/AccountsPage";
+import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
+import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
 import { GrantsPage } from "./pages/GrantsPage";
 import { HomePage } from "./pages/HomePage";
@@ -13,6 +15,8 @@ import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
+import { StudentContactPage } from "./pages/StudentContactPage";
+import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
 import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { StudentsPage } from "./pages/StudentsPage";
@@ -93,13 +97,24 @@ export function App() {
           }
         />
         <Route
-          path="/students/new"
           element={
             <Require anyOf={["students.write"]}>
-              <StudentNewPage />
+              <Outlet />
             </Require>
           }
-        />
+        >
+          <Route path="/students/new" element={<StudentNewPage />} />
+          <Route path="/students/:id/contact" element={<StudentContactPage />} />
+          <Route path="/students/:id/correction" element={<StudentCorrectionPage />} />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/docs"
+            element={<EnrollmentDocsPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/register"
+            element={<EnrollmentRegisterPage />}
+          />
+        </Route>
         <Route
           path="/students/:id"
           element={

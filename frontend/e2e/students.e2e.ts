@@ -175,3 +175,143 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: text["grants.title"] })).toBeVisible();
 });
+
+test("a registrar registers the student for a term, and the statement shows what it raised", async ({
+  page,
+}) => {
+  const who: Applicant = {
+    nameAr: "رزان حسن إدريس",
+    nameEn: "Razan Hassan Idris",
+    idNo: "P0100003",
+    certificate: "شهادة غير سودانية (دولار)",
+  };
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, who);
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+  const term = () => page.getByLabel(text["register.term"], { exact: true });
+  const semester = () => page.getByLabel(text["register.semester"], { exact: true });
+  const owed = (amount: string) => new RegExp(`${text["statement.net"]}\\s*${amount}`);
+
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await expect(page.getByText(who.nameAr)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // Nothing chosen: the term is asked for and nothing is sent.
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(term()).toHaveAttribute("aria-invalid", "true");
+  expect(await violations(page)).toEqual([]);
+  await term().selectOption({ label: "الفصل الأول 2026-2027" });
+  // A new student in the first term of the year stands in the first semester.
+  await expect(semester()).toHaveValue("1");
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  // The plan's example: 100 registration and 600 tuition a year, half of each a term,
+  // and the first registration of the year raises both of its terms.
+  const first = page.getByRole("region", { name: "الفصل الأول 2026-2027" });
+  await expect(first.getByRole("listitem")).toHaveCount(2);
+  await expect(first.getByRole("listitem").filter({ hasText: "رسم التسجيل" })).toContainText(
+    owed("٥٠ دولار"),
+  );
+  await expect(first.getByRole("listitem").nth(1)).toContainText(owed("٣٠٠ دولار"));
+  await expect(first.getByText(text["payment.unregistered"])).toBeVisible();
+  const second = page.getByRole("region", { name: "الفصل الثاني 2026-2027" });
+  await expect(second).toContainText(text["statement.noRegistration"]);
+  await expect(second).toContainText(owed("٣٥٠ دولار"));
+  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+  expect(await violations(page)).toEqual([]);
+
+  // Held by the server, not by the screen; and the word about it is not repeated.
+  await page.reload();
+  await expect(first.getByRole("listitem")).toHaveCount(2);
+  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+  await expect(page.getByText(text["register.done"])).toHaveCount(0);
+
+  // The first term is no longer offered; the second takes the next semester and raises nothing twice.
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await expect(term().getByRole("option", { name: "الفصل الثاني 2026-2027" })).toHaveCount(1);
+  await expect(term().getByRole("option", { name: "الفصل الأول 2026-2027" })).toHaveCount(0);
+  await term().selectOption({ label: "الفصل الثاني 2026-2027" });
+  await expect(semester()).toHaveValue("2");
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  await expect(second.getByRole("listitem")).toHaveCount(2);
+  await expect(second.getByText(text["payment.unregistered"])).toBeVisible();
+  await expect(second).not.toContainText(text["statement.noRegistration"]);
+  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+});
+
+test("a registrar keeps a file right: contact, a documented correction and the documents", async ({
+  page,
+}) => {
+  const who: Applicant = {
+    nameAr: "سارة عثمان بابكر",
+    nameEn: "Sara Osman Babikr",
+    idNo: "P0100004",
+    certificate: "شهادة سودانية (ج.س)",
+  };
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, who);
+  const file = page.url();
+  const contact = page.getByRole("region", { name: text["student.contact"] });
+  const identity = page.getByRole("region", { name: text["student.identity"] });
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+
+  // The phone changes without ceremony.
+  await contact.getByRole("link", { name: text["student.editContact"] }).click();
+  await expect(page.getByLabel(text["student.guardianName"], { exact: true })).toHaveValue(
+    "ولي أمر اصطناعي",
+  );
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel(text["student.phone"], { exact: true }).fill("0999000111");
+  await page.getByLabel(text["student.guardianAddress"], { exact: true }).fill("أم درمان");
+  await page.getByRole("button", { name: text["contact.submit"] }).click();
+  await expect(page.getByText(text["common.saved"])).toBeVisible();
+  await expect(page).toHaveURL(file);
+  await expect(contact).toContainText("0999000111");
+  await expect(contact).toContainText("أم درمان");
+
+  // A name changes only with its reason.
+  await identity.getByRole("link", { name: text["student.correct"] }).click();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel(text["student.nameEn"], { exact: true }).fill("Sara Osman Babiker");
+  await page.getByRole("button", { name: text["correction.submit"] }).click();
+  await expect(page.getByLabel(text["correction.reason"], { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await page.getByLabel(text["correction.reason"], { exact: true }).fill("خطأ إملائي عند القبول");
+  await page.getByRole("button", { name: text["correction.submit"] }).click();
+  await expect(page.getByText(text["common.saved"])).toBeVisible();
+  await expect(identity).toContainText("Sara Osman Babiker");
+
+  // The documents turn out to lack something, and then are completed.
+  await enrollment.getByRole("link", { name: text["enrollment.updateDocs"] }).click();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("checkbox", { name: text["enrollment.docsComplete"] }).uncheck();
+  await page.getByLabel(text["admit.docsNote"], { exact: true }).fill("أصل الشهادة السودانية");
+  await page.getByRole("button", { name: text["docs.submit"] }).click();
+  await expect(enrollment.getByText(text["admission.docsPending"])).toBeVisible();
+  await expect(enrollment).toContainText("أصل الشهادة السودانية");
+  await enrollment.getByRole("link", { name: text["enrollment.updateDocs"] }).click();
+  await expect(page.getByLabel(text["admit.docsNote"], { exact: true })).toHaveValue(
+    "أصل الشهادة السودانية",
+  );
+  await page.getByRole("checkbox", { name: text["enrollment.docsComplete"] }).check();
+  await page.getByRole("button", { name: text["docs.submit"] }).click();
+  await expect(enrollment.getByText(text["admission.docsPending"])).toHaveCount(0);
+  await expect(enrollment).toContainText(text["enrollment.docsComplete"]);
+
+  // All of it is what the server holds; finance reads it and is offered no form.
+  await page.reload();
+  await expect(identity).toContainText("Sara Osman Babiker");
+  await expect(contact).toContainText("0999000111");
+  await expect(page.getByText(text["common.saved"])).toHaveCount(0);
+  await signOut(page);
+  await signIn(page, PEOPLE.finance);
+  await page.goto(file);
+  await expect(identity).toContainText("Sara Osman Babiker");
+  await expect(page.getByRole("link", { name: text["student.correct"] })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: text["enrollment.register"] })).toHaveCount(0);
+  await page.goto(`${file}/correction`);
+  await expect(page.getByRole("heading", { name: text["home.roles"] })).toBeVisible();
+});

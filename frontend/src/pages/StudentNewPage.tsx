@@ -22,15 +22,12 @@ import { Field } from "../ui/Field";
 import { currencyName, Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
+import { ContactFields, IdentityFields } from "./studentFields";
 
 const PATHS: { value: Schemas["AdmissionPathEnum"]; label: MessageKey }[] = [
   { value: "regular", label: "path.regular" },
   { value: "transfer", label: "path.transfer" },
   { value: "bridging", label: "path.bridging" },
-];
-const ID_KINDS: { value: Schemas["IdDocumentKindEnum"]; label: MessageKey }[] = [
-  { value: "national_id", label: "idKind.national_id" },
-  { value: "passport", label: "idKind.passport" },
 ];
 const LEVELS = [1, 2, 3, 4, 5];
 
@@ -310,103 +307,12 @@ export function StudentNewPage() {
 
         <fieldset className={FIELDSET}>
           <legend className={LEGEND}>{t("admit.student")}</legend>
-          <Field
-            id="admit-name-ar"
-            label={t("student.nameAr")}
-            autoComplete="off"
-            {...text("name_ar")}
-          />
-          <Field
-            id="admit-name-en"
-            label={t("student.nameEn")}
-            autoComplete="off"
-            dir="ltr"
-            {...text("name_en")}
-          />
-          <Field
-            id="admit-birth-date"
-            label={t("student.birthDate")}
-            type="date"
-            {...text("birth_date")}
-          />
-          <Field
-            id="admit-nationality"
-            label={t("student.nationality")}
-            autoComplete="off"
-            {...text("nationality")}
-          />
-          <SelectField id="admit-id-kind" label={t("student.idKind")} {...text("id_document_kind")}>
-            <option value="">{t("admit.chooseIdKind")}</option>
-            {ID_KINDS.map((kind) => (
-              <option key={kind.value} value={kind.value}>
-                {t(kind.label)}
-              </option>
-            ))}
-          </SelectField>
-          <Field
-            id="admit-id-no"
-            label={t("student.idNo")}
-            autoComplete="off"
-            dir="ltr"
-            {...text("id_document_no")}
-          />
-          <Field
-            id="admit-university-no"
-            label={t("student.universityNo")}
-            hint={t("common.optional")}
-            autoComplete="off"
-            dir="ltr"
-            {...text("university_no")}
-          />
+          <IdentityFields bind={text} />
         </fieldset>
 
         <fieldset className={FIELDSET}>
           <legend className={LEGEND}>{t("student.contact")}</legend>
-          <Field
-            id="admit-phone"
-            label={t("student.phone")}
-            type="tel"
-            autoComplete="off"
-            dir="ltr"
-            {...text("phone")}
-          />
-          <Field
-            id="admit-email"
-            label={t("student.email")}
-            hint={t("common.optional")}
-            type="email"
-            autoComplete="off"
-            dir="ltr"
-            {...text("email")}
-          />
-          <Field
-            id="admit-guardian-name"
-            label={t("student.guardianName")}
-            autoComplete="off"
-            {...text("guardian_name")}
-          />
-          <Field
-            id="admit-guardian-phone"
-            label={t("student.guardianPhone")}
-            type="tel"
-            autoComplete="off"
-            dir="ltr"
-            {...text("guardian_phone")}
-          />
-          <Field
-            id="admit-guardian-address"
-            label={t("student.guardianAddress")}
-            hint={t("common.optional")}
-            autoComplete="off"
-            {...text("guardian_address")}
-          />
-          <Field
-            id="admit-guardian-occupation"
-            label={t("student.guardianOccupation")}
-            hint={t("common.optional")}
-            autoComplete="off"
-            {...text("guardian_occupation")}
-          />
+          <ContactFields bind={text} />
         </fieldset>
 
         <fieldset className={FIELDSET}>

@@ -12,10 +12,14 @@ export type Statement = Schemas["Statement"];
 export type TermStatement = Schemas["TermStatement"];
 export type Charge = Schemas["Charge"];
 
+export const fileKey = (id: number) => ["students", "file", id] as const;
+export const statementKey = (enrollmentId: number) =>
+  ["students", "statement", enrollmentId] as const;
+
 /** One file with the enrollments the reader may see. Commands answer with the same shape. */
 export function useStudent(id: number) {
   return useQuery({
-    queryKey: ["students", "file", id],
+    queryKey: fileKey(id),
     queryFn: () => api<Student>(`/students/${id}/`),
   });
 }
@@ -23,7 +27,7 @@ export function useStudent(id: number) {
 /** What an enrollment owes, term by term, in its one currency. */
 export function useStatement(enrollmentId: number) {
   return useQuery({
-    queryKey: ["students", "statement", enrollmentId],
+    queryKey: statementKey(enrollmentId),
     queryFn: () => api<Statement>(`/fees/enrollments/${enrollmentId}/statement/`),
   });
 }
