@@ -77,3 +77,21 @@ export function parseWhole(input: string): number | null {
   const plain = latinDigits(input.trim());
   return /^[0-9]{1,9}$/.test(plain) ? Number(plain) : null;
 }
+
+function cents(amount: string): bigint {
+  const negative = amount.startsWith("-");
+  const [whole = "0", fraction = ""] = amount.replace(/^-/, "").split(".");
+  const value = BigInt(whole || "0") * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
+  return negative ? -value : value;
+}
+
+/**
+ * One amount less another, both as the API writes them, in the same form ("-12.50").
+ * Worked in whole cents, so a count of the cash box never passes through a float.
+ */
+export function subtractAmounts(amount: string, less: string): string {
+  const difference = cents(amount) - cents(less);
+  const size = difference < 0n ? -difference : difference;
+  const fraction = String(size % 100n).padStart(2, "0");
+  return `${difference < 0n ? "-" : ""}${size / 100n}.${fraction}`;
+}

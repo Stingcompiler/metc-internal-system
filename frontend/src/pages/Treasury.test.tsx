@@ -1,0 +1,301 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { t } from "../i18n";
+import { page, renderApp, serveList, serverFor } from "../test/app";
+import { apiError, json } from "../test/server";
+import type { FakeServer } from "../test/server";
+import { CLOSED_TODAY, CURRENCIES, LAST_CLOSED, MOVEMENT, OPEN_SESSION } from "../test/treasury";
+
+const KEEPER = ["treasury.read", "treasury.keep"];
+const ACCOUNTANT = ["students.read", "treasury.read", "payments.collect"];
+
+function latest(server: FakeServer, status: "open" | "closed", session: unknown) {
+  server.on("GET", `/treasury/sessions/?status=${status}&limit=1&offset=0`, () =>
+    json(page(session ? [session] : [])),
+  );
+}
+
+/** The box as it stands: nothing open yet today, yesterday's closed. */
+function box(permissions = KEEPER, open: unknown = null) {
+  const server = serverFor(permissions);
+  latest(server, "open", open);
+  latest(server, "closed", LAST_CLOSED);
+  server.on("GET", "/treasury/currencies/", () => json(CURRENCIES));
+  serveList(server, "/treasury/sessions/", open ? [open, LAST_CLOSED] : [LAST_CLOSED]);
+  return server;
+}
+
+function session(server: FakeServer, found: unknown, movements: unknown[] = []) {
+  server.on("GET", "/treasury/sessions/8/", () => json(found));
+  serveList(server, "/treasury/movements/", movements, "session=8");
+}
+
+function posted(server: FakeServer, path: string) {
+  return server.calls.filter((call) => call.method === "POST" && call.path === path);
+}
+
+const counted = (currency: string) => screen.getByRole("textbox", { name: new RegExp(currency) });
+
+describe("the cash box today", () => {
+  it("offers the keeper to open it when it is closed, and lists the days before", async () => {
+    box();
+    renderApp("/treasury");
+
+    const today = await screen.findByRole("region", { name: t("cash.box") });
+    expect(await within(today).findByText(t("cash.closedNow"))).toBeInTheDocument();
+    expect(within(today).getByText(t("cash.closed"))).toBeInTheDocument();
+    expect(within(today).getByRole("link", { name: t("cash.openBox") })).toHaveAttribute(
+      "href",
+      "/treasury/open",
+    );
+    const days = screen.getByRole("list", { name: t("cash.sessions") });
+    expect(await within(days).findByRole("link")).toHaveAttribute("href", "/treasury/sessions/7");
+  });
+
+  it("shows an accountant what it holds, and opens nothing for one", async () => {
+    box(ACCOUNTANT, OPEN_SESSION);
+    renderApp("/treasury");
+
+    const today = await screen.findByRole("region", { name: t("cash.box") });
+    expect(await within(today).findByText(t("cash.open"))).toBeInTheDocument();
+    expect(today).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
+    expect(today).toHaveTextContent("٢٠ دولار");
+    expect(within(today).getByRole("link", { name: t("cash.openSession") })).toHaveAttribute(
+      "href",
+      "/treasury/sessions/8",
+    );
+    expect(screen.queryByRole("link", { name: t("cash.openBox") })).toBeNull();
+  });
+
+  it("does not offer opening to an accountant while it is closed", async () => {
+    box(ACCOUNTANT);
+    renderApp("/treasury");
+
+    expect(await screen.findByText(t("cash.closedNow"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("cash.openBox") })).toBeNull();
+  });
+
+  it("is in the navigation of whoever reads the box, and of no one else", async () => {
+    box(ACCOUNTANT);
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.click(await screen.findByRole("link", { name: t("nav.treasury") }));
+    expect(await screen.findByRole("heading", { level: 1, name: t("cash.title") })).toBeVisible();
+  });
+
+  it("is not offered to a registrar", async () => {
+    serverFor(["students.read", "students.write"]);
+    renderApp("/");
+    await screen.findByRole("link", { name: t("nav.students") });
+    expect(screen.queryByRole("link", { name: t("nav.treasury") })).toBeNull();
+  });
+});
+
+describe("opening the box", () => {
+  it("expects what it last closed with, and asks why when the count differs", async () => {
+    const server = box();
+    server.on("POST", "/treasury/sessions/", () => json(OPEN_SESSION, 201));
+    session(server, OPEN_SESSION);
+    const user = userEvent.setup();
+    renderApp("/treasury/open");
+
+    const pounds = await screen.findByRole("group", { name: "ج.س" });
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ١٬٥٠٠ ج.س`);
+    const dollars = screen.getByRole("group", { name: "دولار" });
+    expect(dollars).toHaveTextContent(`${t("cash.expected")}: ٠ دولار`);
+
+    await user.type(counted("ج.س"), "١٥٠٠");
+    expect(pounds).toHaveTextContent(`${t("cash.difference")}: ٠ ج.س`);
+    expect(within(pounds).queryByRole("textbox", { name: t("cash.explanation") })).toBeNull();
+    await user.type(counted("دولار"), "20");
+    expect(dollars).toHaveTextContent(`${t("cash.difference")}: ٢٠ دولار`);
+
+    await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
+    expect(await within(dollars).findByText(t("cash.explainRequired"))).toBeInTheDocument();
+    expect(posted(server, "/treasury/sessions/")).toHaveLength(0);
+
+    await user.type(
+      within(dollars).getByRole("textbox", { name: t("cash.explanation") }),
+      "ورقة وُجدت في الدرج",
+    );
+    await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
+
+    expect(await screen.findByText(t("cash.openedDone"))).toBeInTheDocument();
+    expect(posted(server, "/treasury/sessions/")[0]?.body).toEqual({
+      counts: [
+        { currency: "SDG", counted: "1500.00", explanation: "" },
+        { currency: "USD", counted: "20.00", explanation: "ورقة وُجدت في الدرج" },
+      ],
+    });
+  });
+
+  it("expects nothing in a box never closed before", async () => {
+    const server = serverFor(KEEPER);
+    latest(server, "closed", null);
+    server.on("GET", "/treasury/currencies/", () => json(CURRENCIES));
+    renderApp("/treasury/open");
+
+    const pounds = await screen.findByRole("group", { name: "ج.س" });
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ٠ ج.س`);
+  });
+
+  it("asks for every count and sends nothing without them", async () => {
+    const server = box();
+    const user = userEvent.setup();
+    renderApp("/treasury/open");
+
+    await user.type(await screen.findByRole("textbox", { name: /ج\.س/ }), "مئة");
+    await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
+
+    expect(await screen.findByText(t("money.invalid"))).toBeInTheDocument();
+    expect(screen.getByText(t("field.required"))).toBeInTheDocument();
+    expect(posted(server, "/treasury/sessions/")).toHaveLength(0);
+  });
+
+  it("leads to the box already open instead of opening a second", async () => {
+    const server = box();
+    server.on("POST", "/treasury/sessions/", () =>
+      json(
+        {
+          code: "SESSION_ALREADY_OPEN",
+          message: "خزينة اليوم مفتوحة من قبل.",
+          field_errors: {},
+          current_state: { session_id: 8, business_date: "2026-12-02" },
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/treasury/open");
+
+    await user.type(await screen.findByRole("textbox", { name: /ج\.س/ }), "1500");
+    await user.type(counted("دولار"), "0");
+    await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
+
+    expect(await screen.findByText(/خزينة اليوم مفتوحة من قبل/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t("cash.openSession") })).toHaveAttribute(
+      "href",
+      "/treasury/sessions/8",
+    );
+  });
+
+  it("asks for the explanation the server found missing, under its currency", async () => {
+    const server = box();
+    server.on("POST", "/treasury/sessions/", () =>
+      json(
+        {
+          code: "DIFFERENCE_UNEXPLAINED",
+          message: "المعدود بعملة USD 0.00 والمتوقع 5.00. اكتب تفسير الفرق.",
+          field_errors: {},
+          current_state: { currency: "USD", expected: "5.00", counted: "0.00" },
+        },
+        400,
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/treasury/open");
+
+    await user.type(await screen.findByRole("textbox", { name: /ج\.س/ }), "1500");
+    await user.type(counted("دولار"), "0");
+    await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
+
+    const dollars = screen.getByRole("group", { name: "دولار" });
+    expect(await within(dollars).findByText(/اكتب تفسير الفرق/)).toBeInTheDocument();
+    expect(within(dollars).getByRole("textbox", { name: t("cash.explanation") })).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("a session of the box", () => {
+  it("shows each currency from its opening to now, and what moved", async () => {
+    const server = serverFor(KEEPER);
+    session(server, OPEN_SESSION, [MOVEMENT]);
+    renderApp("/treasury/sessions/8");
+
+    const pounds = await screen.findByRole("region", { name: "ج.س" });
+    expect(pounds).toHaveTextContent("١٬٥٠٠ ج.س");
+    expect(pounds).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(pounds).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
+    const dollars = screen.getByRole("region", { name: "دولار" });
+    expect(dollars).toHaveTextContent(`${t("cash.difference")}: ٢٠ دولار · ورقة وُجدت في الدرج`);
+    const ledger = screen.getByRole("list", { name: t("cash.ledger") });
+    expect(await within(ledger).findByRole("listitem")).toHaveTextContent(
+      "داخل · موظف الحسابات التجريبي",
+    );
+    expect(screen.getByRole("link", { name: t("cash.closeBox") })).toHaveAttribute(
+      "href",
+      "/treasury/sessions/8/close",
+    );
+  });
+
+  it("is read by an accountant, who does not close it", async () => {
+    const server = serverFor(ACCOUNTANT);
+    session(server, OPEN_SESSION);
+    renderApp("/treasury/sessions/8");
+
+    expect(await screen.findByText(t("cash.noMovements"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("cash.closeBox") })).toBeNull();
+  });
+
+  it("answers a session that is not there as not found", async () => {
+    const server = serverFor(KEEPER);
+    server.on("GET", "/treasury/sessions/99/", () => apiError(404, "NOT_FOUND", "غير موجود"));
+    renderApp("/treasury/sessions/99");
+
+    expect(await screen.findByText(t("cash.notFound"))).toBeInTheDocument();
+  });
+});
+
+describe("closing the box", () => {
+  it("expects what the ledger says, and shows the session closed", async () => {
+    const server = serverFor(KEEPER);
+    let closed = false;
+    server.on("GET", "/treasury/sessions/8/", () => json(closed ? CLOSED_TODAY : OPEN_SESSION));
+    serveList(server, "/treasury/movements/", [MOVEMENT], "session=8");
+    server.on("POST", "/treasury/sessions/8/close/", () => {
+      closed = true;
+      return json(CLOSED_TODAY);
+    });
+    const user = userEvent.setup();
+    renderApp("/treasury/sessions/8/close");
+
+    const pounds = await screen.findByRole("group", { name: "ج.س" });
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ٣٥١٬٥٠٠ ج.س`);
+    await user.type(counted("ج.س"), "351500");
+    await user.type(counted("دولار"), "20");
+    await user.click(screen.getByRole("button", { name: t("cash.closeBox") }));
+
+    expect(await screen.findByText(t("cash.closedDone"))).toBeInTheDocument();
+    expect(screen.getByText(t("cash.closed"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("cash.closeBox") })).toBeNull();
+    expect(posted(server, "/treasury/sessions/8/close/")[0]?.body).toEqual({
+      counts: [
+        { currency: "SDG", counted: "351500.00", explanation: "" },
+        { currency: "USD", counted: "20.00", explanation: "" },
+      ],
+    });
+  });
+
+  it("offers no count for a session closed already", async () => {
+    const server = serverFor(KEEPER);
+    server.on("GET", "/treasury/sessions/8/", () => json(CLOSED_TODAY));
+    renderApp("/treasury/sessions/8/close");
+
+    expect(await screen.findByText(t("cash.alreadyClosed"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("cash.closeBox") })).toBeNull();
+  });
+
+  it("keeps the page from an accountant", async () => {
+    const server = serverFor(ACCOUNTANT);
+    session(server, OPEN_SESSION);
+    renderApp("/treasury/sessions/8/close");
+
+    // Sent home: closing the box is the keeper's.
+    expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("cash.closeBox") })).toBeNull();
+    expect(posted(server, "/treasury/sessions/8/close/")).toHaveLength(0);
+  });
+});
+

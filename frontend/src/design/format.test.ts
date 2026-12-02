@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatDate, parseAmount, parseWhole } from "./format";
+import { formatAmount, formatDate, parseAmount, parseWhole, subtractAmounts } from "./format";
 
 describe("formatAmount", () => {
   it.each([
@@ -58,5 +58,22 @@ describe("formatDate", () => {
   it("writes a day with the name of its month, as it falls in Khartoum", () => {
     expect(formatDate("2027-09-01")).toBe("١ سبتمبر ٢٠٢٧");
     expect(formatDate("2026-12-31T22:30:00Z")).toBe("١ يناير ٢٠٢٧");
+  });
+});
+
+describe("subtractAmounts", () => {
+  it.each([
+    ["1000.00", "400.00", "600.00"],
+    ["400.00", "1000.00", "-600.00"],
+    ["0.10", "0.20", "-0.10"],
+    ["100.5", "0", "100.50"],
+    ["-5.00", "-5.00", "0.00"],
+    ["9007199254740993.01", "0.02", "9007199254740992.99"],
+  ])("%s less %s is %s", (amount, less, left) => {
+    expect(subtractAmounts(amount, less)).toBe(left);
+  });
+
+  it("writes a shortfall with a sign the amount format keeps", () => {
+    expect(formatAmount(subtractAmounts("1500.00", "3000.00"))).toBe("-١٬٥٠٠");
   });
 });
