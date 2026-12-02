@@ -40,6 +40,16 @@ const YEAR = {
     { currency: "SDG", amount: "100000.00" },
     { currency: "USD", amount: "100.00" },
   ],
+  withdrawal_fee: {
+    before: [
+      { currency: "SDG", amount: "20000.00" },
+      { currency: "USD", amount: "20.00" },
+    ],
+    after: [
+      { currency: "SDG", amount: "50000.00" },
+      { currency: "USD", amount: "50.00" },
+    ],
+  },
 };
 const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
 const PROGRAM = {
@@ -335,6 +345,127 @@ describe("years", () => {
       }),
     );
     expect(await screen.findByRole("heading", { level: 1, name: "2026-2027" })).toBeInTheDocument();
+  });
+});
+
+describe("the withdrawal fee", () => {
+  const NO_FEE = { ...YEAR, withdrawal_fee: { before: [], after: [] } };
+
+  it("shows the fee before and after the cutoff, with the way to change it", async () => {
+    college();
+    renderApp("/college/years/5");
+
+    const area = await screen.findByRole("region", { name: t("withdrawalFee.heading") });
+    expect(within(area).getByText(t("withdrawalFee.before")).parentElement).toHaveTextContent(
+      "٢٠٬٠٠٠ ج.س",
+    );
+    expect(within(area).getByText(t("withdrawalFee.after")).parentElement).toHaveTextContent(
+      "٥٠ دولار",
+    );
+    expect(within(area).getByRole("link", { name: t("withdrawalFee.change") })).toHaveAttribute(
+      "href",
+      "/college/years/5/withdrawal-fee",
+    );
+  });
+
+  it("says when none is set, since no voluntary withdrawal is taken without it", async () => {
+    college([NO_FEE]);
+    renderApp("/college/years/5");
+
+    const area = await screen.findByRole("region", { name: t("withdrawalFee.heading") });
+    expect(within(area).getByText(t("withdrawalFee.none"))).toBeVisible();
+  });
+
+  it("offers no change on a closed year", async () => {
+    college([CLOSED]);
+    renderApp("/college/years/4");
+
+    const area = await screen.findByRole("region", { name: t("withdrawalFee.heading") });
+    expect(within(area).queryByRole("link")).toBeNull();
+  });
+
+  it("sends both timings in both currencies, and says it was saved", async () => {
+    const server = college([NO_FEE]);
+    server.on("POST", "/college/years/5/withdrawal-fee/", () => {
+      server.on("GET", "/college/years/", () => json([YEAR]));
+      return json(YEAR);
+    });
+    const user = userEvent.setup();
+    renderApp("/college/years/5/withdrawal-fee");
+
+    expect(await screen.findByText(t("withdrawalFee.none"))).toBeVisible();
+    await user.type(amountField(t("withdrawalFee.before"), "SDG"), "٢٠٬٠٠٠");
+    await user.type(amountField(t("withdrawalFee.before"), "USD"), "20");
+    await user.type(amountField(t("withdrawalFee.after"), "SDG"), "50000");
+    await user.type(amountField(t("withdrawalFee.after"), "USD"), "50.5");
+    await user.type(screen.getByLabelText(t("yearFee.from")), "2026-12-15");
+    await user.click(screen.getByRole("button", { name: t("withdrawalFee.submit") }));
+
+    expect(await screen.findByText(t("withdrawalFee.saved"))).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "2026-2027" })).toBeInTheDocument();
+    expect(server.callsTo("POST", "/college/years/5/withdrawal-fee/")[0]?.body).toEqual({
+      before: [
+        { currency: "SDG", amount: "20000.00" },
+        { currency: "USD", amount: "20.00" },
+      ],
+      after: [
+        { currency: "SDG", amount: "50000.00" },
+        { currency: "USD", amount: "50.50" },
+      ],
+      effective_from: "2026-12-15",
+    });
+  });
+
+  it("asks for all four amounts before sending anything", async () => {
+    const server = college([NO_FEE]);
+    const user = userEvent.setup();
+    renderApp("/college/years/5/withdrawal-fee");
+
+    await user.type(await screen.findByRole("textbox", { name: /قبل الحد الفاصل ج\.س/ }), "100");
+    await user.click(screen.getByRole("button", { name: t("withdrawalFee.submit") }));
+
+    expect(await screen.findAllByText(t("field.required"))).toHaveLength(3);
+    expect(server.callsTo("POST", "/college/years/5/withdrawal-fee/")).toEqual([]);
+  });
+
+  it("puts the server's word under the amount it is about, and keeps what was typed", async () => {
+    const server = college([NO_FEE]);
+    server.on("POST", "/college/years/5/withdrawal-fee/", () =>
+      apiError(400, "VALIDATION", "تحقق من الحقول.", {
+        "after.1.amount": ["مبلغ الدولار غير مقبول."],
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp("/college/years/5/withdrawal-fee");
+
+    for (const label of [t("withdrawalFee.before"), t("withdrawalFee.after")]) {
+      await user.type(await screen.findByRole("textbox", { name: `${label} ${t("currency.SDG")}` }), "10");
+      await user.type(amountField(label, "USD"), "10");
+    }
+    await user.click(screen.getByRole("button", { name: t("withdrawalFee.submit") }));
+
+    expect(await screen.findByText("مبلغ الدولار غير مقبول.")).toBeVisible();
+    expect(amountField(t("withdrawalFee.after"), "USD")).toHaveAccessibleDescription(
+      /مبلغ الدولار غير مقبول/,
+    );
+    expect(amountField(t("withdrawalFee.before"), "SDG")).toHaveValue("10");
+  });
+
+  it("shows a refusal about the whole request above the form", async () => {
+    const server = college([NO_FEE]);
+    server.on("POST", "/college/years/5/withdrawal-fee/", () =>
+      apiError(400, "FEE_DATE_BEFORE_LATEST", "تاريخ النفاذ لا يسبق آخر تاريخ مسجل (2026-12-20)."),
+    );
+    const user = userEvent.setup();
+    renderApp("/college/years/5/withdrawal-fee");
+
+    for (const label of [t("withdrawalFee.before"), t("withdrawalFee.after")]) {
+      await user.type(await screen.findByRole("textbox", { name: `${label} ${t("currency.SDG")}` }), "10");
+      await user.type(amountField(label, "USD"), "10");
+    }
+    await user.click(screen.getByRole("button", { name: t("withdrawalFee.submit") }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("لا يسبق آخر تاريخ مسجل");
   });
 });
 

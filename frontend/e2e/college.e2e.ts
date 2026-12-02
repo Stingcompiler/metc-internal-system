@@ -55,6 +55,26 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await page.getByRole("button", { name: text["termDates.submit"] }).click();
   await expect(page.getByText("١٥ أكتوبر ٢٠٢٧")).toBeVisible();
 
+  // The flat withdrawal fee: none yet, then one before the cutoff and one after, in both currencies.
+  const withdrawal = page.getByRole("region", { name: text["withdrawalFee.heading"] });
+  await expect(withdrawal.getByText(text["withdrawalFee.none"])).toBeVisible();
+  await withdrawal.getByRole("link", { name: text["withdrawalFee.change"] }).click();
+  await amount(page, text["withdrawalFee.before"], "SDG").fill("٢٠٬٠٠٠");
+  await amount(page, text["withdrawalFee.before"], "USD").fill("20");
+  await amount(page, text["withdrawalFee.after"], "SDG").fill("50000");
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["withdrawalFee.submit"] }).click();
+  // One amount missing: nothing is sent, and the field says so.
+  await expect(page.getByText(text["field.required"])).toBeVisible();
+  await amount(page, text["withdrawalFee.after"], "USD").fill("٥٠");
+  await page.getByRole("button", { name: text["withdrawalFee.submit"] }).click();
+  await expect(page.getByText(text["withdrawalFee.saved"])).toBeVisible();
+  await expect(withdrawal).toContainText("٢٠٬٠٠٠ ج.س");
+  await expect(withdrawal).toContainText("٥٠ دولار");
+  await page.reload();
+  await expect(withdrawal).toContainText("٥٠٬٠٠٠ ج.س");
+  await expect(withdrawal).toContainText("٢٠ دولار");
+
   // The seeded program without a tariff gets one for the new cohort.
   await nav(page).getByRole("link", { name: text["nav.college"] }).click();
   await page.getByRole("link", { name: text["years.programs"] }).click();
