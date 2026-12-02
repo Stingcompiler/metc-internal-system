@@ -1,0 +1,345 @@
+"""The declared access matrix: every endpoint, and who may call it.
+
+This file states the intent on its own; it does not import the policy. Two
+things read it. The matrix test calls every endpoint as every kind of user and
+compares the outcome with what is declared here, and it fails when a route
+exists that has no row. The `access_matrix` command prints it as the document
+under `docs/`. Adding an endpoint means adding its row here, in the same change.
+"""
+
+from dataclasses import dataclass
+
+from apps.access.models import Role
+
+PUBLIC = "public"
+"""No sign-in. The endpoint protects itself by other means, stated in `reach`."""
+
+SIGNED_IN = "signed_in"
+"""Anyone signed in, including an account that holds no role."""
+
+ALL_ROLES: frozenset[str] = frozenset(Role.values)
+
+REGISTRY_STAFF: frozenset[str] = frozenset({Role.REGISTRAR.value})
+FINANCE_STAFF: frozenset[str] = frozenset({Role.ACCOUNTANT.value, Role.TREASURY_OPERATOR.value})
+OTHER_ROLES: frozenset[str] = ALL_ROLES - REGISTRY_STAFF - FINANCE_STAFF
+
+# Whose access records a role may list, beyond its own. ALL_ROLES means everyone's.
+SEES_RECORDS_OF: dict[str, frozenset[str]] = {
+    Role.SYSTEM_ADMIN.value: ALL_ROLES,
+    Role.ROLE_APPROVER.value: ALL_ROLES,
+    Role.REVIEWER.value: ALL_ROLES,
+    Role.CHIEF_REGISTRAR.value: REGISTRY_STAFF,
+    Role.FINANCE_MANAGER.value: FINANCE_STAFF,
+}
+
+# Roles that work inside the departments they are assigned to. The rest cover the college.
+WORKS_IN_OWN_DEPARTMENTS: frozenset[str] = frozenset({Role.REGISTRAR.value, Role.ACCOUNTANT.value})
+
+# Roles that must set up a second factor before anything else opens to them.
+NEEDS_SECOND_FACTOR: frozenset[str] = frozenset(
+    {
+        Role.SYSTEM_ADMIN.value,
+        Role.ROLE_APPROVER.value,
+        Role.CHIEF_REGISTRAR.value,
+        Role.FINANCE_MANAGER.value,
+        Role.DEAN.value,
+    }
+)
+
+BROWSES_ACCOUNTS: frozenset[str] = frozenset(SEES_RECORDS_OF)
+ADMIN_ONLY: frozenset[str] = frozenset({Role.SYSTEM_ADMIN.value})
+
+
+@dataclass(frozen=True)
+class Rule:
+    route: str
+    """The URL name in `config.urls`."""
+    method: str
+    action: str
+    """What the endpoint does, in the words of the document."""
+    access: str | frozenset[str]
+    """PUBLIC, SIGNED_IN, or the roles that may call it."""
+    about: frozenset[str] = frozenset()
+    """For an action on a role: the roles this row covers. Empty otherwise."""
+    reach: str = ""
+    """What the caller reaches or sees, when that is narrower than the action."""
+    before_second_factor: bool = False
+    """Open to a privileged account that has not set up its second factor yet."""
+
+
+def _by_role(route: str, action: str, always: frozenset[str]) -> list[Rule]:
+    """An action on a role: some roles act on any role, an office manager on own staff."""
+    return [
+        Rule(
+            route,
+            "POST",
+            action,
+            always | {Role.CHIEF_REGISTRAR.value},
+            about=REGISTRY_STAFF,
+        ),
+        Rule(
+            route,
+            "POST",
+            action,
+            always | {Role.FINANCE_MANAGER.value},
+            about=FINANCE_STAFF,
+        ),
+        Rule(route, "POST", action, always, about=OTHER_ROLES),
+    ]
+
+
+RULES: tuple[Rule, ...] = (
+    # Without sign-in.
+    Rule("health", "GET", "فحص صحة الخادم", PUBLIC, reach="لا يعرض بيانات"),
+    Rule("auth-login", "POST", "تسجيل الدخول", PUBLIC, reach="قفل بعد خمس محاولات فاشلة"),
+    Rule("auth-refresh", "POST", "تجديد الجلسة", PUBLIC, reach="بكوكي الجلسة وحدها"),
+    Rule("auth-logout", "POST", "تسجيل الخروج", PUBLIC, reach="بكوكي الجلسة وحدها"),
+    Rule(
+        "auth-set-password",
+        "POST",
+        "اختيار كلمة المرور برمز الإعداد",
+        PUBLIC,
+        reach="برمز يصلح مرة واحدة ويوماً واحداً",
+    ),
+    # Own account.
+    Rule(
+        "auth-me",
+        "GET",
+        "قراءة حسابي وأدواري",
+        SIGNED_IN,
+        reach="حسابه فقط",
+        before_second_factor=True,
+    ),
+    Rule(
+        "auth-theme",
+        "PUT",
+        "اختيار وضع العرض",
+        SIGNED_IN,
+        reach="حسابه فقط",
+        before_second_factor=True,
+    ),
+    Rule(
+        "auth-change-password",
+        "POST",
+        "تغيير كلمة مروري",
+        SIGNED_IN,
+        reach="حسابه فقط",
+        before_second_factor=True,
+    ),
+    Rule(
+        "auth-mfa-setup",
+        "POST",
+        "بدء تفعيل المصادقة الثنائية",
+        SIGNED_IN,
+        reach="حسابه فقط",
+        before_second_factor=True,
+    ),
+    Rule(
+        "auth-mfa-confirm",
+        "POST",
+        "تأكيد تفعيل المصادقة الثنائية",
+        SIGNED_IN,
+        reach="حسابه فقط",
+        before_second_factor=True,
+    ),
+    # College structure.
+    Rule("departments", "GET", "قائمة الأقسام", SIGNED_IN, reach="أقسامه فقط"),
+    Rule(
+        "department",
+        "GET",
+        "قراءة قسم",
+        SIGNED_IN,
+        reach="أقسامه فقط، وغيرها يُجاب كأنه غير موجود",
+    ),
+    # Roles and assignments.
+    Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
+    Rule(
+        "assignments",
+        "GET",
+        "قائمة التكليفات",
+        SIGNED_IN,
+        reach="تكليفاته، وما يشرف عليه (الجدول أدناه)",
+    ),
+    Rule(
+        "grant-requests",
+        "GET",
+        "قائمة طلبات المنح",
+        SIGNED_IN,
+        reach="ما يخصه، وما يشرف عليه (الجدول أدناه)",
+    ),
+    *_by_role("grant-requests", "طلب منح دور", ADMIN_ONLY),
+    *_by_role("grant-request-approve", "اعتماد طلب منح", frozenset({Role.ROLE_APPROVER.value})),
+    *_by_role("grant-request-reject", "رفض طلب منح", frozenset({Role.ROLE_APPROVER.value})),
+    Rule(
+        "grant-request-cancel",
+        "POST",
+        "إلغاء طلب منح",
+        ADMIN_ONLY,
+        reach="وصاحب الطلب يلغي طلبه أيّاً كان دوره",
+    ),
+    *_by_role(
+        "assignment-revoke",
+        "إنهاء تكليف",
+        frozenset({Role.SYSTEM_ADMIN.value, Role.ROLE_APPROVER.value}),
+    ),
+    # Accounts.
+    Rule("accounts", "GET", "قائمة الحسابات", BROWSES_ACCOUNTS),
+    Rule("account", "GET", "قراءة حساب", BROWSES_ACCOUNTS),
+    Rule("accounts", "POST", "إنشاء حساب", ADMIN_ONLY),
+    Rule("account-password-setup", "POST", "إصدار رمز إعداد كلمة المرور", ADMIN_ONLY),
+    Rule("account-deactivate", "POST", "تعطيل حساب", ADMIN_ONLY),
+    Rule("account-activate", "POST", "تفعيل حساب", ADMIN_ONLY),
+    Rule(
+        "account-reset-second-factor",
+        "POST",
+        "إعادة ضبط المصادقة الثنائية لحساب",
+        ADMIN_ONLY,
+    ),
+)
+
+
+def allowed(rule: Rule, role: str | None) -> bool:
+    """Whether a signed-in user holding this one role (or none) may call the endpoint."""
+    if rule.access in (PUBLIC, SIGNED_IN):
+        return True
+    return role is not None and role in rule.access
+
+
+# The document.
+
+_ROLE_ORDER: tuple[str, ...] = tuple(Role.values)
+_YES = "✓"
+_NO = "—"
+
+
+def _label(role: str) -> str:
+    return str(Role(role).label)
+
+
+def _labels(roles: frozenset[str]) -> str:
+    if roles == ALL_ROLES:
+        return "كل الأدوار"
+    return "، ".join(_label(role) for role in _ROLE_ORDER if role in roles)
+
+
+def _about(rule: Rule) -> str:
+    if not rule.about:
+        return ""
+    if rule.about == OTHER_ROLES:
+        return "سائر الأدوار"
+    return _labels(rule.about)
+
+
+def _path(rule: Rule) -> str:
+    """The method and path as a caller writes them, read from the URL configuration."""
+    from config.urls import api_v1
+
+    pattern = next(str(entry.pattern) for entry in api_v1 if entry.name == rule.route)
+    return f"`{rule.method} /api/v1/{pattern.replace('<int:pk>', '{id}')}`"
+
+
+def _records_seen(role: str) -> str:
+    seen = SEES_RECORDS_OF.get(role)
+    if seen is None:
+        return "ما يخصه فقط"
+    if seen == ALL_ROLES:
+        return "الكل"
+    return "ما يخصه، وما يخص: " + _labels(seen)
+
+
+def _table(header: list[str], rows: list[list[str]]) -> list[str]:
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return lines
+
+
+def render() -> str:
+    """The matrix as the Markdown document kept under docs/."""
+    public = [rule for rule in RULES if rule.access == PUBLIC]
+    signed_in = [rule for rule in RULES if rule.access == SIGNED_IN]
+    by_role = [rule for rule in RULES if isinstance(rule.access, frozenset)]
+
+    lines: list[str] = [
+        "# مصفوفة الصلاحيات",
+        "",
+        "> هذه الصفحة مولَّدة من `backend/apps/access/matrix.py` بالأمر `make matrix`."
+        " لا تُعدَّل باليد.",
+        "",
+        "كل مسار في الواجهة البرمجية له سطر هنا: من يستدعيه، وماذا يطال."
+        " اختبار المصفوفة يستدعي كل مسار بكل دور ويقارن الرد بما في هذه الصفحة،"
+        " ويفشل إذا وُجد مسار بلا سطر. الصفحة تغطي ما بُني حتى الآن،"
+        " وكل مسار جديد يضيف سطره في التغيير نفسه.",
+        "",
+        "الصلاحية تُقرأ من التكليفات في قاعدة البيانات عند كل طلب، فسحب التكليف يسري فوراً."
+        " من يحمل أكثر من دور له مجموع ما لأدواره.",
+        "",
+        "## ١. مسارات بلا تسجيل دخول",
+        "",
+        *_table(
+            ["الفعل", "المسار", "ما يحميه"],
+            [[rule.action, _path(rule), rule.reach] for rule in public],
+        ),
+        "",
+        "## ٢. لكل من سجّل دخوله",
+        "",
+        "تشمل الحساب الذي لا يحمل أي دور."
+        " عمود «قبل المصادقة الثنائية» يعني أن المسار مفتوح لصاحب دور يتطلبها ولم يفعّلها بعد.",
+        "",
+        *_table(
+            ["الفعل", "المسار", "ما يطاله", "قبل المصادقة الثنائية"],
+            [
+                [
+                    rule.action,
+                    _path(rule),
+                    rule.reach,
+                    _YES if rule.before_second_factor else _NO,
+                ]
+                for rule in signed_in
+            ],
+        ),
+        "",
+        "## ٣. مسارات مقيّدة بالدور",
+        "",
+        "عمود «يخص» يظهر حين يتوقف الجواب على الدور موضوع الطلب:"
+        " مدير المكتب يتصرف في أدوار موظفيه فقط.",
+        "",
+        *_table(
+            ["الفعل", "المسار", "يخص", *[_label(role) for role in _ROLE_ORDER], "ملاحظة"],
+            [
+                [
+                    rule.action,
+                    _path(rule),
+                    _about(rule),
+                    *[_YES if role in rule.access else _NO for role in _ROLE_ORDER],
+                    rule.reach,
+                ]
+                for rule in by_role
+            ],
+        ),
+        "",
+        "حساب بلا دور لا يستدعي شيئاً من هذا الجدول. ولا يعتمد أحد طلباً أعدّه هو أو طلباً لنفسه،"
+        " مهما كان دوره.",
+        "",
+        "## ٤. ما يراه كل دور في القوائم",
+        "",
+        *_table(
+            ["الدور", "التكليفات وطلبات المنح", "الأقسام"],
+            [
+                [
+                    _label(role),
+                    _records_seen(role),
+                    "أقسام تكليفه" if role in WORKS_IN_OWN_DEPARTMENTS else "كل الأقسام",
+                ]
+                for role in _ROLE_ORDER
+            ],
+        ),
+        "",
+        "حساب بلا دور يرى ما يخصه من طلبات المنح، ولا يرى قسماً.",
+        "",
+        "## ٥. المصادقة الثنائية",
+        "",
+        f"تُلزم بها الأدوار: {_labels(NEEDS_SECOND_FACTOR)}."
+        " صاحب أحد هذه الأدوار لا يفتح له قبل تفعيلها إلا ما وُسم في القسم ٢.",
+        "",
+    ]
+    return "\n".join(lines)

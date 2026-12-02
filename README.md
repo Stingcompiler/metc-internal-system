@@ -3,7 +3,7 @@
 التسجيل، مالية الطلاب، الخزينة، المنصرفات، وطلبات الشهادات.
 
 - [خطة البناء](METC-Build-Plan.md): ماذا يفعل النظام، وهي المرجع عند أي تعارض.
-- [تصميم النظام](docs/01-system-design.md) · [نظام التصميم](docs/02-design-system.md) · [الأدوات](docs/03-tooling.md)
+- [تصميم النظام](docs/01-system-design.md) · [نظام التصميم](docs/02-design-system.md) · [الأدوات](docs/03-tooling.md) · [مصفوفة الصلاحيات](docs/04-permission-matrix.md)
 - [تعليمات العمل](CLAUDE.md): دورة البناء والفحص والدمج لكل مرحلة.
 - تقارير المراحل: [المرحلة الثانية، الأساس التقني](docs/phase-reports/phase-2.md).
 
@@ -19,6 +19,7 @@
 | `make test` | اختبارات الخادم والواجهة |
 | `make build` | يبني الواجهة للإنتاج |
 | `make openapi` | يعيد توليد عقد الواجهة البرمجية `docs/openapi.yaml` بعد تغيير أي مسار |
+| `make matrix` | يعيد توليد `docs/04-permission-matrix.md` بعد تغيير من يستدعي أي مسار |
 | `make seed` | يمسح قاعدة التطوير وينشئ حسابات وأقساماً اصطناعية لكل دور |
 | `make e2e` | يشغّل المسارات الشاملة في متصفح على خادم وقاعدة حقيقيين. يحتاج مرة واحدة `cd frontend && pnpm exec playwright install chromium` |
 
