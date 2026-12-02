@@ -177,13 +177,16 @@ def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
     moving: list[PromotionRow] = []
     excluded: list[PromotionRow] = []
     already = 0
+    frozen = students.frozen_terms(sources.values_list("enrollment_id", flat=True))
     for source in sources:
         enrollment = source.enrollment
         if enrollment.pk in moved_on:
             already += 1
             continue
         to_semester = source.semester_no + 1
-        if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        if (enrollment.pk, source.term_id) in frozen:
+            excluded.append(PromotionRow(source, to_semester, *_frozen(source)))
+        elif enrollment.admin_status != Enrollment.Admin.ACTIVE:
             excluded.append(
                 PromotionRow(
                     source,
@@ -204,6 +207,14 @@ def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
         else:
             moving.append(PromotionRow(source, to_semester))
     return Promotion(year=year, moving=moving, excluded=excluded, already=already)
+
+
+def _frozen(source: TermRegistration) -> tuple[str, str]:
+    """Why a student who froze this term does not move on from it."""
+    return (
+        "FROZEN_TERM",
+        f"جُمِّد في الفصل الدراسي {source.semester_no}، فيعود إليه بقيد فردي بعد فك تجميده.",
+    )
 
 
 def promotion_preview(actor: User, year_id: int) -> Promotion:
@@ -361,6 +372,7 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
         ).values_list("enrollment_id", flat=True)
     )
     seconds = {row.enrollment_id for row in rows if row.term.half == Term.Half.SECOND}
+    frozen = students.frozen_terms({row.enrollment_id for row in rows})
     candidates: list[ArrivalRow] = []
     excluded: list[ArrivalRow] = []
     already: set[int] = set()
@@ -370,6 +382,8 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
             continue
         if enrollment.pk in here:
             already.add(enrollment.pk)
+        elif (enrollment.pk, row.term_id) in frozen:
+            excluded.append(_row(row, *_frozen(row)))
         elif row.term.half == Term.Half.FIRST:
             excluded.append(
                 _row(

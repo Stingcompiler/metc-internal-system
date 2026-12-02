@@ -10,6 +10,7 @@ names the file already there.
 """
 
 import re
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
@@ -573,9 +574,11 @@ def open_registration(
     This writes the registration only. The charges of the term belong to the
     fees module, whose command calls this one inside the same transaction.
 
-    A regular registration is the semester after the latest one. A repeat
-    registration goes back to the first semester of the latest one's level,
-    in a later term: the repeater stays at the level decided.
+    A regular registration is the semester after the latest one, unless the
+    latest was frozen: then it is that semester again, studied from the start
+    (the developer's decision of 2026-12-02). A repeat registration goes back
+    to the first semester of the latest one's level, in a later term: the
+    repeater stays at the level decided.
     """
     scope = policy.student_files_scope(actor, write=True)
     term = Term.objects.filter(pk=term_id).first()
@@ -644,6 +647,14 @@ def open_registration(
                     f"آخر قيد للطالب في المستوى {latest.level_no}، فيعيده من الفصل الدراسي "
                     f"{again} في فصل لاحق.",
                     latest_level_no=latest.level_no,
+                )
+        elif (latest.enrollment_id, latest.term_id) in frozen_terms([enrollment.pk]):
+            if semester_no != latest.semester_no or not follows:
+                raise InvalidState(
+                    "FROZEN_SEMESTER_AGAIN",
+                    f"جُمِّد الطالب في الفصل الدراسي {latest.semester_no}، "
+                    "فيعود إليه من أوله في فصل لاحق.",
+                    latest_semester_no=latest.semester_no,
                 )
         elif semester_no != latest.semester_no + 1 or not follows:
             raise InvalidState(
@@ -750,6 +761,21 @@ _STATUS_AFTER = {
     StatusDecision.Kind.WITHDRAWAL: Enrollment.Admin.WITHDRAWN,
     StatusDecision.Kind.RETURN: Enrollment.Admin.ACTIVE,
 }
+
+
+def frozen_terms(enrollment_ids: Iterable[int]) -> set[tuple[int, int]]:
+    """The (enrollment, term) pairs a student froze, by an approved freeze.
+
+    A frozen term was not studied through: the student comes back to its
+    semester, and no promotion moves them on from it.
+    """
+    return set(
+        StatusDecision.objects.filter(
+            enrollment_id__in=list(enrollment_ids),
+            kind=StatusDecision.Kind.FREEZE,
+            state=StatusDecision.State.APPROVED,
+        ).values_list("enrollment_id", "term_id")
+    )
 
 
 def pending_decision(enrollment: Enrollment) -> StatusDecision | None:
