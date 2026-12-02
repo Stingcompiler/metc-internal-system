@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
+import { usePagedList } from "../api/paging";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
@@ -13,6 +14,7 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CopyField } from "../ui/CopyField";
+import { Pager } from "../ui/Pager";
 import { TextAreaField } from "../ui/TextAreaField";
 
 type Assignment = Schemas["Assignment"];
@@ -38,11 +40,11 @@ export function AccountDetailPage() {
     queryKey: ["accounts", "detail", id],
     queryFn: () => api<Schemas["StaffAccount"]>(`/identity/users/${id}/`),
   });
-  const assignments = useQuery({
-    queryKey: ["assignments", "of", id],
-    queryFn: () =>
-      api<Schemas["PaginatedAssignmentList"]>(`/access/assignments/?user=${id}&open=true`),
-  });
+  const assignments = usePagedList<Assignment>(
+    ["assignments", "of", id],
+    "/access/assignments/",
+    { user: String(id), open: "true" },
+  );
 
   const [codeOpen, setCodeOpen] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
@@ -195,7 +197,13 @@ export function AccountDetailPage() {
       </section>
 
       <section className="rounded-control border border-line bg-surface p-4">
-        <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("accountDetail.assignments")}</h2>
+        <h2
+          ref={assignments.top}
+          tabIndex={-1}
+          className="m-0 mb-2 text-lg font-bold text-heading"
+        >
+          {t("accountDetail.assignments")}
+        </h2>
         {assignments.data?.count === 0 && (
           <p className="m-0 text-muted">{t("accountDetail.noAssignments")}</p>
         )}
@@ -225,6 +233,9 @@ export function AccountDetailPage() {
             </li>
           ))}
         </ul>
+        <div className="mt-3 empty:hidden">
+          <Pager page={assignments.page} pages={assignments.pages} onPage={assignments.goTo} />
+        </div>
       </section>
 
       <ConfirmDialog

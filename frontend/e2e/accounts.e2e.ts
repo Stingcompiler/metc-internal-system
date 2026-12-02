@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { fillSignIn, nav, PEOPLE, signIn, text } from "./support/app";
+import { fillSignIn, nav, PEOPLE, signIn, text, violations } from "./support/app";
 
 test("an account goes from creation to first sign-in without anyone knowing its password", async ({
   page,
@@ -48,4 +48,41 @@ test("an account goes from creation to first sign-in without anyone knowing its 
   await again.getByRole("button", { name: text["setPassword.submit"] }).click();
   await expect(again.getByRole("alert")).toContainText("الرمز غير صحيح أو انتهت صلاحيته");
   await theirs.close();
+});
+
+test("every account can be reached from the list, a page at a time", async ({ page }) => {
+  await signIn(page, PEOPLE.admin);
+  await nav(page).getByRole("link", { name: text["nav.accounts"] }).click();
+
+  // The seed creates fifty-five of these, five more than a page holds
+  // (backend/apps/access/seed.py). No other test creates a matching name.
+  await page.getByLabel(text["accounts.search"]).fill("موظف اصطناعي");
+  await expect(page.getByText(`${text["accounts.count"]}: ٥٥`)).toBeVisible();
+
+  const heading = page.getByRole("heading", { name: text["accounts.title"] });
+  const pager = page.getByRole("navigation", { name: text["pager.label"] });
+  const next = pager.getByRole("button", { name: text["pager.next"] });
+  const previous = pager.getByRole("button", { name: text["pager.previous"] });
+  const rows = page.getByRole("listitem");
+
+  await expect(pager.getByRole("status")).toHaveText("صفحة ١ من ٢");
+  await expect(previous).toBeDisabled();
+  await expect(rows).toHaveCount(50);
+  const firstPage = await rows.locator("bdi").allTextContents();
+
+  await next.click();
+  await expect(pager.getByRole("status")).toHaveText("صفحة ٢ من ٢");
+  await expect(rows).toHaveCount(5);
+  await expect(next).toBeDisabled();
+  // The reader is back at the top of the list, not left where its end used to be.
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  const secondPage = await rows.locator("bdi").allTextContents();
+
+  expect(new Set([...firstPage, ...secondPage]).size, "each account on exactly one page").toBe(55);
+  expect(await violations(page), "accounts list with its pager").toEqual([]);
+
+  await previous.click();
+  await expect(rows).toHaveCount(50);
+  expect(await rows.locator("bdi").allTextContents()).toEqual(firstPage);
 });

@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
+import { usePagedList } from "../api/paging";
 import { formatDate, formatDateTime } from "../design/format";
 import type { StatusKey } from "../design/status";
 import { t } from "../i18n";
@@ -12,6 +13,7 @@ import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 
@@ -39,13 +41,11 @@ export function GrantsPage() {
   const [note, setNote] = useState("");
   const [noteMissing, setNoteMissing] = useState(false);
 
-  const grants = useQuery({
-    queryKey: ["grants", pendingOnly],
-    queryFn: () =>
-      api<Schemas["PaginatedGrantRequestList"]>(
-        `/access/grant-requests/${pendingOnly ? "?status=pending" : ""}`,
-      ),
-  });
+  const grants = usePagedList<Grant>(
+    ["grants"],
+    "/access/grant-requests/",
+    pendingOnly ? { status: "pending" } : {},
+  );
   const roles = useQuery({
     queryKey: ["roles", me.id],
     queryFn: () => api<Schemas["RoleCatalogue"][]>("/access/roles/"),
@@ -107,7 +107,9 @@ export function GrantsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{t("grants.title")}</h1>
+        <h1 ref={grants.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+          {t("grants.title")}
+        </h1>
         {can("grants.request") && (
           <Link
             to="/grants/new"
@@ -217,6 +219,7 @@ export function GrantsPage() {
           );
         })}
       </ul>
+      <Pager page={grants.page} pages={grants.pages} onPage={grants.goTo} />
 
       {open && dialog && (
         <ConfirmDialog

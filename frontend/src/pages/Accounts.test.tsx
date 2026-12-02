@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
-import { ADMIN, page, renderApp, serverFor } from "../test/app";
+import { ADMIN, listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 
@@ -34,7 +34,7 @@ function withClerk(server: FakeServer, account = CLERK, assignments = [REGISTRAR
   let current = account;
   let held = assignments;
   server.on("GET", "/identity/users/9/", () => json(current));
-  server.on("GET", "/access/assignments/?user=9&open=true", () => json(page(held)));
+  serveList(server, "/access/assignments/", () => held, "user=9&open=true");
   return {
     set(next: Partial<typeof CLERK>) {
       current = { ...current, ...next };
@@ -43,6 +43,19 @@ function withClerk(server: FakeServer, account = CLERK, assignments = [REGISTRAR
       held = [];
     },
   };
+}
+
+function staff(total: number) {
+  return Array.from({ length: total }, (_, index) => ({
+    ...CLERK,
+    id: 100 + index,
+    email: `staff${index + 1}@example.com`,
+    full_name: `موظف رقم ${index + 1}`,
+  }));
+}
+
+function pager() {
+  return screen.getByRole("navigation", { name: t("pager.label") });
 }
 
 describe("navigation", () => {
@@ -56,7 +69,7 @@ describe("navigation", () => {
 
   it("marks the current page in the navigation", async () => {
     const server = serverFor(MANAGE);
-    server.on("GET", "/identity/users/", () => json(page([CLERK])));
+    serveList(server, "/identity/users/", [CLERK]);
     renderApp("/accounts");
 
     const nav = await screen.findByRole("navigation", { name: t("nav.label") });
@@ -75,10 +88,11 @@ describe("navigation", () => {
 describe("accounts list", () => {
   it("lists accounts with their state and searches on the server", async () => {
     const server = serverFor(MANAGE);
-    server.on("GET", "/identity/users/", () =>
-      json(page([CLERK, { ...CLERK, id: 10, full_name: "محاسب", has_password: true, is_active: false }])),
-    );
-    server.on("GET", "/identity/users/?search=%D9%85%D8%B3%D8%AC%D9%84", () => json(page([CLERK])));
+    serveList(server, "/identity/users/", [
+      CLERK,
+      { ...CLERK, id: 10, full_name: "محاسب", has_password: true, is_active: false },
+    ]);
+    serveList(server, "/identity/users/", [CLERK], "search=%D9%85%D8%B3%D8%AC%D9%84");
     renderApp("/accounts");
 
     expect(await screen.findByText(CLERK.full_name)).toBeInTheDocument();
@@ -92,9 +106,68 @@ describe("accounts list", () => {
     expect(screen.getByText(CLERK.full_name)).toBeInTheDocument();
   });
 
+  it("reaches every account when there are more than one page holds", async () => {
+    const server = serverFor(MANAGE);
+    serveList(server, "/identity/users/", staff(120));
+    const user = userEvent.setup();
+    renderApp("/accounts");
+
+    expect(await screen.findByText("موظف رقم 50")).toBeInTheDocument();
+    expect(screen.queryByText("موظف رقم 51")).not.toBeInTheDocument();
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٣");
+    expect(within(pager()).getByRole("button", { name: t("pager.previous") })).toBeDisabled();
+
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+    expect(await screen.findByText("موظف رقم 51")).toBeInTheDocument();
+    expect(screen.queryByText("موظف رقم 50")).not.toBeInTheDocument();
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ٢ من ٣");
+    // The reader is taken back to the top of the list, not left at its end.
+    expect(screen.getByRole("heading", { name: t("accounts.title") })).toHaveFocus();
+
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+    expect(await screen.findByText("موظف رقم 120")).toBeInTheDocument();
+    expect(within(pager()).getByRole("button", { name: t("pager.next") })).toBeDisabled();
+
+    await user.click(within(pager()).getByRole("button", { name: t("pager.previous") }));
+    expect(await screen.findByText("موظف رقم 51")).toBeInTheDocument();
+    expect(server.callsTo("GET", listPath("/identity/users/", "", 100))).toHaveLength(1);
+  });
+
+  it("offers no paging when one page holds every account", async () => {
+    const server = serverFor(MANAGE);
+    serveList(server, "/identity/users/", staff(50));
+    renderApp("/accounts");
+
+    expect(await screen.findByText("موظف رقم 50")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: t("pager.label") })).not.toBeInTheDocument();
+  });
+
+  it("starts from the first page again when the search changes", async () => {
+    const server = serverFor(MANAGE);
+    const filters = new URLSearchParams({ search: "رقم" }).toString();
+    serveList(server, "/identity/users/", staff(120));
+    serveList(server, "/identity/users/", staff(60), filters);
+    const user = userEvent.setup();
+    renderApp("/accounts");
+
+    await screen.findByText("موظف رقم 50");
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+    await screen.findByText("موظف رقم 51");
+
+    await user.click(screen.getByLabelText(t("accounts.search")));
+    await user.paste("رقم");
+
+    await waitFor(() =>
+      expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢"),
+    );
+    expect(screen.getByText("موظف رقم 1")).toBeInTheDocument();
+    expect(server.callsTo("GET", listPath("/identity/users/", filters, 0))).toHaveLength(1);
+    expect(server.callsTo("GET", listPath("/identity/users/", filters, 50))).toHaveLength(0);
+  });
+
   it("hides account management from someone who may only browse", async () => {
     const server = serverFor(["accounts.browse", "grants.decide", "assignments.revoke"]);
-    server.on("GET", "/identity/users/", () => json(page([CLERK])));
+    serveList(server, "/identity/users/", [CLERK]);
     withClerk(server);
     renderApp("/accounts");
 
@@ -264,12 +337,36 @@ describe("account detail", () => {
     });
   });
 
+  it("reaches every assignment of an account that holds more than a page of them", async () => {
+    const server = serverFor(MANAGE);
+    withClerk(
+      server,
+      CLERK,
+      Array.from({ length: 60 }, (_, index) => ({
+        ...REGISTRAR,
+        id: 100 + index,
+        department: { id: index + 1, code: `D${index + 1}`, name: `قسم رقم ${index + 1}` },
+      })),
+    );
+    const user = userEvent.setup();
+    renderApp("/accounts/9");
+
+    expect(await screen.findByText(/قسم رقم 50 /)).toBeInTheDocument();
+    expect(screen.queryByText(/قسم رقم 51 /)).not.toBeInTheDocument();
+
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+
+    expect(await screen.findByText(/قسم رقم 51 /)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: t("accountDetail.revoke") })).toHaveLength(10);
+    expect(screen.getByRole("heading", { name: t("accountDetail.assignments") })).toHaveFocus();
+  });
+
   it("does not offer an administrator actions on their own account", async () => {
     const server = serverFor(MANAGE);
     server.on("GET", `/identity/users/${ADMIN.id}/`, () =>
       json({ ...CLERK, id: ADMIN.id, email: ADMIN.email, full_name: ADMIN.full_name, has_password: true }),
     );
-    server.on("GET", `/access/assignments/?user=${ADMIN.id}&open=true`, () => json(page([])));
+    serveList(server, "/access/assignments/", [], `user=${ADMIN.id}&open=true`);
     renderApp(`/accounts/${ADMIN.id}`);
 
     await screen.findByRole("heading", { name: ADMIN.full_name });
@@ -282,7 +379,7 @@ describe("account detail", () => {
     server.on("GET", "/identity/users/77/", () =>
       apiError(404, "NOT_FOUND", "السجل المطلوب غير موجود أو خارج نطاقك."),
     );
-    server.on("GET", "/access/assignments/?user=77&open=true", () => json(page([])));
+    serveList(server, "/access/assignments/", [], "user=77&open=true");
     renderApp("/accounts/77");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("غير موجود");

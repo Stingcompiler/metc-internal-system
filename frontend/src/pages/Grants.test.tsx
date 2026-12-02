@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
-import { ADMIN, page, renderApp, serverFor } from "../test/app";
+import { ADMIN, listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 
@@ -51,13 +51,26 @@ function grant(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function many(total: number) {
+  return Array.from({ length: total }, (_, index) =>
+    grant({ id: index + 1, reason: `سبب رقم ${index + 1}` }),
+  );
+}
+
+function pager() {
+  return screen.getByRole("navigation", { name: t("pager.label") });
+}
+
 /** A grant list whose content the test can change after a decision. */
 function withGrants(server: FakeServer, initial: unknown[]) {
   let rows = initial;
-  server.on("GET", "/access/grant-requests/?status=pending", () =>
-    json(page(rows.filter((row) => (row as { status: string }).status === "pending"))),
+  serveList(
+    server,
+    "/access/grant-requests/",
+    () => rows.filter((row) => (row as { status: string }).status === "pending"),
+    "status=pending",
   );
-  server.on("GET", "/access/grant-requests/", () => json(page(rows)));
+  serveList(server, "/access/grant-requests/", () => rows);
   return {
     replace(next: unknown[]) {
       rows = next;
@@ -194,6 +207,54 @@ describe("grant requests list", () => {
     expect(screen.queryByRole("link", { name: t("grants.new") })).not.toBeInTheDocument();
   });
 
+  it("keeps the filter while paging and starts over when the filter changes", async () => {
+    const server = asApprover();
+    withGrants(server, [
+      ...many(70),
+      ...Array.from({ length: 5 }, (_, index) => grant({ id: 900 + index, status: "approved" })),
+    ]);
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    expect(await screen.findByText("سبب رقم 50")).toBeInTheDocument();
+    expect(screen.queryByText("سبب رقم 51")).not.toBeInTheDocument();
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢");
+
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+    expect(await screen.findByText("سبب رقم 70")).toBeInTheDocument();
+    expect(server.callsTo("GET", listPath("/access/grant-requests/", "status=pending", 50))).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: t("grants.title") })).toHaveFocus();
+
+    await user.click(screen.getByRole("radio", { name: t("grants.showAll") }));
+    expect(await screen.findByText("سبب رقم 1")).toBeInTheDocument();
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢");
+    expect(server.callsTo("GET", listPath("/access/grant-requests/", "", 0))).toHaveLength(1);
+    expect(server.callsTo("GET", listPath("/access/grant-requests/", "", 50))).toHaveLength(0);
+  });
+
+  it("goes back to a page that still has rows when a decision empties the one shown", async () => {
+    const server = asApprover();
+    const list = withGrants(server, many(51));
+    server.on("POST", "/access/grant-requests/51/approve/", () => {
+      list.replace(many(50));
+      return json(grant({ id: 51, status: "approved" }));
+    });
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    await screen.findByText("سبب رقم 50");
+    await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
+    await screen.findByText("سبب رقم 51");
+
+    await user.click(screen.getByRole("button", { name: t("grants.approve") }));
+    const dialog = await screen.findByRole("dialog", { name: t("approveDialog.title") });
+    await user.click(within(dialog).getByRole("button", { name: t("approveDialog.confirm") }));
+
+    expect(await screen.findByText("سبب رقم 50")).toBeInTheDocument();
+    expect(screen.queryByText(t("grants.none"))).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: t("pager.label") })).not.toBeInTheDocument();
+  });
+
   it("lets the requester cancel a pending request", async () => {
     const server = asAdmin();
     const list = withGrants(server, [grant()]);
@@ -224,11 +285,38 @@ describe("grant requests list", () => {
 
 describe("requesting a grant", () => {
   function withPeople(server: FakeServer) {
-    server.on("GET", "/identity/users/?search=%D9%85%D8%B3%D8%AC%D9%84", () =>
-      json(page([CLERK, { ...CLERK, id: 11, full_name: "مسجل سابق", is_active: false }])),
+    serveList(
+      server,
+      "/identity/users/",
+      [CLERK, { ...CLERK, id: 11, full_name: "مسجل سابق", is_active: false }],
+      "search=%D9%85%D8%B3%D8%AC%D9%84",
     );
     server.on("GET", "/identity/users/9/", () => json(CLERK));
   }
+
+  it("says so when more people match than the list shows", async () => {
+    const server = asAdmin();
+    const filters = new URLSearchParams({ search: "موظف" }).toString();
+    serveList(
+      server,
+      "/identity/users/",
+      Array.from({ length: 60 }, (_, index) => ({
+        ...CLERK,
+        id: 100 + index,
+        full_name: `موظف رقم ${index + 1}`,
+      })),
+      filters,
+    );
+    const user = userEvent.setup();
+    renderApp("/grants/new");
+
+    await user.click(await screen.findByLabelText(t("grantNew.employeeSearch")));
+    await user.paste("موظف");
+
+    expect(await screen.findByRole("button", { name: /موظف رقم 50/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /موظف رقم 51/ })).not.toBeInTheDocument();
+    expect(screen.getByText(t("grantNew.narrow"))).toBeInTheDocument();
+  });
 
   it("finds the employee, asks for a department only when the role needs one, and sends the request", async () => {
     const server = asAdmin();

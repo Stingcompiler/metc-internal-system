@@ -1,32 +1,32 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { api } from "../api/client";
 import type { Schemas } from "../api/client";
+import { usePagedList } from "../api/paging";
+import { formatCount } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { AccountBadges } from "../ui/AccountBadges";
 import { Alert } from "../ui/Alert";
 import { Field } from "../ui/Field";
+import { Pager } from "../ui/Pager";
 
 export function AccountsPage() {
   const { can } = usePermissions();
   const [term, setTerm] = useState("");
   const search = term.trim();
-  const accounts = useQuery({
-    queryKey: ["accounts", search],
-    queryFn: () =>
-      api<Schemas["PaginatedStaffAccountList"]>(
-        `/identity/users/${search ? `?${new URLSearchParams({ search }).toString()}` : ""}`,
-      ),
-    placeholderData: keepPreviousData,
-  });
+  const accounts = usePagedList<Schemas["StaffAccount"]>(
+    ["accounts"],
+    "/identity/users/",
+    search ? { search } : {},
+  );
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{t("accounts.title")}</h1>
+        <h1 ref={accounts.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+          {t("accounts.title")}
+        </h1>
         {can("accounts.manage") && (
           <Link
             to="/accounts/new"
@@ -49,7 +49,7 @@ export function AccountsPage() {
       {accounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {accounts.data && (
         <p className="m-0 text-sm text-muted" role="status">
-          {t("accounts.count")}: {accounts.data.count.toLocaleString("ar-SD-u-nu-arab")}
+          {t("accounts.count")}: {formatCount(accounts.data.count)}
         </p>
       )}
       {accounts.data?.count === 0 && <p className="m-0 text-muted">{t("accounts.none")}</p>}
@@ -72,6 +72,7 @@ export function AccountsPage() {
           </li>
         ))}
       </ul>
+      <Pager page={accounts.page} pages={accounts.pages} onPage={accounts.goTo} />
     </>
   );
 }

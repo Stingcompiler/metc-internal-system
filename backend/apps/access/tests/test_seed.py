@@ -22,13 +22,16 @@ def test_seed_builds_a_dataset_where_every_role_is_usable(debug: None, api: APIC
     call_command("seed_demo")
 
     assert Department.objects.count() == 3
-    assert User.objects.count() == len(seed.PEOPLE)
+    assert User.objects.count() == seed.ACCOUNTS
     admin = User.objects.get(email="admin@demo.metc")
     clerk = User.objects.get(email="registrar.it@demo.metc")
     assert policy.has_role(admin, Role.SYSTEM_ADMIN)
     assert policy.department_scope(clerk, Role.REGISTRAR) == {Department.objects.get(code="IT").pk}
     assert mfa.is_enabled(admin)
     assert not mfa.is_enabled(User.objects.get(email="dean@demo.metc"))
+    # The accounts list needs more than one page of fifty for paging to be tried by hand.
+    assert seed.ACCOUNTS > 50
+    assert not User.objects.get(email="staff.01@demo.metc").has_usable_password()
 
     plain = api.post(
         "/api/v1/auth/login/",
@@ -57,7 +60,7 @@ def test_seed_refuses_to_mix_with_existing_data_unless_reset(debug: None) -> Non
 
     call_command("seed_demo", reset=True)
     assert not User.objects.filter(email="extra@example.com").exists()
-    assert User.objects.count() == len(seed.PEOPLE)
+    assert User.objects.count() == seed.ACCOUNTS
 
 
 @pytest.mark.django_db
