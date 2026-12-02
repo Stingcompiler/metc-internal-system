@@ -1,21 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
 
-import { PEOPLE, signIn, text } from "./support/app";
+import { PEOPLE, signIn, text, violations } from "./support/app";
 
 const THEMES = [
   { key: "light", label: text["theme.light"] },
   { key: "dark", label: text["theme.dark"] },
   { key: "warm", label: text["theme.warm"] },
 ] as const;
-
-async function violations(page: Page): Promise<string[]> {
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  return results.violations.map(
-    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
-  );
-}
 
 test("the sign-in page passes the automated accessibility checks in every theme", async ({
   page,

@@ -45,3 +45,23 @@ export function serverFor(
 export function page<T>(results: T[]) {
   return { count: results.length, next: null, previous: null, results };
 }
+
+/** The address the screens ask a list for: the size is always sent, never left to the server. */
+export function listPath(path: string, filters = "", offset = 0): string {
+  return `${path}?${filters ? `${filters}&` : ""}limit=50&offset=${offset}`;
+}
+
+/** Serves a list the way the API does: fifty rows a page, cut by `limit` and `offset`. */
+export function serveList(
+  server: FakeServer,
+  path: string,
+  rows: unknown[] | (() => unknown[]),
+  filters = "",
+) {
+  const all = () => (typeof rows === "function" ? rows() : rows);
+  for (let offset = 0; offset < 500; offset += 50) {
+    server.on("GET", listPath(path, filters, offset), () =>
+      json({ ...page(all().slice(offset, offset + 50)), count: all().length }),
+    );
+  }
+}

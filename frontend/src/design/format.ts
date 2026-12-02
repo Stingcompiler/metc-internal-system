@@ -17,3 +17,9 @@ export function formatDateTime(iso: string): string {
 export function formatDate(iso: string): string {
   return DATE.format(new Date(iso));
 }
+
+const COUNT = new Intl.NumberFormat("ar-SD-u-nu-arab");
+
+export function formatCount(value: number): string {
+  return COUNT.format(value);
+}

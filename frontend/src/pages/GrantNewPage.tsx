@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
+import { pagePath } from "../api/paging";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
@@ -36,11 +37,9 @@ export function GrantNewPage() {
 
   const search = term.trim();
   const people = useQuery({
-    queryKey: ["accounts", search],
+    queryKey: ["accounts", "picker", search],
     queryFn: () =>
-      api<Schemas["PaginatedStaffAccountList"]>(
-        `/identity/users/?${new URLSearchParams({ search }).toString()}`,
-      ),
+      api<Schemas["PaginatedStaffAccountList"]>(pagePath("/identity/users/", { search })),
     enabled: search.length > 0 && chosen === null,
   });
   const preset = useQuery({
@@ -155,6 +154,9 @@ export function GrantNewPage() {
                 ))}
             </ul>
             {people.data?.count === 0 && <p className="m-0 text-muted">{t("accounts.none")}</p>}
+            {people.data && people.data.count > people.data.results.length && (
+              <p className="m-0 text-sm text-muted">{t("grantNew.narrow")}</p>
+            )}
           </div>
         )}
 

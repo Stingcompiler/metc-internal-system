@@ -56,6 +56,12 @@ PEOPLE: tuple[Person, ...] = (
     Person("newcomer@demo.metc", "موظف جديد بلا دور"),
 )
 
+# Enough further accounts to push the accounts list past one page. They hold no
+# role and have no password yet, like accounts created and not handed over.
+EXTRA_STAFF = 55
+EXTRA_STAFF_NAME = "موظف اصطناعي"
+ACCOUNTS = len(PEOPLE) + EXTRA_STAFF
+
 
 def second_factor_key(email: str) -> str:
     """The seeded device key for an address, as hex. Tests derive the same value."""
@@ -99,4 +105,8 @@ def seed(*, code_window_steps: int = 1) -> dict[str, int]:
                 role=role,
                 department=departments[person.department] if scoped and person.department else None,
             )
-    return {"departments": len(departments), "accounts": len(PEOPLE)}
+    for number in range(1, EXTRA_STAFF + 1):
+        User.objects.create_user(
+            email=f"staff.{number:02d}@demo.metc", full_name=f"{EXTRA_STAFF_NAME} {number:02d}"
+        )
+    return {"departments": len(departments), "accounts": ACCOUNTS}

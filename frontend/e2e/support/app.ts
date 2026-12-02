@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -42,4 +43,12 @@ export async function signOut(page: Page) {
 
 export function nav(page: Page) {
   return page.getByRole("navigation", { name: text["nav.label"] });
+}
+
+/** What the automated accessibility checks object to on the page as it is now. */
+export async function violations(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  return results.violations.map(
+    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
+  );
 }

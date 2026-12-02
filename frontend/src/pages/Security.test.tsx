@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
-import { ADMIN, page, renderApp, serverFor } from "../test/app";
+import { ADMIN, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, fakeServer, json } from "../test/server";
 
 const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -184,7 +184,7 @@ describe("resetting a lost second factor", () => {
     const server = serverFor(["accounts.browse", "accounts.manage"], ADMIN, { mfa_enabled: true });
     let person = PERSON;
     server.on("GET", "/identity/users/9/", () => json(person));
-    server.on("GET", "/access/assignments/?user=9&open=true", () => json(page([])));
+    serveList(server, "/access/assignments/", [], "user=9&open=true");
     server.on("POST", "/identity/users/9/reset-second-factor/", () => {
       person = { ...PERSON, mfa_enabled: false };
       return json(person);
