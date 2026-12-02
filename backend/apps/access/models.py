@@ -4,7 +4,7 @@ A role reaches a user only through an approved grant request, and the person
 who approves is never the person who receives it nor the one who asked.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import ClassVar
 
 from django.conf import settings
@@ -221,3 +221,84 @@ class RoleAssignment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_role_display()} · {self.user}"
+
+
+class DiscountDelegationQuerySet(models.QuerySet["DiscountDelegation"]):
+    def in_force(self, on: date | None = None) -> "DiscountDelegationQuerySet":
+        """Delegations not withdrawn whose days include the given one, today by default."""
+        day = on or timezone.localdate()
+        return self.filter(revoked_at__isnull=True, valid_from__lte=day, valid_to__gte=day)
+
+
+class DiscountDelegation(models.Model):
+    """Academic affairs lets a registrar reduce tuition, up to a ceiling, for a period.
+
+    Its terms never change once granted: a different ceiling or period is a new
+    delegation after this one is withdrawn. Two delegations of one registrar never
+    cover the same day, a rule the database holds (migration 0002).
+    """
+
+    registrar = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="المسجل",
+        on_delete=models.PROTECT,
+        related_name="discount_delegations",
+    )
+    max_percent = models.DecimalField(
+        "سقف التخفيض (٪)", max_digits=5, decimal_places=2, help_text="من رسوم دراسة الفصل."
+    )
+    valid_from = models.DateField("يسري من")
+    valid_to = models.DateField("يسري حتى", help_text="آخر يوم يُمنح فيه تخفيض بهذا التفويض.")
+    reference = models.CharField("مرجع القرار", max_length=200)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="منحه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    granted_at = models.DateTimeField("وقت المنح", default=timezone.now)
+    revoked_at = models.DateTimeField("سُحب في", null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="سحبه",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    revoke_reason = models.CharField("سبب السحب", max_length=300, blank=True)
+
+    objects = DiscountDelegationQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "تفويض تخفيض"
+        verbose_name_plural = "تفويضات التخفيض"
+        ordering: ClassVar = ["-valid_from", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(max_percent__gt=0) & Q(max_percent__lte=100),
+                name="access_delegation_ceiling_is_a_percent",
+            ),
+            models.CheckConstraint(
+                condition=Q(valid_to__gte=F("valid_from")),
+                name="access_delegation_ends_after_start",
+            ),
+            models.CheckConstraint(
+                condition=~Q(registrar=F("granted_by")),
+                name="access_delegation_not_to_oneself",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reference=""),
+                name="access_delegation_has_reference",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(revoked_at__isnull=True, revoked_by__isnull=True, revoke_reason="")
+                    | (Q(revoked_at__isnull=False, revoked_by__isnull=False) & ~Q(revoke_reason=""))
+                ),
+                name="access_delegation_revocation_is_whole",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"تفويض تخفيض {self.max_percent}٪ · {self.registrar}"

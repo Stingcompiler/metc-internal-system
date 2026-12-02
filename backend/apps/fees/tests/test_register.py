@@ -8,11 +8,13 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
 
+from apps.access.models import DiscountDelegation
 from apps.audit.models import AuditEvent
 from apps.college.models import AcademicYear, FeeRate, Program, Term
 from apps.fees import services
-from apps.fees.models import Charge
+from apps.fees.models import Charge, Discount
 from apps.fees.tests.conftest import set_fee
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
@@ -505,10 +507,27 @@ def test_the_charge_table_refuses_what_no_command_should_write(
 
 @pytest.mark.django_db
 def test_the_charge_table_accepts_a_discounted_and_partly_paid_tuition(
-    registrar: User, enrollment: Enrollment, first_term: Term
+    registrar: User, chief: User, enrollment: Enrollment, first_term: Term
 ) -> None:
     register(registrar, enrollment, first_term)
     charge = Charge.objects.get(enrollment=enrollment, term=first_term, fee_type="tuition")
+    # A charge is reduced only with the discount that says so (migration fees 0003).
+    today = timezone.localdate()
+    Discount.objects.create(
+        charge=charge,
+        percent=Decimal("33.33"),
+        amount=Decimal("100000.00"),
+        delegation=DiscountDelegation.objects.create(
+            registrar=registrar,
+            max_percent=Decimal("50"),
+            valid_from=today,
+            valid_to=today,
+            reference="قرار",
+            granted_by=chief,
+        ),
+        reason="سبب",
+        decided_by=registrar,
+    )
 
     refused = _refused_by_the_table(
         Charge,

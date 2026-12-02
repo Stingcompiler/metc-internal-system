@@ -8,6 +8,7 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
@@ -15,12 +16,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.access import policy, services
-from apps.access.models import Role, RoleAssignment, RoleGrantRequest
+from apps.access.models import DiscountDelegation, Role, RoleAssignment, RoleGrantRequest
 from apps.college.models import Department
 from apps.identity import mfa
 from apps.identity.api import AccountSerializer, UserBriefSerializer, current_user
 from apps.identity.models import User
-from apps.kernel.api import ErrorSerializer
+from apps.kernel.api import ErrorSerializer, PercentField
 
 ERRORS = {
     400: ErrorSerializer,
@@ -321,3 +322,103 @@ class GrantRequestCancelView(APIView):
     def post(self, request: Request, pk: int) -> Response:
         grant = services.cancel_grant(actor=current_user(request), request_id=pk)
         return Response(GrantRequestSerializer(grant).data)
+
+
+# Discount delegations.
+
+
+class DelegationSerializer(serializers.ModelSerializer[DiscountDelegation]):
+    registrar = UserBriefSerializer(read_only=True)
+    granted_by = UserBriefSerializer(read_only=True)
+    revoked_by = UserBriefSerializer(read_only=True, allow_null=True)
+    max_percent = PercentField(read_only=True)
+    in_force = serializers.SerializerMethodField(
+        help_text="غير مسحوب، واليوم داخل مدته.",
+    )
+
+    class Meta:
+        model = DiscountDelegation
+        fields = (
+            "id",
+            "registrar",
+            "max_percent",
+            "valid_from",
+            "valid_to",
+            "reference",
+            "granted_by",
+            "granted_at",
+            "in_force",
+            "revoked_at",
+            "revoked_by",
+            "revoke_reason",
+        )
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_in_force(self, delegation: DiscountDelegation) -> bool:
+        today = timezone.localdate()
+        return (
+            delegation.revoked_at is None and delegation.valid_from <= today <= delegation.valid_to
+        )
+
+
+class DelegationCreateSerializer(serializers.Serializer[Any]):
+    registrar_id = serializers.IntegerField(min_value=1)
+    max_percent = PercentField(help_text="أعلى نسبة يخفّضها المسجل من دراسة فصل.")
+    valid_from = serializers.DateField()
+    valid_to = serializers.DateField(help_text="آخر يوم يُمنح فيه تخفيض بهذا التفويض.")
+    reference = serializers.CharField(max_length=200, help_text="مرجع قرار الشؤون العلمية.")
+
+
+class DelegationListCreateView(generics.ListAPIView[DiscountDelegation]):
+    """Academic affairs and the chief registrar see every delegation; a registrar sees own."""
+
+    serializer_class = DelegationSerializer
+
+    def get_queryset(self) -> QuerySet[DiscountDelegation]:
+        delegations = policy.delegations_for(current_user(self.request))
+        registrar = self.request.query_params.get("registrar", "")
+        if registrar.isascii() and registrar.isdigit():
+            delegations = delegations.filter(registrar_id=int(registrar))
+        if self.request.query_params.get("in_force") == "true":
+            delegations = delegations.in_force()
+        return delegations
+
+    @extend_schema(
+        operation_id="discount_delegations_list",
+        parameters=[
+            OpenApiParameter("registrar", int, description="تفويضات مسجل بعينه"),
+            OpenApiParameter("in_force", bool, description="النافذة اليوم فقط"),
+        ],
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="discount_delegations_create",
+        request=DelegationCreateSerializer,
+        responses={201: DelegationSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = DelegationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        delegation = services.grant_discount_delegation(
+            actor=current_user(request), **serializer.validated_data
+        )
+        return Response(DelegationSerializer(delegation).data, status=status.HTTP_201_CREATED)
+
+
+class DelegationRevokeView(APIView):
+    @extend_schema(
+        operation_id="discount_delegations_revoke",
+        request=RevokeSerializer,
+        responses={200: DelegationSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = RevokeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        delegation = services.revoke_discount_delegation(
+            actor=current_user(request),
+            delegation_id=pk,
+            reason=serializer.validated_data["reason"],
+        )
+        return Response(DelegationSerializer(delegation).data)

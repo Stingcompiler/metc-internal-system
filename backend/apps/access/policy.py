@@ -13,6 +13,8 @@ from apps.access.models import (
     OFFICE_MANAGER_FOR,
     PRIVILEGED_ROLES,
     SINGLE_HOLDER_ROLES,
+    DiscountDelegation,
+    DiscountDelegationQuerySet,
     Role,
     RoleAssignment,
     RoleGrantRequest,
@@ -206,6 +208,33 @@ def can_collect(user: User) -> bool:
     return any(has_role(user, role) for role in COLLECTORS)
 
 
+# Discounts on tuition: academic affairs delegates them, a registrar grants them
+# within the delegation. The chief registrar oversees the registrars, so sees
+# every delegation too.
+DELEGATES_DISCOUNTS: tuple[str, ...] = (Role.ACADEMIC_AFFAIRS.value,)
+SEES_ALL_DELEGATIONS: tuple[str, ...] = (*DELEGATES_DISCOUNTS, Role.CHIEF_REGISTRAR.value)
+
+
+def can_delegate_discounts(user: User) -> bool:
+    return any(has_role(user, role) for role in DELEGATES_DISCOUNTS)
+
+
+def delegations_for(user: User) -> DiscountDelegationQuerySet:
+    """Delegations the user may see: all to academic affairs and the chief registrar, else own."""
+    delegations = DiscountDelegation.objects.select_related("registrar", "granted_by", "revoked_by")
+    if any(has_role(user, role) for role in SEES_ALL_DELEGATIONS):
+        return delegations
+    return delegations.filter(registrar=user)
+
+
+def can_discount(user: User) -> bool:
+    """A registrar with a delegation in force today. The command checks the rest."""
+    return (
+        can_write_student_files(user)
+        and DiscountDelegation.objects.in_force().filter(registrar=user).exists()
+    )
+
+
 def can_read_student_files(user: User) -> bool:
     return any(has_role(user, role) for role in STUDENT_FILE_READERS)
 
@@ -292,6 +321,10 @@ def permissions_for(user: User) -> list[str]:
         granted.append("treasury.keep")
     if can_collect(user):
         granted.append("payments.collect")
+    if can_delegate_discounts(user):
+        granted.append("discounts.delegate")
+    if can_discount(user):
+        granted.append("discounts.grant")
     return granted
 
 

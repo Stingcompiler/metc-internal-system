@@ -36,6 +36,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/discount-delegations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Academic affairs and the chief registrar see every delegation; a registrar sees own. */
+        get: operations["discount_delegations_list"];
+        put?: never;
+        /** @description Academic affairs and the chief registrar see every delegation; a registrar sees own. */
+        post: operations["discount_delegations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access/discount-delegations/{id}/revoke/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["discount_delegations_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/grant-requests/": {
         parameters: {
             query?: never;
@@ -392,6 +426,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["years_set_registration_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fees/charges/{id}/discount/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يخفّض دراسة فصل بتفويض نافذ، ويرد كشف الالتحاق بعد التخفيض. */
+        post: operations["charges_discount"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1028,6 +1079,8 @@ export interface components {
             readonly original: string;
             /** Format: decimal */
             readonly discount: string;
+            /** @description التخفيض الذي أنقص البند، إن وُجد. */
+            readonly discount_given: components["schemas"]["Discount"] | null;
             /** Format: decimal */
             readonly net: string;
             /** Format: decimal */
@@ -1093,6 +1146,58 @@ export interface components {
          * @enum {string}
          */
         DegreeLevelEnum: "diploma" | "bachelor" | "higher_diploma" | "master";
+        Delegation: {
+            readonly id: number;
+            readonly registrar: components["schemas"]["UserBrief"];
+            /** Format: decimal */
+            readonly max_percent: string;
+            /**
+             * يسري من
+             * Format: date
+             */
+            valid_from: string;
+            /**
+             * يسري حتى
+             * Format: date
+             * @description آخر يوم يُمنح فيه تخفيض بهذا التفويض.
+             */
+            valid_to: string;
+            /** مرجع القرار */
+            reference: string;
+            readonly granted_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت المنح
+             * Format: date-time
+             */
+            granted_at?: string;
+            /** @description غير مسحوب، واليوم داخل مدته. */
+            readonly in_force: boolean;
+            /**
+             * سُحب في
+             * Format: date-time
+             */
+            revoked_at?: string | null;
+            readonly revoked_by: components["schemas"]["UserBrief"] | null;
+            /** سبب السحب */
+            revoke_reason?: string;
+        };
+        DelegationCreate: {
+            registrar_id: number;
+            /**
+             * Format: decimal
+             * @description أعلى نسبة يخفّضها المسجل من دراسة فصل.
+             */
+            max_percent: string;
+            /** Format: date */
+            valid_from: string;
+            /**
+             * Format: date
+             * @description آخر يوم يُمنح فيه تخفيض بهذا التفويض.
+             */
+            valid_to: string;
+            /** @description مرجع قرار الشؤون العلمية. */
+            reference: string;
+        };
         Department: {
             readonly id: number;
             /**
@@ -1109,6 +1214,31 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        Discount: {
+            readonly id: number;
+            /** Format: decimal */
+            readonly percent: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** السبب */
+            reason: string;
+            readonly decided_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت القرار
+             * Format: date-time
+             */
+            decided_at?: string;
+        };
+        DiscountRequest: {
+            /**
+             * Format: decimal
+             * @description نسبة من دراسة الفصل، ضمن سقف تفويضك.
+             */
+            percent: string;
+            reason: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُخفَّض البند مرتين. */
+            attempt_key: string;
+        };
         DocsStatus: {
             complete: boolean;
             /** @description المستند الناقص. */
@@ -1390,6 +1520,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["CashSession"][];
+        };
+        PaginatedDelegationList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Delegation"][];
         };
         PaginatedGrantRequestList: {
             /** @example 123 */
@@ -2060,6 +2205,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    discount_delegations_list: {
+        parameters: {
+            query?: {
+                /** @description النافذة اليوم فقط */
+                in_force?: boolean;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description تفويضات مسجل بعينه */
+                registrar?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDelegationList"];
+                };
+            };
+        };
+    };
+    discount_delegations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delegation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    discount_delegations_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revoke"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delegation"];
                 };
             };
             400: {
@@ -3191,6 +3492,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    charges_discount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statement"];
                 };
             };
             400: {

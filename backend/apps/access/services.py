@@ -5,7 +5,8 @@ the change and its audit row in one transaction, and either completes or
 raises a DomainError.
 """
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -14,6 +15,7 @@ from apps.access import policy
 from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
     SINGLE_HOLDER_ROLES,
+    DiscountDelegation,
     Role,
     RoleAssignment,
     RoleGrantRequest,
@@ -308,3 +310,127 @@ def revoke_assignment(*, actor: User, assignment_id: int, reason: str) -> RoleAs
         data={"reason": reason},
     )
     return assignment
+
+
+# Discount delegations: academic affairs lets a registrar reduce tuition.
+
+_PERCENT = Decimal("0.01")
+
+
+@transaction.atomic
+def grant_discount_delegation(
+    *,
+    actor: User,
+    registrar_id: int,
+    max_percent: Decimal,
+    valid_from: date,
+    valid_to: date,
+    reference: str,
+) -> DiscountDelegation:
+    """Delegate tuition discounts to a registrar, up to a ceiling, for a period.
+
+    It writes no financial document, so it takes no attempt key: sent twice, the
+    second is refused because the first already covers those days.
+    """
+    if not actor.is_active or not policy.can_delegate_discounts(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "تفويض التخفيض تمنحه الشؤون العلمية.",
+            required_roles=list(policy.DELEGATES_DISCOUNTS),
+        )
+    reference = reference.strip()
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار التفويض.")
+    if max_percent != max_percent.quantize(_PERCENT) or not 0 < max_percent <= 100:
+        raise InvalidInput(
+            "PERCENT_INVALID", "السقف نسبة أكبر من صفر وحتى ١٠٠، بخانتين عشريتين على الأكثر."
+        )
+    if valid_to < valid_from:
+        raise InvalidInput("PERIOD_INVALID", "آخر يوم في التفويض لا يسبق أوله.")
+    if valid_to < timezone.localdate():
+        raise InvalidInput("PERIOD_PAST", "تفويض انتهت مدته لا يُمنح.")
+    # The registrar's row is locked so two grants to one person wait on each other.
+    registrar = User.objects.select_for_update().filter(pk=registrar_id).first()
+    if registrar is None:
+        raise InvalidState("USER_NOT_FOUND", "الموظف غير موجود.")
+    if registrar.pk == actor.pk:
+        raise NotAllowed("SELF_DELEGATION", "لا يفوِّض أحد نفسه.")
+    if not policy.can_write_student_files(registrar):
+        raise InvalidState(
+            "NOT_A_REGISTRAR",
+            f"{registrar.full_name} لا يحمل دور المسجل، والتخفيض لا يمنحه غيره.",
+        )
+    overlapping = (
+        DiscountDelegation.objects.filter(registrar=registrar, revoked_at__isnull=True)
+        .filter(valid_from__lte=valid_to, valid_to__gte=valid_from)
+        .first()
+    )
+    if overlapping is not None:
+        raise Conflict(
+            "DELEGATION_OVERLAP",
+            f"لـ{registrar.full_name} تفويض قائم من {overlapping.valid_from} إلى "
+            f"{overlapping.valid_to} بسقف {overlapping.max_percent}٪. يُسحب أولاً ثم يُمنح غيره.",
+            delegation_id=overlapping.pk,
+        )
+    delegation = DiscountDelegation.objects.create(
+        registrar=registrar,
+        max_percent=max_percent,
+        valid_from=valid_from,
+        valid_to=valid_to,
+        reference=reference,
+        granted_by=actor,
+    )
+    record(
+        actor=actor,
+        action="access.discount_delegated",
+        target=delegation,
+        summary=(
+            f"فوّض {registrar.full_name} بالتخفيض حتى {max_percent}٪ من {valid_from} إلى {valid_to}"
+        ),
+        data={
+            "registrar_id": registrar.pk,
+            "max_percent": str(max_percent),
+            "valid_from": valid_from.isoformat(),
+            "valid_to": valid_to.isoformat(),
+            "reference": reference,
+        },
+    )
+    return delegation
+
+
+@transaction.atomic
+def revoke_discount_delegation(
+    *, actor: User, delegation_id: int, reason: str
+) -> DiscountDelegation:
+    """Withdraw a delegation. Discounts granted under it stay as they were granted."""
+    if not actor.is_active or not policy.can_delegate_discounts(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "سحب تفويض التخفيض للشؤون العلمية.",
+            required_roles=list(policy.DELEGATES_DISCOUNTS),
+        )
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب سحب التفويض.")
+    delegation = (
+        DiscountDelegation.objects.select_for_update()
+        .select_related("registrar")
+        .filter(pk=delegation_id)
+        .first()
+    )
+    if delegation is None:
+        raise InvalidState("DELEGATION_NOT_FOUND", "التفويض غير موجود.")
+    if delegation.revoked_at is not None:
+        raise InvalidState("DELEGATION_ALREADY_REVOKED", "سبق سحب هذا التفويض.")
+    delegation.revoked_at = timezone.now()
+    delegation.revoked_by = actor
+    delegation.revoke_reason = reason
+    delegation.save(update_fields=["revoked_at", "revoked_by", "revoke_reason"])
+    record(
+        actor=actor,
+        action="access.discount_delegation_revoked",
+        target=delegation,
+        summary=f"سحب تفويض التخفيض من {delegation.registrar.full_name}",
+        data={"reason": reason},
+    )
+    return delegation

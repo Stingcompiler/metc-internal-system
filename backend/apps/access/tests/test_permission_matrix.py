@@ -23,6 +23,7 @@ from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
     PRIVILEGED_ROLES,
     SINGLE_HOLDER_ROLES,
+    DiscountDelegation,
     Role,
     RoleAssignment,
     RoleGrantRequest,
@@ -193,6 +194,18 @@ class World:
         )
         PermitLine.objects.create(permit=permit, charge=charge, amount=charge.net)
         return permit
+
+    def delegate(self, registrar: User) -> DiscountDelegation:
+        """A delegation in force today, granted by someone other than the registrar."""
+        today = timezone.localdate()
+        return DiscountDelegation.objects.create(
+            registrar=registrar,
+            max_percent="50",
+            valid_from=today,
+            valid_to=today,
+            reference="قرار للاختبار",
+            granted_by=self.preparer,
+        )
 
     def session(self) -> CashSession:
         """Today's cash session, open with nothing in the box."""
@@ -370,6 +383,45 @@ def _correct(world: World, actor: User | None, client: APIClient, _: str) -> Any
     return client.post(_url("student-correction", pk=student.pk), payload, format="json")
 
 
+def _discount(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    """A tuition share of the open year, and a delegation for whoever asks."""
+    enrollment, _registration = world.owing()
+    charge, _created = Charge.objects.get_or_create(
+        enrollment=enrollment,
+        term=world.first_term(),
+        fee_type=FeeType.TUITION,
+        defaults={
+            "currency_id": enrollment.currency_id,
+            "original": "300.00",
+            "net": "300.00",
+            "created_by": world.preparer,
+        },
+    )
+    if actor is not None:
+        world.delegate(actor)
+    return client.post(
+        _url("charge-discount", pk=charge.pk),
+        {"percent": "10", "reason": "للاختبار", "attempt_key": "matrix-attempt-key-0005"},
+        format="json",
+    )
+
+
+def _delegate(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    registrar = world.make_user("مسجل يُفوَّض")
+    world.assign(registrar, Role.REGISTRAR, world.it)
+    return client.post(
+        _url("discount-delegations"),
+        {
+            "registrar_id": registrar.pk,
+            "max_percent": "25",
+            "valid_from": timezone.localdate().isoformat(),
+            "valid_to": timezone.localdate().isoformat(),
+            "reference": "قرار للاختبار",
+        },
+        format="json",
+    )
+
+
 def _collect(world: World, actor: User | None, client: APIClient, _: str) -> Any:
     permit = world.permit()
     world.session()
@@ -453,6 +505,14 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)
+    ),
+    ("charge-discount", "POST"): _discount,
+    ("discount-delegations", "GET"): lambda w, a, c, _: c.get(_url("discount-delegations")),
+    ("discount-delegations", "POST"): _delegate,
+    ("discount-delegation-revoke", "POST"): lambda w, a, c, _: c.post(
+        _url("discount-delegation-revoke", pk=w.delegate(w.staff).pk),
+        {"reason": "للاختبار"},
+        format="json",
     ),
     ("permits", "GET"): lambda w, a, c, _: c.get(_url("permits")),
     ("permit", "GET"): lambda w, a, c, _: c.get(_url("permit", pk=w.permit().pk)),

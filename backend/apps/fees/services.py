@@ -4,19 +4,24 @@ A registration and the charges it raises are written in one transaction: the
 registration by the students module, the charges here. Neither creates a
 financial document, so the command takes no attempt key: sent twice, it is
 refused as a clean conflict that names the registration already there.
+
+A discount changes what a student owes, so it takes an attempt key: sent twice
+with one key, it answers with the discount the first arrival granted.
 """
 
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
+from apps.access.models import DiscountDelegation
+from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
-from apps.college.models import FeeType, Term
-from apps.fees.models import Charge
+from apps.college.models import AcademicYear, FeeType, Term
+from apps.fees.models import Charge, Discount
 from apps.identity.models import User
-from apps.kernel.errors import InvalidState
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.students import services as students
 from apps.students.models import Enrollment, TermRegistration
 
@@ -142,13 +147,155 @@ def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:
         charge.paid += share
         charge.save(update_fields=["paid"])
     for enrollment_id, term_id in sorted({(c.enrollment_id, c.term_id) for c in charges}):
-        term_charges = Charge.objects.filter(enrollment_id=enrollment_id, term_id=term_id)
-        paid = sum((charge.paid for charge in term_charges), ZERO)
-        remaining = sum((charge.remaining for charge in term_charges), ZERO)
-        students.set_payment_status(
-            enrollment_id=enrollment_id, term_id=term_id, status=payment_status(paid, remaining)
-        )
+        _mark_term(enrollment_id, term_id)
     return charges
+
+
+def _mark_term(enrollment_id: int, term_id: int) -> None:
+    """Set a term's payment status from what its charges now say."""
+    term_charges = Charge.objects.filter(enrollment_id=enrollment_id, term_id=term_id)
+    paid = sum((charge.paid for charge in term_charges), ZERO)
+    remaining = sum((charge.remaining for charge in term_charges), ZERO)
+    students.set_payment_status(
+        enrollment_id=enrollment_id, term_id=term_id, status=payment_status(paid, remaining)
+    )
+
+
+DISCOUNT = "fees.discount"
+_PERCENT = Decimal("0.01")
+
+
+@transaction.atomic
+def discount_tuition(
+    *, actor: User, charge_id: int, percent: Decimal, reason: str, attempt_key: str
+) -> Discount:
+    """Reduce one term's tuition by a percent of it, under the registrar's own delegation.
+
+    The registration share is never reduced, nor a term of a closed year, nor
+    beyond the ceiling academic affairs set. A charge is reduced once. The
+    reduction changes what a permit already issued for it may collect: that
+    permit is refused at the counter until it is cancelled and issued again.
+    Locks are taken in the order every command uses: the year, the enrollment,
+    then the charge.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب التخفيض.")
+    if percent != percent.quantize(_PERCENT) or not 0 < percent <= 100:
+        raise InvalidInput(
+            "PERCENT_INVALID", "التخفيض نسبة أكبر من صفر وحتى ١٠٠، بخانتين عشريتين على الأكثر."
+        )
+    attempt = attempts.claim(
+        actor=actor,
+        command=DISCOUNT,
+        key=attempt_key,
+        payload={"charge_id": charge_id, "percent": str(percent), "reason": reason},
+    )
+    if attempt.replayed:
+        granted: Discount = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=granted.charge.enrollment_id).exists():
+            raise InvalidState("CHARGE_NOT_FOUND", "البند غير موجود أو خارج أقسامك.")
+        return granted
+
+    found = (
+        Charge.objects.filter(pk=charge_id, enrollment__in=writable)
+        .select_related("term__year")
+        .first()
+    )
+    if found is None:
+        raise InvalidState("CHARGE_NOT_FOUND", "البند غير موجود أو خارج أقسامك.")
+    year = AcademicYear.objects.select_for_update().get(pk=found.term.year_id)
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED",
+            f"العام {year.name} مغلق، والتخفيض على فصول العام المفتوح فقط.",
+            status=year.status,
+        )
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=found.enrollment_id)
+    )
+    charge = Charge.objects.select_for_update().get(pk=found.pk)
+    if charge.fee_type != FeeType.TUITION:
+        raise InvalidState(
+            "NOT_TUITION",
+            "رسم التسجيل واجب بالكامل ولا يُخفَّض."
+            if charge.fee_type == FeeType.REGISTRATION
+            else "التخفيض على رسوم الدراسة وحدها.",
+            fee_type=charge.fee_type,
+        )
+    held = Discount.objects.filter(charge=charge).first()
+    if held is not None:
+        raise Conflict(
+            "ALREADY_DISCOUNTED",
+            f"خُفِّضت دراسة هذا الفصل {held.percent}٪ من قبل، والتخفيض لا يُعدَّل.",
+            discount_id=held.pk,
+            percent=str(held.percent),
+        )
+    # Locked, so academic affairs cannot withdraw it halfway through this command.
+    delegation = (
+        DiscountDelegation.objects.select_for_update().in_force().filter(registrar=actor).first()
+    )
+    if delegation is None:
+        raise NotAllowed(
+            "NO_DELEGATION",
+            "لا تفويض تخفيض نافذاً لك اليوم. تمنحه الشؤون العلمية بسقف ومدة.",
+        )
+    if percent > delegation.max_percent:
+        raise NotAllowed(
+            "ABOVE_DELEGATION",
+            f"سقف تفويضك {delegation.max_percent}٪، والمطلوب {percent}٪.",
+            max_percent=str(delegation.max_percent),
+        )
+    amount = (charge.original * percent / 100).quantize(_CENT, rounding=ROUND_HALF_UP)
+    if amount <= 0:
+        raise InvalidInput(
+            "DISCOUNT_TOO_SMALL", "النسبة أصغر من أن تخفض قرشاً واحداً من دراسة الفصل."
+        )
+    if charge.original - amount < charge.paid:
+        raise InvalidState(
+            "PAID_BEYOND_DISCOUNT",
+            f"سُدِّد من دراسة هذا الفصل {charge.paid} {charge.currency_id}، "
+            f"وهو أكثر مما يبقى بعد التخفيض ({charge.original - amount}).",
+            paid=str(charge.paid),
+        )
+
+    granted = Discount.objects.create(
+        charge=charge,
+        percent=percent,
+        amount=amount,
+        delegation=delegation,
+        reason=reason,
+        decided_by=actor,
+    )
+    charge.discount = amount
+    charge.net = charge.original - amount
+    charge.save(update_fields=["discount", "net"])
+    _mark_term(enrollment.pk, charge.term_id)
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="fees.discount",
+        summary=(
+            f"خفّض دراسة {charge.term} للطالب {student.name_ar} ({student.system_no}) "
+            f"{percent}٪: {amount} {charge.currency_id}"
+        ),
+        target=granted,
+        data={
+            "charge_id": charge.pk,
+            "percent": str(percent),
+            "amount": str(amount),
+            "currency": charge.currency_id,
+            "net": str(charge.net),
+            "delegation_id": delegation.pk,
+            "reason": reason,
+        },
+    )
+    attempt.complete(granted)
+    return granted
 
 
 def payment_status(paid: Decimal, remaining: Decimal) -> str:
@@ -214,7 +361,9 @@ def statement(user: User, enrollment_id: int) -> Statement:
         )
     }
     by_term: dict[int, list[Charge]] = {}
-    for charge in Charge.objects.filter(enrollment=enrollment).select_related("term__year"):
+    for charge in Charge.objects.filter(enrollment=enrollment).select_related(
+        "term__year", "discount_record__decided_by"
+    ):
         by_term.setdefault(charge.term_id, []).append(charge)
     terms = {row.term_id: row.term for row in registrations.values()}
     terms.update({rows[0].term_id: rows[0].term for rows in by_term.values()})

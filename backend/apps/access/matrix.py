@@ -66,6 +66,9 @@ READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
     Role.ACCOUNTANT.value,
 }
 
+# Discounts on tuition: academic affairs delegates them to a registrar.
+DELEGATES_DISCOUNTS: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -288,6 +291,13 @@ RULES: tuple[Rule, ...] = (
         READS_STUDENT_FILES,
         reach="التحاقات أقسامه، وغيرها يُجاب كأنه غير موجود",
     ),
+    Rule(
+        "charge-discount",
+        "POST",
+        "تخفيض دراسة فصل بنسبة منها، مع السبب",
+        WRITES_STUDENT_FILES,
+        reach="فصول العام المفتوح في أقسامه، بتفويض نافذ له وضمن سقفه",
+    ),
     # Payment permits: the registry issues them, and finance reads them to collect.
     Rule(
         "permits",
@@ -338,6 +348,28 @@ RULES: tuple[Rule, ...] = (
         "تحصيل إذن كاملاً نقداً وترحيل إيصاله",
         COLLECTS,
         reach="أذونات طلاب أقسامه، في خزينة اليوم المفتوحة",
+    ),
+    # Discount delegations.
+    Rule(
+        "discount-delegations",
+        "GET",
+        "قائمة تفويضات التخفيض",
+        SIGNED_IN,
+        reach="الشؤون العلمية وكبير المسجلين يرون الكل، وغيرهما تفويضاته فقط",
+    ),
+    Rule(
+        "discount-delegations",
+        "POST",
+        "تفويض مسجل بالتخفيض بسقف ومدة ومرجع قرار",
+        DELEGATES_DISCOUNTS,
+        reach="لمن يحمل دور المسجل، ولا يفوّض أحد نفسه",
+    ),
+    Rule(
+        "discount-delegation-revoke",
+        "POST",
+        "سحب تفويض التخفيض، بسبب مكتوب",
+        DELEGATES_DISCOUNTS,
+        reach="ما مُنح من التخفيض قبل السحب يبقى",
     ),
     # Roles and assignments.
     Rule("roles", "GET", "دليل الأدوار", SIGNED_IN, reach="مع ما يملكه السائل في كل دور"),
