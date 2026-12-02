@@ -490,7 +490,7 @@ def cancel_permit(*, actor: User, permit_id: int, reason: str) -> Permit:
     return permit
 
 
-def mark_collected(permit: Permit) -> None:
+def mark_collected(permit: Permit, *, actor: User) -> None:
     """Record that a permit was collected. The collecting command holds it locked."""
     if permit.status != Permit.Status.ISSUED:
         raise InvalidState(
@@ -502,7 +502,9 @@ def mark_collected(permit: Permit) -> None:
     permit.save(update_fields=["status"])
     if permit.decision_id is not None:
         # Paid in full: the request it paid for is approved in the same transaction.
-        students.approve_decision(permit.decision_id)
+        decision = students.approve_decision(permit.decision_id)
+        if decision.kind == StatusDecision.Kind.FREEZE:
+            _lift_for_freeze(actor=actor, decision=decision)
 
 
 # Withdrawal: requested, paid for, then approved.
@@ -800,9 +802,13 @@ def cancel_request(*, actor: User, decision_id: int, reason: str) -> StatusDecis
         permit.cancelled_at = now
         permit.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
         cancelled.append(permit.number)
+    # What the request itself raised: a withdrawal's fee. A freeze raised nothing;
+    # the shares its permit asked for stay owed as they were.
     charge_ids = sorted(
         set(
-            PermitLine.objects.filter(permit__decision=decision).values_list("charge_id", flat=True)
+            PermitLine.objects.filter(
+                permit__decision=decision, charge__fee_type=FeeType.WITHDRAWAL
+            ).values_list("charge_id", flat=True)
         )
     )
     reliefs = [
@@ -838,6 +844,172 @@ def cancel_request(*, actor: User, decision_id: int, reason: str) -> StatusDecis
         },
     )
     return decision
+
+
+# Freeze: requested, paid for, then approved; or approved at once when nothing is left to pay.
+
+FREEZE = "permits.freeze"
+
+
+@transaction.atomic
+def request_freeze(
+    *,
+    actor: User,
+    enrollment_id: int,
+    term_id: int,
+    expires_on: date,
+    reason: str,
+    attempt_key: str,
+    reference: str = "",
+) -> StatusDecision:
+    """Ask to freeze a student's year from a term, for what the freeze demands.
+
+    Before the term's cutoff it demands what remains of the year's registration;
+    after it, also what remains of the tuition of this term and the terms before
+    it in the year. A permit is issued for that and collecting it approves the
+    freeze. With nothing left to pay the freeze is approved at once. On approval
+    what remains of the tuition the freeze does not demand is lifted by relief;
+    what was paid stays paid. It writes a document, so it takes an attempt key.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب التجميد.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=FREEZE,
+        key=attempt_key,
+        payload={
+            "enrollment_id": enrollment_id,
+            "term_id": term_id,
+            "expires_on": expires_on.isoformat(),
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    if attempt.replayed:
+        decision: StatusDecision = attempt.result()
+        if not writable.filter(pk=decision.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return decision
+
+    today = timezone.localdate()
+    term = Term.objects.filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    year = _open_year(term.year_id)
+    enrollment = _lock_enrollment(writable, enrollment_id)
+    _check_enrollment(enrollment, docs=False)
+    if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+        raise InvalidState(
+            "NOT_REGISTERED_IN_TERM",
+            "الطالب غير مقيَّد في هذا الفصل. يُطلب التجميد في فصل مقيَّد فيه.",
+        )
+    _refuse_pending(enrollment)
+    _refuse_open_permit(enrollment, today)
+    _check_expiry(expires_on)
+    timing = timing_on(term, today)
+    split = fees.freeze_split(enrollment=enrollment, term=term, timing=timing)
+    owed = [charge for charge in split.demanded if charge.remaining > 0]
+    student = enrollment.student
+    data: dict[str, object] = {
+        "enrollment_id": enrollment.pk,
+        "term_id": term.pk,
+        "timing": timing,
+        "reason": reason,
+        "reference": reference,
+    }
+    if not owed:
+        decision = students.decide_at_once(
+            actor=actor,
+            enrollment=enrollment,
+            kind=StatusDecision.Kind.FREEZE,
+            term=term,
+            timing=timing,
+            reason=reason,
+            reference=reference,
+        )
+        reliefs = _lift_for_freeze(actor=actor, decision=decision)
+        record(
+            actor=actor,
+            action="permits.freeze.approve",
+            summary=(
+                f"جمّد الطالب {student.name_ar} ({student.system_no}) "
+                f"{decision.get_timing_display()} ولا متبقٍّ عليه: {reason}"
+            ),
+            target=decision,
+            data={**data, "relieved": _reliefs_data(reliefs)},
+        )
+        attempt.complete(decision)
+        return decision
+
+    decision = students.request_decision(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.FREEZE,
+        term=term,
+        timing=timing,
+        reason=reason,
+        reference=reference,
+    )
+    permit, lines = _write(
+        actor=actor,
+        enrollment=enrollment,
+        year=year,
+        terms=[term],
+        amount=None,
+        expires_on=expires_on,
+        kind=Permit.Kind.FREEZE,
+        decision=decision,
+        charge_ids=[charge.pk for charge in owed],
+    )
+    record(
+        actor=actor,
+        action="permits.freeze.request",
+        summary=(
+            f"طلب تجميد الطالب {student.name_ar} ({student.system_no}) "
+            f"{decision.get_timing_display()}، وأصدر الإذن {permit.number} "
+            f"بالمطلوب {permit.total} {permit.currency_id}: {reason}"
+        ),
+        target=decision,
+        data={
+            **data,
+            "permit_number": permit.number,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": expires_on.isoformat(),
+            "lines": _lines_data(lines),
+        },
+    )
+    attempt.complete(decision)
+    return decision
+
+
+def _lift_for_freeze(*, actor: User, decision: StatusDecision) -> list[ChargeRelief]:
+    """Lift what remains of the tuition an approved freeze does not demand."""
+    if decision.term_id is None:  # A freeze always names its term; the table says so.
+        raise ValueError(f"Freeze {decision.pk} names no term.")
+    term = Term.objects.get(pk=decision.term_id)
+    enrollment = Enrollment.objects.get(pk=decision.enrollment_id)
+    split = fees.freeze_split(enrollment=enrollment, term=term, timing=decision.timing)
+    return [
+        relief
+        for charge in split.lifted
+        if (
+            relief := fees.relieve(
+                actor=actor,
+                charge_id=charge.pk,
+                decision=decision,
+                reason=ChargeRelief.Reason.FREEZE,
+            )
+        )
+        is not None
+    ]
+
+
+def _reliefs_data(reliefs: list[ChargeRelief]) -> list[dict[str, str | int]]:
+    return [{"charge_id": relief.charge_id, "amount": str(relief.amount)} for relief in reliefs]
 
 
 # Issuing a semester's permits at once.

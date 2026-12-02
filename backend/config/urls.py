@@ -144,6 +144,16 @@ api_v1 = [
         name="enrollment-return",
     ),
     path(
+        "students/enrollments/<int:pk>/freeze/",
+        permits_api.EnrollmentFreezeView.as_view(),
+        name="enrollment-freeze",
+    ),
+    path(
+        "students/enrollments/<int:pk>/unfreeze/",
+        permits_api.EnrollmentUnfreezeView.as_view(),
+        name="enrollment-unfreeze",
+    ),
+    path(
         "students/decisions/<int:pk>/cancel/",
         permits_api.DecisionCancelView.as_view(),
         name="decision-cancel",

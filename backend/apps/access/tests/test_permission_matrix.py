@@ -8,6 +8,7 @@ before the second factor) match their rows.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -219,6 +220,20 @@ class World:
         Enrollment.objects.filter(pk=enrollment.pk).update(admin_status=Enrollment.Admin.WITHDRAWN)
         return enrollment
 
+    def frozen(self) -> Enrollment:
+        """An enrollment whose student is frozen, so there is someone to unfreeze."""
+        enrollment = self.enrollment()
+        Enrollment.objects.filter(pk=enrollment.pk).update(admin_status=Enrollment.Admin.FROZEN)
+        return enrollment
+
+    def freezable(self) -> tuple[Enrollment, Term]:
+        """An enrollment owing its registration share, in a term that has begun."""
+        enrollment, charge = self.owing()
+        Term.objects.filter(pk=charge.term_id).update(
+            actual_start=timezone.localdate() - timedelta(days=1)
+        )
+        return enrollment, charge.term
+
     def decision(self) -> StatusDecision:
         """A withdrawal request waiting for payment, with nothing issued for it yet."""
         enrollment, charge = self.owing()
@@ -338,6 +353,20 @@ Call = Callable[[World, User | None, APIClient, str], Any]
 
 def _url(name: str, **kwargs: int) -> str:
     return reverse(f"v1:{name}", kwargs=kwargs or None)
+
+
+def _freeze(w: World, c: APIClient) -> Any:
+    enrollment, term = w.freezable()
+    return c.post(
+        _url("enrollment-freeze", pk=enrollment.pk),
+        {
+            "term_id": term.pk,
+            "expires_on": (timezone.localdate() + timedelta(days=7)).isoformat(),
+            "reason": "للاختبار",
+            "attempt_key": "matrix-attempt-key-0011",
+        },
+        format="json",
+    )
 
 
 def _without_second_factor(actor: User | None) -> None:
@@ -574,6 +603,12 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("enrollment-return", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-return", pk=w.withdrawn().pk),
+        {"reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("enrollment-freeze", "POST"): lambda w, a, c, _: _freeze(w, c),
+    ("enrollment-unfreeze", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-unfreeze", pk=w.frozen().pk),
         {"reason": "للاختبار", "reference": "قرار للاختبار"},
         format="json",
     ),

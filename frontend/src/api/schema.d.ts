@@ -950,6 +950,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/freeze/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollment_freeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/registrations/": {
         parameters: {
             query?: never;
@@ -976,6 +992,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["enrollment_return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/enrollments/{id}/unfreeze/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollment_unfreeze"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1749,6 +1781,19 @@ export interface components {
          * @enum {string}
          */
         FeeTypeEnum: "registration" | "tuition" | "withdrawal" | "exam" | "certificate" | "late_fine";
+        Freeze: {
+            /** @description الفصل المقيَّد فيه الطالب. */
+            term_id: number;
+            /**
+             * Format: date
+             * @description آخر يوم لتحصيل ما يطلبه التجميد.
+             */
+            expires_on: string;
+            reason: string;
+            /** @default  */
+            reference: string;
+            attempt_key: string;
+        };
         GrantRequest: {
             readonly id: number;
             readonly target_user: components["schemas"]["UserBrief"];
@@ -2194,9 +2239,10 @@ export interface components {
          *     * `advance` - فصلان مقدماً
          *     * `batch` - جماعي
          *     * `withdrawal` - انسحاب
+         *     * `freeze` - تجميد
          * @enum {string}
          */
-        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal";
+        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -6274,6 +6320,71 @@ export interface operations {
             };
         };
     };
+    enrollment_freeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Freeze"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     enrollments_register_for_term: {
         parameters: {
             query?: never;
@@ -6340,6 +6451,71 @@ export interface operations {
         };
     };
     enrollment_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Return"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollment_unfreeze: {
         parameters: {
             query?: never;
             header?: never;

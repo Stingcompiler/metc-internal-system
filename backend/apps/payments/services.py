@@ -264,7 +264,7 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     Allocation.objects.bulk_create(
         Allocation(receipt=receipt, charge_id=line.charge_id, amount=line.amount) for line in lines
     )
-    permits.mark_collected(permit)
+    permits.mark_collected(permit, actor=actor)
     if session is not None:
         for part in cash:
             treasury.take_cash(
