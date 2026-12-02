@@ -10,6 +10,9 @@ export type Term = Schemas["Term"];
 export type Program = Schemas["Program"];
 export type Tariff = Schemas["Tariff"];
 export type Amount = Schemas["Amount"];
+export type Promotion = Schemas["Promotion"];
+export type PromotionRow = Schemas["PromotionRow"];
+export type YearClose = Schemas["YearClose"];
 
 /** The currencies students are charged in, in the order amounts are sent and shown. */
 export const CHARGING = ["SDG", "USD"] as const;
@@ -18,6 +21,23 @@ export type Charging = (typeof CHARGING)[number];
 /** Years are few and shared by the college, so the whole list is read at once. */
 export function useYears() {
   return useQuery({ queryKey: ["years"], queryFn: () => api<Year[]>("/college/years/") });
+}
+
+/** Who moving the year's first term on would move, and who would stay and why. Nothing changes. */
+export function usePromotionPreview(yearId: number) {
+  return useQuery({
+    queryKey: ["years", yearId, "promotion"],
+    queryFn: () => api<Promotion>(`/college/years/${yearId}/promotion/`),
+  });
+}
+
+/** What closing the year would meet: open permits stop it; the rest is shown. */
+export function useYearClosePreview(yearId: number, enabled = true) {
+  return useQuery({
+    queryKey: ["years", yearId, "close"],
+    queryFn: () => api<YearClose>(`/college/years/${yearId}/close/`),
+    enabled,
+  });
 }
 
 /** What was typed in each currency's field, as the rows the API takes, or null if any is not an amount. */
