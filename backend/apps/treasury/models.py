@@ -1,9 +1,20 @@
-"""Money as the college holds it. Currencies first; rates, the cash box and the ledger follow."""
+"""Money as the college holds it: currencies, the cash box day by day, and the ledger.
+
+The college has one cash box. It is opened for a day with what is counted in
+it, takes cash only while open, and is closed with a count compared with what
+the ledger says should be there. Every amount that enters or leaves is a row
+in the ledger, and a row is never changed.
+"""
 
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.db import models
+from django.db.models import F, Q
 from django.db.models.functions import Upper
+from django.utils import timezone
+
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 
 
 class Currency(models.Model):
@@ -42,3 +53,168 @@ class Currency(models.Model):
         self.code = self.code.strip().upper()
         self.name = self.name.strip()
         super().save(*args, **kwargs)
+
+
+class CashSession(models.Model):
+    """One working day of the cash box."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "مفتوحة"
+        CLOSED = "closed", "مقفلة"
+
+    business_date = models.DateField("يوم العمل", unique=True)
+    status = models.CharField("الحالة", max_length=6, choices=Status.choices, default=Status.OPEN)
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="فتحها", on_delete=models.PROTECT, related_name="+"
+    )
+    opened_at = models.DateTimeField("وقت الفتح", default=timezone.now)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أقفلها",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    closed_at = models.DateTimeField("وقت الإقفال", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "جلسة خزينة"
+        verbose_name_plural = "جلسات الخزينة"
+        ordering: ClassVar = ["-business_date"]
+        constraints: ClassVar = [
+            # One cash box, open for one day at a time.
+            models.UniqueConstraint(
+                fields=["status"], condition=Q(status="open"), name="treasury_session_single_open"
+            ),
+            models.CheckConstraint(
+                condition=Q(status="closed", closed_by__isnull=False, closed_at__isnull=False)
+                | Q(status="open", closed_by__isnull=True, closed_at__isnull=True),
+                name="treasury_session_closed_by_someone",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"خزينة {self.business_date}"
+
+    @property
+    def is_open(self) -> bool:
+        return self.status == self.Status.OPEN
+
+
+class CashCount(models.Model):
+    """What was counted in the box in one currency, at opening or at closing.
+
+    `expected` is what should have been there: at opening the last closing
+    count, at closing the opening count with the day's cash in and out.
+    """
+
+    class Kind(models.TextChoices):
+        OPENING = "opening", "فتح"
+        CLOSING = "closing", "إقفال"
+
+    session = models.ForeignKey(
+        CashSession, verbose_name="الجلسة", on_delete=models.PROTECT, related_name="counts"
+    )
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    kind = models.CharField("الجرد", max_length=8, choices=Kind.choices)
+    counted = models.DecimalField("المعدود", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    expected = models.DecimalField("المتوقع", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    difference = models.DecimalField("الفرق", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    explanation = models.TextField("تفسير الفرق", blank=True)
+
+    class Meta:
+        verbose_name = "جرد خزينة"
+        verbose_name_plural = "جرد الخزينة"
+        ordering: ClassVar = ["session_id", "kind", "currency_id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["session", "currency", "kind"], name="treasury_count_once_per_currency"
+            ),
+            models.CheckConstraint(
+                condition=Q(counted__gte=0), name="treasury_count_counted_not_negative"
+            ),
+            models.CheckConstraint(
+                condition=Q(difference=F("counted") - F("expected")),
+                name="treasury_count_difference_is_counted_less_expected",
+            ),
+            # A difference is kept with what explains it.
+            models.CheckConstraint(
+                condition=Q(difference=0) | ~Q(explanation=""),
+                name="treasury_count_difference_explained",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.session} · {self.get_kind_display()} · {self.counted} {self.currency_id}"
+
+
+class MoneyMovement(models.Model):
+    """One amount entering or leaving an account of the college. The ledger: added to, never edited.
+
+    The balance of an account is the sum of its rows. No balance is stored anywhere.
+    """
+
+    class Account(models.TextChoices):
+        CASH = "cash", "الخزينة"
+
+    class Direction(models.TextChoices):
+        IN = "in", "دخول"
+        OUT = "out", "خروج"
+
+    document_type = models.CharField(
+        "نوع المستند",
+        max_length=60,
+        help_text="المستند الذي نشأت عنه الحركة، مثل payments.receipt.",
+    )
+    document_id = models.PositiveBigIntegerField("معرّف المستند")
+    account_kind = models.CharField("الحساب", max_length=8, choices=Account.choices)
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    direction = models.CharField("الاتجاه", max_length=3, choices=Direction.choices)
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    business_date = models.DateField("يوم العمل")
+    session = models.ForeignKey(
+        CashSession,
+        verbose_name="جلسة الخزينة",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="movements",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّلها", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "حركة أموال"
+        verbose_name_plural = "دفتر حركة الأموال"
+        ordering: ClassVar = ["-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="treasury_movement_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(direction__in=["in", "out"]), name="treasury_movement_in_or_out"
+            ),
+            # Cash moves only through a session of the box.
+            models.CheckConstraint(
+                condition=~Q(account_kind="cash") | Q(session__isnull=False),
+                name="treasury_movement_cash_has_a_session",
+            ),
+            models.CheckConstraint(
+                condition=~Q(document_type=""), name="treasury_movement_names_its_document"
+            ),
+        ]
+        indexes: ClassVar = [
+            models.Index(
+                fields=["document_type", "document_id"], name="treasury_movement_document"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_direction_display()} {self.amount} {self.currency_id}"

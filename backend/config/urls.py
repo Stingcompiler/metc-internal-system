@@ -68,6 +68,18 @@ api_v1 = [
     ),
     path("college/terms/<int:pk>/dates/", college_api.TermDatesView.as_view(), name="term-dates"),
     path("treasury/currencies/", treasury_api.CurrencyListView.as_view(), name="currencies"),
+    path("treasury/sessions/", treasury_api.SessionListCreateView.as_view(), name="cash-sessions"),
+    path(
+        "treasury/sessions/<int:pk>/",
+        treasury_api.SessionDetailView.as_view(),
+        name="cash-session",
+    ),
+    path(
+        "treasury/sessions/<int:pk>/close/",
+        treasury_api.SessionCloseView.as_view(),
+        name="cash-session-close",
+    ),
+    path("treasury/movements/", treasury_api.MovementListView.as_view(), name="money-movements"),
     path(
         "students/certificate-types/",
         students_api.CertificateTypeListView.as_view(),

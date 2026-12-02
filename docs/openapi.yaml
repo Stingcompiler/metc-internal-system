@@ -1997,6 +1997,230 @@ paths:
                 items:
                   $ref: '#/components/schemas/Currency'
           description: ''
+  /api/v1/treasury/movements/:
+    get:
+      operationId: money_movements_list
+      description: The ledger, the latest movement first.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: حركات عملة بعينها
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: session
+        schema:
+          type: integer
+        description: حركات جلسة خزينة بعينها
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMovementList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/treasury/sessions/:
+    get:
+      operationId: cash_sessions_list
+      description: Sessions of the cash box, the latest day first.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - closed
+          - open
+        description: جلسات في حالة بعينها
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCashSessionList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: cash_sessions_open
+      description: Sessions of the cash box, the latest day first.
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashCounts'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashSession'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/treasury/sessions/{id}/:
+    get:
+      operationId: cash_sessions_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashSession'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/treasury/sessions/{id}/close/:
+    post:
+      operationId: cash_sessions_close
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashCounts'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashSession'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
 components:
   schemas:
     AcademicDecisionEnum:
@@ -2046,6 +2270,11 @@ components:
       required:
       - email
       - full_name
+    AccountKindEnum:
+      enum:
+      - cash
+      type: string
+      description: '* `cash` - الخزينة'
     AdminStatusEnum:
       enum:
       - active
@@ -2241,6 +2470,155 @@ components:
           maxLength: 500
       required:
       - reason
+    CashCount:
+      type: object
+      properties:
+        currency:
+          type: string
+          maxLength: 3
+        counted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        explanation:
+          type: string
+          description: إلزامي إذا اختلف عن المتوقع.
+          maxLength: 500
+      required:
+      - counted
+      - currency
+    CashCounts:
+      type: object
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashCount'
+          description: معدود الخزينة بكل عملة.
+      required:
+      - counts
+    CashFigures:
+      type: object
+      properties:
+        currency:
+          type: string
+          readOnly: true
+        opening_expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما أُقفلت عليه الجلسة السابقة.
+        opening_counted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        opening_difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        opening_explanation:
+          type: string
+          readOnly: true
+        cash_in:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        cash_out:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'المعدود عند الفتح + الداخل − الخارج: ما يجب أن يكون الآن.'
+        closing_counted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        closing_difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        closing_explanation:
+          type: string
+          readOnly: true
+      required:
+      - cash_in
+      - cash_out
+      - closing_counted
+      - closing_difference
+      - closing_explanation
+      - currency
+      - expected
+      - opening_counted
+      - opening_difference
+      - opening_expected
+      - opening_explanation
+    CashSession:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          title: يوم العمل
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CashSessionStatusEnum'
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        opened_by:
+          type: string
+          readOnly: true
+        opened_at:
+          type: string
+          format: date-time
+          title: وقت الفتح
+        closed_by:
+          type: string
+          readOnly: true
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الإقفال
+        figures:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashFigures'
+          readOnly: true
+          description: عملة في كل صف.
+      required:
+      - business_date
+      - closed_by
+      - figures
+      - id
+      - opened_by
+      - status_label
+    CashSessionStatusEnum:
+      enum:
+      - open
+      - closed
+      type: string
+      description: |-
+        * `open` - مفتوحة
+        * `closed` - مقفلة
     CertificateType:
       type: object
       properties:
@@ -2456,6 +2834,14 @@ components:
       - code
       - id
       - name
+    DirectionEnum:
+      enum:
+      - in
+      - out
+      type: string
+      description: |-
+        * `in` - دخول
+        * `out` - خروج
     DocsStatus:
       type: object
       properties:
@@ -2893,6 +3279,73 @@ components:
       required:
       - otpauth_uri
       - secret
+    Movement:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        document_type:
+          type: string
+          title: نوع المستند
+          description: المستند الذي نشأت عنه الحركة، مثل payments.receipt.
+          maxLength: 60
+        document_id:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: معرّف المستند
+        account_kind:
+          allOf:
+          - $ref: '#/components/schemas/AccountKindEnum'
+          title: الحساب
+        account_label:
+          type: string
+          readOnly: true
+        direction:
+          allOf:
+          - $ref: '#/components/schemas/DirectionEnum'
+          title: الاتجاه
+        direction_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          title: يوم العمل
+        session_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          title: وقت التسجيل
+      required:
+      - account_kind
+      - account_label
+      - amount
+      - business_date
+      - created_by
+      - currency
+      - direction
+      - direction_label
+      - document_id
+      - document_type
+      - id
+      - session_id
     PaginatedAssignmentList:
       type: object
       required:
@@ -2916,6 +3369,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Assignment'
+    PaginatedCashSessionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashSession'
     PaginatedGrantRequestList:
       type: object
       required:
@@ -2939,6 +3415,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GrantRequest'
+    PaginatedMovementList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movement'
     PaginatedPermitList:
       type: object
       required:
