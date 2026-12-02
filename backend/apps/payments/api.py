@@ -1,0 +1,179 @@
+"""HTTP for collecting permits and reading receipts.
+
+Views translate a request into one command and its result into JSON. They hold
+no rules: the role is checked in the command, the scope in the queryset.
+"""
+
+from typing import Any
+
+from django.db.models import QuerySet
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.fees.api import StatementTermSerializer
+from apps.identity.api import current_user
+from apps.kernel.api import ErrorSerializer, MoneyField
+from apps.payments import services
+from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.permits.api import PermitStudentSerializer
+
+ERRORS = {
+    400: ErrorSerializer,
+    401: ErrorSerializer,
+    403: ErrorSerializer,
+    404: ErrorSerializer,
+    409: ErrorSerializer,
+}
+
+
+class ReceiptPartSerializer(serializers.ModelSerializer[ReceiptPart]):
+    method_label = serializers.CharField(source="get_method_display", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+
+    class Meta:
+        model = ReceiptPart
+        fields = ("method", "method_label", "currency", "amount")
+
+
+class AllocationSerializer(serializers.ModelSerializer[Allocation]):
+    charge_id = serializers.IntegerField(read_only=True)
+    fee_type = serializers.CharField(source="charge.fee_type", read_only=True)
+    fee_label = serializers.CharField(source="charge.get_fee_type_display", read_only=True)
+    term = StatementTermSerializer(source="charge.term", read_only=True)
+    amount = MoneyField(read_only=True)
+
+    class Meta:
+        model = Allocation
+        fields = ("charge_id", "fee_type", "fee_label", "term", "amount")
+
+
+class ReceiptSerializer(serializers.ModelSerializer[Receipt]):
+    permit_id = serializers.IntegerField(read_only=True)
+    permit_number = serializers.IntegerField(source="permit.number", read_only=True)
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    program_name = serializers.CharField(source="enrollment.program.name", read_only=True)
+    department_name = serializers.CharField(
+        source="enrollment.program.department.name", read_only=True
+    )
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    total = MoneyField(read_only=True)
+    source_label = serializers.CharField(source="get_source_display", read_only=True)
+    session_id = serializers.IntegerField(read_only=True, allow_null=True)
+    received_by = serializers.CharField(source="received_by.full_name", read_only=True)
+    remaining_now = MoneyField(
+        read_only=True, help_text="ما بقي على الطالب بعملة التحاقه، مقروءاً لحظة الطلب."
+    )
+    parts = ReceiptPartSerializer(many=True, read_only=True)
+    allocations = AllocationSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Receipt
+        fields = (
+            "id",
+            "number",
+            "permit_id",
+            "permit_number",
+            "enrollment_id",
+            "student",
+            "program_name",
+            "department_name",
+            "currency",
+            "total",
+            "business_date",
+            "posted_at",
+            "source",
+            "source_label",
+            "session_id",
+            "received_by",
+            "remaining_now",
+            "parts",
+            "allocations",
+        )
+
+
+class PartSerializer(serializers.Serializer[Any]):
+    method = serializers.ChoiceField(choices=ReceiptPart.Method.choices)
+    currency = serializers.CharField(max_length=3)
+    amount = MoneyField()
+
+
+class CollectSerializer(serializers.Serializer[Any]):
+    permit_id = serializers.IntegerField(min_value=1)
+    parts = PartSerializer(many=True, help_text="ما قُبض، بكل طريقة وعملة مرة واحدة.")
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُرحَّل إيصالان.",
+    )
+
+    def collected(self) -> dict[str, Any]:
+        data = self.validated_data
+        return {
+            "permit_id": data["permit_id"],
+            "attempt_key": data["attempt_key"],
+            "parts": [services.Part(**part) for part in data["parts"]],
+        }
+
+
+def _receipt(request: Request, pk: int) -> dict[str, Any]:
+    receipt = services.receipts_for(current_user(request)).get(pk=pk)
+    return dict(ReceiptSerializer(receipt).data)
+
+
+class ReceiptListCreateView(generics.ListAPIView[Receipt]):
+    """Receipts of the departments the caller collects for, the latest first."""
+
+    serializer_class = ReceiptSerializer
+
+    def get_queryset(self) -> QuerySet[Receipt]:
+        receipts = services.receipts_for(current_user(self.request))
+        params = self.request.query_params
+        for name, field in (("permit", "permit_id"), ("enrollment", "enrollment_id")):
+            value = params.get(name, "")
+            if value.isascii() and value.isdigit():
+                receipts = receipts.filter(**{field: int(value)})
+        return services.search(receipts, params.get("q", ""))
+
+    @extend_schema(
+        operation_id="receipts_list",
+        parameters=[
+            OpenApiParameter(
+                "q", str, description="رقم الإيصال أو الإذن، أو جزء من اسم الطالب، أو أحد رقميه"
+            ),
+            OpenApiParameter("permit", int, description="إيصال إذن بعينه"),
+            OpenApiParameter("enrollment", int, description="إيصالات التحاق بعينه"),
+        ],
+        responses={200: ReceiptSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="receipts_collect",
+        request=CollectSerializer,
+        responses={201: ReceiptSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = CollectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        receipt = services.collect(actor=current_user(request), **serializer.collected())
+        return Response(_receipt(request, receipt.pk), status=status.HTTP_201_CREATED)
+
+
+class ReceiptDetailView(generics.RetrieveAPIView[Receipt]):
+    """A receipt outside the caller's departments answers 404, as if it did not exist."""
+
+    serializer_class = ReceiptSerializer
+
+    def get_queryset(self) -> QuerySet[Receipt]:
+        return services.receipts_for(current_user(self.request))
+
+    @extend_schema(
+        operation_id="receipts_retrieve",
+        responses={200: ReceiptSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

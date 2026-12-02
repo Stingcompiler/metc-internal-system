@@ -1,0 +1,215 @@
+"""Collecting and receipts over HTTP: what is returned, to whom, and how they are found."""
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from apps.college.models import AcademicYear, Program, Term
+from apps.fees import services as fees
+from apps.identity.models import User
+from apps.payments.tests.conftest import KEY, OTHER_KEY, collect
+from apps.permits.models import Permit
+from apps.permits.tests.conftest import issue
+from apps.students.models import Enrollment
+from apps.students.tests.conftest import admit
+from conftest import ClientFor
+
+pytestmark = pytest.mark.usefixtures("box")
+
+RECEIPTS = "/api/v1/payments/receipts/"
+
+
+def receipt_url(receipt_id: int) -> str:
+    return f"{RECEIPTS}{receipt_id}/"
+
+
+def request(permit: Permit, amount: Any = "350.00", **changes: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "permit_id": permit.pk,
+        "parts": [{"method": "cash", "currency": "USD", "amount": amount}],
+        "attempt_key": KEY,
+    }
+    return {**values, **changes}
+
+
+def numbers(response: Any) -> list[int]:
+    return [row["number"] for row in response.json()["results"]]
+
+
+@pytest.fixture
+def ba_permit(chief: User, ba_program: Program, year: AcademicYear, first_term: Term) -> Permit:
+    """A permit for a student of another department, in pounds."""
+    enrollment = admit(
+        chief, ba_program, year, id_document_no="119-0000-0009", name_ar="هدى الطيب عمر"
+    ).enrollments.get()
+    fees.register_for_term(
+        actor=chief, enrollment_id=enrollment.pk, term_id=first_term.pk, semester_no=1
+    )
+    return issue(chief, enrollment, first_term)
+
+
+# Collecting.
+
+
+@pytest.mark.django_db
+def test_collecting_over_http_returns_the_receipt_and_what_remains(
+    client_for: ClientFor, accountant: User, permit: Permit
+) -> None:
+    response = client_for(accountant).post(RECEIPTS, request(permit), format="json")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["number"], body["permit_number"], body["currency"]) == (1, permit.number, "USD")
+    assert (body["total"], body["source"], body["received_by"]) == (
+        "350.00",
+        "direct",
+        accountant.full_name,
+    )
+    assert body["student"]["name_ar"] == "منى خالد عبد الله"
+    assert body["parts"] == [
+        {"method": "cash", "method_label": "نقد", "currency": "USD", "amount": "350.00"}
+    ]
+    assert [
+        (row["fee_type"], row["amount"], row["term"]["half"]) for row in body["allocations"]
+    ] == [
+        ("registration", "50.00", 1),
+        ("tuition", "300.00", 1),
+    ]
+    # The second term's 350, raised with the first registration, is still owed.
+    assert body["remaining_now"] == "350.00"
+
+
+@pytest.mark.django_db
+def test_an_amount_sent_as_a_json_number_is_refused(
+    client_for: ClientFor, accountant: User, permit: Permit
+) -> None:
+    response = client_for(accountant).post(RECEIPTS, request(permit, 350), format="json")
+
+    assert response.status_code == 400
+    assert "parts.0.amount" in response.json()["field_errors"]
+
+
+@pytest.mark.django_db
+def test_a_lost_answer_asked_again_with_its_key_returns_the_same_receipt(
+    client_for: ClientFor, accountant: User, permit: Permit
+) -> None:
+    client = client_for(accountant)
+    first = client.post(RECEIPTS, request(permit), format="json")
+    again = client.post(RECEIPTS, request(permit), format="json")
+    other = client.post(RECEIPTS, request(permit, attempt_key=OTHER_KEY), format="json")
+
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert again.json()["id"] == first.json()["id"]
+    assert (other.status_code, other.json()["code"]) == (409, "PERMIT_COLLECTED")
+    assert other.json()["current_state"]["receipt_number"] == 1
+
+
+@pytest.mark.django_db
+def test_a_mismatch_answers_with_what_the_permit_expects(
+    client_for: ClientFor, accountant: User, permit: Permit
+) -> None:
+    response = client_for(accountant).post(RECEIPTS, request(permit, "300.00"), format="json")
+
+    assert (response.status_code, response.json()["code"]) == (400, "TOTAL_MISMATCH")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("who", ["registrar", "keeper"])
+def test_only_finance_collects_and_reads_receipts(
+    client_for: ClientFor, who: str, permit: Permit, request: pytest.FixtureRequest
+) -> None:
+    client = client_for(request.getfixturevalue(who))
+
+    posted = client.post(RECEIPTS, {**_body(permit)}, format="json")
+    listed = client.get(RECEIPTS)
+
+    assert (posted.status_code, posted.json()["code"]) == (403, "ROLE_REQUIRED")
+    assert listed.status_code == 403
+
+
+def _body(permit: Permit) -> dict[str, Any]:
+    return request(permit)
+
+
+# Reading.
+
+
+@pytest.mark.django_db
+def test_receipts_are_listed_latest_first_and_found_by_number_permit_or_student(
+    client_for: ClientFor,
+    accountant: User,
+    finance_manager: User,
+    registrar: User,
+    registered: Enrollment,
+    first_term: Term,
+    ba_permit: Permit,
+) -> None:
+    first = issue(registrar, registered, first_term, amount=Decimal("50.00"))
+    collect(accountant, first)
+    rest = issue(registrar, registered, first_term, attempt_key="permit-attempt-key-0009")
+    collect(accountant, rest, attempt_key=OTHER_KEY)
+    collect(finance_manager, ba_permit, attempt_key="receipt-attempt-key-0003")
+    client = client_for(finance_manager)
+
+    assert numbers(client.get(RECEIPTS)) == [3, 2, 1]
+    # Permits 1, 2 and 3 were collected by receipts 3, 1 and 2. Digits may match a
+    # student's number as well, so what the paper shows comes first.
+    assert (ba_permit.number, first.number, rest.number) == (1, 2, 3)
+    assert numbers(client.get(RECEIPTS, {"q": "1"}))[:2] == [1, 3]
+    assert numbers(client.get(RECEIPTS, {"q": "2"}))[:2] == [2, 1]
+    assert numbers(client.get(RECEIPTS, {"q": "هدى"})) == [3]
+    assert numbers(client.get(RECEIPTS, {"permit": first.pk})) == [1]
+    assert numbers(client.get(RECEIPTS, {"enrollment": registered.pk})) == [2, 1]
+    # An accountant of the IT department does not see the business student's receipt.
+    assert numbers(client_for(accountant).get(RECEIPTS)) == [2, 1]
+
+
+@pytest.mark.django_db
+def test_a_receipt_outside_the_callers_departments_answers_as_if_it_did_not_exist(
+    client_for: ClientFor, accountant: User, finance_manager: User, ba_permit: Permit
+) -> None:
+    receipt = collect(finance_manager, ba_permit)
+
+    assert client_for(accountant).get(receipt_url(receipt.pk)).status_code == 404
+    assert client_for(finance_manager).get(receipt_url(receipt.pk)).status_code == 200
+
+
+@pytest.mark.django_db
+def test_listing_receipts_takes_the_same_queries_however_many_there_are(
+    client_for: ClientFor,
+    finance_manager: User,
+    chief: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,
+    permit: Permit,
+) -> None:
+    client = client_for(finance_manager)
+    collect(finance_manager, permit)
+    with CaptureQueriesContext(connection) as few:
+        client.get(RECEIPTS)
+    for serial in range(2, 6):
+        other = admit(
+            chief,
+            program,
+            year,
+            id_document_no=f"119-0000-00{serial:02d}",
+            name_en=f"Student Number {'abcdefgh'[serial]}",
+        ).enrollments.get()
+        fees.register_for_term(
+            actor=chief, enrollment_id=other.pk, term_id=first_term.pk, semester_no=1
+        )
+        held = issue(chief, other, first_term, attempt_key=f"permit-attempt-key-01{serial:02d}")
+        collect(
+            finance_manager,
+            held,
+            attempt_key=f"receipt-attempt-key-01{serial:02d}",
+        )
+    with CaptureQueriesContext(connection) as many:
+        response = client.get(RECEIPTS)
+
+    assert len(response.json()["results"]) == 5
+    assert len(many) == len(few)

@@ -177,6 +177,35 @@ def require_treasury(user: User, *, keep: bool = False) -> None:
     )
 
 
+# Collecting: finance takes what a permit says, an accountant within own departments.
+COLLECTORS: tuple[str, ...] = (Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value)
+
+
+def collection_scope(user: User) -> set[int] | None:
+    """Departments whose permits the user may collect and whose receipts the user may read.
+
+    None means every department. A user with no such role is refused here.
+    """
+    rows = list(
+        RoleAssignment.objects.active()
+        .filter(user=user, role__in=COLLECTORS)
+        .values_list("department_id", flat=True)
+    )
+    if not rows:
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "التحصيل والإيصالات للمدير المالي وموظفي الحسابات، كلٌّ ضمن أقسامه.",
+            required_roles=list(COLLECTORS),
+        )
+    if any(department_id is None for department_id in rows):
+        return None
+    return {department_id for department_id in rows if department_id is not None}
+
+
+def can_collect(user: User) -> bool:
+    return any(has_role(user, role) for role in COLLECTORS)
+
+
 def can_read_student_files(user: User) -> bool:
     return any(has_role(user, role) for role in STUDENT_FILE_READERS)
 
@@ -261,6 +290,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("treasury.read")
     if can_keep_treasury(user):
         granted.append("treasury.keep")
+    if can_collect(user):
+        granted.append("payments.collect")
     return granted
 
 

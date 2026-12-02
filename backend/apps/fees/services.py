@@ -116,6 +116,50 @@ def register_for_term(
     return registration
 
 
+def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:
+    """Add what a receipt allocates to each charge, and mark each term's payments.
+
+    Called inside the collecting transaction, after it has locked the
+    enrollment. The charges are locked here, in one order. A share larger than
+    what remains of its charge is refused: the charge changed after the permit
+    was issued.
+    """
+    wanted = dict(shares)
+    charges = list(Charge.objects.select_for_update().filter(pk__in=wanted).order_by("pk"))
+    if len(charges) != len(wanted):
+        raise InvalidState("CHARGE_NOT_FOUND", "أحد بنود الإذن لم يعد موجوداً.")
+    for charge in charges:
+        share = wanted[charge.pk]
+        if not 0 < share <= charge.remaining:
+            raise InvalidState(
+                "CHARGE_CHANGED",
+                f"المتبقي على بند «{charge.get_fee_type_display()}» {charge.remaining} "
+                f"{charge.currency_id}، وأقل مما خُصِّص له في الإذن. "
+                "يُلغى الإذن ويصدر غيره بما بقي فعلاً.",
+                charge_id=charge.pk,
+                remaining=str(charge.remaining),
+            )
+        charge.paid += share
+        charge.save(update_fields=["paid"])
+    for enrollment_id, term_id in sorted({(c.enrollment_id, c.term_id) for c in charges}):
+        term_charges = Charge.objects.filter(enrollment_id=enrollment_id, term_id=term_id)
+        paid = sum((charge.paid for charge in term_charges), ZERO)
+        remaining = sum((charge.remaining for charge in term_charges), ZERO)
+        students.set_payment_status(
+            enrollment_id=enrollment_id, term_id=term_id, status=payment_status(paid, remaining)
+        )
+    return charges
+
+
+def payment_status(paid: Decimal, remaining: Decimal) -> str:
+    """A term is unpaid until the first payment, then paid in part, then fully."""
+    if paid <= 0:
+        return TermRegistration.Payment.UNREGISTERED
+    if remaining > 0:
+        return TermRegistration.Payment.REGISTERED
+    return TermRegistration.Payment.FULLY_REGISTERED
+
+
 # Reading.
 
 
