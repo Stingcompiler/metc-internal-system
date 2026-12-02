@@ -2871,6 +2871,92 @@ paths:
                 items:
                   $ref: '#/components/schemas/CertificateType'
           description: ''
+  /api/v1/students/decisions/{id}/cancel/:
+    post:
+      operationId: decisions_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Cancel'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/enrollments/{id}/decisions/:
+    get:
+      operationId: enrollment_decisions_list
+      description: The status decisions of an enrollment, the latest first. Outside
+        scope answers 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/docs-status/:
     post:
       operationId: enrollments_set_docs_status
@@ -2952,6 +3038,118 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Statement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/enrollments/{id}/return/:
+    post:
+      operationId: enrollment_return
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Return'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/enrollments/{id}/withdrawal/:
+    post:
+      operationId: enrollment_withdrawal
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Withdrawal'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
           description: ''
         '400':
           content:
@@ -3843,6 +4041,9 @@ components:
       - suspended
       - year_id
       - year_name
+    BlankEnum:
+      enum:
+      - ''
     Cancel:
       type: object
       properties:
@@ -4000,6 +4201,17 @@ components:
       description: |-
         * `open` - مفتوحة
         * `closed` - مقفلة
+    CauseEnum:
+      enum:
+      - voluntary
+      - death
+      - dropout
+      type: string
+      description: |-
+        * `` - —
+        * `voluntary` - انسحاب اختياري
+        * `death` - وفاة
+        * `dropout` - انقطاع
     CertificateType:
       type: object
       properties:
@@ -4066,6 +4278,12 @@ components:
           readOnly: true
           nullable: true
           description: التخفيض الذي أنقص البند، إن وُجد.
+        relief:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما رُفع عن الطالب من البند بقرار حالة، وصفر إن لم يُرفع شيء.
         net:
           type: string
           format: decimal
@@ -4091,6 +4309,7 @@ components:
       - net
       - original
       - paid
+      - relief
       - remaining
     CloseYear:
       type: object
@@ -4255,6 +4474,66 @@ components:
           maxLength: 300
       required:
       - reason
+    DecisionKindEnum:
+      enum:
+      - freeze
+      - unfreeze
+      - withdrawal
+      - return
+      type: string
+      description: |-
+        * `freeze` - تجميد
+        * `unfreeze` - فك التجميد
+        * `withdrawal` - انسحاب
+        * `return` - عودة بعد الانسحاب
+    DecisionPermit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        expires_on:
+          type: string
+          format: date
+          title: آخر يوم للتحصيل
+        state:
+          type: string
+          readOnly: true
+        state_label:
+          type: string
+          readOnly: true
+      required:
+      - currency
+      - expires_on
+      - id
+      - number
+      - state
+      - state_label
+      - total
+    DecisionStateEnum:
+      enum:
+      - awaiting_payment
+      - approved
+      - cancelled
+      type: string
+      description: |-
+        * `awaiting_payment` - بانتظار السداد
+        * `approved` - معتمد
+        * `cancelled` - ملغى
     DegreeLevelEnum:
       enum:
       - diploma
@@ -5463,11 +5742,13 @@ components:
       - individual
       - advance
       - batch
+      - withdrawal
       type: string
       description: |-
         * `individual` - فردي
         * `advance` - فصلان مقدماً
         * `batch` - جماعي
+        * `withdrawal` - انسحاب
     PermitLine:
       type: object
       properties:
@@ -5977,6 +6258,18 @@ components:
           maxLength: 300
       required:
       - reason
+    Return:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          maxLength: 200
+      required:
+      - reason
+      - reference
     Revoke:
       type: object
       properties:
@@ -6251,6 +6544,104 @@ components:
       - id
       - year_id
       - year_name
+    StatusDecision:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/DecisionKindEnum'
+          title: نوع القرار
+        kind_label:
+          type: string
+          readOnly: true
+        cause:
+          title: سبب الانسحاب
+          oneOf:
+          - $ref: '#/components/schemas/CauseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        cause_label:
+          type: string
+          readOnly: true
+        state:
+          allOf:
+          - $ref: '#/components/schemas/DecisionStateEnum'
+          title: الحالة
+        state_label:
+          type: string
+          readOnly: true
+        term:
+          allOf:
+          - $ref: '#/components/schemas/StatementTerm'
+          readOnly: true
+          nullable: true
+        timing:
+          title: التوقيت
+          oneOf:
+          - $ref: '#/components/schemas/TimingEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        timing_label:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          title: السبب
+          maxLength: 300
+        reference:
+          type: string
+          title: المرجع
+          maxLength: 200
+        requested_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        requested_at:
+          type: string
+          format: date-time
+          title: وقت الطلب
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الاعتماد
+        cancelled_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: وقت الإلغاء
+        cancel_reason:
+          type: string
+          title: سبب الإلغاء
+          maxLength: 300
+        permits:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionPermit'
+          readOnly: true
+      required:
+      - cancelled_by
+      - cause_label
+      - enrollment_id
+      - id
+      - kind
+      - kind_label
+      - permits
+      - reason
+      - requested_by
+      - state
+      - state_label
+      - term
+      - timing_label
     Student:
       type: object
       properties:
@@ -6533,6 +6924,15 @@ components:
           allOf:
           - $ref: '#/components/schemas/UiThemeEnum'
           title: وضع الواجهة
+    TimingEnum:
+      enum:
+      - before
+      - after
+      type: string
+      description: |-
+        * `` - —
+        * `before` - قبل الحد الفاصل
+        * `after` - بعد الحد الفاصل
     UiThemeEnum:
       enum:
       - system
@@ -6558,6 +6958,42 @@ components:
       required:
       - full_name
       - id
+    Withdrawal:
+      type: object
+      properties:
+        cause:
+          allOf:
+          - $ref: '#/components/schemas/CauseEnum'
+          description: |-
+            الاختياري يُسدَّد رسمه أولاً، والوفاة والانقطاع يوثَّقان بمرجع دون سداد.
+
+            * `voluntary` - انسحاب اختياري
+            * `death` - وفاة
+            * `dropout` - انقطاع
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          default: ''
+          maxLength: 200
+        term_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 'للاختياري: الفصل المقيَّد فيه.'
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+          description: 'للاختياري: آخر يوم لتحصيل رسم الانسحاب.'
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - cause
+      - reason
     WithdrawalFee:
       type: object
       description: 'The flat withdrawal fee in force, by when it is asked for. Empty

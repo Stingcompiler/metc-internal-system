@@ -80,6 +80,9 @@ class ChargeSerializer(serializers.ModelSerializer[Charge]):
     currency = serializers.CharField(source="currency_id", read_only=True)
     original = MoneyField(read_only=True)
     discount = MoneyField(read_only=True)
+    relief = MoneyField(
+        read_only=True, help_text="ما رُفع عن الطالب من البند بقرار حالة، وصفر إن لم يُرفع شيء."
+    )
     net = MoneyField(read_only=True)
     paid = MoneyField(read_only=True)
     remaining = MoneyField(read_only=True)
@@ -97,6 +100,7 @@ class ChargeSerializer(serializers.ModelSerializer[Charge]):
             "original",
             "discount",
             "discount_given",
+            "relief",
             "net",
             "paid",
             "remaining",

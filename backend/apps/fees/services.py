@@ -20,11 +20,11 @@ from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
-from apps.fees.models import Charge, Discount
+from apps.fees.models import Charge, ChargeRelief, Discount
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.students import services as students
-from apps.students.models import Enrollment, PromotionDecision, TermRegistration
+from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 
 _CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -618,7 +618,10 @@ def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:
 
 def _mark_term(enrollment_id: int, term_id: int) -> None:
     """Set a term's payment status from what its charges now say."""
-    term_charges = Charge.objects.filter(enrollment_id=enrollment_id, term_id=term_id)
+    # A term's payments are its two shares; a withdrawal fee is not what the term is paid by.
+    term_charges = Charge.objects.filter(
+        enrollment_id=enrollment_id, term_id=term_id, fee_type__in=_ORDER
+    )
     paid = sum((charge.paid for charge in term_charges), ZERO)
     remaining = sum((charge.remaining for charge in term_charges), ZERO)
     students.set_payment_status(
@@ -848,3 +851,45 @@ def statement(user: User, enrollment_id: int) -> Statement:
             for term in sorted(terms.values(), key=lambda t: (t.year.start_year, t.half))
         ],
     )
+
+
+# Charges raised and lifted by status decisions.
+
+
+def raise_withdrawal_charge(
+    *, actor: User, enrollment: Enrollment, term: Term, amount: Decimal
+) -> Charge:
+    """Raise the flat withdrawal fee on the term it was asked in, in the student's currency.
+
+    Called by the withdrawal request, inside its transaction, with the enrollment locked.
+    """
+    return Charge.objects.create(
+        enrollment=enrollment,
+        term=term,
+        fee_type=FeeType.WITHDRAWAL,
+        currency_id=enrollment.currency_id,
+        original=amount,
+        net=amount,
+        created_by=actor,
+    )
+
+
+def relieve(
+    *, actor: User, charge_id: int, decision: StatusDecision, reason: str
+) -> ChargeRelief | None:
+    """Lift what remains of a charge off the student, on a decision. Paid stays paid.
+
+    Nothing remains of a paid charge, so it is left as it is. Called inside the
+    decision's transaction, with the enrollment locked; the charge is locked here.
+    """
+    charge = Charge.objects.select_for_update().get(pk=charge_id)
+    lifted = charge.remaining
+    if lifted <= 0:
+        return None
+    relief = ChargeRelief.objects.create(
+        charge=charge, amount=lifted, reason=reason, decision=decision, decided_by=actor
+    )
+    charge.relief = lifted
+    charge.net = charge.original - charge.discount - lifted
+    charge.save(update_fields=["relief", "net"])
+    return relief

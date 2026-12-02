@@ -160,6 +160,9 @@ SPECTACULAR_SETTINGS = {
         "PermitKindEnum": "apps.permits.models.Permit.Kind",
         "PermitBatchStatusEnum": "apps.permits.models.PermitBatch.Status",
         "RegistrationKindEnum": "apps.students.models.TermRegistration.Kind",
+        "StateEnum": "apps.permits.api.STATES",
+        "DecisionKindEnum": "apps.students.models.StatusDecision.Kind",
+        "DecisionStateEnum": "apps.students.models.StatusDecision.State",
     },
 }
 

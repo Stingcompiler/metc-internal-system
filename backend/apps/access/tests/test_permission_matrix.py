@@ -44,7 +44,12 @@ from apps.identity.models import User
 from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
-from apps.students.models import Enrollment, PriorCertificateType, TermRegistration
+from apps.students.models import (
+    Enrollment,
+    PriorCertificateType,
+    StatusDecision,
+    TermRegistration,
+)
 from apps.treasury.models import CashCount, CashSession
 from config.urls import api_v1
 from conftest import (
@@ -207,6 +212,27 @@ class World:
         )
         PermitLine.objects.create(permit=permit, charge=charge, amount=charge.net)
         return permit
+
+    def withdrawn(self) -> Enrollment:
+        """An enrollment whose student withdrew, so there is someone to bring back."""
+        enrollment = self.enrollment()
+        Enrollment.objects.filter(pk=enrollment.pk).update(admin_status=Enrollment.Admin.WITHDRAWN)
+        return enrollment
+
+    def decision(self) -> StatusDecision:
+        """A withdrawal request waiting for payment, with nothing issued for it yet."""
+        enrollment, charge = self.owing()
+        existing = StatusDecision.objects.filter(enrollment=enrollment).first()
+        return existing or StatusDecision.objects.create(
+            enrollment=enrollment,
+            kind=StatusDecision.Kind.WITHDRAWAL,
+            cause=StatusDecision.Cause.VOLUNTARY,
+            state=StatusDecision.State.AWAITING_PAYMENT,
+            term=charge.term,
+            timing=StatusDecision.Timing.BEFORE,
+            reason="للاختبار",
+            requested_by=self.preparer,
+        )
 
     def batch(self) -> PermitBatch:
         """A batch of the first semester, started and not run, so it can be read or resumed."""
@@ -532,6 +558,27 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("enrollment-registrations", pk=w.enrollment().pk),
         {"term_id": w.first_term().pk, "semester_no": 1},
         format="json",
+    ),
+    ("enrollment-decisions", "GET"): lambda w, a, c, _: c.get(
+        _url("enrollment-decisions", pk=w.enrollment().pk)
+    ),
+    ("enrollment-withdrawal", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-withdrawal", pk=w.enrollment().pk),
+        {
+            "cause": "death",
+            "reason": "للاختبار",
+            "reference": "قرار للاختبار",
+            "attempt_key": "matrix-attempt-key-0010",
+        },
+        format="json",
+    ),
+    ("enrollment-return", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-return", pk=w.withdrawn().pk),
+        {"reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("decision-cancel", "POST"): lambda w, a, c, _: c.post(
+        _url("decision-cancel", pk=w.decision().pk), {"reason": "للاختبار"}, format="json"
     ),
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)

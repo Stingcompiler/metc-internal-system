@@ -901,6 +901,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/decisions/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decisions_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/enrollments/{id}/decisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The status decisions of an enrollment, the latest first. Outside scope answers 404. */
+        get: operations["enrollment_decisions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/docs-status/": {
         parameters: {
             query?: never;
@@ -927,6 +960,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["enrollments_register_for_term"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/enrollments/{id}/return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollment_return"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/enrollments/{id}/withdrawal/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollment_withdrawal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1275,6 +1340,8 @@ export interface components {
             /** @description مقيَّدون في العام من قبل، ولا يُمسّون. */
             already: number;
         };
+        /** @enum {unknown} */
+        BlankEnum: "";
         Cancel: {
             reason: string;
         };
@@ -1347,6 +1414,14 @@ export interface components {
          * @enum {string}
          */
         CashSessionStatusEnum: "open" | "closed";
+        /**
+         * @description * `` - —
+         *     * `voluntary` - انسحاب اختياري
+         *     * `death` - وفاة
+         *     * `dropout` - انقطاع
+         * @enum {string}
+         */
+        CauseEnum: "voluntary" | "death" | "dropout";
         CertificateType: {
             readonly id: number;
             /** الرمز */
@@ -1371,6 +1446,11 @@ export interface components {
             readonly discount: string;
             /** @description التخفيض الذي أنقص البند، إن وُجد. */
             readonly discount_given: components["schemas"]["Discount"] | null;
+            /**
+             * Format: decimal
+             * @description ما رُفع عن الطالب من البند بقرار حالة، وصفر إن لم يُرفع شيء.
+             */
+            readonly relief: string;
             /** Format: decimal */
             readonly net: string;
             /** Format: decimal */
@@ -1447,6 +1527,39 @@ export interface components {
         Deactivate: {
             reason: string;
         };
+        /**
+         * @description * `freeze` - تجميد
+         *     * `unfreeze` - فك التجميد
+         *     * `withdrawal` - انسحاب
+         *     * `return` - عودة بعد الانسحاب
+         * @enum {string}
+         */
+        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return";
+        DecisionPermit: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly total: string;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            expires_on: string;
+            readonly state: string;
+            readonly state_label: string;
+        };
+        /**
+         * @description * `awaiting_payment` - بانتظار السداد
+         *     * `approved` - معتمد
+         *     * `cancelled` - ملغى
+         * @enum {string}
+         */
+        DecisionStateEnum: "awaiting_payment" | "approved" | "cancelled";
         /**
          * @description * `diploma` - دبلوم
          *     * `bachelor` - بكالوريوس
@@ -2080,9 +2193,10 @@ export interface components {
          * @description * `individual` - فردي
          *     * `advance` - فصلان مقدماً
          *     * `batch` - جماعي
+         *     * `withdrawal` - انسحاب
          * @enum {string}
          */
-        PermitKindEnum: "individual" | "advance" | "batch";
+        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -2314,6 +2428,10 @@ export interface components {
         ResetSecondFactor: {
             reason: string;
         };
+        Return: {
+            reason: string;
+            reference: string;
+        };
         Revoke: {
             reason: string;
         };
@@ -2437,6 +2555,47 @@ export interface components {
             /** الفصل */
             half: components["schemas"]["HalfEnum"];
             readonly half_label: string;
+        };
+        StatusDecision: {
+            readonly id: number;
+            readonly enrollment_id: number;
+            /** نوع القرار */
+            kind: components["schemas"]["DecisionKindEnum"];
+            readonly kind_label: string;
+            /** سبب الانسحاب */
+            cause?: components["schemas"]["CauseEnum"] | components["schemas"]["BlankEnum"];
+            readonly cause_label: string;
+            /** الحالة */
+            state: components["schemas"]["DecisionStateEnum"];
+            readonly state_label: string;
+            readonly term: components["schemas"]["StatementTerm"] | null;
+            /** التوقيت */
+            timing?: components["schemas"]["TimingEnum"] | components["schemas"]["BlankEnum"];
+            readonly timing_label: string;
+            /** السبب */
+            reason: string;
+            /** المرجع */
+            reference?: string;
+            readonly requested_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت الطلب
+             * Format: date-time
+             */
+            requested_at?: string;
+            /**
+             * وقت الاعتماد
+             * Format: date-time
+             */
+            approved_at?: string | null;
+            readonly cancelled_by: components["schemas"]["UserBrief"] | null;
+            /**
+             * وقت الإلغاء
+             * Format: date-time
+             */
+            cancelled_at?: string | null;
+            /** سبب الإلغاء */
+            cancel_reason?: string;
+            readonly permits: components["schemas"]["DecisionPermit"][];
         };
         Student: {
             readonly id: number;
@@ -2569,6 +2728,13 @@ export interface components {
             ui_theme?: components["schemas"]["UiThemeEnum"];
         };
         /**
+         * @description * `` - —
+         *     * `before` - قبل الحد الفاصل
+         *     * `after` - بعد الحد الفاصل
+         * @enum {string}
+         */
+        TimingEnum: "before" | "after";
+        /**
          * @description * `system` - حسب الجهاز
          *     * `light` - فاتح
          *     * `dark` - داكن
@@ -2580,6 +2746,27 @@ export interface components {
             readonly id: number;
             /** الاسم الكامل */
             full_name: string;
+        };
+        Withdrawal: {
+            /**
+             * @description الاختياري يُسدَّد رسمه أولاً، والوفاة والانقطاع يوثَّقان بمرجع دون سداد.
+             *
+             *     * `voluntary` - انسحاب اختياري
+             *     * `death` - وفاة
+             *     * `dropout` - انقطاع
+             */
+            cause: components["schemas"]["CauseEnum"];
+            reason: string;
+            /** @default  */
+            reference: string;
+            /** @description للاختياري: الفصل المقيَّد فيه. */
+            term_id?: number | null;
+            /**
+             * Format: date
+             * @description للاختياري: آخر يوم لتحصيل رسم الانسحاب.
+             */
+            expires_on?: string | null;
+            attempt_key: string;
         };
         /** @description The flat withdrawal fee in force, by when it is asked for. Empty lists: none set. */
         WithdrawalFee: {
@@ -5928,6 +6115,100 @@ export interface operations {
             };
         };
     };
+    decisions_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Cancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollment_decisions_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     enrollments_set_docs_status: {
         parameters: {
             query?: never;
@@ -6014,6 +6295,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Statement"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollment_return: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Return"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollment_withdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withdrawal"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
                 };
             };
             400: {
