@@ -1,9 +1,11 @@
 import { Link, useParams } from "react-router";
 
 import { useYears } from "../api/college";
+import type { Year } from "../api/college";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
+import { Fact, Facts } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
@@ -12,9 +14,35 @@ function Day({ iso }: { iso: string | null | undefined }) {
   return <>{iso ? formatDate(iso) : t("year.notSet")}</>;
 }
 
+/** The flat withdrawal fee in force today, before the cutoff and after it, in each currency. */
+export function WithdrawalFeeFacts({ year }: { year: Year }) {
+  const { before, after } = year.withdrawal_fee;
+  if (before.length === 0 && after.length === 0) {
+    return <p className="m-0 text-muted">{t("withdrawalFee.none")}</p>;
+  }
+  return (
+    <Facts>
+      <Fact label={t("withdrawalFee.before")}>
+        <span className="flex flex-wrap gap-x-4">
+          {before.map((fee) => (
+            <Money key={fee.currency} amount={fee.amount} currency={fee.currency} />
+          ))}
+        </span>
+      </Fact>
+      <Fact label={t("withdrawalFee.after")}>
+        <span className="flex flex-wrap gap-x-4">
+          {after.map((fee) => (
+            <Money key={fee.currency} amount={fee.amount} currency={fee.currency} />
+          ))}
+        </span>
+      </Fact>
+    </Facts>
+  );
+}
+
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const { created, closed } = useArrival<"created" | "closed">();
+  const { created, closed, feeSaved } = useArrival<"created" | "closed" | "feeSaved">();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
 
@@ -48,6 +76,7 @@ export function YearDetailPage() {
       </div>
       {created && <Alert tone="success">{t("year.created")}</Alert>}
       {closed && <Alert tone="success">{t("year.closedDone")}</Alert>}
+      {feeSaved && <Alert tone="success">{t("withdrawalFee.saved")}</Alert>}
       {!open && (
         <Alert tone="neutral">
           {t("year.closedNote")}
@@ -76,6 +105,21 @@ export function YearDetailPage() {
         {open && (
           <Link to={`/college/years/${year.id}/fee`} className="text-base text-link">
             {t("year.changeFee")}
+          </Link>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="year-withdrawal-fee"
+        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+      >
+        <h2 id="year-withdrawal-fee" className="m-0 text-lg font-semibold text-heading">
+          {t("withdrawalFee.heading")}
+        </h2>
+        <WithdrawalFeeFacts year={year} />
+        {open && (
+          <Link to={`/college/years/${year.id}/withdrawal-fee`} className="text-base text-link">
+            {t("withdrawalFee.change")}
           </Link>
         )}
       </section>

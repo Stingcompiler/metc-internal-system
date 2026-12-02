@@ -23,6 +23,7 @@ const YEAR = {
     { currency: "SDG", amount: "100000.00" },
     { currency: "USD", amount: "100.00" },
   ],
+  withdrawal_fee: { before: [], after: [] },
 };
 const CLOSED = {
   ...YEAR,

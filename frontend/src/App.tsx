@@ -37,6 +37,7 @@ import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
 import { YearPromotionPage } from "./pages/YearPromotionPage";
+import { YearWithdrawalFeePage } from "./pages/YearWithdrawalFeePage";
 import { YearsPage } from "./pages/YearsPage";
 import { useSession } from "./session/SessionProvider";
 import { AppShell } from "./ui/AppShell";
@@ -208,6 +209,10 @@ export function App() {
           <Route path="/college/years/new" element={<YearNewPage />} />
           <Route path="/college/years/:id" element={<YearDetailPage />} />
           <Route path="/college/years/:id/fee" element={<YearFeePage />} />
+          <Route
+            path="/college/years/:id/withdrawal-fee"
+            element={<YearWithdrawalFeePage />}
+          />
           <Route path="/college/years/:id/terms/:half" element={<TermDatesPage />} />
           <Route path="/college/years/:id/promotion" element={<YearPromotionPage />} />
           <Route path="/college/years/:id/close" element={<YearClosePage />} />
