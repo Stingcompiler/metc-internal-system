@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 
 import { useYears } from "../api/college";
-import { formatDate } from "../design/format";
+import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Money } from "../ui/Money";
@@ -14,7 +14,7 @@ function Day({ iso }: { iso: string | null | undefined }) {
 
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const { created } = useArrival<"created">();
+  const { created, closed } = useArrival<"created" | "closed">();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
 
@@ -47,7 +47,19 @@ export function YearDetailPage() {
         <StatusBadge status={open ? "year.open" : "year.closed"} />
       </div>
       {created && <Alert tone="success">{t("year.created")}</Alert>}
-      {!open && <Alert tone="neutral">{t("year.closedNote")}</Alert>}
+      {closed && <Alert tone="success">{t("year.closedDone")}</Alert>}
+      {!open && (
+        <Alert tone="neutral">
+          {t("year.closedNote")}
+          {year.close_reference && (
+            <>
+              {" "}
+              {t("year.closeReference")}: {year.close_reference}
+              {year.closed_at && <> · {formatDateTime(year.closed_at)}</>}
+            </>
+          )}
+        </Alert>
+      )}
 
       <section
         aria-labelledby="year-fee"
@@ -99,6 +111,23 @@ export function YearDetailPage() {
           ))}
         </ul>
       </section>
+
+      {open && (
+        <section
+          aria-labelledby="year-actions"
+          className="grid gap-2 rounded-control border border-line bg-surface p-4"
+        >
+          <h2 id="year-actions" className="m-0 text-lg font-semibold text-heading">
+            {t("year.actions")}
+          </h2>
+          <Link to={`/college/years/${year.id}/promotion`} className="text-base text-link">
+            {t("promotion.title")}
+          </Link>
+          <Link to={`/college/years/${year.id}/close`} className="text-base text-link">
+            {t("close.title")}
+          </Link>
+        </section>
+      )}
 
       <Link to="/college" className="text-base text-link">
         {t("common.back")}
