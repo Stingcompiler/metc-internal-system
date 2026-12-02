@@ -22,6 +22,7 @@ class Permit(models.Model):
     class Kind(models.TextChoices):
         INDIVIDUAL = "individual", "فردي"
         ADVANCE = "advance", "فصلان مقدماً"
+        BATCH = "batch", "جماعي"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"
@@ -159,3 +160,108 @@ class PermitLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.permit_id} · {self.charge_id} · {self.amount}"
+
+
+class PermitBatch(models.Model):
+    """Permits issued at once to the students of one semester number in a year.
+
+    Issued once per year and semester: the unique pair stops a second batch. It
+    is worked through in small parts, each committed on its own, and a row per
+    registration records what came of it; a batch that stopped part way goes on
+    from the registrations that have no row yet. The counts are the rows'.
+    """
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "جارٍ"
+        DONE = "done", "اكتمل"
+
+    year = models.ForeignKey(
+        "college.AcademicYear", verbose_name="العام", on_delete=models.PROTECT, related_name="+"
+    )
+    term = models.ForeignKey(
+        "college.Term",
+        verbose_name="فصل العام",
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="الفصل الأول للفصول الفردية والثاني للزوجية.",
+    )
+    semester_no = models.PositiveSmallIntegerField("الفصل الدراسي")
+    expires_on = models.DateField("آخر يوم للتحصيل")
+    status = models.CharField(
+        "الحالة", max_length=8, choices=Status.choices, default=Status.RUNNING
+    )
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="أصدره", on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField("وقت البدء", default=timezone.now)
+    finished_at = models.DateTimeField("وقت الاكتمال", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "إصدار جماعي"
+        verbose_name_plural = "الإصدارات الجماعية"
+        ordering: ClassVar = ["-started_at"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["year", "semester_no"], name="permits_batch_once_per_semester"
+            ),
+            models.CheckConstraint(
+                condition=Q(semester_no__gte=1), name="permits_batch_semester_positive"
+            ),
+            models.CheckConstraint(
+                condition=(Q(status="done") & Q(finished_at__isnull=False))
+                | (Q(status="running") & Q(finished_at__isnull=True)),
+                name="permits_batch_finished_when_done",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.year_id} · {self.semester_no} · {self.status}"
+
+
+class PermitBatchRow(models.Model):
+    """What a batch did with one registration: issued it a permit, or left it out and why."""
+
+    class Outcome(models.TextChoices):
+        ISSUED = "issued", "صدر"
+        EXCLUDED = "excluded", "استُبعد"
+
+    batch = models.ForeignKey(
+        PermitBatch, verbose_name="الإصدار", on_delete=models.PROTECT, related_name="rows"
+    )
+    registration = models.ForeignKey(
+        "students.TermRegistration",
+        verbose_name="القيد",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    outcome = models.CharField("النتيجة", max_length=8, choices=Outcome.choices)
+    reason = models.CharField("رمز الاستبعاد", max_length=40, blank=True)
+    note = models.TextField("سبب الاستبعاد", blank=True)
+    permit = models.OneToOneField(
+        Permit,
+        verbose_name="الإذن",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="batch_row",
+    )
+
+    class Meta:
+        verbose_name = "نتيجة قيد في إصدار جماعي"
+        verbose_name_plural = "نتائج الإصدار الجماعي"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["batch", "registration"], name="permits_batch_row_once_per_registration"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(outcome="issued") & Q(permit__isnull=False) & Q(reason="") & Q(note="")
+                )
+                | (Q(outcome="excluded") & Q(permit__isnull=True) & ~Q(reason="") & ~Q(note="")),
+                name="permits_batch_row_permit_or_reason",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.batch_id} · {self.registration_id} · {self.outcome}"

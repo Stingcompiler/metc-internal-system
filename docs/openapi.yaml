@@ -2316,6 +2316,242 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/permits/batches/:
+    get:
+      operationId: permit_batches_list
+      parameters:
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: إصدارات عام بعينه
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Batch'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: permit_batches_issue
+      description: يصدر أذونات فصل دراسي من عام مرة واحدة، ويجيب بتقرير التنفيذ. المفتاح
+        نفسه يجيب بالإصدار نفسه ويكمله إن انقطع.
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartBatch'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchReport'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/batches/{id}/:
+    get:
+      operationId: permit_batches_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchReport'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/batches/{id}/resume/:
+    post:
+      operationId: permit_batches_resume
+      description: يكمل إصداراً انقطع من القيود التي لا نتيجة لها، دون تكرار ما صدر.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchReport'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/permits/batches/preview/:
+    get:
+      operationId: permit_batches_preview
+      description: من يصدر له إذن ومن يُستبعد ولماذا، دون إصدار شيء.
+      parameters:
+      - in: query
+        name: semester_no
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: year
+        schema:
+          type: integer
+        required: true
+      tags:
+      - permits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchPreview'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -3241,6 +3477,274 @@ components:
       - role
       - role_label
       - user
+    Batch:
+      type: object
+      description: A batch with its counts. `waiting` is what a run cut off left to
+        issue.
+      properties:
+        id:
+          type: integer
+        year:
+          $ref: '#/components/schemas/BatchYear'
+        semester_no:
+          type: integer
+        half:
+          type: integer
+        expires_on:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/PermitBatchStatusEnum'
+        status_label:
+          type: string
+        started_by:
+          $ref: '#/components/schemas/UserBrief'
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        issued:
+          type: integer
+          description: من صدر له إذن.
+        excluded:
+          type: integer
+          description: من استُبعد، ولكلٍّ سببه.
+        waiting:
+          type: integer
+          description: قيود لم يصل إليها الإصدار بعد. صفر بعد اكتماله، وأكثر منه إن
+            انقطع.
+      required:
+      - excluded
+      - expires_on
+      - finished_at
+      - half
+      - id
+      - issued
+      - semester_no
+      - started_at
+      - started_by
+      - status
+      - status_label
+      - waiting
+      - year
+    BatchCandidate:
+      type: object
+      properties:
+        registration:
+          $ref: '#/components/schemas/BatchRegistration'
+        due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.
+        reason:
+          type: string
+          description: رمز الاستبعاد، فارغ لمن يصدر له إذن.
+        note:
+          type: string
+      required:
+      - due
+      - note
+      - reason
+      - registration
+    BatchPermit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+        currency:
+          type: string
+          readOnly: true
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - currency
+      - id
+      - number
+      - total
+    BatchPreview:
+      type: object
+      properties:
+        year:
+          $ref: '#/components/schemas/BatchYear'
+        semester_no:
+          type: integer
+        half:
+          type: integer
+        batch:
+          allOf:
+          - $ref: '#/components/schemas/Batch'
+          nullable: true
+          readOnly: true
+          description: إصدار الفصل إن بدأ. لا يصدر غيره، والجاري يُستأنف.
+        to_issue:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchCandidate'
+        excluded:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchCandidate'
+      required:
+      - batch
+      - excluded
+      - half
+      - semester_no
+      - to_issue
+      - year
+    BatchRegistration:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        department:
+          type: string
+        currency:
+          type: string
+        semester_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: الفصل الدراسي في البرنامج
+          description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationKindEnum'
+          title: نوع القيد
+        kind_label:
+          type: string
+          readOnly: true
+      required:
+      - currency
+      - department
+      - enrollment_id
+      - id
+      - kind_label
+      - semester_no
+      - student
+    BatchReport:
+      type: object
+      description: A batch with its counts. `waiting` is what a run cut off left to
+        issue.
+      properties:
+        id:
+          type: integer
+        year:
+          $ref: '#/components/schemas/BatchYear'
+        semester_no:
+          type: integer
+        half:
+          type: integer
+        expires_on:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/PermitBatchStatusEnum'
+        status_label:
+          type: string
+        started_by:
+          $ref: '#/components/schemas/UserBrief'
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        issued:
+          type: integer
+          description: من صدر له إذن.
+        excluded:
+          type: integer
+          description: من استُبعد، ولكلٍّ سببه.
+        waiting:
+          type: integer
+          description: قيود لم يصل إليها الإصدار بعد. صفر بعد اكتماله، وأكثر منه إن
+            انقطع.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchRow'
+          description: 'نتيجة كل قيد: إذن صدر، أو استبعاد وسببه.'
+      required:
+      - excluded
+      - expires_on
+      - finished_at
+      - half
+      - id
+      - issued
+      - rows
+      - semester_no
+      - started_at
+      - started_by
+      - status
+      - status_label
+      - waiting
+      - year
+    BatchRow:
+      type: object
+      properties:
+        registration:
+          allOf:
+          - $ref: '#/components/schemas/BatchRegistration'
+          readOnly: true
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/OutcomeEnum'
+          title: النتيجة
+        outcome_label:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          title: رمز الاستبعاد
+          maxLength: 40
+        note:
+          type: string
+          title: سبب الاستبعاد
+        permit:
+          allOf:
+          - $ref: '#/components/schemas/BatchPermit'
+          readOnly: true
+          nullable: true
+      required:
+      - outcome
+      - outcome_label
+      - permit
+      - registration
+    BatchYear:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     BetweenYears:
       type: object
       properties:
@@ -4445,6 +4949,14 @@ components:
       - state
       - student
       - total
+    OutcomeEnum:
+      enum:
+      - issued
+      - excluded
+      type: string
+      description: |-
+        * `issued` - صدر
+        * `excluded` - استُبعد
     PaginatedAssignmentList:
       type: object
       required:
@@ -4882,14 +5394,24 @@ components:
       - state_label
       - student
       - total
+    PermitBatchStatusEnum:
+      enum:
+      - running
+      - done
+      type: string
+      description: |-
+        * `running` - جارٍ
+        * `done` - اكتمل
     PermitKindEnum:
       enum:
       - individual
       - advance
+      - batch
       type: string
       description: |-
         * `individual` - فردي
         * `advance` - فصلان مقدماً
+        * `batch` - جماعي
     PermitLine:
       type: object
       properties:
@@ -5456,6 +5978,29 @@ components:
         * `academic_affairs` - الشؤون العلمية
         * `dean` - العميد
         * `reviewer` - مراجع
+    RunningBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        semester_no:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: الفصل الدراسي
+        expires_on:
+          type: string
+          format: date
+          title: آخر يوم للتحصيل
+        started_at:
+          type: string
+          format: date-time
+          title: وقت البدء
+      required:
+      - expires_on
+      - id
+      - semester_no
     Session:
       type: object
       properties:
@@ -5533,6 +6078,27 @@ components:
       - has_password
       - id
       - mfa_enabled
+    StartBatch:
+      type: object
+      properties:
+        year_id:
+          type: integer
+          minimum: 1
+        semester_no:
+          type: integer
+          minimum: 1
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم يُحصَّل فيه كل إذن من الإصدار.
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - expires_on
+      - semester_no
+      - year_id
     StateEnum:
       enum:
       - issued
@@ -6034,10 +6600,16 @@ components:
             $ref: '#/components/schemas/PaidAhead'
           description: بنود سُدِّد منها شيء في فصل لم يُقيَّد فيه الطالب. تُعرض ولا
             تمنع.
+        running_batches:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunningBatch'
+          description: إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل.
       required:
       - open_permits
       - paid_ahead
       - pending_review
+      - running_batches
       - year
     YearOpen:
       type: object
