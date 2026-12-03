@@ -143,3 +143,103 @@ class Allocation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.receipt_id} · {self.charge_id} · {self.amount}"
+
+
+class PaidMove(models.Model):
+    """A counter document that takes paid money off a charge and makes it student credit.
+
+    It never edits what it moves: its lines point at the allocations, and at
+    the credit spent on the charge, that paid the charge, and say how much of
+    each leaves it. The charge's paid goes down by the amount, and the credit it
+    brought names this document. The database keeps the lines, the charge and
+    the credit in step (migration 0003). A move is never changed or removed.
+    """
+
+    class Reason(models.TextChoices):
+        TRANSFER = "transfer", "تحويل داخلي"
+
+    charge = models.ForeignKey(
+        "fees.Charge", verbose_name="البند", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    reason = models.CharField("السبب", max_length=12, choices=Reason.choices)
+    decision = models.ForeignKey(
+        "students.StatusDecision",
+        verbose_name="القرار",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    credit = models.OneToOneField(
+        "fees.CreditEntry",
+        verbose_name="الرصيد الناتج",
+        on_delete=models.PROTECT,
+        related_name="paid_move",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أنشأه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField("وقت الإنشاء", default=timezone.now)
+
+    class Meta:
+        verbose_name = "نقل مدفوع"
+        verbose_name_plural = "نقل المدفوع"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="payments_move_amount_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"نقل {self.amount} · {self.charge_id}"
+
+
+class PaidMoveLine(models.Model):
+    """How much of one allocation, or of one credit spent on the charge, a move takes off."""
+
+    move = models.ForeignKey(
+        PaidMove, verbose_name="النقل", on_delete=models.PROTECT, related_name="lines"
+    )
+    allocation = models.ForeignKey(
+        Allocation,
+        verbose_name="التخصيص",
+        on_delete=models.PROTECT,
+        related_name="moved",
+        null=True,
+        blank=True,
+    )
+    applied = models.ForeignKey(
+        "fees.CreditEntry",
+        verbose_name="الرصيد المخصوم",
+        on_delete=models.PROTECT,
+        related_name="moved",
+        null=True,
+        blank=True,
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+
+    class Meta:
+        verbose_name = "سطر نقل"
+        verbose_name_plural = "أسطر النقل"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="payments_move_line_amount_positive"
+            ),
+            # A line takes off one allocation, or one credit spent on the charge.
+            models.CheckConstraint(
+                condition=Q(allocation__isnull=False, applied__isnull=True)
+                | Q(allocation__isnull=True, applied__isnull=False),
+                name="payments_move_line_one_source",
+            ),
+            models.UniqueConstraint(
+                fields=["move", "allocation"], name="payments_move_line_one_per_allocation"
+            ),
+            models.UniqueConstraint(
+                fields=["move", "applied"], name="payments_move_line_one_per_credit"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.move_id} · {self.amount}"

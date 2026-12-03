@@ -33,7 +33,7 @@ from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees import services as fees
-from apps.fees.models import Charge, ChargeRelief
+from apps.fees.models import Charge, ChargeRelief, CreditEntry
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
@@ -234,8 +234,41 @@ def _write(
     return permit, lines
 
 
+def _spend_credit(actor: User, enrollment: Enrollment, terms: list[Term]) -> list[CreditEntry]:
+    """Spend the student's credit on the terms' shares before a permit is written for the rest.
+
+    Spent once, at issue: cancelling the permit later leaves the shares paid by
+    it. Credit that covers all the terms owe is not spent here, since no permit
+    would be left to write.
+    """
+    balance = fees.credit_balance(enrollment)
+    if balance <= 0:
+        return []
+    charges = sorted(
+        Charge.objects.select_for_update(of=("self",))
+        .select_related("term")
+        .filter(enrollment=enrollment, term__in=terms, fee_type__in=_ORDER),
+        key=_position,
+    )
+    due = sum((charge.remaining for charge in charges), Decimal("0.00"))
+    if 0 < due <= balance:
+        raise InvalidState(
+            "CREDIT_COVERS_DUE",
+            f"رصيد الطالب {balance} {enrollment.currency_id} يغطي المتبقي {due}، "
+            "فلا يبقى ما يصدر به إذن.",
+            credit=str(balance),
+            due=str(due),
+            currency=enrollment.currency_id,
+        )
+    return fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
+
+
 def _lines_data(lines: list[PermitLine]) -> list[dict[str, object]]:
     return [{"charge_id": line.charge_id, "amount": str(line.amount)} for line in lines]
+
+
+def _credit_data(spent: list[CreditEntry]) -> list[dict[str, object]]:
+    return [{"charge_id": entry.charge_id, "amount": str(-entry.amount)} for entry in spent]
 
 
 @transaction.atomic
@@ -314,6 +347,7 @@ def issue_permit(
         )
 
     terms = list(Term.objects.filter(year=year).order_by("half")) if advance else [term]
+    spent = _spend_credit(actor, enrollment, terms)
     permit, lines = _write(
         actor=actor,
         enrollment=enrollment,
@@ -330,6 +364,7 @@ def issue_permit(
         summary=(
             f"أصدر الإذن {permit.number} ({permit.get_kind_display()}) للطالب {student.name_ar} "
             f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}"
+            + (f"، بعد خصم {-sum(e.amount for e in spent)} من رصيده" if spent else "")
         ),
         target=permit,
         data={
@@ -341,6 +376,7 @@ def issue_permit(
             "total": str(permit.total),
             "expires_on": expires_on.isoformat(),
             "lines": _lines_data(lines),
+            **({"credit": _credit_data(spent)} if spent else {}),
         },
     )
     attempt.complete(permit)

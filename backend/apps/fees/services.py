@@ -20,7 +20,7 @@ from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, FeeType, Term
-from apps.fees.models import Charge, ChargeRelief, Discount
+from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.students import services as students
@@ -947,6 +947,85 @@ def relieve(
     charge.save(update_fields=["relief", "net"])
     _mark_term(charge.enrollment_id, charge.term_id)
     return relief
+
+
+# Student credit: paid money no charge holds, kept per enrollment.
+
+
+def credit_balance(enrollment: Enrollment) -> Decimal:
+    """What an enrollment holds in credit: the sum of its rows, never a stored figure."""
+    rows = CreditEntry.objects.filter(enrollment=enrollment).values_list("amount", flat=True)
+    return sum(rows, ZERO)
+
+
+def take_paid(charge: Charge, amount: Decimal) -> None:
+    """Lower what a locked charge has paid, for a paid-move document that names it.
+
+    Called by the document's command, inside its transaction, with the
+    enrollment and the charge locked. The term's payment status follows.
+    """
+    if not 0 < amount <= charge.paid:
+        raise InvalidState(
+            "PAID_BELOW_MOVE",
+            f"سُدِّد من البند {charge.paid} {charge.currency_id} فقط، ولا يُنقل منه {amount}.",
+            paid=str(charge.paid),
+        )
+    charge.paid -= amount
+    charge.save(update_fields=["paid"])
+    _mark_term(charge.enrollment_id, charge.term_id)
+
+
+def add_credit(*, actor: User, enrollment: Enrollment, amount: Decimal) -> CreditEntry:
+    """Credit an enrollment with paid money moved off a charge.
+
+    Called by the paid-move document, which names the row it returns; the
+    database refuses a row that no move names (payments, migration 0004).
+    """
+    return CreditEntry.objects.create(
+        enrollment=enrollment,
+        currency_id=enrollment.currency_id,
+        amount=amount,
+        source=CreditEntry.Source.PAID_MOVE,
+        created_by=actor,
+    )
+
+
+def apply_credit(
+    *, actor: User, enrollment: Enrollment, charges: list[Charge], limit: Decimal | None = None
+) -> list[CreditEntry]:
+    """Spend an enrollment's credit on what remains of locked charges, in the order given.
+
+    Each charge it reaches pays the share it takes, as a receipt's allocation
+    would, and the credit goes down by as much. It spends all the credit it can,
+    or no more than `limit`. Called inside a command's transaction, with the
+    enrollment and the charges locked; the charges passed in are updated in place.
+    """
+    left = credit_balance(enrollment)
+    if limit is not None:
+        left = min(left, limit)
+    spent: list[CreditEntry] = []
+    touched: set[tuple[int, int]] = set()
+    for charge in charges:
+        share = min(left, charge.remaining)
+        if share <= 0:
+            continue
+        spent.append(
+            CreditEntry.objects.create(
+                enrollment=enrollment,
+                currency_id=enrollment.currency_id,
+                amount=-share,
+                source=CreditEntry.Source.APPLIED,
+                charge=charge,
+                created_by=actor,
+            )
+        )
+        charge.paid += share
+        charge.save(update_fields=["paid"])
+        touched.add((charge.enrollment_id, charge.term_id))
+        left -= share
+    for enrollment_id, term_id in sorted(touched):
+        _mark_term(enrollment_id, term_id)
+    return spent
 
 
 @dataclass(frozen=True)
