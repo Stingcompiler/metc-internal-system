@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Sum
 
 from apps.access import policy
 from apps.access.models import DiscountDelegation, Role
@@ -958,6 +959,16 @@ def credit_balance(enrollment: Enrollment) -> Decimal:
     """What an enrollment holds in credit: the sum of its rows, never a stored figure."""
     rows = CreditEntry.objects.filter(enrollment=enrollment).values_list("amount", flat=True)
     return sum(rows, ZERO)
+
+
+def credit_balances(enrollment_ids: list[int]) -> dict[int, Decimal]:
+    """The credit each of many enrollments holds, read at once. One that holds none is left out."""
+    rows = (
+        CreditEntry.objects.filter(enrollment_id__in=enrollment_ids)
+        .values("enrollment_id")
+        .annotate(held=Sum("amount"))
+    )
+    return {row["enrollment_id"]: row["held"] for row in rows if row["held"] > 0}
 
 
 def take_paid(charge: Charge, amount: Decimal) -> None:

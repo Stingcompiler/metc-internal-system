@@ -733,7 +733,10 @@ class BatchReportSerializer(BatchSerializer):
 
 class BatchCandidateSerializer(serializers.Serializer[Any]):
     registration = BatchRegistrationSerializer()
-    due = MoneyField(help_text="المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.")
+    due = MoneyField(help_text="المتبقي على الطالب في الفصل بعد خصم رصيده، بعملته. به يصدر الإذن.")
+    credit = MoneyField(
+        help_text="ما يُخصم من رصيد الطالب قبل الإذن، وصفر لمن لا رصيد له أو لمن استُبعد."
+    )
     reason = serializers.CharField(help_text="رمز الاستبعاد، فارغ لمن يصدر له إذن.")
     note = serializers.CharField()
 

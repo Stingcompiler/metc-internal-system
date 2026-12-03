@@ -234,12 +234,23 @@ def _write(
     return permit, lines
 
 
+def _credit_covers(balance: Decimal, due: Decimal, currency: str) -> InvalidState:
+    return InvalidState(
+        "CREDIT_COVERS_DUE",
+        f"رصيد الطالب {balance} {currency} يغطي المتبقي {due}، فلا يبقى ما يصدر به إذن.",
+        credit=str(balance),
+        due=str(due),
+        currency=currency,
+    )
+
+
 def _spend_credit(actor: User, enrollment: Enrollment, terms: list[Term]) -> list[CreditEntry]:
     """Spend the student's credit on the terms' shares before a permit is written for the rest.
 
     Spent once, at issue: cancelling the permit later leaves the shares paid by
     it. Credit that covers all the terms owe is not spent here, since no permit
-    would be left to write.
+    would be left to write. Every permit for terms spends it: one issued alone,
+    for two terms, in a batch, or in place of another.
     """
     balance = fees.credit_balance(enrollment)
     if balance <= 0:
@@ -252,15 +263,13 @@ def _spend_credit(actor: User, enrollment: Enrollment, terms: list[Term]) -> lis
     )
     due = sum((charge.remaining for charge in charges), Decimal("0.00"))
     if 0 < due <= balance:
-        raise InvalidState(
-            "CREDIT_COVERS_DUE",
-            f"رصيد الطالب {balance} {enrollment.currency_id} يغطي المتبقي {due}، "
-            "فلا يبقى ما يصدر به إذن.",
-            credit=str(balance),
-            due=str(due),
-            currency=enrollment.currency_id,
-        )
+        raise _credit_covers(balance, due, enrollment.currency_id)
     return fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
+
+
+def _after_credit(spent: list[CreditEntry]) -> str:
+    """The words the audit adds to a permit's summary when credit paid part of it first."""
+    return f"، بعد خصم {-sum(e.amount for e in spent)} من رصيده" if spent else ""
 
 
 def _lines_data(lines: list[PermitLine]) -> list[dict[str, object]]:
@@ -364,7 +373,7 @@ def issue_permit(
         summary=(
             f"أصدر الإذن {permit.number} ({permit.get_kind_display()}) للطالب {student.name_ar} "
             f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}"
-            + (f"، بعد خصم {-sum(e.amount for e in spent)} من رصيده" if spent else "")
+            + _after_credit(spent)
         ),
         target=permit,
         data={
@@ -550,6 +559,9 @@ def replace_permit(
     original.cancelled_by = actor
     original.cancelled_at = timezone.now()
     original.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
+    # A permit for terms is replaced for what remains after the student's credit;
+    # credit for a request's or the exams' own charges comes with those permits.
+    spent = [] if own_charges else _spend_credit(actor, enrollment, terms)
     permit, lines = _write(
         actor=actor,
         enrollment=enrollment,
@@ -568,7 +580,8 @@ def replace_permit(
         action=REPLACE,
         summary=(
             f"استبدل الإذن {original.number} بالإذن {permit.number} للطالب {student.name_ar} "
-            f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}: {reason}"
+            f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}"
+            f"{_after_credit(spent)}: {reason}"
         ),
         target=permit,
         data={
@@ -581,6 +594,7 @@ def replace_permit(
             "total": str(permit.total),
             "expires_on": expires_on.isoformat(),
             "lines": _lines_data(lines),
+            **({"credit": _credit_data(spent)} if spent else {}),
         },
     )
     attempt.complete(permit)
@@ -1219,8 +1233,11 @@ class BatchCandidate:
 
     registration: TermRegistration
     due: Decimal
+    """What the permit would be for: what remains of the term after the student's credit."""
     reason: str = ""
     note: str = ""
+    credit: Decimal = Decimal("0.00")
+    """What the batch would spend of the student's credit before the permit."""
 
 
 @dataclass(frozen=True)
@@ -1277,18 +1294,29 @@ def batch_preview(actor: User, year_id: int, semester_no: int) -> BatchPreview:
         .values("enrollment_id")
         .annotate(due=Sum(F("net") - F("paid")))
     }
+    credit = fees.credit_balances(enrollment_ids)
     today = timezone.localdate()
     to_issue: list[BatchCandidate] = []
     excluded: list[BatchCandidate] = []
     for registration in registrations:
-        owed = due.get(registration.enrollment_id, Decimal("0.00"))
-        reason, note = _left_out(
-            registration.enrollment, held.get(registration.enrollment_id), today
-        )
+        enrollment = registration.enrollment
+        owed = due.get(enrollment.pk, Decimal("0.00"))
+        balance = credit.get(enrollment.pk, Decimal("0.00"))
+        reason, note = _left_out(enrollment, held.get(enrollment.pk), today)
         if not reason and owed <= 0:
             reason, note = "NOTHING_DUE", _NOTHING_DUE
-        candidate = BatchCandidate(registration=registration, due=owed, reason=reason, note=note)
-        (excluded if reason else to_issue).append(candidate)
+        elif not reason and owed <= balance:
+            covered = _credit_covers(balance, owed, enrollment.currency_id)
+            reason, note = covered.code, covered.message
+        if reason:
+            excluded.append(
+                BatchCandidate(registration=registration, due=owed, reason=reason, note=note)
+            )
+        else:
+            spend = min(balance, owed)
+            to_issue.append(
+                BatchCandidate(registration=registration, due=owed - spend, credit=spend)
+            )
     return BatchPreview(
         year=year,
         term=term,
@@ -1381,7 +1409,9 @@ def _issue_in_batch(actor: User, batch: PermitBatch, registration: TermRegistrat
         reason, note = _left_out(enrollment, held, today)
     if not reason:
         try:
+            # Spent inside the permit's savepoint: a permit refused gives back what it spent.
             with transaction.atomic():
+                spent = _spend_credit(actor, enrollment, [batch.term])
                 permit, lines = _write(
                     actor=actor,
                     enrollment=enrollment,
@@ -1412,6 +1442,7 @@ def _issue_in_batch(actor: User, batch: PermitBatch, registration: TermRegistrat
         summary=(
             f"أصدر الإذن {permit.number} ({permit.get_kind_display()}) للطالب {student.name_ar} "
             f"({student.system_no}) بمبلغ {permit.total} {permit.currency_id}"
+            + _after_credit(spent)
         ),
         target=permit,
         data={
@@ -1424,6 +1455,7 @@ def _issue_in_batch(actor: User, batch: PermitBatch, registration: TermRegistrat
             "total": str(permit.total),
             "expires_on": batch.expires_on.isoformat(),
             "lines": _lines_data(lines),
+            **({"credit": _credit_data(spent)} if spent else {}),
         },
     )
 
