@@ -20,6 +20,7 @@ import { useArrival } from "../ui/useArrival";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
+import { correctable } from "./RegistrationCorrectionPage";
 import { SpendCredit } from "./SpendCredit";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
@@ -96,6 +97,9 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
   const payable = admin === null || enrollment.admin_status === "graduated";
   const pending = enrollment.docs_status === "pending";
   const discounted = enrollment.entry_discount !== "0.00";
+  const correctableId = statement.data
+    ? correctable(statement.data)?.latest.registration.id
+    : undefined;
 
   return (
     <section aria-labelledby={headingId} className={CARD}>
@@ -183,18 +187,30 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
       {statement.data && (
         <StatementView
           statement={statement.data}
-          // Credit that covers a term pays it with no permit, under the permit's own conditions.
-          // The term is one the student studies, or one of a year whose exams they sit from outside.
-          // It stays mounted after paying, so its message outlives the term it paid.
-          action={(entry) =>
-            writes &&
-            payable &&
-            !pending &&
-            statement.data &&
-            (entry.registration !== null || examineeYears(enrollment).has(entry.term.year_id)) && (
-              <SpendCredit statement={statement.data} entry={entry} />
-            )
-          }
+          action={(entry) => (
+            <>
+              {/* Credit that covers a term pays it with no permit, under the permit's own
+                  conditions. The term is one the student studies, or one of a year whose exams
+                  they sit from outside. It stays mounted after paying, so its message outlives
+                  the term it paid. */}
+              {writes &&
+                payable &&
+                !pending &&
+                statement.data &&
+                (entry.registration !== null ||
+                  examineeYears(enrollment).has(entry.term.year_id)) && (
+                  <SpendCredit statement={statement.data} entry={entry} />
+                )}
+              {/* A review that comes after a move corrects the latest registration. */}
+              {writes &&
+                entry.registration !== null &&
+                entry.registration.id === correctableId && (
+                <Link to={`${forms}/registration-correction`} className="text-base text-link">
+                  {t("registrationCorrection.open")}
+                </Link>
+              )}
+            </>
+          )}
         />
       )}
 
@@ -233,7 +249,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted, saved, registered, requested, decided, marked, transferred, spent } =
+  const { admitted, saved, registered, requested, decided, marked, transferred, spent, corrected } =
     useArrival<
       | "admitted"
       | "saved"
@@ -243,6 +259,7 @@ export function StudentPage() {
       | "marked"
       | "transferred"
       | "spent"
+      | "corrected"
     >();
   const { can } = usePermissions();
   const writes = can("students.write");
@@ -281,6 +298,7 @@ export function StudentPage() {
       {marked && <Alert tone="success">{t("examineeMark.done")}</Alert>}
       {transferred && <Alert tone="success">{t("transfer.done")}</Alert>}
       {spent && <Alert tone="success">{t("examPermit.spent")}</Alert>}
+      {corrected && <Alert tone="success">{t("registrationCorrection.done")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>

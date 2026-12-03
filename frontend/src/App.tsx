@@ -32,6 +32,7 @@ import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
+import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
@@ -136,6 +137,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/register"
             element={<EnrollmentRegisterPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/registration-correction"
+            element={<RegistrationCorrectionPage />}
           />
           <Route
             path="/students/:id/enrollments/:enrollmentId/permit"

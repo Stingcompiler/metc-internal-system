@@ -85,6 +85,10 @@ function TermBlock({ entry, enrollmentId, currency, action }: TermBlockProps) {
           <span>
             {t("statement.semester")} {formatCount(registration.semester_no)} ·{" "}
             {t("enrollment.level")} {formatCount(registration.level_no)}
+            {/* A review still awaited, or a repeat, is said; an approved one goes without saying. */}
+            {registration.academic_decision !== "approved" && (
+              <> · {registration.academic_decision_label}</>
+            )}
           </span>
           <StatusBadge status={PAYMENT_STATUS[registration.payment_status ?? "unregistered"]} />
         </p>
