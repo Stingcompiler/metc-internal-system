@@ -1155,7 +1155,7 @@ paths:
     get:
       operationId: years_close_preview
       description: 'ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات
-        المقدمة.'
+        المقدمة، ومن سيوقفه الإقفال مالياً.'
       parameters:
       - in: path
         name: id
@@ -1206,6 +1206,7 @@ paths:
     post:
       operationId: years_close
       description: يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل.
+        ويوقف مالياً بالمرجع نفسه من قُيِّد في الفصلين ولم يسدد شيئاً.
       parameters:
       - in: path
         name: id
@@ -3293,6 +3294,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/unsuspend/:
+    post:
+      operationId: enrollment_unsuspend
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Return'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/withdrawal/:
     post:
       operationId: enrollment_withdrawal
@@ -4649,6 +4706,8 @@ components:
       - withdrawal
       - return
       - graduation
+      - suspension
+      - unsuspend
       type: string
       description: |-
         * `freeze` - تجميد
@@ -4656,6 +4715,8 @@ components:
         * `withdrawal` - انسحاب
         * `return` - عودة بعد الانسحاب
         * `graduation` - تخرج
+        * `suspension` - إيقاف مالي
+        * `unsuspend` - رفع الإيقاف المالي
     DecisionPermit:
       type: object
       properties:
@@ -7131,6 +7192,33 @@ components:
         * `` - —
         * `before` - قبل الحد الفاصل
         * `after` - بعد الحد الفاصل
+    ToSuspend:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        department:
+          type: string
+        currency:
+          type: string
+          readOnly: true
+        year_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما يطلبه العام من الطالب.
+      required:
+      - currency
+      - department
+      - enrollment_id
+      - student
+      - year_net
     UiThemeEnum:
       enum:
       - system
@@ -7339,11 +7427,18 @@ components:
           items:
             $ref: '#/components/schemas/RunningBatch'
           description: إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل.
+        to_suspend:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToSuspend'
+          description: 'طلاب نشطون قُيِّدوا في الفصلين ولم يُسدَّد من رسوم العام شيء.
+            يوقفهم الإقفال مالياً بمرجعه. بعد الإقفال: من أُوقف فعلاً. لا يمنعون الإقفال.'
       required:
       - open_permits
       - paid_ahead
       - pending_review
       - running_batches
+      - to_suspend
       - year
     YearOpen:
       type: object

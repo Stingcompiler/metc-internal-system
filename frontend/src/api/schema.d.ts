@@ -423,10 +423,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة. */
+        /** @description ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة، ومن سيوقفه الإقفال مالياً. */
         get: operations["years_close_preview"];
         put?: never;
-        /** @description يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل. */
+        /** @description يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل. ويوقف مالياً بالمرجع نفسه من قُيِّد في الفصلين ولم يسدد شيئاً. */
         post: operations["years_close"];
         delete?: never;
         options?: never;
@@ -1030,6 +1030,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/unsuspend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollment_unsuspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/withdrawal/": {
         parameters: {
             query?: never;
@@ -1581,9 +1597,11 @@ export interface components {
          *     * `withdrawal` - انسحاب
          *     * `return` - عودة بعد الانسحاب
          *     * `graduation` - تخرج
+         *     * `suspension` - إيقاف مالي
+         *     * `unsuspend` - رفع الإيقاف المالي
          * @enum {string}
          */
-        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation";
+        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation" | "suspension" | "unsuspend";
         DecisionPermit: {
             readonly id: number;
             /**
@@ -2797,6 +2815,17 @@ export interface components {
          * @enum {string}
          */
         TimingEnum: "before" | "after";
+        ToSuspend: {
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            department: string;
+            readonly currency: string;
+            /**
+             * Format: decimal
+             * @description ما يطلبه العام من الطالب.
+             */
+            readonly year_net: string;
+        };
         /**
          * @description * `system` - حسب الجهاز
          *     * `light` - فاتح
@@ -2896,6 +2925,8 @@ export interface components {
             paid_ahead: components["schemas"]["PaidAhead"][];
             /** @description إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل. */
             running_batches: components["schemas"]["RunningBatch"][];
+            /** @description طلاب نشطون قُيِّدوا في الفصلين ولم يُسدَّد من رسوم العام شيء. يوقفهم الإقفال مالياً بمرجعه. بعد الإقفال: من أُوقف فعلاً. لا يمنعون الإقفال. */
+            to_suspend: components["schemas"]["ToSuspend"][];
         };
         YearOpen: {
             /** @description 2026 للعام 2026-2027. */
@@ -6598,6 +6629,71 @@ export interface operations {
         };
     };
     enrollment_unfreeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Return"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollment_unsuspend: {
         parameters: {
             query?: never;
             header?: never;

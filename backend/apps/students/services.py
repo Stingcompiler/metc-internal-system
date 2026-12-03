@@ -761,6 +761,8 @@ _STATUS_AFTER = {
     StatusDecision.Kind.WITHDRAWAL: Enrollment.Admin.WITHDRAWN,
     StatusDecision.Kind.RETURN: Enrollment.Admin.ACTIVE,
     StatusDecision.Kind.GRADUATION: Enrollment.Admin.GRADUATED,
+    StatusDecision.Kind.SUSPENSION: Enrollment.Admin.FINANCIALLY_SUSPENDED,
+    StatusDecision.Kind.UNSUSPEND: Enrollment.Admin.ACTIVE,
 }
 
 
@@ -918,6 +920,67 @@ def unfreeze(*, actor: User, enrollment_id: int, reason: str, reference: str) ->
 
 
 @transaction.atomic
+def unsuspend(*, actor: User, enrollment_id: int, reason: str, reference: str) -> StatusDecision:
+    """Lift a student's financial suspension on a written reference.
+
+    The registrar decides what becomes of a suspended student (plan §3): this
+    brings them back active, and what they owe stays owed. It writes no
+    financial document, so it takes no attempt key: sent twice, the second
+    arrival finds the student active and is refused.
+    """
+    return _bring_back(
+        actor=actor,
+        enrollment_id=enrollment_id,
+        reason=reason,
+        reference=reference,
+        kind=StatusDecision.Kind.UNSUSPEND,
+    )
+
+
+def suspend_for_nonpayment(
+    *, actor: User, enrollment_ids: Iterable[int], term: Term, reference: str
+) -> list[StatusDecision]:
+    """Suspend financially the students a year's close found owing it all.
+
+    Called by the close, inside its transaction, with the year locked. Each
+    enrollment is locked in turn and read again: one that stopped being active
+    meanwhile, or has a request waiting, is left as it is.
+    """
+    year = term.year
+    reason = f"استحق فصلا العام {year.name} ولم يُسدَّد من رسومه شيء حتى إقفاله."
+    decisions = []
+    for enrollment in (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .filter(pk__in=list(enrollment_ids))
+        .order_by("pk")
+    ):
+        if enrollment.admin_status != Enrollment.Admin.ACTIVE or pending_decision(enrollment):
+            continue
+        decision = decide_at_once(
+            actor=actor,
+            enrollment=enrollment,
+            kind=StatusDecision.Kind.SUSPENSION,
+            reason=reason,
+            reference=reference,
+            term=term,
+        )
+        student = enrollment.student
+        record(
+            actor=actor,
+            action="students.suspend",
+            summary=(
+                f"أوقف الطالب {student.name_ar} ({student.system_no}) مالياً عند إقفال "
+                f"العام {year.name}: {reason} (المرجع {reference})"
+            ),
+            target=decision,
+            data={"enrollment_id": enrollment.pk, "term_id": term.pk, "reference": reference},
+        )
+        decisions.append(decision)
+    return decisions
+
+
+@transaction.atomic
 def graduate(*, actor: User, enrollment_id: int, reason: str, reference: str) -> StatusDecision:
     """Document a student's graduation on an approved academic reference.
 
@@ -1026,6 +1089,14 @@ _BACK_FROM = {
         "فك التجميد",
         "students.unfreeze",
         "من التجميد",
+    ),
+    StatusDecision.Kind.UNSUSPEND: (
+        Enrollment.Admin.FINANCIALLY_SUSPENDED,
+        "NOT_SUSPENDED",
+        "ورفع الإيقاف المالي لمن أُوقف",
+        "رفع الإيقاف المالي",
+        "students.unsuspend",
+        "من الإيقاف المالي",
     ),
 }
 

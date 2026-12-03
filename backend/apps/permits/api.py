@@ -24,7 +24,7 @@ from apps.kernel.errors import InvalidInput
 from apps.permits import services
 from apps.permits.models import Permit, PermitBatch, PermitBatchRow, PermitLine
 from apps.students import services as students
-from apps.students.models import StatusDecision, Student, TermRegistration
+from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 
 ERRORS = {
     400: ErrorSerializer,
@@ -424,6 +424,21 @@ class EnrollmentUnfreezeView(APIView):
         return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
 
 
+class EnrollmentUnsuspendView(APIView):
+    @extend_schema(
+        operation_id="enrollment_unsuspend",
+        request=ReturnSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = students.unsuspend(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
 class EnrollmentGraduateView(APIView):
     @extend_schema(
         operation_id="enrollment_graduate",
@@ -534,6 +549,18 @@ class PaidAheadSerializer(serializers.ModelSerializer[Charge]):
         )
 
 
+class ToSuspendSerializer(serializers.ModelSerializer[Enrollment]):
+    enrollment_id = serializers.IntegerField(source="pk", read_only=True)
+    student = PermitStudentSerializer(read_only=True)
+    department = serializers.CharField(source="program.department.code")
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    year_net = MoneyField(read_only=True, help_text="ما يطلبه العام من الطالب.")
+
+    class Meta:
+        model = Enrollment
+        fields = ("enrollment_id", "student", "department", "currency", "year_net")
+
+
 class RunningBatchSerializer(serializers.ModelSerializer[PermitBatch]):
     class Meta:
         model = PermitBatch
@@ -554,6 +581,13 @@ class YearCloseSerializer(serializers.Serializer[Any]):
     running_batches = RunningBatchSerializer(
         many=True, help_text="إصدارات جماعية لم تكتمل. يبقى العام مفتوحاً حتى تُستأنف وتكتمل."
     )
+    to_suspend = ToSuspendSerializer(
+        many=True,
+        help_text=(
+            "طلاب نشطون قُيِّدوا في الفصلين ولم يُسدَّد من رسوم العام شيء. يوقفهم الإقفال "
+            "مالياً بمرجعه. بعد الإقفال: من أُوقف فعلاً. لا يمنعون الإقفال."
+        ),
+    )
 
 
 class CloseYearSerializer(serializers.Serializer[Any]):
@@ -568,7 +602,10 @@ class YearCloseView(APIView):
     @extend_schema(
         operation_id="years_close_preview",
         responses={200: YearCloseSerializer, **ERRORS},
-        description="ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة.",
+        description=(
+            "ما يلقاه الإقفال: الأذونات المفتوحة، ومن ينتظر المراجعة، والدفعات المقدمة، "
+            "ومن سيوقفه الإقفال مالياً."
+        ),
     )
     def get(self, request: Request, pk: int) -> Response:
         preview = services.year_close_preview(current_user(request), pk)
@@ -578,7 +615,10 @@ class YearCloseView(APIView):
         operation_id="years_close",
         request=CloseYearSerializer,
         responses={200: YearCloseSerializer, **ERRORS},
-        description="يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل.",
+        description=(
+            "يقفل العام بمرجع مكتوب. لا يُفتح بعدها، ولا يصدر فيه إذن ولا يُحصَّل. "
+            "ويوقف مالياً بالمرجع نفسه من قُيِّد في الفصلين ولم يسدد شيئاً."
+        ),
     )
     def post(self, request: Request, pk: int) -> Response:
         serializer = CloseYearSerializer(data=request.data)

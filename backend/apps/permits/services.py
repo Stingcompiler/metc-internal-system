@@ -6,12 +6,23 @@ issued. Locks are taken in the order every command uses: the year, then the
 enrollment, then the permit, then the charges, then the number counter.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, Count, Exists, F, OuterRef, Q, QuerySet, Sum, When
+from django.db.models import (
+    Case,
+    Count,
+    Exists,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    When,
+)
 from django.utils import timezone
 
 from apps.access import policy
@@ -1443,6 +1454,13 @@ class YearClose:
     """Charges paid on a term the student is not registered in."""
     running_batches: list[PermitBatch]
     """Batches started and not done. They keep the year open, as open permits do."""
+    to_suspend: list[Enrollment]
+    """Active students registered in both terms who paid nothing of the year.
+
+    The close suspends them financially (plan §3, «تعذّر السداد للفصلين»). Each
+    carries `year_net`, what the year asks of them. Once closed, the list holds
+    those actually suspended.
+    """
 
 
 def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
@@ -1494,6 +1512,35 @@ def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
         pending_review=pending_review,
         paid_ahead=paid_ahead,
         running_batches=running_batches,
+        to_suspend=_owing_the_whole_year(year),
+    )
+
+
+def _owing_the_whole_year(year: AcademicYear) -> list[Enrollment]:
+    """Active students registered in both terms of the year who paid none of it.
+
+    "Paid nothing" reads every charge of the year, so a payment on either term
+    keeps the student out. The registration fee is never discounted, so a
+    registered student always owes the year something.
+    """
+    both_terms = (
+        TermRegistration.objects.filter(term__year=year)
+        .values("enrollment")
+        .annotate(terms=Count("term", distinct=True))
+        .filter(terms=2)
+        .values("enrollment")
+    )
+    of_the_year = Charge.objects.filter(enrollment=OuterRef("pk"), term__year=year)
+    totals = of_the_year.values("enrollment")
+    return list(
+        Enrollment.objects.filter(admin_status=Enrollment.Admin.ACTIVE, pk__in=both_terms)
+        .annotate(
+            year_net=Subquery(totals.annotate(total=Sum("net")).values("total")),
+            year_paid=Subquery(totals.annotate(total=Sum("paid")).values("total")),
+        )
+        .filter(year_paid=0)
+        .select_related("student", "program__department")
+        .order_by("program__department__code", "student__system_no")
     )
 
 
@@ -1537,6 +1584,17 @@ def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
             f"{'، '.join(str(n) for n in semesters)}). يُستأنف الإصدار حتى يكتمل.",
             semesters=semesters,
         )
+    # Who owed both terms and paid nothing is suspended on the close's reference.
+    suspended = {
+        decision.enrollment_id
+        for decision in students.suspend_for_nonpayment(
+            actor=actor,
+            enrollment_ids=[enrollment.pk for enrollment in seen.to_suspend],
+            term=Term.objects.select_related("year").get(year=year, half=Term.Half.SECOND),
+            reference=reference,
+        )
+    }
+    seen = replace(seen, to_suspend=[e for e in seen.to_suspend if e.pk in suspended])
     college.mark_closed(actor=actor, year=year, reference=reference)
     record(
         actor=actor,
@@ -1547,6 +1605,7 @@ def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
             "reference": reference,
             "pending_review": [row.pk for row in seen.pending_review],
             "paid_ahead": [charge.pk for charge in seen.paid_ahead],
+            "suspended": sorted(suspended),
         },
     )
     return seen
