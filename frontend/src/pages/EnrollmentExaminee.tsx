@@ -7,7 +7,7 @@ import { api, ApiError } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
 import { permitKey, useAttemptKey } from "../api/permits";
 import type { Permit } from "../api/permits";
-import { examineeYears, fileKey, useStatement } from "../api/students";
+import { examineeYears, fileKey, statementKey, useStatement } from "../api/students";
 import type { Enrollment, Examinee, Statement, Student } from "../api/students";
 import { dayAfter, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
@@ -20,6 +20,7 @@ import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
+import { creditCovers } from "./SpendCredit";
 import { StudentFormPage } from "./StudentFormPage";
 
 const ACTION =
@@ -338,50 +339,68 @@ interface PermitProblems {
   expires?: string;
 }
 
+interface ExamDue {
+  /** The term's charge is raised already, so what is left of it is owed, not today's fee. */
+  raised: boolean;
+  amount: string | undefined;
+}
+
 /** What the chosen term's exam fee comes to: the charge already raised, or the fee in force. */
-function FeeOfTerm({
-  enrollment,
-  statement,
-  termId,
-  fee,
-}: {
-  enrollment: Enrollment;
-  statement: Statement;
-  termId: number;
-  fee: { currency: string; amount: string }[];
-}) {
+function examDue(
+  enrollment: Enrollment,
+  statement: Statement,
+  termId: number,
+  fee: { currency: string; amount: string }[],
+): ExamDue {
   const raised = statement.terms
     .find((entry) => entry.term.id === termId)
     ?.charges.find((charge) => charge.fee_type === "exam");
-  const amount = fee.find((row) => row.currency === enrollment.currency)?.amount;
-  if (!raised && !amount) {
+  return raised
+    ? { raised: true, amount: raised.remaining }
+    : { raised: false, amount: fee.find((row) => row.currency === enrollment.currency)?.amount };
+}
+
+function FeeOfTerm({
+  statement,
+  due,
+  covered,
+}: {
+  statement: Statement;
+  due: ExamDue;
+  covered: boolean;
+}) {
+  if (due.amount === undefined) {
     return <Alert tone="warning">{t("examPermit.noFee")}</Alert>;
   }
   return (
     <>
       <p className="m-0 text-base">
-        {raised ? t("examPermit.owed") : t("examPermit.fee")}:{" "}
-        <Money amount={raised ? raised.remaining : (amount ?? "0")} currency={statement.currency} />
+        {due.raised ? t("examPermit.owed") : t("examPermit.fee")}:{" "}
+        <Money amount={due.amount} currency={statement.currency} />
       </p>
       {statement.credit !== "0.00" && (
         <p className="m-0 text-base">
           {t("examPermit.credit")}: <Money amount={statement.credit} currency={statement.currency} />
         </p>
       )}
+      {covered && <Alert tone="info">{t("examPermit.covers")}</Alert>}
     </>
   );
 }
 
 function ExamPermitForm({
+  student,
   enrollment,
   statement,
 }: {
+  student: Student;
   enrollment: Enrollment;
   statement: Statement;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const attemptKey = useAttemptKey();
+  const spendKey = useAttemptKey();
   const years = useYears();
   const standing = examineeYears(enrollment);
   const terms = (years.data ?? [])
@@ -391,6 +410,23 @@ function ExamPermitForm({
   const [expiresOn, setExpiresOn] = useState(dayAfter(DAYS_TO_COLLECT));
   const [problems, setProblems] = useState<PermitProblems>({});
   const chosen = terms.find((term) => String(term.id) === termId);
+  const due = chosen && examDue(enrollment, statement, chosen.id, chosen.year.exam_fee);
+  // Credit that covers the whole fee pays it with no permit: the permit would be refused.
+  const covered = due?.amount !== undefined && creditCovers(statement.credit, due.amount);
+
+  const spend = useMutation({
+    mutationFn: () =>
+      api<Statement>("/permits/credit/", {
+        method: "POST",
+        body: { enrollment_id: enrollment.id, term_id: Number(termId), attempt_key: spendKey },
+      }),
+    onSuccess: async (after) => {
+      queryClient.setQueryData(statementKey(enrollment.id), after);
+      void queryClient.invalidateQueries({ queryKey: ["permits", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["students"] });
+      await navigate(`/students/${student.id}`, { replace: true, state: { spent: true } });
+    },
+  });
 
   const issue = useMutation({
     mutationFn: () =>
@@ -410,7 +446,8 @@ function ExamPermitForm({
       await navigate(`/permits/${permit.id}`, { state: { issued: true } });
     },
   });
-  const failure = issue.error instanceof ApiError ? issue.error : null;
+  const sent = covered ? spend : issue;
+  const failure = sent.error instanceof ApiError ? sent.error : null;
   const held = failure?.code === "PERMIT_OPEN" ? Number(failure.currentState.permit_id) : null;
 
   if (years.isPending) {
@@ -424,10 +461,10 @@ function ExamPermitForm({
     event.preventDefault();
     const found: PermitProblems = {};
     if (!termId) found.term = t("field.required");
-    if (!expiresOn) found.expires = t("field.required");
+    if (!covered && !expiresOn) found.expires = t("field.required");
     setProblems(found);
     if (Object.keys(found).length === 0) {
-      issue.mutate();
+      sent.mutate();
     }
   }
 
@@ -459,26 +496,21 @@ function ExamPermitForm({
             </option>
           ))}
         </SelectField>
-        {chosen && (
-          <FeeOfTerm
-            enrollment={enrollment}
-            statement={statement}
-            termId={chosen.id}
-            fee={chosen.year.exam_fee}
+        {due && <FeeOfTerm statement={statement} due={due} covered={covered} />}
+        {!covered && (
+          <Field
+            id="exam-expires"
+            type="date"
+            label={t("issue.expiresOn")}
+            hint={t("issue.expiresHint")}
+            min={dayAfter(0)}
+            value={expiresOn}
+            onChange={(event) => setExpiresOn(event.target.value)}
+            error={problems.expires || failure?.fieldErrors.expires_on?.[0]}
           />
         )}
-        <Field
-          id="exam-expires"
-          type="date"
-          label={t("issue.expiresOn")}
-          hint={t("issue.expiresHint")}
-          min={dayAfter(0)}
-          value={expiresOn}
-          onChange={(event) => setExpiresOn(event.target.value)}
-          error={problems.expires || failure?.fieldErrors.expires_on?.[0]}
-        />
-        <Button type="submit" busy={issue.isPending}>
-          {t("issue.submit")}
+        <Button type="submit" busy={sent.isPending}>
+          {covered ? t("examPermit.spend") : t("issue.submit")}
         </Button>
       </form>
     </>
@@ -492,7 +524,9 @@ export function ExamPermitPage() {
         <OfEnrollment student={student}>
           {(enrollment) => (
             <WithStatement key={enrollment.id} enrollment={enrollment}>
-              {(statement) => <ExamPermitForm enrollment={enrollment} statement={statement} />}
+              {(statement) => (
+                <ExamPermitForm student={student} enrollment={enrollment} statement={statement} />
+              )}
             </WithStatement>
           )}
         </OfEnrollment>
