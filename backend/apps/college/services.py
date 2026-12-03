@@ -305,33 +305,31 @@ def mark_closed(*, actor: User, year: AcademicYear, reference: str) -> None:
     year.save(update_fields=["status", "close_reference", "closed_by", "closed_at"])
 
 
-def registration_fee(year: AcademicYear, on: date | None = None) -> dict[str, Decimal]:
-    """The annual registration fee of a year in each currency, as in force on a day."""
+def _flat_fee(fee_type: str, year: AcademicYear, on: date | None) -> dict[str, Decimal]:
     day = on or timezone.localdate()
-    rates = FeeRate.objects.filter(
-        fee_type=FeeType.REGISTRATION, year=year, effective_from__lte=day
-    ).order_by("effective_from", "id")
+    rates = FeeRate.objects.filter(fee_type=fee_type, year=year, effective_from__lte=day).order_by(
+        "effective_from", "id"
+    )
     return {rate.currency_id: rate.amount for rate in rates}
 
 
-@transaction.atomic
-def set_registration_fee(
-    *, actor: User, year_id: int, amounts: Amounts, effective_from: date | None = None
-) -> AcademicYear:
-    """Change the registration fee of an open year from a day onward.
+def _set_flat_fee(
+    *,
+    actor: User,
+    year: AcademicYear,
+    fee_type: str,
+    fee: dict[str, Decimal],
+    day: date,
+    action: str,
+    summary: str,
+) -> None:
+    """Write a one-amount fee of a locked, open year from a day onward, in each currency.
 
-    Charges already raised keep the amount they were raised with. The new date
-    may not be earlier than the latest one, so the history reads in order; on
-    the same date the value is corrected in place and the audit keeps the old one.
+    The new date may not be earlier than the latest one, so the history reads in
+    order; on the same date the value is corrected in place and the audit keeps
+    the old one. Sending the value already in force writes nothing.
     """
-    _require_chief_registrar(actor)
-    fee = _both_currencies(amounts, what="رسم التسجيل السنوي")
-    _halves_evenly(fee)
-    year = _lock_year(year_id)
-    _require_open(year)
-    day = effective_from or timezone.localdate()
-
-    rates = FeeRate.objects.select_for_update().filter(fee_type=FeeType.REGISTRATION, year=year)
+    rates = FeeRate.objects.select_for_update().filter(fee_type=fee_type, year=year)
     latest = max((rate.effective_from for rate in rates), default=None)
     if latest is not None and day < latest:
         raise InvalidInput(
@@ -339,13 +337,13 @@ def set_registration_fee(
             f"تاريخ النفاذ لا يسبق آخر تاريخ مسجل ({latest.isoformat()}).",
             latest=latest.isoformat(),
         )
-    before = registration_fee(year, on=day)
+    before = _flat_fee(fee_type, year, on=day)
     same_day = {rate.currency_id: rate for rate in rates if rate.effective_from == day}
     for currency, amount in fee.items():
         rate = same_day.get(currency)
         if rate is None:
             FeeRate.objects.create(
-                fee_type=FeeType.REGISTRATION,
+                fee_type=fee_type,
                 year=year,
                 currency_id=currency,
                 amount=amount,
@@ -360,8 +358,8 @@ def set_registration_fee(
     if before != fee:
         record(
             actor=actor,
-            action="college.registration_fee.set",
-            summary=f"حدّد رسم التسجيل للعام {year.name} اعتباراً من {day.isoformat()}",
+            action=action,
+            summary=f"{summary} للعام {year.name} اعتباراً من {day.isoformat()}",
             target=year,
             data={
                 "effective_from": day.isoformat(),
@@ -369,6 +367,67 @@ def set_registration_fee(
                 "after": _as_text(fee),
             },
         )
+
+
+def registration_fee(year: AcademicYear, on: date | None = None) -> dict[str, Decimal]:
+    """The annual registration fee of a year in each currency, as in force on a day."""
+    return _flat_fee(FeeType.REGISTRATION, year, on)
+
+
+@transaction.atomic
+def set_registration_fee(
+    *, actor: User, year_id: int, amounts: Amounts, effective_from: date | None = None
+) -> AcademicYear:
+    """Change the registration fee of an open year from a day onward.
+
+    Charges already raised keep the amount they were raised with.
+    """
+    _require_chief_registrar(actor)
+    fee = _both_currencies(amounts, what="رسم التسجيل السنوي")
+    _halves_evenly(fee)
+    year = _lock_year(year_id)
+    _require_open(year)
+    _set_flat_fee(
+        actor=actor,
+        year=year,
+        fee_type=FeeType.REGISTRATION,
+        fee=fee,
+        day=effective_from or timezone.localdate(),
+        action="college.registration_fee.set",
+        summary="حدّد رسم التسجيل",
+    )
+    return year
+
+
+def exam_fee(year: AcademicYear, on: date | None = None) -> dict[str, Decimal]:
+    """The exam fee of a year in each currency, as in force on a day. Empty: none set.
+
+    It is what an external examinee pays to sit a term's exams.
+    """
+    return _flat_fee(FeeType.EXAM, year, on)
+
+
+@transaction.atomic
+def set_exam_fee(
+    *, actor: User, year_id: int, amounts: Amounts, effective_from: date | None = None
+) -> AcademicYear:
+    """Set the exam fee of an open year from a day onward, in both currencies.
+
+    Permits already issued keep the amount they were issued with.
+    """
+    _require_chief_registrar(actor)
+    fee = _both_currencies(amounts, what="رسم الامتحانات")
+    year = _lock_year(year_id)
+    _require_open(year)
+    _set_flat_fee(
+        actor=actor,
+        year=year,
+        fee_type=FeeType.EXAM,
+        fee=fee,
+        day=effective_from or timezone.localdate(),
+        action="college.exam_fee.set",
+        summary="حدّد رسم الامتحانات",
+    )
     return year
 
 

@@ -434,6 +434,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/{id}/exam-fee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["years_set_exam_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/years/{id}/promotion/": {
         parameters: {
             query?: never;
@@ -2903,6 +2919,8 @@ export interface components {
             readonly registration_fee: components["schemas"]["Amount"][];
             /** @description رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده. */
             readonly withdrawal_fee: components["schemas"]["WithdrawalFee"];
+            /** @description رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد. */
+            readonly exam_fee: components["schemas"]["Amount"][];
         };
         YearBrief: {
             readonly id: number;
@@ -4350,6 +4368,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearClose"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_set_exam_fee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationFee"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
                 };
             };
             400: {

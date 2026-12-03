@@ -1260,6 +1260,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/{id}/exam-fee/:
+    post:
+      operationId: years_set_exam_fee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationFee'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/years/{id}/promotion/:
     get:
       operationId: years_promotion_preview
@@ -7369,7 +7425,14 @@ components:
           - $ref: '#/components/schemas/WithdrawalFee'
           readOnly: true
           description: رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده.
+        exam_fee:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          readOnly: true
+          description: 'رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد.'
       required:
+      - exam_fee
       - id
       - name
       - registration_fee
