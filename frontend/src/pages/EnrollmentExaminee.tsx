@@ -353,21 +353,22 @@ function FeeOfTerm({
   const raised = statement.terms
     .find((entry) => entry.term.id === termId)
     ?.charges.find((charge) => charge.fee_type === "exam");
-  if (raised) {
-    return (
-      <p className="m-0 text-base">
-        {t("examPermit.owed")}: <Money amount={raised.remaining} currency={statement.currency} />
-      </p>
-    );
-  }
   const amount = fee.find((row) => row.currency === enrollment.currency)?.amount;
-  if (!amount) {
+  if (!raised && !amount) {
     return <Alert tone="warning">{t("examPermit.noFee")}</Alert>;
   }
   return (
-    <p className="m-0 text-base">
-      {t("examPermit.fee")}: <Money amount={amount} currency={enrollment.currency} />
-    </p>
+    <>
+      <p className="m-0 text-base">
+        {raised ? t("examPermit.owed") : t("examPermit.fee")}:{" "}
+        <Money amount={raised ? raised.remaining : (amount ?? "0")} currency={statement.currency} />
+      </p>
+      {statement.credit !== "0.00" && (
+        <p className="m-0 text-base">
+          {t("examPermit.credit")}: <Money amount={statement.credit} currency={statement.currency} />
+        </p>
+      )}
+    </>
   );
 }
 

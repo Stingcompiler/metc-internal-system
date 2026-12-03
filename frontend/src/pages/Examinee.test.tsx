@@ -329,6 +329,18 @@ describe("issuing an exam permit", () => {
     expect(offered).toEqual(["الفصل الأول 2027-2028", "الفصل الثاني 2027-2028"]);
     await user.selectOptions(term, "الفصل الأول 2027-2028");
     expect(shown(t("examPermit.fee"))).toHaveTextContent("٣٠٬٠٠٠ ج.س");
+    expect(screen.queryByText(new RegExp(`^${t("examPermit.credit")}:`))).toBeNull();
+  });
+
+  it("shows the credit the fee is paid from first", async () => {
+    desk({ statement: { ...(STATEMENT as object), credit: "10000.00" } });
+    const user = userEvent.setup();
+    renderApp(route);
+
+    await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
+
+    expect(shown(t("examPermit.fee"))).toHaveTextContent("٣٠٬٠٠٠ ج.س");
+    expect(shown(t("examPermit.credit"))).toHaveTextContent("١٠٬٠٠٠ ج.س");
   });
 
   it("sends the term with the same attempt key when sent again, and opens the permit", async () => {
