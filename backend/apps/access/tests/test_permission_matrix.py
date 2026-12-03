@@ -226,6 +226,14 @@ class World:
         Enrollment.objects.filter(pk=enrollment.pk).update(admin_status=Enrollment.Admin.FROZEN)
         return enrollment
 
+    def suspended(self) -> Enrollment:
+        """An enrollment whose student is suspended financially, so there is one to lift."""
+        enrollment = self.enrollment()
+        Enrollment.objects.filter(pk=enrollment.pk).update(
+            admin_status=Enrollment.Admin.FINANCIALLY_SUSPENDED
+        )
+        return enrollment
+
     def finishing(self) -> Enrollment:
         """An enrollment registered in its program's last semester, so there is one to graduate."""
         enrollment, charge = self.owing()
@@ -620,6 +628,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("enrollment-freeze", "POST"): lambda w, a, c, _: _freeze(w, c),
     ("enrollment-unfreeze", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-unfreeze", pk=w.frozen().pk),
+        {"reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("enrollment-unsuspend", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-unsuspend", pk=w.suspended().pk),
         {"reason": "للاختبار", "reference": "قرار للاختبار"},
         format="json",
     ),

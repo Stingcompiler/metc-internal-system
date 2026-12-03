@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
@@ -435,6 +436,11 @@ def test_a_year_that_is_closed_unknown_or_has_none_before_is_not_moved_into(
 def test_students_move_on_from_a_year_already_closed(
     chief: User, four: list[Enrollment], year: AcademicYear, this_year: AcademicYear
 ) -> None:
+    # They paid something of the year, so the close does not suspend them
+    # (payments/tests/test_financial_suspension.py: who paid nothing stays behind).
+    Charge.objects.filter(enrollment__in=four, term__year=year, fee_type="registration").update(
+        paid=F("net")
+    )
     permits.close_year(actor=chief, year_id=year.pk, reference="محضر إقفال ٢٠٢٦")
 
     done = run(chief, this_year)

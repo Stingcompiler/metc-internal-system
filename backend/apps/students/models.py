@@ -398,7 +398,10 @@ class StatusDecision(models.Model):
     then approved: the request issues a permit, and collecting it approves the
     decision. A withdrawal on death or dropout is recorded on its reference and
     approved at once. A return is approved at once, and so is a graduation, on
-    its academic reference and in the last term studied. A decision is never removed,
+    its academic reference and in the last term studied. A financial suspension is
+    written when a year is closed, on the close's reference, for a student who owed
+    both its terms and paid nothing; the registrar lifts it on a reference of their
+    own. A decision is never removed,
     and once approved or cancelled it never changes (migration 0008).
     """
 
@@ -408,6 +411,8 @@ class StatusDecision(models.Model):
         WITHDRAWAL = "withdrawal", "انسحاب"
         RETURN = "return", "عودة بعد الانسحاب"
         GRADUATION = "graduation", "تخرج"
+        SUSPENSION = "suspension", "إيقاف مالي"
+        UNSUSPEND = "unsuspend", "رفع الإيقاف المالي"
 
     class Cause(models.TextChoices):
         NONE = "", "—"
@@ -505,6 +510,13 @@ class StatusDecision(models.Model):
                 condition=~Q(kind="graduation")
                 | (~Q(reference="") & Q(term__isnull=False, state="approved")),
                 name="students_decision_graduation_on_reference",
+            ),
+            # A financial suspension is written by the year's close, on its reference,
+            # in the year's last term, and approved at once (migration 0010).
+            models.CheckConstraint(
+                condition=~Q(kind="suspension")
+                | (~Q(reference="") & Q(term__isnull=False, state="approved")),
+                name="students_decision_suspension_on_close",
             ),
             # Only what is paid for waits for payment.
             models.CheckConstraint(
