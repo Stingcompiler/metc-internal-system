@@ -355,6 +355,13 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "registration-correct",
+        "POST",
+        "تصحيح أحدث قيد للطالب باعتماد ترحيله أو إعادة المستوى، بسبب ومرجع كشف",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "decision-cancel",
         "POST",
         "إلغاء طلب بانتظار السداد مع إذنه وما أنشأه",

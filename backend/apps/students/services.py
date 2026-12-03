@@ -34,6 +34,7 @@ from apps.students.models import (
     ExternalExaminee,
     PriorCertificateType,
     PromotionDecision,
+    RegistrationCorrection,
     StatusDecision,
     Student,
     TermRegistration,
@@ -731,6 +732,164 @@ def record_promotion(
     return PromotionDecision.objects.create(
         source=source, target=target, method=method, reference=reference, decided_by=actor
     )
+
+
+def _place(row: TermRegistration) -> tuple[int, int]:
+    return (row.term.year.start_year, row.term.half)
+
+
+@transaction.atomic
+def correct_registration(
+    *, actor: User, registration_id: int, outcome: str, reason: str, reference: str
+) -> TermRegistration:
+    """Correct a student's latest registration on the academic review that came after it.
+
+    It is measured on the registration before it. Approved: the move stands,
+    to the semester after that one (or that one again if it was frozen), as a
+    regular registration whose review is done. Repeat: the student repeats
+    that one's level from its first semester, in the same term, which is
+    therefore a first term of a year.
+
+    A term's charges do not depend on its semester, so no money moves: what was
+    raised, a permit issued for it, and a receipt that paid it all stay as they
+    are. The registration keeps its one row for the term; what it was is kept
+    in a correction row that is never changed or removed.
+    """
+    if outcome not in RegistrationCorrection.Outcome.values:
+        raise InvalidInput("OUTCOME_UNKNOWN", "اختر اعتماد الترحيل أو إعادة المستوى.")
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب تصحيح القيد.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع الكشف الذي صدر به القرار.")
+    writable = enrollments_to_write(actor)
+    found = (
+        TermRegistration.objects.filter(pk=registration_id, enrollment__in=writable)
+        .values_list("term__year_id", "enrollment_id")
+        .first()
+    )
+    if found is None:
+        raise InvalidState("REGISTRATION_NOT_FOUND", "القيد غير موجود أو خارج أقسامك.")
+    # Locks in the order of a registration: the year, then the enrollment.
+    year = _lock_open_year(found[0])
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student", "program")
+        .get(pk=found[1])
+    )
+    registered = list(
+        TermRegistration.objects.filter(enrollment=enrollment).select_related("term__year")
+    )
+    registration = next(row for row in registered if row.pk == registration_id)
+    later = [row for row in registered if _place(row) > _place(registration)]
+    if later:
+        raise InvalidState(
+            "REGISTRATION_NOT_LATEST",
+            "للطالب قيد بعد هذا القيد، فيُصحَّح الأحدث وحده.",
+            latest_registration_id=max(later, key=_place).pk,
+        )
+    earlier = [row for row in registered if _place(row) < _place(registration)]
+    if not earlier:
+        raise InvalidState(
+            "NOTHING_BEFORE", "لا قيد للطالب قبل هذا القيد يُقاس عليه الترحيل أو الإعادة."
+        )
+    before = max(earlier, key=_place)
+    term = registration.term
+    if outcome == RegistrationCorrection.Outcome.REPEAT:
+        semester_no = before.level_no * 2 - 1
+        kind = TermRegistration.Kind.REPEAT
+        academic = TermRegistration.Academic.REPEAT
+    else:
+        frozen = (enrollment.pk, before.term_id) in frozen_terms([enrollment.pk])
+        semester_no = before.semester_no if frozen else before.semester_no + 1
+        kind = TermRegistration.Kind.REGULAR
+        academic = TermRegistration.Academic.APPROVED
+        if semester_no > enrollment.program.last_semester_no:
+            raise InvalidState(
+                "LAST_SEMESTER",
+                f"آخر فصل في البرنامج {enrollment.program.last_semester_no}.",
+                last_semester_no=enrollment.program.last_semester_no,
+            )
+    if (semester_no % 2 == 1) != (term.half == Term.Half.FIRST):
+        raise InvalidState(
+            "SEMESTER_TERM_MISMATCH",
+            f"التصحيح إلى الفصل الدراسي {semester_no}، وهو لا يُدرس في "
+            f"{term.get_half_display()}: "
+            "الفصول الفردية في الفصل الأول من العام، والزوجية في الثاني.",
+            semester_no=semester_no,
+        )
+    was = (
+        registration.level_no,
+        registration.semester_no,
+        registration.kind,
+        registration.academic_decision,
+    )
+    if (registration.semester_no, registration.kind, registration.academic_decision) == (
+        semester_no,
+        kind,
+        academic,
+    ):
+        raise Conflict(
+            "NOTHING_TO_CORRECT",
+            f"القيد في الفصل الدراسي {semester_no} "
+            f"و«{registration.get_academic_decision_display()}» من قبل، فلا تصحيح.",
+            semester_no=semester_no,
+            academic_decision=academic,
+        )
+    registration.semester_no = semester_no
+    registration.level_no = (semester_no + 1) // 2
+    registration.kind = kind
+    registration.academic_decision = academic
+    registration.save(update_fields=["semester_no", "level_no", "kind", "academic_decision"])
+    correction = RegistrationCorrection.objects.create(
+        registration=registration,
+        outcome=outcome,
+        from_level_no=was[0],
+        from_semester_no=was[1],
+        from_kind=was[2],
+        from_academic_decision=was[3],
+        to_level_no=registration.level_no,
+        to_semester_no=semester_no,
+        to_kind=kind,
+        to_academic_decision=academic,
+        reason=reason,
+        reference=reference,
+        corrected_by=actor,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.registration.correct",
+        summary=(
+            f"صحّح قيد الطالب {student.name_ar} ({student.system_no}) في "
+            f"{term.get_half_display()} من العام {year.name} من الفصل الدراسي {was[1]} "
+            f"إلى {semester_no} ({correction.get_outcome_display()}) "
+            f"بالمرجع «{reference}»: {reason}"
+        ),
+        target=registration,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "correction_id": correction.pk,
+            "outcome": outcome,
+            "from": {
+                "level_no": was[0],
+                "semester_no": was[1],
+                "kind": was[2],
+                "academic_decision": was[3],
+            },
+            "to": {
+                "level_no": registration.level_no,
+                "semester_no": semester_no,
+                "kind": kind,
+                "academic_decision": academic,
+            },
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return registration
 
 
 def suspend_academically(*, registration: TermRegistration) -> None:
