@@ -1390,9 +1390,14 @@ export interface components {
             registration: components["schemas"]["BatchRegistration"];
             /**
              * Format: decimal
-             * @description المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.
+             * @description المتبقي على الطالب في الفصل بعد خصم رصيده، بعملته. به يصدر الإذن.
              */
             due: string;
+            /**
+             * Format: decimal
+             * @description ما يُخصم من رصيد الطالب قبل الإذن، وصفر لمن لا رصيد له أو لمن استُبعد.
+             */
+            credit: string;
             /** @description رمز الاستبعاد، فارغ لمن يصدر له إذن. */
             reason: string;
             note: string;

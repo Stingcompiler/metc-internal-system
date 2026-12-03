@@ -8,6 +8,7 @@ first permit is issued.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -25,10 +26,12 @@ from apps.kernel.errors import DomainError
 from apps.payments import services
 from apps.payments.models import Allocation, PaidMove, PaidMoveLine
 from apps.payments.tests.conftest import collect
-from apps.permits.models import Permit
+from apps.permits import services as permits
+from apps.permits.models import Permit, PermitBatch, PermitBatchRow
 from apps.permits.tests.conftest import OTHER_KEY, issue
 from apps.students.models import Enrollment, StatusDecision, TermRegistration
 from apps.students.tests.conftest import admit, certificate, priced
+from conftest import ClientFor
 
 pytestmark = pytest.mark.usefixtures("box")
 
@@ -405,8 +408,6 @@ def test_cancelling_the_permit_leaves_the_credit_spent(
     owing: Enrollment,
     first_term: Term,
 ) -> None:
-    from apps.permits import services as permits
-
     move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
     permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
 
@@ -448,8 +449,6 @@ def test_credit_spent_again_after_a_move_moves_only_what_was_spent_last(
     owing: Enrollment,
     first_term: Term,
 ) -> None:
-    from apps.permits import services as permits
-
     move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
     first = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
     registration = share(owing, first_term, FeeType.REGISTRATION)
@@ -463,6 +462,242 @@ def test_credit_spent_again_after_a_move_moves_only_what_was_spent_last(
 
     assert again is not None
     assert [(line.applied_id, line.amount) for line in again.lines.all()] == [(last.pk, D("50.00"))]
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+# Spending credit in a batch and in a replacement.
+
+BATCH_KEY = "credit-batch-attempt-key-0001"
+REPLACE_KEY = "credit-replace-attempt-key-0001"
+
+
+def start_batch(chief: User, term: Term) -> PermitBatch:
+    return permits.start_batch(
+        actor=chief,
+        year_id=term.year_id,
+        semester_no=1,
+        expires_on=timezone.localdate() + timedelta(days=7),
+        attempt_key=BATCH_KEY,
+    )
+
+
+def run(chief: User, term: Term) -> PermitBatch:
+    return permits.run_batch(actor=chief, batch_id=start_batch(chief, term).pk)
+
+
+def row_of(batch: PermitBatch, enrollment: Enrollment) -> PermitBatchRow:
+    return PermitBatchRow.objects.get(batch=batch, registration__enrollment=enrollment)
+
+
+def candidate(chief: User, term: Term, enrollment: Enrollment) -> permits.BatchCandidate:
+    preview = permits.batch_preview(chief, term.year_id, 1)
+    return next(
+        c
+        for c in [*preview.to_issue, *preview.excluded]
+        if c.registration.enrollment_id == enrollment.pk
+    )
+
+
+def replace(actor: User, permit: Permit) -> Permit:
+    return permits.replace_permit(
+        actor=actor,
+        permit_id=permit.pk,
+        reason="طرأ للطالب رصيد بعد الإصدار",
+        expires_on=timezone.localdate() + timedelta(days=14),
+        attempt_key=REPLACE_KEY,
+    )
+
+
+@pytest.mark.django_db
+def test_the_batch_spends_credit_before_the_permit_and_its_preview_says_so(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+    client_for: ClientFor,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    held = fees.credit_balances([owing.pk, registered.pk])
+
+    ahead = candidate(chief, first_term, owing)
+    shown = client_for(chief).get(
+        "/api/v1/permits/batches/preview/", {"year": first_term.year_id, "semester_no": 1}
+    )
+    batch = run(chief, first_term)
+    checked()
+
+    # Read at once for the preview: an enrollment holding none, or none any more, is left out.
+    assert held == {owing.pk: D("50.00")}
+    assert fees.credit_balances([owing.pk, registered.pk]) == {}
+
+    assert (ahead.reason, ahead.due, ahead.credit) == ("", D("300.00"), D("50.00"))
+    rows = {row["registration"]["enrollment_id"]: row for row in shown.json()["to_issue"]}
+    assert (rows[owing.pk]["due"], rows[owing.pk]["credit"]) == ("300.00", "50.00")
+    row = row_of(batch, owing)
+    assert row.outcome == PermitBatchRow.Outcome.ISSUED
+    assert row.permit is not None
+    assert [(line.charge.fee_type, line.amount) for line in row.permit.lines.all()] == [
+        (FeeType.TUITION, D("300.00"))
+    ]
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    assert (registration.paid, traced(registration)) == (D("50.00"), D("50.00"))
+    assert fees.credit_balance(owing) == 0
+    event = AuditEvent.objects.get(action="permits.issue", object_id=str(row.permit.pk))
+    assert event.data["credit"] == [{"charge_id": registration.pk, "amount": "50.00"}]
+    assert "بعد خصم 50.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_the_batch_leaves_out_a_student_whose_credit_covers_the_term(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    ahead = candidate(chief, first_term, owing)
+    batch = run(chief, first_term)
+
+    assert (ahead.reason, ahead.due, ahead.credit) == ("CREDIT_COVERS_DUE", D("350.00"), D("0.00"))
+    row = row_of(batch, owing)
+    assert (row.outcome, row.reason, row.permit) == (
+        PermitBatchRow.Outcome.EXCLUDED,
+        "CREDIT_COVERS_DUE",
+        None,
+    )
+    assert row.note == ahead.note
+    assert "يغطي المتبقي 350.00" in row.note
+    assert fees.credit_balance(owing) == D("350.00")
+    assert not CreditEntry.objects.filter(enrollment=owing, source="applied").exists()
+
+
+@pytest.mark.django_db
+def test_the_batch_started_again_with_its_key_spends_nothing_more(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    batch = run(chief, first_term)
+
+    again = start_batch(chief, first_term)
+
+    assert again.pk == batch.pk
+    assert refusal(lambda: permits.run_batch(actor=chief, batch_id=batch.pk)) == "BATCH_DONE"
+    applied = CreditEntry.objects.filter(enrollment=owing, source="applied")
+    assert [entry.amount for entry in applied] == [D("-50.00")]
+
+
+@pytest.mark.django_db
+def test_only_the_chief_registrar_runs_the_batch_and_its_credit(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    batch = start_batch(chief, first_term)
+
+    refusal(lambda: permits.run_batch(actor=registrar, batch_id=batch.pk))
+
+    assert fees.credit_balance(owing) == D("50.00")
+    assert not Permit.objects.filter(enrollment=owing).exists()
+
+
+@pytest.mark.django_db
+def test_a_replacement_spends_credit_that_came_after_the_permit(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    original = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    replacement = replace(registrar, original)
+    checked()
+
+    assert (original.total, replacement.total) == (D("350.00"), D("300.00"))
+    assert [(line.charge.fee_type, line.amount) for line in replacement.lines.all()] == [
+        (FeeType.TUITION, D("300.00"))
+    ]
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    assert (registration.paid, traced(registration)) == (D("50.00"), D("50.00"))
+    assert fees.credit_balance(owing) == 0
+    event = AuditEvent.objects.get(action="permits.replace", object_id=str(replacement.pk))
+    assert event.data["credit"] == [{"charge_id": registration.pk, "amount": "50.00"}]
+    assert "بعد خصم 50.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_credit_that_covers_the_rest_refuses_the_replacement_and_keeps_the_permit(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    original = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    with pytest.raises(DomainError) as caught, transaction.atomic():
+        replace(registrar, original)
+
+    assert caught.value.code == "CREDIT_COVERS_DUE"
+    original.refresh_from_db()
+    assert original.status == Permit.Status.ISSUED
+    assert not Permit.objects.filter(replaces=original).exists()
+    assert fees.credit_balance(owing) == D("350.00")
+
+
+@pytest.mark.django_db
+def test_the_same_key_again_answers_with_the_replacement_and_spends_nothing_more(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    original = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    first = replace(registrar, original)
+
+    again = replace(registrar, original)
+
+    assert again.pk == first.pk
+    applied = CreditEntry.objects.filter(enrollment=owing, source="applied")
+    assert [entry.amount for entry in applied] == [D("-50.00")]
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_neither_replaces_nor_spends(
+    registrar: User,
+    ba_registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    original = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    assert refusal(lambda: replace(ba_registrar, original)) == "PERMIT_NOT_FOUND"
+
+    original.refresh_from_db()
+    assert original.status == Permit.Status.ISSUED
     assert fees.credit_balance(owing) == D("50.00")
 
 

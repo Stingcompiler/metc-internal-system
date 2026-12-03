@@ -4288,13 +4288,21 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
-          description: المتبقي على الطالب في الفصل، بعملته. به يصدر الإذن.
+          description: المتبقي على الطالب في الفصل بعد خصم رصيده، بعملته. به يصدر
+            الإذن.
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما يُخصم من رصيد الطالب قبل الإذن، وصفر لمن لا رصيد له أو لمن
+            استُبعد.
         reason:
           type: string
           description: رمز الاستبعاد، فارغ لمن يصدر له إذن.
         note:
           type: string
       required:
+      - credit
       - due
       - note
       - reason
