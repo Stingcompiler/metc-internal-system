@@ -100,8 +100,23 @@ function TermBlock({ entry, enrollmentId, currency }: TermBlockProps) {
 
 /** What one enrollment owes, term by term. Every amount is in the enrollment's currency. */
 export function StatementView({ statement }: { statement: Statement }) {
+  // "0.00" is how the server writes no credit: only credit still held is shown.
+  const credit = statement.credit !== "0.00" && (
+    <div className="grid gap-1 rounded-control border border-line p-3">
+      <span className="flex flex-wrap items-center gap-x-3 text-base">
+        <span className="font-semibold">{t("statement.credit")}</span>
+        <Money amount={statement.credit} currency={statement.currency} />
+      </span>
+      <span className="text-sm text-muted">{t("statement.creditHint")}</span>
+    </div>
+  );
   if (statement.terms.length === 0) {
-    return <p className="m-0 text-muted">{t("statement.empty")}</p>;
+    return (
+      <div className="grid gap-3">
+        <p className="m-0 text-muted">{t("statement.empty")}</p>
+        {credit}
+      </div>
+    );
   }
   return (
     <div className="grid gap-3">
@@ -117,6 +132,7 @@ export function StatementView({ statement }: { statement: Statement }) {
         <span className="text-base font-semibold">{t("statement.total")}</span>
         <Figures sums={statement} currency={statement.currency} />
       </div>
+      {credit}
     </div>
   );
 }

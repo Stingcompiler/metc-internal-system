@@ -1860,6 +1860,10 @@ export interface components {
             admin_status?: components["schemas"]["AdminStatusEnum"];
             readonly admin_status_label: string;
             readonly examinee_years: components["schemas"]["ExternalExaminee"][];
+            /** @description الالتحاق الذي حُوِّل منه هذا الالتحاق، إن كان تحويلاً داخلياً. */
+            readonly transferred_from: number | null;
+            /** @description الالتحاق الذي حُوِّل إليه هذا الالتحاق، إن كان «محوَّلاً». */
+            readonly transferred_to: number | null;
             /**
              * وقت القبول
              * Format: date-time
@@ -2751,6 +2755,11 @@ export interface components {
             readonly paid: string;
             /** Format: decimal */
             readonly remaining: string;
+            /**
+             * Format: decimal
+             * @description رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده، وصفر إن لم يبقَ شيء.
+             */
+            readonly credit: string;
         };
         StatementStudent: {
             readonly id: number;

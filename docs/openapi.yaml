@@ -5323,6 +5323,16 @@ components:
           items:
             $ref: '#/components/schemas/ExternalExaminee'
           readOnly: true
+        transferred_from:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: الالتحاق الذي حُوِّل منه هذا الالتحاق، إن كان تحويلاً داخلياً.
+        transferred_to:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: الالتحاق الذي حُوِّل إليه هذا الالتحاق، إن كان «محوَّلاً».
         created_at:
           type: string
           format: date-time
@@ -5339,6 +5349,8 @@ components:
       - id
       - program
       - study_start_year
+      - transferred_from
+      - transferred_to
       - tuition_annual_base
       - tuition_annual_net
     EnrollmentBrief:
@@ -7130,7 +7142,15 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        credit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده،
+            وصفر إن لم يبقَ شيء.'
       required:
+      - credit
       - currency
       - enrollment_id
       - net

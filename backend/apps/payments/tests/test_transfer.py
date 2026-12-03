@@ -423,6 +423,35 @@ def test_the_api_transfers_and_answers_with_the_student_file(
     assert forbidden.status_code == 403
 
 
+@pytest.mark.django_db
+def test_the_file_links_both_enrollments_and_the_statement_shows_the_credit_left(
+    client_for: ClientFor,
+    registrar: User,
+    accountant: User,
+    chief: User,
+    registered: Enrollment,
+    first_term: Term,
+    second_term: Term,
+) -> None:
+    paid = issue(registrar, registered, first_term, advance=True)
+    collect(accountant, paid)
+    cheap = program_at(registered.program.department, registered, chief, "100.00")
+    moved = transfer(registrar, registered, cheap, first_term)
+
+    reader = client_for(registrar)
+    file = reader.get(f"/api/v1/students/{registered.student_id}/").json()
+    old_statement = reader.get(f"/api/v1/fees/enrollments/{registered.pk}/statement/").json()
+    new_statement = reader.get(f"/api/v1/fees/enrollments/{moved.pk}/statement/").json()
+
+    links = {
+        row["id"]: (row["transferred_from"], row["transferred_to"]) for row in file["enrollments"]
+    }
+    assert links == {registered.pk: (None, moved.pk), moved.pk: (registered.pk, None)}
+    # Money is text in its currency: what the old enrollment paid now waits in the new one.
+    assert (old_statement["credit"], old_statement["currency"]) == ("0.00", "USD")
+    assert (new_statement["credit"], new_statement["currency"]) == ("500.00", "USD")
+
+
 # What the database refuses on its own.
 
 

@@ -12,6 +12,7 @@ import {
   FreezePage,
   GraduationPage,
   ReturnPage,
+  TransferPage,
   UnfreezePage,
   UnsuspendPage,
   WithdrawalPage,
@@ -159,6 +160,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/graduate"
             element={<GraduationPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/transfer"
+            element={<TransferPage />}
           />
           <Route
             path="/students/:id/enrollments/:enrollmentId/unsuspend"

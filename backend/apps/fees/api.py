@@ -132,6 +132,10 @@ class StatementSerializer(serializers.Serializer[Any]):
     net = MoneyField(read_only=True)
     paid = MoneyField(read_only=True)
     remaining = MoneyField(read_only=True)
+    credit = MoneyField(
+        read_only=True,
+        help_text="رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده، وصفر إن لم يبقَ شيء.",
+    )
 
 
 class RegisterSerializer(serializers.Serializer[Any]):
