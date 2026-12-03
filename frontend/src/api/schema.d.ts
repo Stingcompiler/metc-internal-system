@@ -1159,6 +1159,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/registrations/{id}/correct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registrations_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/currencies/": {
         parameters: {
             query?: never;
@@ -1481,7 +1497,7 @@ export interface components {
         BatchRow: {
             readonly registration: components["schemas"]["BatchRegistration"];
             /** النتيجة */
-            outcome: components["schemas"]["OutcomeEnum"];
+            outcome: components["schemas"]["BatchRowOutcomeEnum"];
             readonly outcome_label: string;
             /** رمز الاستبعاد */
             reason?: string;
@@ -1489,6 +1505,12 @@ export interface components {
             note?: string;
             readonly permit: components["schemas"]["BatchPermit"] | null;
         };
+        /**
+         * @description * `issued` - صدر
+         *     * `excluded` - استُبعد
+         * @enum {string}
+         */
+        BatchRowOutcomeEnum: "issued" | "excluded";
         BatchYear: {
             readonly id: number;
             readonly name: string;
@@ -2182,12 +2204,6 @@ export interface components {
             /** @description issued أو expired. */
             readonly state: string;
         };
-        /**
-         * @description * `issued` - صدر
-         *     * `excluded` - استُبعد
-         * @enum {string}
-         */
-        OutcomeEnum: "issued" | "excluded";
         PaginatedAssignmentList: {
             /** @example 123 */
             count: number;
@@ -2635,6 +2651,24 @@ export interface components {
              */
             created_at?: string;
         };
+        RegistrationCorrect: {
+            /**
+             * @description اعتماد الترحيل كما فُتح، أو إعادة مستوى القيد الذي قبله من أوله.
+             *
+             *     * `approved` - اعتماد الترحيل
+             *     * `repeat` - إعادة المستوى
+             */
+            outcome: components["schemas"]["RegistrationCorrectOutcomeEnum"];
+            reason: string;
+            /** @description مرجع الكشف الذي صدر به القرار. */
+            reference: string;
+        };
+        /**
+         * @description * `approved` - اعتماد الترحيل
+         *     * `repeat` - إعادة المستوى
+         * @enum {string}
+         */
+        RegistrationCorrectOutcomeEnum: "approved" | "repeat";
         RegistrationFee: {
             /** @description قيمة بالجنيه وقيمة بالدولار. */
             amounts: components["schemas"]["Amount"][];
@@ -7340,6 +7374,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExamineeEnd"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    registrations_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationCorrect"];
             };
         };
         responses: {

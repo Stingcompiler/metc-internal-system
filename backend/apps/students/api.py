@@ -23,6 +23,7 @@ from apps.students.models import (
     Enrollment,
     ExternalExaminee,
     PriorCertificateType,
+    RegistrationCorrection,
     Student,
 )
 
@@ -408,6 +409,30 @@ class EnrollmentExamineeView(APIView):
         return Response(
             student_file(request, examinee.enrollment.student_id), status=status.HTTP_201_CREATED
         )
+
+
+class RegistrationCorrectSerializer(serializers.Serializer[Any]):
+    outcome = serializers.ChoiceField(
+        choices=RegistrationCorrection.Outcome.choices,
+        help_text="اعتماد الترحيل كما فُتح، أو إعادة مستوى القيد الذي قبله من أوله.",
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200, help_text="مرجع الكشف الذي صدر به القرار.")
+
+
+class RegistrationCorrectView(APIView):
+    @extend_schema(
+        operation_id="registrations_correct",
+        request=RegistrationCorrectSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = RegistrationCorrectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration = services.correct_registration(
+            actor=current_user(request), registration_id=pk, **serializer.validated_data
+        )
+        return Response(student_file(request, registration.enrollment.student_id))
 
 
 class ExamineeEndView(APIView):

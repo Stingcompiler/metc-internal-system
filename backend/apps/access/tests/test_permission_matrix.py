@@ -316,6 +316,28 @@ class World:
         )
         return examinee
 
+    def promoted(self) -> TermRegistration:
+        """A registration moved on to next year's first term, awaiting its review, to correct."""
+        enrollment = self.enrollment()
+        year, following = self.year(), self.next_year()
+        for half, semester in ((Term.Half.FIRST, 1), (Term.Half.SECOND, 2)):
+            TermRegistration.objects.get_or_create(
+                enrollment=enrollment,
+                term=year.terms.get(half=half),
+                defaults={"level_no": 1, "semester_no": semester, "created_by": self.preparer},
+            )
+        registration, _ = TermRegistration.objects.get_or_create(
+            enrollment=enrollment,
+            term=following.terms.get(half=Term.Half.FIRST),
+            defaults={
+                "level_no": 2,
+                "semester_no": 3,
+                "academic_decision": TermRegistration.Academic.PENDING_REVIEW,
+                "created_by": self.preparer,
+            },
+        )
+        return registration
+
     def examining(self) -> Enrollment:
         """An external examinee of the year, with its exam fee set, so there is one to issue to."""
         year = self.year()
@@ -747,6 +769,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("external-examinee-end", "POST"): lambda w, a, c, _: c.post(
         _url("external-examinee-end", pk=w.examinee().pk),
         {"reason": "للاختبار"},
+        format="json",
+    ),
+    ("registration-correct", "POST"): lambda w, a, c, _: c.post(
+        _url("registration-correct", pk=w.promoted().pk),
+        {"outcome": "repeat", "reason": "للاختبار", "reference": "كشف للاختبار"},
         format="json",
     ),
     ("decision-cancel", "POST"): lambda w, a, c, _: c.post(

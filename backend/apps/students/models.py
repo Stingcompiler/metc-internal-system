@@ -406,6 +406,67 @@ class PromotionDecision(models.Model):
         return f"{self.source} ← {self.target}"
 
 
+class RegistrationCorrection(models.Model):
+    """A registration corrected on the academic review that came after it was opened.
+
+    The registration keeps its one row for the term, with its charges and
+    whatever was paid of them; this row keeps what it was, what it became, and
+    on what reference. A correction is never changed or removed (migration 0015).
+    """
+
+    class Outcome(models.TextChoices):
+        APPROVED = "approved", "اعتماد الترحيل"
+        REPEAT = "repeat", "إعادة المستوى"
+
+    registration = models.ForeignKey(
+        TermRegistration,
+        verbose_name="القيد",
+        on_delete=models.PROTECT,
+        related_name="corrections",
+    )
+    outcome = models.CharField("التصحيح", max_length=12, choices=Outcome.choices)
+    from_level_no = models.PositiveSmallIntegerField("المستوى قبل التصحيح")
+    from_semester_no = models.PositiveSmallIntegerField("الفصل الدراسي قبل التصحيح")
+    from_kind = models.CharField("نوع القيد قبل التصحيح", max_length=12)
+    from_academic_decision = models.CharField("القرار الأكاديمي قبل التصحيح", max_length=20)
+    to_level_no = models.PositiveSmallIntegerField("المستوى بعد التصحيح")
+    to_semester_no = models.PositiveSmallIntegerField("الفصل الدراسي بعد التصحيح")
+    to_kind = models.CharField("نوع القيد بعد التصحيح", max_length=12)
+    to_academic_decision = models.CharField("القرار الأكاديمي بعد التصحيح", max_length=20)
+    reason = models.CharField("السبب", max_length=300)
+    reference = models.CharField("مرجع الكشف", max_length=200)
+    corrected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="صحّحه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    corrected_at = models.DateTimeField("وقت التصحيح", default=timezone.now)
+
+    class Meta:
+        verbose_name = "تصحيح قيد"
+        verbose_name_plural = "تصحيحات القيود"
+        ordering: ClassVar = ["registration", "corrected_at", "id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=~Q(reason="") & ~Q(reference=""),
+                name="students_correction_on_reference",
+            ),
+            # A correction changes something: the semester, the kind or the decision.
+            models.CheckConstraint(
+                condition=~Q(
+                    from_semester_no=F("to_semester_no"),
+                    from_kind=F("to_kind"),
+                    from_academic_decision=F("to_academic_decision"),
+                ),
+                name="students_correction_changes_something",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.registration} · {self.get_outcome_display()}"
+
+
 class StatusDecision(models.Model):
     """A decision that changes an enrollment's administrative status, and why.
 
