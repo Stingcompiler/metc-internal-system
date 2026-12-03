@@ -6,7 +6,7 @@ import { useDecisions } from "../api/decisions";
 import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import type { Permit } from "../api/permits";
-import { adminStatusKey, useStatement, useStudent } from "../api/students";
+import { adminStatusKey, examineeYears, useStatement, useStudent } from "../api/students";
 import type { Enrollment } from "../api/students";
 import { formatCount, formatDate } from "../design/format";
 import { t } from "../i18n";
@@ -20,6 +20,7 @@ import { useArrival } from "../ui/useArrival";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
+import { SpendCredit } from "./SpendCredit";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 const HEADING = "m-0 text-lg font-semibold text-heading";
@@ -179,7 +180,23 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
       </div>
       {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {statement.error && <Alert tone="danger">{statement.error.message}</Alert>}
-      {statement.data && <StatementView statement={statement.data} />}
+      {statement.data && (
+        <StatementView
+          statement={statement.data}
+          // Credit that covers a term pays it with no permit, under the permit's own conditions.
+          // The term is one the student studies, or one of a year whose exams they sit from outside.
+          // It stays mounted after paying, so its message outlives the term it paid.
+          action={(entry) =>
+            writes &&
+            payable &&
+            !pending &&
+            statement.data &&
+            (entry.registration !== null || examineeYears(enrollment).has(entry.term.year_id)) && (
+              <SpendCredit statement={statement.data} entry={entry} />
+            )
+          }
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
