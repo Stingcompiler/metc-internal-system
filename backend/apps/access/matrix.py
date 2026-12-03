@@ -518,6 +518,14 @@ RULES: tuple[Rule, ...] = (
         COLLECTS,
         reach="أذونات طلاب أقسامه، في خزينة اليوم المفتوحة",
     ),
+    # Moving a student to another program.
+    Rule(
+        "transfers",
+        "POST",
+        "تحويل طالب إلى برنامج آخر من فصل يدرسه، ونقل مدفوعه رصيداً للالتحاق الجديد",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه إلى برامج أقسامه فقط، في عام مفتوح",
+    ),
     # Discount delegations.
     Rule(
         "discount-delegations",

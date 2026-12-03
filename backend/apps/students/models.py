@@ -150,6 +150,7 @@ class Enrollment(models.Model):
         WITHDRAWN = "withdrawn", "منسحب"
         GRADUATED = "graduated", "متخرج"
         FINANCIALLY_SUSPENDED = "financially_suspended", "موقوف مالياً"
+        TRANSFERRED = "transferred", "محوَّل"
 
     student = models.ForeignKey(
         Student, verbose_name="الطالب", on_delete=models.PROTECT, related_name="enrollments"
@@ -210,6 +211,15 @@ class Enrollment(models.Model):
     admin_status = models.CharField(
         "الحالة الإدارية", max_length=24, choices=Admin.choices, default=Admin.ACTIVE
     )
+    transferred_from = models.OneToOneField(
+        "self",
+        verbose_name="محوَّل من",
+        on_delete=models.PROTECT,
+        related_name="transferred_to",
+        null=True,
+        blank=True,
+        help_text="الالتحاق الذي حُوِّل منه الطالب إلى هذا البرنامج.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="قيّده",
@@ -250,6 +260,11 @@ class Enrollment(models.Model):
                     & ~Q(entry_decision_reference="")
                 ),
                 name="students_enrollment_transfer_is_documented",
+            ),
+            # An internal transfer is admitted on the transfer path (migration 0012).
+            models.CheckConstraint(
+                condition=Q(transferred_from__isnull=True) | Q(admission_path="transfer"),
+                name="students_enrollment_transferred_on_the_transfer_path",
             ),
             models.CheckConstraint(
                 condition=Q(docs_status="complete", docs_note="")
@@ -413,6 +428,7 @@ class StatusDecision(models.Model):
         GRADUATION = "graduation", "تخرج"
         SUSPENSION = "suspension", "إيقاف مالي"
         UNSUSPEND = "unsuspend", "رفع الإيقاف المالي"
+        TRANSFER = "transfer", "تحويل داخلي"
 
     class Cause(models.TextChoices):
         NONE = "", "—"
@@ -517,6 +533,13 @@ class StatusDecision(models.Model):
                 condition=~Q(kind="suspension")
                 | (~Q(reference="") & Q(term__isnull=False, state="approved")),
                 name="students_decision_suspension_on_close",
+            ),
+            # An internal transfer is decided on a reference, in the term it
+            # happens, and approved at once (migration 0012).
+            models.CheckConstraint(
+                condition=~Q(kind="transfer")
+                | (~Q(reference="") & Q(term__isnull=False, state="approved")),
+                name="students_decision_transfer_on_reference",
             ),
             # Only what is paid for waits for payment.
             models.CheckConstraint(

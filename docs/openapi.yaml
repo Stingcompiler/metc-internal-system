@@ -2176,6 +2176,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/transfers/:
+    post:
+      operationId: payments_transfer
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transfer'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/permits/:
     get:
       operationId: permits_list
@@ -3927,6 +3977,7 @@ components:
       - withdrawn
       - graduated
       - financially_suspended
+      - transferred
       type: string
       description: |-
         * `active` - نشط
@@ -3934,6 +3985,7 @@ components:
         * `withdrawn` - منسحب
         * `graduated` - متخرج
         * `financially_suspended` - موقوف مالياً
+        * `transferred` - محوَّل
     AdmissionPathEnum:
       enum:
       - regular
@@ -4926,6 +4978,7 @@ components:
       - graduation
       - suspension
       - unsuspend
+      - transfer
       type: string
       description: |-
         * `freeze` - تجميد
@@ -4935,6 +4988,7 @@ components:
         * `graduation` - تخرج
         * `suspension` - إيقاف مالي
         * `unsuspend` - رفع الإيقاف المالي
+        * `transfer` - تحويل داخلي
     DecisionPermit:
       type: object
       properties:
@@ -7546,6 +7600,40 @@ components:
       - enrollment_id
       - student
       - year_net
+    Transfer:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          minimum: 1
+          description: الالتحاق الذي يُحوَّل منه.
+        program_id:
+          type: integer
+          minimum: 1
+          description: البرنامج الذي يُحوَّل إليه.
+        term_id:
+          type: integer
+          minimum: 1
+          description: فصل مقيَّد فيه الطالب من عام مفتوح، يبدأ منه البرنامج الجديد.
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          description: مرجع قرار التحويل.
+          maxLength: 80
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُنقل المال مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - enrollment_id
+      - program_id
+      - reason
+      - reference
+      - term_id
     UiThemeEnum:
       enum:
       - system

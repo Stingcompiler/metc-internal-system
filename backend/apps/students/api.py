@@ -235,7 +235,7 @@ def _enrollments(user: Any) -> Prefetch[Any]:
     )
 
 
-def _file(request: Request, student_id: int) -> dict[str, Any]:
+def student_file(request: Request, student_id: int) -> dict[str, Any]:
     """The whole file as the caller may see it: only enrollments inside their departments."""
     user = current_user(request)
     student = services.students_for(user).prefetch_related(_enrollments(user)).get(pk=student_id)
@@ -299,7 +299,7 @@ class StudentListCreateView(generics.ListAPIView[Student]):
         serializer = AdmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         student = services.admit_student(actor=current_user(request), **serializer.validated_data)
-        return Response(_file(request, student.pk), status=status.HTTP_201_CREATED)
+        return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
 
 
 class StudentDetailView(generics.RetrieveAPIView[Student]):
@@ -331,7 +331,7 @@ class StudentContactView(APIView):
         student = services.update_contact(
             actor=current_user(request), student_id=pk, **serializer.validated_data
         )
-        return Response(_file(request, student.pk))
+        return Response(student_file(request, student.pk))
 
 
 class StudentCorrectionView(APIView):
@@ -346,7 +346,7 @@ class StudentCorrectionView(APIView):
         student = services.correct_student(
             actor=current_user(request), student_id=pk, **serializer.validated_data
         )
-        return Response(_file(request, student.pk))
+        return Response(student_file(request, student.pk))
 
 
 class EnrollmentDocsView(APIView):
@@ -361,7 +361,7 @@ class EnrollmentDocsView(APIView):
         enrollment = services.set_docs_status(
             actor=current_user(request), enrollment_id=pk, **serializer.validated_data
         )
-        return Response(_file(request, enrollment.student_id))
+        return Response(student_file(request, enrollment.student_id))
 
 
 class ExamineeMarkSerializer(serializers.Serializer[Any]):
@@ -387,7 +387,7 @@ class EnrollmentExamineeView(APIView):
             actor=current_user(request), enrollment_id=pk, **serializer.validated_data
         )
         return Response(
-            _file(request, examinee.enrollment.student_id), status=status.HTTP_201_CREATED
+            student_file(request, examinee.enrollment.student_id), status=status.HTTP_201_CREATED
         )
 
 
@@ -403,4 +403,4 @@ class ExamineeEndView(APIView):
         examinee = services.end_external_examinee(
             actor=current_user(request), examinee_id=pk, **serializer.validated_data
         )
-        return Response(_file(request, examinee.enrollment.student_id))
+        return Response(student_file(request, examinee.enrollment.student_id))

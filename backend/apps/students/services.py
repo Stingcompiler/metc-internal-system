@@ -771,6 +771,7 @@ _STATUS_AFTER = {
     StatusDecision.Kind.GRADUATION: Enrollment.Admin.GRADUATED,
     StatusDecision.Kind.SUSPENSION: Enrollment.Admin.FINANCIALLY_SUSPENDED,
     StatusDecision.Kind.UNSUSPEND: Enrollment.Admin.ACTIVE,
+    StatusDecision.Kind.TRANSFER: Enrollment.Admin.TRANSFERRED,
 }
 
 
@@ -1319,3 +1320,93 @@ def end_examinees_at_close(*, actor: User, year: AcademicYear, reference: str) -
         ended_by=actor,
     )
     return ended
+
+
+# An internal transfer: the same student moves to another program.
+
+_REFERENCE_LENGTH = 80
+
+
+def open_transfer(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    program_id: int,
+    registration: TermRegistration,
+    reason: str,
+    reference: str,
+) -> tuple[Enrollment, StatusDecision]:
+    """End an enrollment as transferred, and enroll the student in another program.
+
+    The new enrollment keeps the student's cohort, study start and currency,
+    takes the new program's tariff for that cohort, and enters at the level the
+    student studies in the term. Called by the transfer command, inside its
+    transaction, with the year and the old enrollment locked; the command
+    registers the new enrollment in the term and moves the money.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    try:
+        program = _programs_within(scope).select_related("department").get(pk=program_id)
+    except Program.DoesNotExist:
+        raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود أو خارج أقسامك.") from None
+    if program.pk == enrollment.program_id:
+        raise InvalidInput("SAME_PROGRAM", "الطالب في هذا البرنامج نفسه.")
+    if not program.is_active or not program.department.is_active:
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط.")
+    if registration.semester_no > program.last_semester_no:
+        raise InvalidState(
+            "SEMESTER_OUT_OF_RANGE",
+            f"الطالب في الفصل الدراسي {registration.semester_no}، "
+            f"وفصول «{program.name}» حتى {program.last_semester_no}.",
+            last_semester_no=program.last_semester_no,
+        )
+    tariff = ProgramTariff.objects.filter(
+        program=program, cohort_year_id=enrollment.admission_year_id, currency=enrollment.currency
+    ).first()
+    if tariff is None:
+        raise InvalidState(
+            "TARIFF_NOT_SET",
+            f"لم تُحدَّد تعرفة «{program.name}» لدفعة {enrollment.admission_year.name} "
+            f"بعملة الطالب ({enrollment.currency_id}). يحددها كبير المسجلين أولاً.",
+            program_id=program.pk,
+            cohort_year_id=enrollment.admission_year_id,
+        )
+    held = Enrollment.objects.filter(
+        student_id=enrollment.student_id,
+        program=program,
+        admission_year_id=enrollment.admission_year_id,
+    ).first()
+    if held is not None:
+        raise Conflict(
+            "ENROLLMENT_EXISTS",
+            f"للطالب التحاق في «{program.name}» لدفعته من قبل.",
+            enrollment_id=held.pk,
+        )
+
+    decision = decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.TRANSFER,
+        reason=reason,
+        reference=reference,
+        term=registration.term,
+    )
+    old_program = enrollment.program.name
+    moved = Enrollment.objects.create(
+        student_id=enrollment.student_id,
+        program=program,
+        admission_year_id=enrollment.admission_year_id,
+        study_start_year_id=enrollment.study_start_year_id,
+        admission_path=Enrollment.Path.TRANSFER,
+        prior_qualification=f"تحويل داخلي من «{old_program}»"[:150],
+        entry_level_no=registration.level_no,
+        entry_decision_reference=reference,
+        currency_id=enrollment.currency_id,
+        tuition_annual_base=tariff.annual_amount,
+        tuition_annual_net=tariff.annual_amount,
+        docs_status=enrollment.docs_status,
+        docs_note=enrollment.docs_note,
+        transferred_from=enrollment,
+        created_by=actor,
+    )
+    return moved, decision

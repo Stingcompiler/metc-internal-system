@@ -11,6 +11,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.fees.api import StatementTermSerializer
 from apps.identity.api import current_user
@@ -18,6 +19,7 @@ from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.payments import services
 from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.permits.api import PermitStudentSerializer
+from apps.students.api import StudentSerializer, student_file
 
 ERRORS = {
     400: ErrorSerializer,
@@ -177,3 +179,30 @@ class ReceiptDetailView(generics.RetrieveAPIView[Receipt]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class TransferSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(min_value=1, help_text="الالتحاق الذي يُحوَّل منه.")
+    program_id = serializers.IntegerField(min_value=1, help_text="البرنامج الذي يُحوَّل إليه.")
+    term_id = serializers.IntegerField(
+        min_value=1, help_text="فصل مقيَّد فيه الطالب من عام مفتوح، يبدأ منه البرنامج الجديد."
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=80, help_text="مرجع قرار التحويل.")
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين.",
+    )
+
+
+class TransferView(APIView):
+    @extend_schema(
+        operation_id="payments_transfer",
+        request=TransferSerializer,
+        responses={201: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = TransferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        moved = services.transfer_program(actor=current_user(request), **serializer.validated_data)
+        return Response(student_file(request, moved.student_id), status=status.HTTP_201_CREATED)

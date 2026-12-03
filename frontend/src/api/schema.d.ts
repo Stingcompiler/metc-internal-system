@@ -699,6 +699,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/transfers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["payments_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/permits/": {
         parameters: {
             query?: never;
@@ -1250,9 +1266,10 @@ export interface components {
          *     * `withdrawn` - منسحب
          *     * `graduated` - متخرج
          *     * `financially_suspended` - موقوف مالياً
+         *     * `transferred` - محوَّل
          * @enum {string}
          */
-        AdminStatusEnum: "active" | "frozen" | "withdrawn" | "graduated" | "financially_suspended";
+        AdminStatusEnum: "active" | "frozen" | "withdrawn" | "graduated" | "financially_suspended" | "transferred";
         /**
          * @description * `regular` - قبول جديد
          *     * `transfer` - تحويل
@@ -1663,9 +1680,10 @@ export interface components {
          *     * `graduation` - تخرج
          *     * `suspension` - إيقاف مالي
          *     * `unsuspend` - رفع الإيقاف المالي
+         *     * `transfer` - تحويل داخلي
          * @enum {string}
          */
-        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation" | "suspension" | "unsuspend";
+        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation" | "suspension" | "unsuspend" | "transfer";
         DecisionPermit: {
             readonly id: number;
             /**
@@ -2940,6 +2958,19 @@ export interface components {
              * @description ما يطلبه العام من الطالب.
              */
             readonly year_net: string;
+        };
+        Transfer: {
+            /** @description الالتحاق الذي يُحوَّل منه. */
+            enrollment_id: number;
+            /** @description البرنامج الذي يُحوَّل إليه. */
+            program_id: number;
+            /** @description فصل مقيَّد فيه الطالب من عام مفتوح، يبدأ منه البرنامج الجديد. */
+            term_id: number;
+            reason: string;
+            /** @description مرجع قرار التحويل. */
+            reference: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين. */
+            attempt_key: string;
         };
         /**
          * @description * `system` - حسب الجهاز
@@ -5550,6 +5581,69 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    payments_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Transfer"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

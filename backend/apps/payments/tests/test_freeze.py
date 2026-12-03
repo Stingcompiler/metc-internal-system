@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
@@ -462,7 +462,8 @@ def test_a_frozen_student_is_unfrozen_on_a_reference_and_active_again(
 def test_the_permit_table_ties_a_freeze_permit_to_a_request(
     registrar: User, registered: Enrollment, ahead: Term
 ) -> None:
-    permit = the_permit(freeze(registrar, registered, ahead))
+    decision = freeze(registrar, registered, ahead)
+    permit = the_permit(decision)
 
     with pytest.raises(IntegrityError), transaction.atomic():
         Permit.objects.create(
@@ -480,10 +481,19 @@ def test_the_permit_table_ties_a_freeze_permit_to_a_request(
             created_by=registrar,
         )
     assert PermitLine.objects.filter(permit=permit).count() == 2
-    # Relief on a registration share is refused, a freeze's or not.
+    # Relief on a registration share is refused for a freeze: it is for a transfer alone.
     share = Charge.objects.get(enrollment=registered, term=ahead, fee_type=FeeType.REGISTRATION)
-    with pytest.raises(IntegrityError), transaction.atomic():
+
+    def lifted() -> None:
+        ChargeRelief.objects.create(
+            charge=share, amount=50, reason="freeze", decision=decision, decided_by=registrar
+        )
         Charge.objects.filter(pk=share.pk).update(relief=50, net=0)
+        with connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        lifted()
 
 
 # Over HTTP.

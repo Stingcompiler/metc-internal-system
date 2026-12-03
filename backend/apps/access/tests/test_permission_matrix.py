@@ -196,6 +196,23 @@ class World:
         )
         return enrollment, charge
 
+    def transferable(self) -> tuple[Enrollment, Program]:
+        """An enrollment registered in the first term, and another priced program to move it to."""
+        enrollment, _ = self.owing()
+        target, _ = Program.objects.get_or_create(
+            department=self.it,
+            name="نظم المعلومات",
+            degree_level=Program.Degree.BACHELOR,
+            defaults={"last_semester_no": 8},
+        )
+        ProgramTariff.objects.get_or_create(
+            program=target,
+            cohort_year=self.year(),
+            currency_id=enrollment.currency_id,
+            defaults={"annual_amount": "400.00", "set_by": self.preparer},
+        )
+        return enrollment, target
+
     def permit(self, department: Department | None = None) -> Permit:
         """An issued permit for what that enrollment owes."""
         enrollment, charge = self.owing(department)
@@ -759,6 +776,18 @@ CALLS: dict[tuple[str, str], Call] = {
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
     ("receipts", "POST"): _collect,
+    ("transfers", "POST"): lambda w, a, c, _: c.post(
+        _url("transfers"),
+        {
+            "enrollment_id": w.transferable()[0].pk,
+            "program_id": w.transferable()[1].pk,
+            "term_id": w.first_term().pk,
+            "reason": "للاختبار",
+            "reference": "مرجع للاختبار",
+            "attempt_key": "matrix-attempt-key-0030",
+        },
+        format="json",
+    ),
     ("cash-sessions", "GET"): lambda w, a, c, _: c.get(_url("cash-sessions")),
     ("cash-session", "GET"): lambda w, a, c, _: c.get(_url("cash-session", pk=w.session().pk)),
     ("cash-sessions", "POST"): lambda w, a, c, _: c.post(
