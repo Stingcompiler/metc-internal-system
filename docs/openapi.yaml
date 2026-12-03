@@ -2176,6 +2176,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/registrations/{id}/suspend/:
+    post:
+      operationId: registrations_suspend
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendAfterMove'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/transfers/:
     post:
       operationId: payments_transfer
@@ -4032,12 +4088,14 @@ components:
       - approved
       - repeat
       - suspended_academic
+      - cancelled
       type: string
       description: |-
         * `pending_review` - بانتظار المراجعة الأكاديمية
         * `approved` - معتمد
         * `repeat` - معيد
         * `suspended_academic` - معلَّق أكاديمياً
+        * `cancelled` - أُلغي بالتعليق الأكاديمي
     Account:
       type: object
       properties:
@@ -5103,6 +5161,7 @@ components:
       - suspension
       - unsuspend
       - transfer
+      - academic_suspension
       type: string
       description: |-
         * `freeze` - تجميد
@@ -5113,6 +5172,7 @@ components:
         * `suspension` - إيقاف مالي
         * `unsuspend` - رفع الإيقاف المالي
         * `transfer` - تحويل داخلي
+        * `academic_suspension` - تعليق أكاديمي
     DecisionPermit:
       type: object
       properties:
@@ -6974,6 +7034,7 @@ components:
 
             * `approved` - اعتماد الترحيل
             * `repeat` - إعادة المستوى
+            * `suspended` - تعليق أكاديمي
         reason:
           type: string
           maxLength: 300
@@ -6989,10 +7050,12 @@ components:
       enum:
       - approved
       - repeat
+      - suspended
       type: string
       description: |-
         * `approved` - اعتماد الترحيل
         * `repeat` - إعادة المستوى
+        * `suspended` - تعليق أكاديمي
     RegistrationFee:
       type: object
       properties:
@@ -7606,6 +7669,25 @@ components:
       - name_ar
       - name_en
       - system_no
+    SuspendAfterMove:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          description: مرجع الكشف الذي صدر به التعليق الأكاديمي.
+          maxLength: 200
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُنقل المال مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - reason
+      - reference
     Tariff:
       type: object
       properties:

@@ -50,6 +50,7 @@ from apps.students.models import (
     Enrollment,
     ExternalExaminee,
     PriorCertificateType,
+    PromotionDecision,
     StatusDecision,
     TermRegistration,
 )
@@ -334,6 +335,23 @@ class World:
                 "semester_no": 3,
                 "academic_decision": TermRegistration.Academic.PENDING_REVIEW,
                 "created_by": self.preparer,
+            },
+        )
+        return registration
+
+    def moved_on(self) -> TermRegistration:
+        """The promoted registration, opened by a move between years, for a suspension."""
+        registration = self.promoted()
+        source = TermRegistration.objects.get(
+            enrollment=registration.enrollment,
+            term=self.year().terms.get(half=Term.Half.SECOND),
+        )
+        PromotionDecision.objects.get_or_create(
+            target=registration,
+            defaults={
+                "source": source,
+                "method": PromotionDecision.Method.BETWEEN_YEARS,
+                "decided_by": self.preparer,
             },
         )
         return registration
@@ -866,6 +884,15 @@ CALLS: dict[tuple[str, str], Call] = {
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
     ("receipts", "POST"): _collect,
+    ("registration-suspend", "POST"): lambda w, a, c, _: c.post(
+        _url("registration-suspend", pk=w.moved_on().pk),
+        {
+            "reason": "للاختبار",
+            "reference": "كشف للاختبار",
+            "attempt_key": "matrix-attempt-key-0031",
+        },
+        format="json",
+    ),
     ("transfers", "POST"): lambda w, a, c, _: c.post(
         _url("transfers"),
         {

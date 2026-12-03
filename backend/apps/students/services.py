@@ -644,9 +644,13 @@ def open_registration(
             registration_id=twin.pk,
             semester_no=twin.semester_no,
         )
-    if registered:
+    # A cancelled registration was never studied: the student comes back to its semester.
+    studied = [
+        row for row in registered if row.academic_decision != TermRegistration.Academic.CANCELLED
+    ]
+    if studied:
         # The latest by when it was studied: a repeater studies a semester again.
-        latest = max(registered, key=lambda row: (row.term.year.start_year, row.term.half))
+        latest = max(studied, key=lambda row: (row.term.year.start_year, row.term.half))
         follows = (year.start_year, term.half) > (latest.term.year.start_year, latest.term.half)
         if kind == TermRegistration.Kind.REPEAT:
             again = latest.level_no * 2 - 1
@@ -782,6 +786,11 @@ def correct_registration(
         TermRegistration.objects.filter(enrollment=enrollment).select_related("term__year")
     )
     registration = next(row for row in registered if row.pk == registration_id)
+    if registration.academic_decision == TermRegistration.Academic.CANCELLED:
+        raise InvalidState(
+            "REGISTRATION_CANCELLED",
+            "أُلغي هذا القيد بالتعليق الأكاديمي، فلا يُصحَّح.",
+        )
     later = [row for row in registered if _place(row) > _place(registration)]
     if later:
         raise InvalidState(
@@ -902,6 +911,91 @@ def suspend_academically(*, registration: TermRegistration) -> None:
     Enrollment.objects.select_for_update(of=("self",)).get(pk=registration.enrollment_id)
     TermRegistration.objects.filter(pk=registration.pk).update(
         academic_decision=TermRegistration.Academic.SUSPENDED
+    )
+
+
+def decide_suspension_after_move(
+    *, actor: User, enrollment: Enrollment, registration_id: int, reason: str, reference: str
+) -> tuple[TermRegistration, StatusDecision]:
+    """Check that a registration may be taken back by an academic suspension, and decide it.
+
+    The registration is the student's latest, and a move between years opened
+    it: the review that came after it suspends the student. The decision is
+    approved at once and leaves the administrative status as it is. Called by
+    the suspension command, inside its transaction, with the year and the
+    enrollment locked; the command then moves the money and calls
+    `cancel_registration`.
+    """
+    registered = list(
+        TermRegistration.objects.filter(enrollment=enrollment).select_related(
+            "term__year", "promoted_from"
+        )
+    )
+    registration = next(row for row in registered if row.pk == registration_id)
+    if registration.academic_decision == TermRegistration.Academic.CANCELLED:
+        raise Conflict("REGISTRATION_CANCELLED", "أُلغي هذا القيد بالتعليق الأكاديمي من قبل.")
+    later = [row for row in registered if _place(row) > _place(registration)]
+    if later:
+        raise InvalidState(
+            "REGISTRATION_NOT_LATEST",
+            "للطالب قيد بعد هذا القيد، فلا يُلغى بالتعليق إلا الأحدث.",
+            latest_registration_id=max(later, key=_place).pk,
+        )
+    origin = getattr(registration, "promoted_from", None)
+    if origin is None or origin.method != PromotionDecision.Method.BETWEEN_YEARS:
+        raise InvalidState(
+            "NOT_A_MOVE_BETWEEN_YEARS",
+            "لم يفتح هذا القيدَ ترحيلٌ بين عامين. "
+            "التعليق بعد الترحيل يُلغي قيداً فتحه الترحيل المباشر.",
+        )
+    decision = decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.ACADEMIC_SUSPENSION,
+        reason=reason,
+        reference=reference,
+        term=registration.term,
+    )
+    return registration, decision
+
+
+def cancel_registration(
+    *, actor: User, registration: TermRegistration, reason: str, reference: str
+) -> RegistrationCorrection:
+    """Mark a registration a suspension took back, and the one it was moved on from.
+
+    The one before carries the suspension, as the review-first move writes it.
+    The registration stays, cancelled and regular, and what it was is kept in a
+    correction row. Called by the suspension command once the term is paid
+    nothing, with the enrollment locked.
+    """
+    origin = PromotionDecision.objects.get(target=registration)
+    TermRegistration.objects.filter(pk=origin.source_id).update(
+        academic_decision=TermRegistration.Academic.SUSPENDED
+    )
+    was = (
+        registration.level_no,
+        registration.semester_no,
+        registration.kind,
+        registration.academic_decision,
+    )
+    registration.kind = TermRegistration.Kind.REGULAR
+    registration.academic_decision = TermRegistration.Academic.CANCELLED
+    registration.save(update_fields=["kind", "academic_decision"])
+    return RegistrationCorrection.objects.create(
+        registration=registration,
+        outcome=RegistrationCorrection.Outcome.SUSPENDED,
+        from_level_no=was[0],
+        from_semester_no=was[1],
+        from_kind=was[2],
+        from_academic_decision=was[3],
+        to_level_no=registration.level_no,
+        to_semester_no=registration.semester_no,
+        to_kind=registration.kind,
+        to_academic_decision=registration.academic_decision,
+        reason=reason,
+        reference=reference,
+        corrected_by=actor,
     )
 
 
@@ -1048,7 +1142,11 @@ def cancel_decision(*, actor: User, decision: StatusDecision, reason: str) -> No
 
 
 def _apply(decision: StatusDecision, enrollment: Enrollment) -> None:
-    enrollment.admin_status = _STATUS_AFTER[StatusDecision.Kind(decision.kind)]
+    after = _STATUS_AFTER.get(StatusDecision.Kind(decision.kind))
+    # An academic suspension marks the registrations and leaves the status as it is.
+    if after is None:
+        return
+    enrollment.admin_status = after
     enrollment.save(update_fields=["admin_status"])
 
 
@@ -1190,7 +1288,8 @@ def graduate(*, actor: User, enrollment_id: int, reason: str, reference: str) ->
         )
     last_semester = enrollment.program.last_semester_no
     latest = (
-        TermRegistration.objects.filter(enrollment=enrollment)
+        TermRegistration.objects.studied()
+        .filter(enrollment=enrollment)
         .select_related("term__year")
         .order_by("-term__year__start_year", "-term__half")
         .first()

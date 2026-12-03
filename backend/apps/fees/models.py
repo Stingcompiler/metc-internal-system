@@ -145,6 +145,7 @@ class ChargeRelief(models.Model):
         FREEZE = "freeze", "تجميد: لا يُطالب بها"
         REQUEST_CANCELLED = "request_cancelled", "أُلغي الطلب قبل السداد"
         TRANSFER = "transfer", "تحويل داخلي: يُستحق في البرنامج الجديد"
+        ACADEMIC_SUSPENSION = "academic_suspension", "تعليق أكاديمي: أُلغي قيد العام"
 
     charge = models.OneToOneField(
         Charge, verbose_name="البند", on_delete=models.PROTECT, related_name="relief_record"

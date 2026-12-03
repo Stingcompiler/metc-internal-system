@@ -221,6 +221,11 @@ api_v1 = [
     path("payments/receipts/<int:pk>/", payments_api.ReceiptDetailView.as_view(), name="receipt"),
     path("payments/transfers/", payments_api.TransferView.as_view(), name="transfers"),
     path(
+        "payments/registrations/<int:pk>/suspend/",
+        payments_api.SuspendAfterMoveView.as_view(),
+        name="registration-suspend",
+    ),
+    path(
         "fees/charges/<int:pk>/discount/",
         fees_api.ChargeDiscountView.as_view(),
         name="charge-discount",

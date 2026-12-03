@@ -699,6 +699,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/registrations/{id}/suspend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registrations_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/transfers/": {
         parameters: {
             query?: never;
@@ -1268,9 +1284,10 @@ export interface components {
          *     * `approved` - معتمد
          *     * `repeat` - معيد
          *     * `suspended_academic` - معلَّق أكاديمياً
+         *     * `cancelled` - أُلغي بالتعليق الأكاديمي
          * @enum {string}
          */
-        AcademicDecisionEnum: "pending_review" | "approved" | "repeat" | "suspended_academic";
+        AcademicDecisionEnum: "pending_review" | "approved" | "repeat" | "suspended_academic" | "cancelled";
         Account: {
             readonly id: number;
             /**
@@ -1725,9 +1742,10 @@ export interface components {
          *     * `suspension` - إيقاف مالي
          *     * `unsuspend` - رفع الإيقاف المالي
          *     * `transfer` - تحويل داخلي
+         *     * `academic_suspension` - تعليق أكاديمي
          * @enum {string}
          */
-        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation" | "suspension" | "unsuspend" | "transfer";
+        DecisionKindEnum: "freeze" | "unfreeze" | "withdrawal" | "return" | "graduation" | "suspension" | "unsuspend" | "transfer" | "academic_suspension";
         DecisionPermit: {
             readonly id: number;
             /**
@@ -2657,6 +2675,7 @@ export interface components {
              *
              *     * `approved` - اعتماد الترحيل
              *     * `repeat` - إعادة المستوى
+             *     * `suspended` - تعليق أكاديمي
              */
             outcome: components["schemas"]["RegistrationCorrectOutcomeEnum"];
             reason: string;
@@ -2666,9 +2685,10 @@ export interface components {
         /**
          * @description * `approved` - اعتماد الترحيل
          *     * `repeat` - إعادة المستوى
+         *     * `suspended` - تعليق أكاديمي
          * @enum {string}
          */
-        RegistrationCorrectOutcomeEnum: "approved" | "repeat";
+        RegistrationCorrectOutcomeEnum: "approved" | "repeat" | "suspended";
         RegistrationFee: {
             /** @description قيمة بالجنيه وقيمة بالدولار. */
             amounts: components["schemas"]["Amount"][];
@@ -2953,6 +2973,13 @@ export interface components {
             /** الاسم بالإنجليزية */
             name_en: string;
             readonly enrollments: components["schemas"]["EnrollmentBrief"][];
+        };
+        SuspendAfterMove: {
+            reason: string;
+            /** @description مرجع الكشف الذي صدر به التعليق الأكاديمي. */
+            reference: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين. */
+            attempt_key: string;
         };
         Tariff: {
             readonly id: number;
@@ -5653,6 +5680,71 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    registrations_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendAfterMove"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -277,11 +277,22 @@ class Enrollment(models.Model):
         return f"{self.student} · {self.program}"
 
 
+class RegistrationQuerySet(models.QuerySet["TermRegistration"]):
+    def studied(self) -> "RegistrationQuerySet":
+        """The registrations of terms studied: a cancelled one stays on record, not studied."""
+        return self.exclude(academic_decision=TermRegistration.Academic.CANCELLED)
+
+
 class TermRegistration(models.Model):
     """A student studying one term: which semester of the program, and how it stands.
 
     Three things are kept apart here and never folded into one field: the kind
     of registration, the academic decision, and how far the term is paid.
+
+    A registration that a move between years opened, and an academic suspension
+    then took back, is cancelled: it stays, since the move that opened it is
+    never removed, and it is no term studied. What counts as studied reads
+    `TermRegistration.objects.studied()`.
     """
 
     class Kind(models.TextChoices):
@@ -294,6 +305,7 @@ class TermRegistration(models.Model):
         APPROVED = "approved", "معتمد"
         REPEAT = "repeat", "معيد"
         SUSPENDED = "suspended_academic", "معلَّق أكاديمياً"
+        CANCELLED = "cancelled", "أُلغي بالتعليق الأكاديمي"
 
     class Payment(models.TextChoices):
         UNREGISTERED = "unregistered", "غير مسجل"
@@ -329,6 +341,8 @@ class TermRegistration(models.Model):
     )
     created_at = models.DateTimeField("وقت القيد", default=timezone.now)
 
+    objects: ClassVar[RegistrationQuerySet] = RegistrationQuerySet.as_manager()  # type: ignore[assignment]
+
     class Meta:
         verbose_name = "قيد فصلي"
         verbose_name_plural = "القيود الفصلية"
@@ -351,6 +365,11 @@ class TermRegistration(models.Model):
                 condition=Q(kind="repeat", academic_decision="repeat")
                 | (~Q(kind="repeat") & ~Q(academic_decision="repeat")),
                 name="students_registration_repeat_is_a_repeater",
+            ),
+            # A cancelled registration is paid nothing: what it was paid became credit.
+            models.CheckConstraint(
+                condition=~Q(academic_decision="cancelled") | Q(payment_status="unregistered"),
+                name="students_registration_cancelled_is_unpaid",
             ),
         ]
 
@@ -417,6 +436,7 @@ class RegistrationCorrection(models.Model):
     class Outcome(models.TextChoices):
         APPROVED = "approved", "اعتماد الترحيل"
         REPEAT = "repeat", "إعادة المستوى"
+        SUSPENDED = "suspended", "تعليق أكاديمي"
 
     registration = models.ForeignKey(
         TermRegistration,
@@ -490,6 +510,7 @@ class StatusDecision(models.Model):
         SUSPENSION = "suspension", "إيقاف مالي"
         UNSUSPEND = "unsuspend", "رفع الإيقاف المالي"
         TRANSFER = "transfer", "تحويل داخلي"
+        ACADEMIC_SUSPENSION = "academic_suspension", "تعليق أكاديمي"
 
     class Cause(models.TextChoices):
         NONE = "", "—"
@@ -513,7 +534,7 @@ class StatusDecision(models.Model):
         on_delete=models.PROTECT,
         related_name="status_decisions",
     )
-    kind = models.CharField("نوع القرار", max_length=12, choices=Kind.choices)
+    kind = models.CharField("نوع القرار", max_length=20, choices=Kind.choices)
     cause = models.CharField(
         "سبب الانسحاب", max_length=10, choices=Cause.choices, blank=True, default=Cause.NONE
     )
@@ -601,6 +622,14 @@ class StatusDecision(models.Model):
                 condition=~Q(kind="transfer")
                 | (~Q(reference="") & Q(term__isnull=False, state="approved")),
                 name="students_decision_transfer_on_reference",
+            ),
+            # An academic suspension that takes back a move between years is
+            # decided on the review's reference, in the term it takes back, and
+            # approved at once (migration 0016).
+            models.CheckConstraint(
+                condition=~Q(kind="academic_suspension")
+                | (~Q(reference="") & Q(term__isnull=False, state="approved")),
+                name="students_decision_academic_suspension_on_reference",
             ),
             # Only what is paid for waits for payment.
             models.CheckConstraint(
