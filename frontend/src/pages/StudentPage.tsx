@@ -233,9 +233,17 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted, saved, registered, requested, decided, marked, transferred } = useArrival<
-    "admitted" | "saved" | "registered" | "requested" | "decided" | "marked" | "transferred"
-  >();
+  const { admitted, saved, registered, requested, decided, marked, transferred, spent } =
+    useArrival<
+      | "admitted"
+      | "saved"
+      | "registered"
+      | "requested"
+      | "decided"
+      | "marked"
+      | "transferred"
+      | "spent"
+    >();
   const { can } = usePermissions();
   const writes = can("students.write");
   const file = useStudent(id);
@@ -272,6 +280,7 @@ export function StudentPage() {
       {decided && <Alert tone="success">{t("decisions.decided")}</Alert>}
       {marked && <Alert tone="success">{t("examineeMark.done")}</Alert>}
       {transferred && <Alert tone="success">{t("transfer.done")}</Alert>}
+      {spent && <Alert tone="success">{t("examPermit.spent")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>

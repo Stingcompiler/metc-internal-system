@@ -341,6 +341,82 @@ describe("issuing an exam permit", () => {
 
     expect(shown(t("examPermit.fee"))).toHaveTextContent("٣٠٬٠٠٠ ج.س");
     expect(shown(t("examPermit.credit"))).toHaveTextContent("١٠٬٠٠٠ ج.س");
+    // Credit short of the fee leaves the permit for the rest.
+    expect(screen.queryByText(t("examPermit.covers"))).toBeNull();
+    expect(screen.getByLabelText(t("issue.expiresOn"))).toBeVisible();
+    expect(screen.getByRole("button", { name: t("issue.submit") })).toBeVisible();
+  });
+
+  describe("when the credit covers the whole fee", () => {
+    const spending = (server: FakeServer) => server.callsTo("POST", "/permits/credit/");
+    const covering = { ...(STATEMENT as object), credit: "30000.00" };
+
+    it("pays it from the credit with no permit, retrying with the same key", async () => {
+      const server = desk({ statement: covering });
+      let answered = 0;
+      server.on("POST", "/permits/credit/", () =>
+        answered++ === 0 ? apiError(503, "UNAVAILABLE", "الخادم مشغول") : json(STATEMENT, 201),
+      );
+      const user = userEvent.setup();
+      renderApp(route);
+
+      await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
+      expect(screen.getByText(t("examPermit.covers"))).toBeVisible();
+      expect(screen.queryByLabelText(t("issue.expiresOn"))).toBeNull();
+      expect(screen.queryByRole("button", { name: t("issue.submit") })).toBeNull();
+      await user.click(screen.getByRole("button", { name: t("examPermit.spend") }));
+      expect(await screen.findByText("الخادم مشغول")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: t("examPermit.spend") }));
+
+      expect(await screen.findByText(t("examPermit.spent"))).toBeVisible();
+      expect(screen.getByRole("heading", { level: 1, name: STUDENT.name_ar })).toBeVisible();
+      const [first, second] = spending(server);
+      expect(first?.body).toMatchObject({ enrollment_id: 9, term_id: 21 });
+      expect((second?.body as { attempt_key: string }).attempt_key).toBe(
+        (first?.body as { attempt_key: string }).attempt_key,
+      );
+      expect(issuing(server)).toEqual([]);
+    });
+
+    it("measures the credit against what is left of a raised charge", async () => {
+      const raised = {
+        ...NOTHING_OWED,
+        credit: "20000.00",
+        terms: [
+          {
+            term: { ...TERM_1, id: 21, year_id: 6, year_name: "2027-2028" },
+            registration: null,
+            charges: [charge(61, ["exam", "رسوم الامتحانات"], "25000.00", "5000.00", "20000.00")],
+            net: "25000.00",
+            paid: "5000.00",
+            remaining: "20000.00",
+          },
+        ],
+      };
+      desk({ statement: raised });
+      const user = userEvent.setup();
+      renderApp(route);
+
+      await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
+
+      expect(screen.getByText(t("examPermit.covers"))).toBeVisible();
+      expect(screen.getByRole("button", { name: t("examPermit.spend") })).toBeVisible();
+    });
+
+    it("shows the server's refusal and stays on the form", async () => {
+      const server = desk({ statement: covering });
+      server.on("POST", "/permits/credit/", () =>
+        apiError(409, "CREDIT_SHORT", "رصيد الطالب 20000.00 أقل من المتبقي 30000.00."),
+      );
+      const user = userEvent.setup();
+      renderApp(route);
+
+      await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
+      await user.click(screen.getByRole("button", { name: t("examPermit.spend") }));
+
+      expect(await screen.findByText(/أقل من المتبقي/)).toBeVisible();
+      expect(screen.getByRole("button", { name: t("examPermit.spend") })).toBeVisible();
+    });
   });
 
   it("sends the term with the same attempt key when sent again, and opens the permit", async () => {

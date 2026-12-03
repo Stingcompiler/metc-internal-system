@@ -18,10 +18,14 @@ function cents(amount: string): bigint {
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
 }
 
-/** Credit that covers all a term still owes pays it here, with no permit. */
+/** Credit that covers all of an amount still owed pays it with no permit. */
+export function creditCovers(credit: string, due: string): boolean {
+  const left = cents(due);
+  return left > 0n && cents(credit) >= left;
+}
+
 function coversTerm(statement: Statement, entry: TermStatement): boolean {
-  const left = cents(entry.remaining);
-  return left > 0n && cents(statement.credit) >= left;
+  return creditCovers(statement.credit, entry.remaining);
 }
 
 /** Pays a term from the student's credit, after the registrar confirms the amount. */
