@@ -42,7 +42,9 @@ export function WithdrawalFeeFacts({ year }: { year: Year }) {
 
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const { created, closed, feeSaved } = useArrival<"created" | "closed" | "feeSaved">();
+  const { created, closed, suspended, feeSaved } = useArrival<
+    "created" | "closed" | "suspended" | "feeSaved"
+  >();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
 
@@ -76,6 +78,7 @@ export function YearDetailPage() {
       </div>
       {created && <Alert tone="success">{t("year.created")}</Alert>}
       {closed && <Alert tone="success">{t("year.closedDone")}</Alert>}
+      {suspended && <Alert tone="warning">{t("year.closedSuspended")}</Alert>}
       {feeSaved && <Alert tone="success">{t("withdrawalFee.saved")}</Alert>}
       {!open && (
         <Alert tone="neutral">

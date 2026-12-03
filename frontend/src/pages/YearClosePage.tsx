@@ -63,7 +63,7 @@ function Seen({ found }: { found: YearClose }) {
             className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2"
           >
             <span>
-              <Link to={`/permits/${permit.id}`} className="text-link">
+              <Link to={`/permits/${permit.id}`} className="text-link underline">
                 {t("permit.title")} <Latin>{permit.number}</Latin>
               </Link>{" "}
               · {permit.student.name_ar} · <Latin>{permit.student.system_no}</Latin> ·{" "}
@@ -101,6 +101,22 @@ function Seen({ found }: { found: YearClose }) {
           </li>
         ))}
       </Listed>
+      <Listed
+        id="close-suspend"
+        title={t("close.toSuspend")}
+        note={t("close.toSuspendNote")}
+        count={found.to_suspend.length}
+      >
+        {found.to_suspend.map((row) => (
+          <li key={row.enrollment_id} className="border-t border-line pt-2">
+            <Link to={`/students/${row.student.id}`} className="text-link underline">
+              {row.student.name_ar}
+            </Link>{" "}
+            · <Latin>{row.student.system_no}</Latin> · {row.department} ·{" "}
+            <Money amount={row.year_net} currency={row.currency} />
+          </li>
+        ))}
+      </Listed>
     </>
   );
 }
@@ -117,9 +133,12 @@ export function YearClosePage() {
   const close = useMutation({
     mutationFn: () =>
       api<YearClose>(`/college/years/${id}/close/`, { method: "POST", body: { reference } }),
-    onSuccess: async () => {
+    onSuccess: async (done) => {
+      // The students it suspended changed too.
+      void queryClient.invalidateQueries({ queryKey: ["students"] });
       await queryClient.invalidateQueries({ queryKey: ["years"] });
-      await navigate(`/college/years/${id}`, { replace: true, state: { closed: true } });
+      const suspended = done.to_suspend.length > 0;
+      await navigate(`/college/years/${id}`, { replace: true, state: { closed: true, suspended } });
     },
     onError: async () => {
       // A permit issued since the page opened: show what stops the close now.
@@ -128,6 +147,7 @@ export function YearClosePage() {
   });
   const failure = close.error instanceof ApiError ? close.error : null;
   const blocked = (preview.data?.open_permits.length ?? 0) > 0;
+  const suspends = (preview.data?.to_suspend.length ?? 0) > 0;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -183,7 +203,9 @@ export function YearClosePage() {
         open={confirming}
         onOpenChange={setConfirming}
         title={t("close.submit")}
-        description={t("close.confirm")}
+        description={
+          suspends ? `${t("close.confirm")} ${t("close.confirmSuspend")}` : t("close.confirm")
+        }
         confirmLabel={t("close.submit")}
         danger
         busy={close.isPending}

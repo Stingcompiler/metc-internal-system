@@ -408,7 +408,7 @@ interface BackProblems {
   reference?: string;
 }
 
-/** Back from a freeze or a withdrawal: decided at once, on a reason and a reference. */
+/** Back from a freeze, a withdrawal or a financial suspension: decided at once, on a reason and a reference. */
 function BackForm({
   student,
   enrollment,
@@ -417,7 +417,7 @@ function BackForm({
 }: {
   student: Student;
   enrollment: Enrollment;
-  command: "unfreeze" | "return";
+  command: "unfreeze" | "return" | "unsuspend";
   submitLabel: string;
 }) {
   const request = useRequest(student, `/students/enrollments/${enrollment.id}/${command}/`);
@@ -568,6 +568,22 @@ export function GraduationPage() {
             <GraduationForm student={student} enrollment={enrollment} statement={statement} />
           )}
         </WithStatement>
+      )}
+    </DecisionFormPage>
+  );
+}
+
+export function UnsuspendPage() {
+  return (
+    <DecisionFormPage title={t("unsuspend.title")} intro={t("unsuspend.intro")}>
+      {(student, enrollment) => (
+        <BackForm
+          key={enrollment.id}
+          student={student}
+          enrollment={enrollment}
+          command="unsuspend"
+          submitLabel={t("unsuspend.submit")}
+        />
       )}
     </DecisionFormPage>
   );
