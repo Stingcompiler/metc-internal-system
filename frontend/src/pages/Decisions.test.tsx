@@ -91,6 +91,26 @@ describe("the status decisions in the file", () => {
     expect(within(area).queryByRole("link", { name: t("decisions.return") })).toBeNull();
   });
 
+  it("offers a suspended student the lift and a recorded withdrawal, nothing else", async () => {
+    desk({ student: withStatus("financially_suspended") });
+    renderApp("/students/3");
+
+    const area = await statusArea();
+    expect(await within(area).findByRole("link", { name: t("decisions.unsuspend") })).toHaveAttribute(
+      "href",
+      "/students/3/enrollments/9/unsuspend",
+    );
+    expect(within(area).getByRole("link", { name: t("decisions.withdraw") })).toBeVisible();
+    for (const key of [
+      "decisions.freeze",
+      "decisions.unfreeze",
+      "decisions.return",
+      "decisions.graduate",
+    ] as const) {
+      expect(within(area).queryByRole("link", { name: t(key) })).toBeNull();
+    }
+  });
+
   it("offers a withdrawn student the way back alone", async () => {
     desk({ student: withStatus("withdrawn"), decisions: [DEATH] });
     renderApp("/students/3");
@@ -105,6 +125,7 @@ describe("the status decisions in the file", () => {
       "decisions.freeze",
       "decisions.unfreeze",
       "decisions.graduate",
+      "decisions.unsuspend",
     ] as const) {
       expect(within(area).queryByRole("link", { name: t(key) })).toBeNull();
     }
@@ -343,6 +364,7 @@ describe("asking for a freeze", () => {
 describe.each([
   ["unfreeze", "unfreeze.submit", "frozen"],
   ["return", "return.submit", "withdrawn"],
+  ["unsuspend", "unsuspend.submit", "financially_suspended"],
 ] as const)("coming back by %s", (command, submit, from) => {
   it("is decided at once, on a reason and a reference both", async () => {
     const server = desk({ student: withStatus(from) });
@@ -497,7 +519,7 @@ describe("documenting a graduation", () => {
 });
 
 describe("who may ask", () => {
-  it.each(["withdrawal", "freeze", "unfreeze", "return", "graduate"])(
+  it.each(["withdrawal", "freeze", "unfreeze", "return", "graduate", "unsuspend"])(
     "sends a reader home from the %s form",
     async (form) => {
       desk({ permissions: FINANCE });

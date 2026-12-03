@@ -13,6 +13,7 @@ import {
   GraduationPage,
   ReturnPage,
   UnfreezePage,
+  UnsuspendPage,
   WithdrawalPage,
 } from "./pages/DecisionPages";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
@@ -157,6 +158,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/graduate"
             element={<GraduationPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/unsuspend"
+            element={<UnsuspendPage />}
           />
         </Route>
         <Route

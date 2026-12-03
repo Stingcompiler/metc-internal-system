@@ -70,6 +70,16 @@ const CLOSE = {
     },
   ],
   paid_ahead: [],
+  to_suspend: [],
+};
+
+/** Registered in both terms and paid nothing of the year: the close suspends them. */
+const TO_SUSPEND = {
+  enrollment_id: 7,
+  student: { id: 3, system_no: "IT-00003", university_no: "", name_ar: "طالب 3" },
+  department: "IT",
+  currency: "SDG",
+  year_net: "700000.00",
 };
 
 const OPEN_PERMIT = {
@@ -236,13 +246,46 @@ describe("closing the year", () => {
     await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس ٧");
     await user.click(screen.getByRole("button", { name: t("close.submit") }));
     const dialog = await screen.findByRole("dialog");
+    expect(dialog).not.toHaveTextContent(t("close.confirmSuspend"));
     await user.click(within(dialog).getByRole("button", { name: t("close.submit") }));
 
     expect(await screen.findByText(t("year.closedDone"))).toBeInTheDocument();
+    expect(screen.queryByText(t("year.closedSuspended"))).not.toBeInTheDocument();
     expect(server.callsTo("POST", "/college/years/5/close/")[0]?.body).toEqual({
       reference: "محضر المجلس ٧",
     });
     await waitFor(() => expect(screen.getByText(t("year.closed"))).toBeInTheDocument());
+  });
+
+  it("names who the close suspends, warns before, and says so after", async () => {
+    const user = userEvent.setup();
+    let closed = false;
+    const server = serverFor(CHIEF);
+    server.on("GET", "/college/years/", () => json([closed ? CLOSED : YEAR]));
+    server.on("GET", "/college/years/5/close/", () => json({ ...CLOSE, to_suspend: [TO_SUSPEND] }));
+    server.on("POST", "/college/years/5/close/", () => {
+      closed = true;
+      return json({ ...CLOSE, to_suspend: [TO_SUSPEND] });
+    });
+    renderApp("/college/years/5/close");
+
+    const listed = await screen.findByRole("list", { name: `${t("close.toSuspend")}: 1` });
+    expect(within(listed).getByRole("link", { name: "طالب 3" })).toHaveAttribute(
+      "href",
+      "/students/3",
+    );
+    expect(listed).toHaveTextContent("IT-00003");
+    expect(listed).toHaveTextContent("٧٠٠٬٠٠٠ ج.س");
+    expect(screen.getByText(t("close.toSuspendNote"))).toBeInTheDocument();
+    // They do not stop the close.
+    await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس ٧");
+    await user.click(screen.getByRole("button", { name: t("close.submit") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(t("close.confirmSuspend"));
+    await user.click(within(dialog).getByRole("button", { name: t("close.submit") }));
+
+    expect(await screen.findByText(t("year.closedSuspended"))).toBeInTheDocument();
+    expect(screen.getByText(t("year.closedDone"))).toBeInTheDocument();
   });
 
   it("shows a refusal in the dialog and what stops the close now", async () => {

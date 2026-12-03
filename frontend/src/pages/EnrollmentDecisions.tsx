@@ -181,6 +181,9 @@ export function DecisionActions({ forms, admin, pending }: DecisionActionsProps)
   if (admin === "frozen") {
     links.push({ to: `${forms}/unfreeze`, label: t("decisions.unfreeze") });
   }
+  if (admin === "financially_suspended") {
+    links.push({ to: `${forms}/unsuspend`, label: t("decisions.unsuspend") });
+  }
   if (admin === "withdrawn") {
     links.push({ to: `${forms}/return`, label: t("decisions.return") });
   }
