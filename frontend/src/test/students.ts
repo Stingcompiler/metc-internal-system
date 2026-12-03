@@ -54,6 +54,8 @@ export const ENROLLMENT = {
   admin_status: "active",
   admin_status_label: "نشط",
   examinee_years: [],
+  transferred_from: null,
+  transferred_to: null,
   created_at: "2026-09-02T08:00:00Z",
 };
 export const STUDENT = {
@@ -156,6 +158,7 @@ export const STATEMENT = {
   net: "700000.00",
   paid: "150000.00",
   remaining: "550000.00",
+  credit: "0.00",
 };
 /** The year after the cohort's, and a student sitting its exams from outside. */
 export const NEXT = { id: 6, start_year: 2027, name: "2027-2028", status: "open" };

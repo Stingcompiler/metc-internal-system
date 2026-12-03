@@ -59,14 +59,32 @@ function EnrollmentPermits({ enrollmentId }: { enrollmentId: number }) {
   );
 }
 
+/**
+ * The other end of a transfer: a link to its card when the reader sees it, and words
+ * when it sits in a department outside theirs.
+ */
+function TransferEnd({ id, enrollments }: { id: number; enrollments: Enrollment[] }) {
+  const other = enrollments.find((entry) => entry.id === id);
+  if (!other) {
+    return <span className="text-muted">{t("enrollment.elsewhere")}</span>;
+  }
+  return (
+    <a href={`#enrollment-${other.id}`} className="text-link">
+      {other.program.name}
+    </a>
+  );
+}
+
 interface EnrollmentCardProps {
   studentId: number;
   enrollment: Enrollment;
+  /** Every enrollment of the file the reader sees, to name the other end of a transfer. */
+  enrollments: Enrollment[];
   /** Whether this reader may change the file: the links to its forms follow from it. */
   writes: boolean;
 }
 
-function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) {
+function EnrollmentCard({ studentId, enrollment, enrollments, writes }: EnrollmentCardProps) {
   const statement = useStatement(enrollment.id);
   const decisions = useDecisions(enrollment.id);
   const waiting = decisions.data?.some((entry) => entry.state === "awaiting_payment") ?? false;
@@ -97,6 +115,16 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
           <Latin>{enrollment.admission_year.name}</Latin>
         </Fact>
         <Fact label={t("enrollment.path")}>{enrollment.admission_path_label}</Fact>
+        {enrollment.transferred_from && (
+          <Fact label={t("enrollment.transferredFrom")}>
+            <TransferEnd id={enrollment.transferred_from} enrollments={enrollments} />
+          </Fact>
+        )}
+        {enrollment.transferred_to && (
+          <Fact label={t("enrollment.transferredTo")}>
+            <TransferEnd id={enrollment.transferred_to} enrollments={enrollments} />
+          </Fact>
+        )}
         <Fact label={t("enrollment.entryLevel")}>{formatCount(enrollment.entry_level_no ?? 1)}</Fact>
         {enrollment.admission_path !== "regular" && (
           <>
@@ -188,8 +216,8 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted, saved, registered, requested, decided, marked } = useArrival<
-    "admitted" | "saved" | "registered" | "requested" | "decided" | "marked"
+  const { admitted, saved, registered, requested, decided, marked, transferred } = useArrival<
+    "admitted" | "saved" | "registered" | "requested" | "decided" | "marked" | "transferred"
   >();
   const { can } = usePermissions();
   const writes = can("students.write");
@@ -226,6 +254,7 @@ export function StudentPage() {
       {requested && <Alert tone="success">{t("decisions.requested")}</Alert>}
       {decided && <Alert tone="success">{t("decisions.decided")}</Alert>}
       {marked && <Alert tone="success">{t("examineeMark.done")}</Alert>}
+      {transferred && <Alert tone="success">{t("transfer.done")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>
@@ -289,6 +318,7 @@ export function StudentPage() {
           key={enrollment.id}
           studentId={student.id}
           enrollment={enrollment}
+          enrollments={student.enrollments}
           writes={writes}
         />
       ))}

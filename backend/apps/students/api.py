@@ -7,7 +7,7 @@ no rules: the role is checked in the command, the scope in the queryset.
 from typing import Any
 
 from django.db.models import Prefetch, QuerySet
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -82,6 +82,15 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     docs_status_label = serializers.CharField(source="get_docs_status_display", read_only=True)
     admin_status_label = serializers.CharField(source="get_admin_status_display", read_only=True)
     examinee_years = ExternalExamineeSerializer(many=True, read_only=True)
+    transferred_from = serializers.IntegerField(
+        source="transferred_from_id",
+        read_only=True,
+        allow_null=True,
+        help_text="الالتحاق الذي حُوِّل منه هذا الالتحاق، إن كان تحويلاً داخلياً.",
+    )
+    transferred_to = serializers.SerializerMethodField(
+        help_text="الالتحاق الذي حُوِّل إليه هذا الالتحاق، إن كان «محوَّلاً»."
+    )
 
     class Meta:
         model = Enrollment
@@ -105,8 +114,15 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "admin_status",
             "admin_status_label",
             "examinee_years",
+            "transferred_from",
+            "transferred_to",
             "created_at",
         )
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_transferred_to(self, enrollment: Enrollment) -> int | None:
+        moved = getattr(enrollment, "transferred_to", None)
+        return moved.pk if moved is not None else None
 
 
 class EnrollmentBriefSerializer(serializers.ModelSerializer[Enrollment]):
@@ -224,7 +240,10 @@ def _enrollments(user: Any) -> Prefetch[Any]:
     """The enrollments a file shows its reader: only those inside their departments."""
     return Prefetch(
         "enrollments",
-        queryset=services.enrollments_for(user).prefetch_related(
+        # Each enrollment names where it was transferred to: joined, not fetched one by one.
+        queryset=services.enrollments_for(user)
+        .select_related("transferred_to")
+        .prefetch_related(
             Prefetch(
                 "examinee_years",
                 queryset=ExternalExaminee.objects.select_related(

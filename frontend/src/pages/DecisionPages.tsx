@@ -1,11 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import { isGeneral } from "../api/college";
+import type { Program, Tariff } from "../api/college";
 import type { StatusDecision, WithdrawalCause } from "../api/decisions";
+import { pagePath } from "../api/paging";
+import type { Listing } from "../api/paging";
 import { useAttemptKey } from "../api/permits";
 import { useStatement } from "../api/students";
 import type { Enrollment, Statement, Student } from "../api/students";
@@ -566,6 +569,176 @@ export function GraduationPage() {
         <WithStatement key={enrollment.id} enrollment={enrollment}>
           {(statement) => (
             <GraduationForm student={student} enrollment={enrollment} statement={statement} />
+          )}
+        </WithStatement>
+      )}
+    </DecisionFormPage>
+  );
+}
+
+interface TransferProblems {
+  program?: string;
+  term?: string;
+  reason?: string;
+  reference?: string;
+}
+
+/**
+ * Moves an active student to another program from a term they study, decided at once.
+ * The server answers with the file, which now holds the new enrollment.
+ */
+function TransferForm({
+  student,
+  enrollment,
+  statement,
+}: {
+  student: Student;
+  enrollment: Enrollment;
+  statement: Statement;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const attemptKey = useAttemptKey();
+  const terms = registeredTerms(statement);
+  const latest = terms.at(-1);
+  const [programId, setProgramId] = useState("");
+  const [termId, setTermId] = useState(latest ? String(latest.term.id) : "");
+  const [reason, setReason] = useState("");
+  const [reference, setReference] = useState("");
+  const [problems, setProblems] = useState<TransferProblems>({});
+
+  const programs = useQuery({
+    queryKey: ["programs", "in-scope"],
+    queryFn: () => api<Listing<Program>>(pagePath("/college/programs/")),
+  });
+  const tariffs = useQuery({
+    queryKey: ["programs", "tariffs", Number(programId)],
+    queryFn: () => api<Tariff[]>(`/college/programs/${programId}/tariffs/`),
+    enabled: programId !== "",
+  });
+  const transfer = useMutation({
+    mutationFn: (body: Body) =>
+      api<Student>("/payments/transfers/", { method: "POST", body }),
+    onSuccess: async () => {
+      // Both enrollments, their statements and the credit between them changed.
+      void queryClient.invalidateQueries({ queryKey: ["students"] });
+      void queryClient.invalidateQueries({ queryKey: ["permits", "list"] });
+      await navigate(`/students/${student.id}`, { replace: true, state: { transferred: true } });
+    },
+  });
+  const failure = transfer.error instanceof ApiError ? transfer.error : null;
+
+  if (!latest) {
+    return <Alert tone="warning">{t("transfer.noTerm")}</Alert>;
+  }
+  if (programs.isPending) {
+    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  }
+  if (programs.error) {
+    return <Alert tone="danger">{programs.error.message}</Alert>;
+  }
+  const choices = programs.data.results.filter(
+    (program) => program.is_active && program.id !== enrollment.program.id,
+  );
+  if (choices.length === 0) {
+    return <Alert tone="warning">{t("transfer.noProgram")}</Alert>;
+  }
+  // The new program's price for the student's cohort, in the currency fixed at admission.
+  const tariff = tariffs.data?.find(
+    (row) =>
+      row.cohort_year.id === enrollment.admission_year.id && row.currency === enrollment.currency,
+  );
+  const unpriced = programId !== "" && tariffs.data !== undefined && tariff === undefined;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const found: TransferProblems = {};
+    if (!programId) found.program = t("field.required");
+    else if (unpriced) found.program = t("transfer.noTariff");
+    if (!termId) found.term = t("field.required");
+    if (!reason.trim()) found.reason = t("field.required");
+    if (!reference.trim()) found.reference = t("field.required");
+    setProblems(found);
+    if (Object.keys(found).length === 0) {
+      transfer.mutate({
+        enrollment_id: enrollment.id,
+        program_id: Number(programId),
+        term_id: Number(termId),
+        reason,
+        reference,
+        attempt_key: attemptKey,
+      });
+    }
+  }
+
+  return (
+    <>
+      {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
+      <form onSubmit={submit} noValidate className={FORM}>
+        <p className="m-0 font-semibold">{enrollment.program.name}</p>
+        <SelectField
+          id="transfer-program"
+          label={t("transfer.program")}
+          value={programId}
+          onChange={(event) => setProgramId(event.target.value)}
+          error={problems.program || failure?.fieldErrors.program_id?.[0]}
+        >
+          <option value="">{t("transfer.chooseProgram")}</option>
+          {choices.map((program) => (
+            <option key={program.id} value={program.id}>
+              {program.name} · {program.department.name}
+            </option>
+          ))}
+        </SelectField>
+        {tariff && (
+          <Facts>
+            <Fact label={t("transfer.tariff")}>
+              <Money amount={tariff.annual_amount} currency={tariff.currency} />
+            </Fact>
+          </Facts>
+        )}
+        {unpriced && <Alert tone="warning">{t("transfer.noTariff")}</Alert>}
+        <SelectField
+          id="transfer-term"
+          label={t("transfer.term")}
+          hint={t("transfer.termHint")}
+          value={termId}
+          onChange={(event) => setTermId(event.target.value)}
+          error={problems.term || failure?.fieldErrors.term_id?.[0]}
+        >
+          {terms.map((entry) => (
+            <option key={entry.term.id} value={entry.term.id}>
+              {entry.term.half_label} {entry.term.year_name}
+            </option>
+          ))}
+        </SelectField>
+        <Grounds
+          prefix="transfer"
+          reason={reason}
+          reference={reference}
+          setReason={setReason}
+          setReference={setReference}
+          reasonError={problems.reason || failure?.fieldErrors.reason?.[0]}
+          referenceError={problems.reference || failure?.fieldErrors.reference?.[0]}
+          referenceHint={t("transfer.referenceHint")}
+          referenceOptional={false}
+        />
+        <Alert tone="warning">{t("transfer.money")}</Alert>
+        <Button type="submit" busy={transfer.isPending}>
+          {t("transfer.submit")}
+        </Button>
+      </form>
+    </>
+  );
+}
+
+export function TransferPage() {
+  return (
+    <DecisionFormPage title={t("transfer.title")} intro={t("transfer.intro")}>
+      {(student, enrollment) => (
+        <WithStatement key={enrollment.id} enrollment={enrollment}>
+          {(statement) => (
+            <TransferForm student={student} enrollment={enrollment} statement={statement} />
           )}
         </WithStatement>
       )}

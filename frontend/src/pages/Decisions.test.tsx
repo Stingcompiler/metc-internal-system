@@ -8,7 +8,17 @@ import { DEATH, FREEZE_CANCELLED, FREEZE_WAITING } from "../test/decisions";
 import { PERMIT } from "../test/permits";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
-import { ENROLLMENT, NOTHING_OWED, STATEMENT, STUDENT, TERM_2 } from "../test/students";
+import {
+  BA,
+  ENROLLMENT,
+  NOTHING_OWED,
+  PROGRAM,
+  RETIRED,
+  STATEMENT,
+  STUDENT,
+  TARIFFS,
+  TERM_2,
+} from "../test/students";
 
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read", "payments.collect"];
@@ -71,6 +81,10 @@ describe("the status decisions in the file", () => {
     expect(within(area).getByRole("link", { name: t("decisions.graduate") })).toHaveAttribute(
       "href",
       "/students/3/enrollments/9/graduate",
+    );
+    expect(within(area).getByRole("link", { name: t("decisions.transfer") })).toHaveAttribute(
+      "href",
+      "/students/3/enrollments/9/transfer",
     );
     expect(within(area).queryByRole("link", { name: t("decisions.unfreeze") })).toBeNull();
     expect(within(area).queryByRole("link", { name: t("decisions.return") })).toBeNull();
@@ -152,6 +166,7 @@ describe("the status decisions in the file", () => {
       "decisions.graduate",
       "decisions.unsuspend",
       "decisions.return",
+      "decisions.transfer",
     ] as const) {
       expect(within(area).queryByRole("link", { name: t(key) })).toBeNull();
     }
@@ -536,8 +551,178 @@ describe("documenting a graduation", () => {
   });
 });
 
+/** Another program, in another department of the chief registrar's scope. */
+const SYSTEMS = { ...PROGRAM, id: 10, department: BA, name: "نظم المعلومات" };
+const TRANSFERS = "/payments/transfers/";
+
+/** The file the transfer answers with: the old enrollment transferred, the new one beside it. */
+const MOVED = {
+  ...STUDENT,
+  enrollments: [
+    { ...ENROLLMENT, admin_status: "transferred", transferred_to: 15 },
+    {
+      ...ENROLLMENT,
+      id: 15,
+      program: SYSTEMS,
+      admission_path: "transfer",
+      admission_path_label: "تحويل",
+      prior_qualification: "تحويل داخلي من «علوم الحاسوب»",
+      entry_level_no: 2,
+      entry_decision_reference: "قرار تحويل ٧",
+      tuition_annual_base: "400000.00",
+      tuition_annual_net: "400000.00",
+      transferred_from: 9,
+    },
+  ],
+};
+
+function transferDesk({ statement = TWO_TERMS as unknown, tariffs = TARIFFS as unknown } = {}) {
+  const server = desk({ statement });
+  serveList(server, "/college/programs/", [PROGRAM, RETIRED, SYSTEMS]);
+  server.on("GET", "/college/programs/10/tariffs/", () => json(tariffs));
+  return server;
+}
+
+describe("transferring to another program", () => {
+  it("transfers from the latest term on a reference, and the file links both enrollments", async () => {
+    const server = transferDesk();
+    server.on("POST", TRANSFERS, () => {
+      server.on("GET", "/students/3/", () => json(MOVED));
+      return json(MOVED, 201);
+    });
+    server.on("GET", "/fees/enrollments/15/statement/", () =>
+      json({ ...STATEMENT, enrollment_id: 15, credit: "50000.00" }),
+    );
+    server.on("GET", "/students/enrollments/15/decisions/", () => json([]));
+    serveList(server, "/permits/", [], "enrollment=15");
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/transfer");
+
+    // Neither the program studied now nor one retired is offered.
+    const program = await screen.findByLabelText(t("transfer.program"));
+    const offered = within(program)
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(offered).toEqual([t("transfer.chooseProgram"), "نظم المعلومات · إدارة الأعمال"]);
+    expect(screen.getByLabelText(t("transfer.term"))).toHaveValue("12");
+    expect(screen.getByText(t("transfer.money"))).toBeVisible();
+
+    await user.selectOptions(program, "نظم المعلومات · إدارة الأعمال");
+    // The new program's price for the student's cohort, in their currency.
+    const price = await screen.findByText(t("transfer.tariff"));
+    expect(price.parentElement).toHaveTextContent("٦٠٠٬٠٠٠ ج.س");
+    await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+    expect(await screen.findByText(t("field.required"))).toBeVisible();
+    expect(posts(server, TRANSFERS)).toEqual([]);
+
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار تحويل ٧");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    expect(await screen.findByText(t("transfer.done"))).toBeVisible();
+    const [sent] = posts(server, TRANSFERS);
+    expect(sent).toMatchObject({
+      enrollment_id: 9,
+      program_id: 10,
+      term_id: 12,
+      reason: "رغبة الطالب",
+      reference: "قرار تحويل ٧",
+    });
+    expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+
+    const old = await screen.findByRole("region", { name: /علوم الحاسوب/ });
+    expect(within(old).getByText(t("enrollment.transferredTo"))).toBeVisible();
+    expect(within(old).getByRole("link", { name: "نظم المعلومات" })).toHaveAttribute(
+      "href",
+      "#enrollment-15",
+    );
+    const fresh = screen.getByRole("region", { name: /نظم المعلومات/ });
+    expect(within(fresh).getByRole("link", { name: "علوم الحاسوب" })).toHaveAttribute(
+      "href",
+      "#enrollment-9",
+    );
+    // The credit the move left over, in the enrollment's currency.
+    const credit = await within(fresh).findByText(t("statement.credit"));
+    expect(credit.parentElement).toHaveTextContent("٥٠٬٠٠٠ ج.س");
+  });
+
+  it("transfers to no program without a price for the student's cohort and currency", async () => {
+    const server = transferDesk({ tariffs: [TARIFFS[1]] });
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/transfer");
+
+    await user.selectOptions(
+      await screen.findByLabelText(t("transfer.program")),
+      "نظم المعلومات · إدارة الأعمال",
+    );
+    expect(await screen.findByText(t("transfer.noTariff"))).toBeVisible();
+    await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٧");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    // Said once beside the choice and once on it, and nothing is sent.
+    expect(screen.getAllByText(t("transfer.noTariff"))).toHaveLength(2);
+    expect(posts(server, TRANSFERS)).toEqual([]);
+    expect(screen.queryByText(t("transfer.tariff"))).toBeNull();
+  });
+
+  it("transfers no one who is in no term", async () => {
+    transferDesk({ statement: NOTHING_OWED });
+    renderApp("/students/3/enrollments/9/transfer");
+    expect(await screen.findByText(t("transfer.noTerm"))).toBeVisible();
+  });
+
+  it("says when no other active program is in reach", async () => {
+    const server = desk({ statement: TWO_TERMS });
+    serveList(server, "/college/programs/", [PROGRAM, RETIRED]);
+    renderApp("/students/3/enrollments/9/transfer");
+
+    expect(await screen.findByText(t("transfer.noProgram"))).toBeVisible();
+    expect(screen.queryByRole("button", { name: t("transfer.submit") })).toBeNull();
+  });
+
+  it("shows the server's refusal and sends the same key again", async () => {
+    const server = transferDesk();
+    server.on("POST", TRANSFERS, () =>
+      apiError(409, "YEAR_CLOSED", "العام 2026-2027 مقفل، فلا يُحوَّل فيه طالب."),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/transfer");
+
+    await user.selectOptions(
+      await screen.findByLabelText(t("transfer.program")),
+      "نظم المعلومات · إدارة الأعمال",
+    );
+    await screen.findByText(t("transfer.tariff"));
+    await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٧");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+    expect(await screen.findByText("العام 2026-2027 مقفل، فلا يُحوَّل فيه طالب.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    await waitFor(() => expect(posts(server, TRANSFERS)).toHaveLength(2));
+    const [first, second] = posts(server, TRANSFERS);
+    expect(second?.attempt_key).toBe(first?.attempt_key);
+  });
+
+  it("names a transfer into a department outside the reader's, without a link", async () => {
+    desk({
+      student: {
+        ...STUDENT,
+        enrollments: [{ ...ENROLLMENT, admin_status: "transferred", transferred_to: 99 }],
+      },
+    });
+    renderApp("/students/3");
+
+    const area = await statusArea();
+    const elsewhere = within(area).getByText(t("enrollment.elsewhere"));
+    expect(elsewhere).toBeVisible();
+    expect(elsewhere.closest("a")).toBeNull();
+  });
+});
+
 describe("who may ask", () => {
-  it.each(["withdrawal", "freeze", "unfreeze", "return", "graduate", "unsuspend"])(
+  it.each(["withdrawal", "freeze", "unfreeze", "return", "graduate", "unsuspend", "transfer"])(
     "sends a reader home from the %s form",
     async (form) => {
       desk({ permissions: FINANCE });

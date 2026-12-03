@@ -824,6 +824,7 @@ class TermStatement:
 class Statement:
     enrollment: Enrollment
     terms: list[TermStatement]
+    credit: Decimal
 
     @property
     def currency(self) -> str:
@@ -873,6 +874,7 @@ def statement(user: User, enrollment_id: int) -> Statement:
             )
             for term in sorted(terms.values(), key=lambda t: (t.year.start_year, t.half))
         ],
+        credit=credit_balance(enrollment),
     )
 
 
