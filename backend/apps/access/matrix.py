@@ -440,6 +440,13 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "permit-exam",
+        "POST",
+        "إصدار إذن الامتحانات لممتحن من الخارج عن فصل من عامه",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "permit-cancel",
         "POST",
         "إلغاء إذن لم يُحصَّل، بسبب مكتوب",

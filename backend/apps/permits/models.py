@@ -25,6 +25,7 @@ class Permit(models.Model):
         BATCH = "batch", "جماعي"
         WITHDRAWAL = "withdrawal", "انسحاب"
         FREEZE = "freeze", "تجميد"
+        EXAM = "exam", "امتحانات"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"

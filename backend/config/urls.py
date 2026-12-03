@@ -189,6 +189,7 @@ api_v1 = [
         name="enrollment-statement",
     ),
     path("permits/", permits_api.PermitListCreateView.as_view(), name="permits"),
+    path("permits/exam/", permits_api.ExamPermitView.as_view(), name="permit-exam"),
     path("permits/batches/", permits_api.PermitBatchListView.as_view(), name="permit-batches"),
     path(
         "permits/batches/preview/",

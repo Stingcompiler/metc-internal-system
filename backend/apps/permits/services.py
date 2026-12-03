@@ -41,6 +41,7 @@ from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 
 ISSUE = "permits.issue"
+ISSUE_EXAM = "permits.issue_exam"
 REPLACE = "permits.replace"
 DOCUMENT = "permit"
 _CENT = Decimal("0.01")
@@ -347,6 +348,100 @@ def issue_permit(
 
 
 @transaction.atomic
+def issue_exam_permit(
+    *, actor: User, enrollment_id: int, term_id: int, expires_on: date, attempt_key: str
+) -> Permit:
+    """Issue an external examinee the permit for a term's exam fee, and for nothing else.
+
+    The student is an external examinee of the term's year, so registered in
+    none of its terms: the exam fee is all a permit of that year asks of them.
+    The term's exam charge is raised with the first permit and paid in full.
+    """
+    writable = students.enrollments_to_write(actor)
+    attempt = attempts.claim(
+        actor=actor,
+        command=ISSUE_EXAM,
+        key=attempt_key,
+        payload={
+            "enrollment_id": enrollment_id,
+            "term_id": term_id,
+            "expires_on": expires_on.isoformat(),
+        },
+    )
+    if attempt.replayed:
+        permit: Permit = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=permit.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return permit
+
+    term = Term.objects.select_related("year").filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    year = _open_year(term.year_id)
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    _check_enrollment(enrollment)
+    if enrollment.pk not in students.examinees_in(year.pk):
+        raise InvalidState(
+            "NOT_EXTERNAL_EXAMINEE",
+            f"الطالب ليس ممتحناً من الخارج في العام {year.name}. "
+            "إذن الامتحانات وحده للممتحن من الخارج.",
+            year_id=year.pk,
+        )
+    _check_expiry(expires_on)
+    today = timezone.localdate()
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    if held is not None:
+        expired = held.state_on(today) == Permit.EXPIRED
+        raise Conflict(
+            "PERMIT_OPEN",
+            f"للطالب إذن {'منتهي الصلاحية' if expired else 'قائم'} رقم {held.number}. "
+            "يُلغى بسببه أو يُستبدل قبل إصدار غيره.",
+            permit_id=held.pk,
+            number=held.number,
+            state=held.state_on(today),
+        )
+    charge = fees.raise_exam_charge(actor=actor, enrollment=enrollment, term=term)
+    permit, lines = _write(
+        actor=actor,
+        enrollment=enrollment,
+        year=year,
+        terms=[term],
+        amount=None,
+        expires_on=expires_on,
+        kind=Permit.Kind.EXAM,
+        charge_ids=[charge.pk],
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action=ISSUE_EXAM,
+        summary=(
+            f"أصدر إذن الامتحانات {permit.number} للطالب {student.name_ar} ({student.system_no}) "
+            f"عن {term.get_half_display()} من العام {year.name} بمبلغ {permit.total} "
+            f"{permit.currency_id}"
+        ),
+        target=permit,
+        data={
+            "number": permit.number,
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": expires_on.isoformat(),
+            "lines": _lines_data(lines),
+        },
+    )
+    attempt.complete(permit)
+    return permit
+
+
+@transaction.atomic
 def replace_permit(
     *,
     actor: User,
@@ -410,10 +505,10 @@ def replace_permit(
     terms = list(
         Term.objects.filter(pk__in=original.lines.values("charge__term_id")).order_by("half")
     )
-    # A permit for a decision pays for the same charges again; one for terms, for their shares.
-    charge_ids = (
-        list(original.lines.values_list("charge_id", flat=True)) if original.decision_id else None
-    )
+    # A permit for a decision or for exams pays for the same charges again; one
+    # for terms, for their shares.
+    own_charges = original.decision_id is not None or original.kind == Permit.Kind.EXAM
+    charge_ids = list(original.lines.values_list("charge_id", flat=True)) if own_charges else None
     original.status = Permit.Status.REPLACED
     original.cancel_reason = reason
     original.cancelled_by = actor
@@ -1490,8 +1585,10 @@ def _year_close(actor: User, year_id: int, *, lock: bool) -> YearClose:
     registered = TermRegistration.objects.filter(
         enrollment=OuterRef("enrollment"), term=OuterRef("term")
     )
+    # A term's shares paid before the student was registered in it. An exam fee
+    # is paid with no registration by design, so it is not one of them.
     paid_ahead = list(
-        Charge.objects.filter(term__year=year, paid__gt=0)
+        Charge.objects.filter(term__year=year, paid__gt=0, fee_type__in=_ORDER)
         .exclude(Exists(registered))
         .select_related("term", "enrollment__student", "enrollment__program__department")
         .order_by(
