@@ -169,6 +169,16 @@ api_v1 = [
         name="enrollment-graduate",
     ),
     path(
+        "students/enrollments/<int:pk>/external-examinee/",
+        students_api.EnrollmentExamineeView.as_view(),
+        name="enrollment-external-examinee",
+    ),
+    path(
+        "students/external-examinees/<int:pk>/end/",
+        students_api.ExamineeEndView.as_view(),
+        name="external-examinee-end",
+    ),
+    path(
         "students/decisions/<int:pk>/cancel/",
         permits_api.DecisionCancelView.as_view(),
         name="decision-cancel",

@@ -341,6 +341,20 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "enrollment-external-examinee",
+        "POST",
+        "تسجيل الطالب ممتحناً من الخارج في عام مفتوح بمرجع",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
+        "external-examinee-end",
+        "POST",
+        "إنهاء صفة الممتحن من الخارج قبل إقفال عامها، بسبب",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "decision-cancel",
         "POST",
         "إلغاء طلب بانتظار السداد مع إذنه وما أنشأه",

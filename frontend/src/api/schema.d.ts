@@ -966,6 +966,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/external-examinee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollments_mark_external_examinee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/freeze/": {
         parameters: {
             query?: never;
@@ -1072,6 +1088,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["enrollment_withdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/external-examinees/{id}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["external_examinees_end"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1793,6 +1825,7 @@ export interface components {
             /** الحالة الإدارية */
             admin_status?: components["schemas"]["AdminStatusEnum"];
             readonly admin_status_label: string;
+            readonly examinee_years: components["schemas"]["ExternalExaminee"][];
             /**
              * وقت القبول
              * Format: date-time
@@ -1821,6 +1854,43 @@ export interface components {
             current_state: {
                 [key: string]: unknown;
             };
+        };
+        ExamineeEnd: {
+            reason: string;
+        };
+        ExamineeMark: {
+            /** @description عام مفتوح لا قيد للطالب في فصوله. */
+            year_id: number;
+            reason: string;
+            reference: string;
+        };
+        /**
+         * @description A year the student sits its exams without studying its terms.
+         *
+         *     The status stands while `ends_on` is empty.
+         */
+        ExternalExaminee: {
+            readonly id: number;
+            readonly year: components["schemas"]["YearBrief"];
+            /** السبب */
+            reason: string;
+            /** المرجع */
+            reference: string;
+            readonly created_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * انتهى في
+             * Format: date
+             * @description فارغ ما دامت الصفة قائمة.
+             */
+            ends_on?: string | null;
+            /** سبب الانتهاء */
+            end_reason?: string;
+            readonly ended_by: components["schemas"]["UserBrief"] | null;
         };
         /**
          * @description * `registration` - رسم التسجيل
@@ -6451,6 +6521,71 @@ export interface operations {
             };
         };
     };
+    enrollments_mark_external_examinee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamineeMark"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     enrollment_freeze: {
         parameters: {
             query?: never;
@@ -6862,6 +6997,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    external_examinees_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamineeEnd"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
                 };
             };
             400: {

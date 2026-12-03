@@ -1595,6 +1595,8 @@ def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
         )
     }
     seen = replace(seen, to_suspend=[e for e in seen.to_suspend if e.pk in suspended])
+    # An external examinee's status is for the year: it ends with it, and its row stays.
+    examinees = students.end_examinees_at_close(actor=actor, year=year, reference=reference)
     college.mark_closed(actor=actor, year=year, reference=reference)
     record(
         actor=actor,
@@ -1606,6 +1608,7 @@ def close_year(*, actor: User, year_id: int, reference: str) -> YearClose:
             "pending_review": [row.pk for row in seen.pending_review],
             "paid_ahead": [charge.pk for charge in seen.paid_ahead],
             "suspended": sorted(suspended),
+            "examinees_ended": examinees,
         },
     )
     return seen

@@ -3070,6 +3070,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/external-examinee/:
+    post:
+      operationId: enrollments_mark_external_examinee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExamineeMark'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/freeze/:
     post:
       operationId: enrollment_freeze
@@ -3431,6 +3487,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatusDecision'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/students/external-examinees/{id}/end/:
+    post:
+      operationId: external_examinees_end
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExamineeEnd'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
           description: ''
         '400':
           content:
@@ -5102,6 +5214,11 @@ components:
         admin_status_label:
           type: string
           readOnly: true
+        examinee_years:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalExaminee'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -5114,6 +5231,7 @@ components:
       - currency
       - docs_status_label
       - entry_discount
+      - examinee_years
       - id
       - program
       - study_start_year
@@ -5174,6 +5292,83 @@ components:
       - current_state
       - field_errors
       - message
+    ExamineeEnd:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - reason
+    ExamineeMark:
+      type: object
+      properties:
+        year_id:
+          type: integer
+          minimum: 1
+          description: عام مفتوح لا قيد للطالب في فصوله.
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          maxLength: 200
+      required:
+      - reason
+      - reference
+      - year_id
+    ExternalExaminee:
+      type: object
+      description: |-
+        A year the student sits its exams without studying its terms.
+
+        The status stands while `ends_on` is empty.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        year:
+          allOf:
+          - $ref: '#/components/schemas/YearBrief'
+          readOnly: true
+        reason:
+          type: string
+          title: السبب
+          maxLength: 300
+        reference:
+          type: string
+          title: المرجع
+          maxLength: 200
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          title: وقت التسجيل
+        ends_on:
+          type: string
+          format: date
+          nullable: true
+          title: انتهى في
+          description: فارغ ما دامت الصفة قائمة.
+        end_reason:
+          type: string
+          title: سبب الانتهاء
+          maxLength: 300
+        ended_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+      required:
+      - created_by
+      - ended_by
+      - id
+      - reason
+      - reference
+      - year
     FeeTypeEnum:
       enum:
       - registration

@@ -31,6 +31,7 @@ from apps.students.models import (
     FIRST_SEMESTER,
     LAST_LEVEL,
     Enrollment,
+    ExternalExaminee,
     PriorCertificateType,
     PromotionDecision,
     StatusDecision,
@@ -605,6 +606,13 @@ def open_registration(
             f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بقيد جديد.",
             admin_status=enrollment.admin_status,
         )
+    if enrollment.pk in examinees_in(year.pk):
+        raise InvalidState(
+            "EXTERNAL_EXAMINEE",
+            f"الطالب ممتحن من الخارج في العام {year.name}، فلا يُقيَّد في فصوله. "
+            "إن كان سيدرس تُنهى الصفة أولاً.",
+            year_id=year.pk,
+        )
     if year.start_year < enrollment.study_start_year.start_year:
         raise InvalidState(
             "TERM_BEFORE_STUDY_START",
@@ -1140,3 +1148,174 @@ def _bring_back(
         data={"enrollment_id": enrollment.pk, "reason": reason, "reference": reference},
     )
     return decision
+
+
+# External examinees.
+
+
+def examinees_in(year_id: int) -> set[int]:
+    """The enrollments whose external examinee status stands in a year."""
+    return set(
+        ExternalExaminee.objects.filter(year_id=year_id, ends_on__isnull=True).values_list(
+            "enrollment_id", flat=True
+        )
+    )
+
+
+def _lock_open_year(year_id: int) -> AcademicYear:
+    year = AcademicYear.objects.select_for_update().filter(pk=year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام غير موجود.")
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل هذا التعديل.", status=year.status
+        )
+    return year
+
+
+@transaction.atomic
+def mark_external_examinee(
+    *, actor: User, enrollment_id: int, year_id: int, reason: str, reference: str
+) -> ExternalExaminee:
+    """Record that an active student sits an open year's exams without studying its terms.
+
+    The student is registered in none of the year's terms, and is not registered
+    in them while the status stands: the year raises no tuition or registration
+    fee for them, the batch reaches them in none of its terms, and no promotion
+    moves them into it. It writes no financial document, so it takes no attempt
+    key: sent twice, the second finds the year recorded and is refused.
+    """
+    writable = enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب صفة الممتحن من الخارج.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع صفة الممتحن من الخارج.")
+    # Locks are taken in one order everywhere: the year, then the enrollment.
+    year = _lock_open_year(year_id)
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",))
+            .select_related("student", "study_start_year")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، "
+            "وصفة الممتحن من الخارج للطالب النشط.",
+            admin_status=enrollment.admin_status,
+        )
+    pending = pending_decision(enrollment)
+    if pending is not None:
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. يُبت فيه أولاً.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
+    if year.start_year < enrollment.study_start_year.start_year:
+        raise InvalidState(
+            "YEAR_BEFORE_STUDY_START",
+            f"الطالب بدأ دراسته في العام {enrollment.study_start_year.name}.",
+        )
+    twin = ExternalExaminee.objects.filter(enrollment=enrollment, year=year).first()
+    if twin is not None:
+        raise Conflict(
+            "EXAMINEE_EXISTS",
+            f"سُجّل الطالب ممتحناً من الخارج في العام {year.name} من قبل.",
+            examinee_id=twin.pk,
+        )
+    if TermRegistration.objects.filter(enrollment=enrollment, term__year=year).exists():
+        raise InvalidState(
+            "REGISTERED_IN_YEAR",
+            f"الطالب مقيَّد في فصل من العام {year.name}، والممتحن من الخارج لا يُقيَّد في فصوله.",
+        )
+    examinee = ExternalExaminee.objects.create(
+        enrollment=enrollment, year=year, reason=reason, reference=reference, created_by=actor
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.examinee.mark",
+        summary=(
+            f"سجّل الطالب {student.name_ar} ({student.system_no}) ممتحناً من الخارج في العام "
+            f"{year.name}: {reason} (المرجع {reference})"
+        ),
+        target=examinee,
+        data={
+            "enrollment_id": enrollment.pk,
+            "year_id": year.pk,
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return examinee
+
+
+@transaction.atomic
+def end_external_examinee(*, actor: User, examinee_id: int, reason: str) -> ExternalExaminee:
+    """End a standing external examinee status before its year closes, on a reason.
+
+    The row stays, with when, why and by whom it ended. From then on the student
+    may be registered in the year's terms again.
+    """
+    writable = enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إنهاء صفة الممتحن من الخارج.")
+    found = (
+        ExternalExaminee.objects.filter(pk=examinee_id, enrollment__in=writable)
+        .values_list("year_id", "enrollment_id")
+        .first()
+    )
+    if found is None:
+        raise InvalidState("EXAMINEE_NOT_FOUND", "الصفة غير موجودة أو خارج أقسامك.")
+    year = _lock_open_year(found[0])
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=found[1])
+    )
+    examinee = ExternalExaminee.objects.select_for_update().get(pk=examinee_id)
+    if examinee.ends_on is not None:
+        raise Conflict(
+            "EXAMINEE_ENDED",
+            f"انتهت صفة الممتحن من الخارج في {examinee.ends_on.isoformat()}.",
+            ends_on=examinee.ends_on.isoformat(),
+        )
+    examinee.ends_on = timezone.localdate()
+    examinee.end_reason = reason
+    examinee.ended_by = actor
+    examinee.save(update_fields=["ends_on", "end_reason", "ended_by"])
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.examinee.end",
+        summary=(
+            f"أنهى صفة الممتحن من الخارج للطالب {student.name_ar} ({student.system_no}) "
+            f"في العام {year.name}: {reason}"
+        ),
+        target=examinee,
+        data={"enrollment_id": enrollment.pk, "year_id": year.pk, "reason": reason},
+    )
+    return examinee
+
+
+def end_examinees_at_close(*, actor: User, year: AcademicYear, reference: str) -> list[int]:
+    """End every standing external examinee status of a year as it closes.
+
+    Called by the year's close, inside its transaction and under its lock on
+    the year, which records the close and these ends together.
+    """
+    standing = ExternalExaminee.objects.select_for_update().filter(year=year, ends_on__isnull=True)
+    ended = sorted(standing.values_list("pk", flat=True))
+    standing.update(
+        ends_on=timezone.localdate(),
+        end_reason=f"أُقفل العام {year.name} بالمرجع {reference}",
+        ended_by=actor,
+    )
+    return ended
