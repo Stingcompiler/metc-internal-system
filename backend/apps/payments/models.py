@@ -157,12 +157,13 @@ class PaidMove(models.Model):
 
     class Reason(models.TextChoices):
         TRANSFER = "transfer", "تحويل داخلي"
+        ACADEMIC_SUSPENSION = "academic_suspension", "تعليق أكاديمي"
 
     charge = models.ForeignKey(
         "fees.Charge", verbose_name="البند", on_delete=models.PROTECT, related_name="+"
     )
     amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
-    reason = models.CharField("السبب", max_length=12, choices=Reason.choices)
+    reason = models.CharField("السبب", max_length=20, choices=Reason.choices)
     decision = models.ForeignKey(
         "students.StatusDecision",
         verbose_name="القرار",

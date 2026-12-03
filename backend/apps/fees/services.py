@@ -171,7 +171,8 @@ def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
         TermRegistration.objects.filter(term=second).values_list("enrollment_id", flat=True)
     )
     sources = (
-        TermRegistration.objects.filter(term=first)
+        TermRegistration.objects.studied()
+        .filter(term=first)
         .select_related("term", "enrollment__student", "enrollment__program__department")
         .order_by("enrollment__program__department__code", "enrollment__student__system_no")
     )
@@ -358,7 +359,8 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
         TermRegistration.objects.filter(term__year=year).values_list("enrollment_id", flat=True)
     )
     rows = list(
-        TermRegistration.objects.filter(term__year=source_year)
+        TermRegistration.objects.studied()
+        .filter(term__year=source_year)
         .select_related("term__year", "enrollment__student", "enrollment__program__department")
         .order_by(
             "enrollment__program__department__code",

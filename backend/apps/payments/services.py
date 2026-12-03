@@ -483,7 +483,8 @@ def transfer_program(
             state=held.state_on(timezone.localdate()),
         )
     registration = (
-        TermRegistration.objects.filter(enrollment=enrollment, term=term)
+        TermRegistration.objects.studied()
+        .filter(enrollment=enrollment, term=term)
         .select_related("term")
         .first()
     )
@@ -557,3 +558,142 @@ def transfer_program(
     )
     attempt.complete(moved)
     return moved
+
+
+SUSPEND_AFTER_MOVE = "payments.academic_suspension"
+
+
+@transaction.atomic
+def suspend_after_promotion(
+    *, actor: User, registration_id: int, reason: str, reference: str, attempt_key: str
+) -> TermRegistration:
+    """Take back a move between years when the review after it suspends the student.
+
+    The outcome is what the review-first move would have left: the student is
+    suspended at the registration they were moved on from, studies nothing of
+    the new year, and owes nothing for it (decision of 2026-12-04). The
+    registration the move opened stays, cancelled. A permit open for the student
+    is cancelled. What the year's two shares of both terms were paid leaves them
+    by a paid-move document that points at the receipt's allocations, and
+    becomes the student's credit; what was not paid is relieved. The receipt
+    and its allocations stay as they are.
+
+    It moves money, so it takes an attempt key. Locks: the year, the
+    enrollment, its permit, then its charges.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب التعليق الأكاديمي.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع الكشف الذي صدر به التعليق.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=SUSPEND_AFTER_MOVE,
+        key=attempt_key,
+        payload={"registration_id": registration_id, "reason": reason, "reference": reference},
+    )
+    if attempt.replayed:
+        done: TermRegistration = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=done.enrollment_id).exists():
+            raise InvalidState("REGISTRATION_NOT_FOUND", "القيد غير موجود أو خارج أقسامك.")
+        return done
+
+    found = (
+        TermRegistration.objects.filter(pk=registration_id, enrollment__in=writable)
+        .values_list("term__year_id", "enrollment_id")
+        .first()
+    )
+    if found is None:
+        raise InvalidState("REGISTRATION_NOT_FOUND", "القيد غير موجود أو خارج أقسامك.")
+    year = AcademicYear.objects.select_for_update().get(pk=found[0])
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يُعدَّل فيه قيد.", status=year.status
+        )
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=found[1])
+    )
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بهذا القرار.",
+            admin_status=enrollment.admin_status,
+        )
+    pending = students.pending_decision(enrollment)
+    if pending is not None:
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. يُلغى أولاً.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
+    registration, decision = students.decide_suspension_after_move(
+        actor=actor,
+        enrollment=enrollment,
+        registration_id=registration_id,
+        reason=reason,
+        reference=reference,
+    )
+    cancelled = [
+        permits.cancel_permit(
+            actor=actor, permit_id=held.pk, reason=f"تعليق أكاديمي بالمرجع «{reference}»: {reason}"
+        )
+        for held in Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED)
+    ]
+    moves: list[PaidMove] = []
+    reliefs: list[ChargeRelief] = []
+    first = Term.objects.get(year=year, half=Term.Half.FIRST)
+    for charge in _year_shares(enrollment, first):
+        done_move = move_paid(
+            actor=actor,
+            charge_id=charge.pk,
+            to_enrollment=enrollment,
+            decision=decision,
+            reason=PaidMove.Reason.ACADEMIC_SUSPENSION,
+        )
+        if done_move is not None:
+            moves.append(done_move)
+        lifted = fees.relieve(
+            actor=actor,
+            charge_id=charge.pk,
+            decision=decision,
+            reason=ChargeRelief.Reason.ACADEMIC_SUSPENSION,
+        )
+        if lifted is not None:
+            reliefs.append(lifted)
+    correction = students.cancel_registration(
+        actor=actor, registration=registration, reason=reason, reference=reference
+    )
+    left = fees.credit_balance(enrollment)
+
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="payments.academic_suspension",
+        summary=(
+            f"ألغى قيد الطالب {student.name_ar} ({student.system_no}) في {registration.term} "
+            f"بالتعليق الأكاديمي بالمرجع «{reference}»، ونقل "
+            f"{sum((m.amount for m in moves), ZERO)} {enrollment.currency_id} رصيداً: {reason}"
+        ),
+        target=registration,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": registration.term_id,
+            "semester_no": registration.semester_no,
+            "decision_id": decision.pk,
+            "correction_id": correction.pk,
+            "reference": reference,
+            "currency": enrollment.currency_id,
+            "permits_cancelled": [p.pk for p in cancelled],
+            "moved": [{"charge_id": m.charge_id, "amount": str(m.amount)} for m in moves],
+            "relieved": [{"charge_id": r.charge_id, "amount": str(r.amount)} for r in reliefs],
+            "credit_left": str(left),
+        },
+    )
+    attempt.complete(registration)
+    return registration

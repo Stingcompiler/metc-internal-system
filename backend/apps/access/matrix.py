@@ -540,6 +540,14 @@ RULES: tuple[Rule, ...] = (
         WRITES_STUDENT_FILES,
         reach="التحاقات أقسامه إلى برامج أقسامه فقط، في عام مفتوح",
     ),
+    # An academic suspension that takes back a move between years.
+    Rule(
+        "registration-suspend",
+        "POST",
+        "إلغاء قيد فتحه الترحيل بين عامين بالتعليق الأكاديمي، ونقل مدفوع العام رصيداً للطالب",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط، في عام مفتوح",
+    ),
     # Discount delegations.
     Rule(
         "discount-delegations",

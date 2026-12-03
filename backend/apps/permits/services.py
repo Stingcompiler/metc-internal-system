@@ -358,7 +358,7 @@ def issue_permit(
     except Enrollment.DoesNotExist:
         raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
     _check_enrollment(enrollment, graduate=True)
-    if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+    if not TermRegistration.objects.studied().filter(enrollment=enrollment, term=term).exists():
         raise InvalidState(
             "NOT_REGISTERED_IN_TERM", "الطالب غير مقيَّد في هذا الفصل. يُقيَّد أولاً ثم يصدر الإذن."
         )
@@ -546,7 +546,7 @@ def spend_credit(*, actor: User, enrollment_id: int, term_id: int, attempt_key: 
     enrollment = _lock_enrollment(writable, enrollment_id)
     _check_enrollment(enrollment, graduate=True)
     _refuse_open_permit(enrollment, timezone.localdate())
-    if TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+    if TermRegistration.objects.studied().filter(enrollment=enrollment, term=term).exists():
         charges = sorted(
             Charge.objects.select_for_update(of=("self",))
             .select_related("term")
@@ -944,7 +944,7 @@ def _request_paid_withdrawal(
     year = _open_year(term.year_id)
     enrollment = _lock_enrollment(writable, enrollment_id)
     _check_enrollment(enrollment, docs=False)
-    if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+    if not TermRegistration.objects.studied().filter(enrollment=enrollment, term=term).exists():
         raise InvalidState(
             "NOT_REGISTERED_IN_TERM",
             "الطالب غير مقيَّد في هذا الفصل. يُطلب الانسحاب في فصل مقيَّد فيه.",
@@ -1256,7 +1256,7 @@ def request_freeze(
     year = _open_year(term.year_id)
     enrollment = _lock_enrollment(writable, enrollment_id)
     _check_enrollment(enrollment, docs=False)
-    if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+    if not TermRegistration.objects.studied().filter(enrollment=enrollment, term=term).exists():
         raise InvalidState(
             "NOT_REGISTERED_IN_TERM",
             "الطالب غير مقيَّد في هذا الفصل. يُطلب التجميد في فصل مقيَّد فيه.",
@@ -1402,7 +1402,7 @@ def _batch_half(semester_no: int) -> int:
 
 
 def _batch_registrations(term: Term, semester_no: int) -> QuerySet[TermRegistration]:
-    return TermRegistration.objects.filter(term=term, semester_no=semester_no)
+    return TermRegistration.objects.studied().filter(term=term, semester_no=semester_no)
 
 
 def _left_out(enrollment: Enrollment, held: Permit | None, today: date) -> tuple[str, str]:

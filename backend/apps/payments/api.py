@@ -206,3 +206,29 @@ class TransferView(APIView):
         serializer.is_valid(raise_exception=True)
         moved = services.transfer_program(actor=current_user(request), **serializer.validated_data)
         return Response(student_file(request, moved.student_id), status=status.HTTP_201_CREATED)
+
+
+class SuspendAfterMoveSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(
+        max_length=200, help_text="مرجع الكشف الذي صدر به التعليق الأكاديمي."
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين.",
+    )
+
+
+class SuspendAfterMoveView(APIView):
+    @extend_schema(
+        operation_id="registrations_suspend",
+        request=SuspendAfterMoveSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = SuspendAfterMoveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration = services.suspend_after_promotion(
+            actor=current_user(request), registration_id=pk, **serializer.validated_data
+        )
+        return Response(student_file(request, registration.enrollment.student_id))
