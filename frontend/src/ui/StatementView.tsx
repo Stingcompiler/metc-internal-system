@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { PAYMENT_STATUS } from "../api/students";
 import type { Charge, Statement, TermStatement } from "../api/students";
 import { formatCount } from "../design/format";
@@ -59,13 +61,17 @@ function ChargeLine({ charge }: { charge: Charge }) {
   );
 }
 
+/** What may be done to a term from the file, drawn under its total; nothing by default. */
+type TermAction = (entry: TermStatement) => ReactNode;
+
 interface TermBlockProps {
   entry: TermStatement;
   enrollmentId: number;
   currency: string;
+  action?: TermAction;
 }
 
-function TermBlock({ entry, enrollmentId, currency }: TermBlockProps) {
+function TermBlock({ entry, enrollmentId, currency, action }: TermBlockProps) {
   const { term, registration } = entry;
   // Two enrollments of one student may share a term on the same page.
   const headingId = `statement-${enrollmentId}-term-${term.id}`;
@@ -94,12 +100,13 @@ function TermBlock({ entry, enrollmentId, currency }: TermBlockProps) {
         <span className="text-sm font-semibold">{t("statement.termTotal")}</span>
         <Figures sums={entry} currency={currency} />
       </div>
+      {action?.(entry)}
     </section>
   );
 }
 
 /** What one enrollment owes, term by term. Every amount is in the enrollment's currency. */
-export function StatementView({ statement }: { statement: Statement }) {
+export function StatementView({ statement, action }: { statement: Statement; action?: TermAction }) {
   // "0.00" is how the server writes no credit: only credit still held is shown.
   const credit = statement.credit !== "0.00" && (
     <div className="grid gap-1 rounded-control border border-line p-3">
@@ -126,6 +133,7 @@ export function StatementView({ statement }: { statement: Statement }) {
           entry={entry}
           enrollmentId={statement.enrollment_id}
           currency={statement.currency}
+          action={action}
         />
       ))}
       <div className="grid gap-1">
