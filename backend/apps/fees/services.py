@@ -373,6 +373,7 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
     )
     seconds = {row.enrollment_id for row in rows if row.term.half == Term.Half.SECOND}
     frozen = students.frozen_terms({row.enrollment_id for row in rows})
+    examinees = students.examinees_in(year.pk)
     candidates: list[ArrivalRow] = []
     excluded: list[ArrivalRow] = []
     already: set[int] = set()
@@ -402,6 +403,14 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
             )
         elif row.academic_decision == TermRegistration.Academic.SUSPENDED:
             excluded.append(_row(row, "SUSPENDED_ACADEMIC", "معلَّق أكاديمياً."))
+        elif enrollment.pk in examinees:
+            excluded.append(
+                _row(
+                    row,
+                    "EXTERNAL_EXAMINEE",
+                    f"ممتحن من الخارج في العام {year.name}، فلا يُقيَّد في فصوله.",
+                )
+            )
         elif enrollment.pk in later:
             excluded.append(
                 _row(

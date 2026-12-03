@@ -14,13 +14,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.college.api import ProgramSerializer, YearBriefSerializer
-from apps.identity.api import current_user
+from apps.identity.api import UserBriefSerializer, current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.students import services
 from apps.students.models import (
     FIRST_LEVEL,
     LAST_LEVEL,
     Enrollment,
+    ExternalExaminee,
     PriorCertificateType,
     Student,
 )
@@ -42,6 +43,31 @@ class CertificateTypeSerializer(serializers.ModelSerializer[PriorCertificateType
         fields = ("id", "code", "name", "currency")
 
 
+class ExternalExamineeSerializer(serializers.ModelSerializer[ExternalExaminee]):
+    """A year the student sits its exams without studying its terms.
+
+    The status stands while `ends_on` is empty.
+    """
+
+    year = YearBriefSerializer(read_only=True)
+    created_by = UserBriefSerializer(read_only=True)
+    ended_by = UserBriefSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = ExternalExaminee
+        fields = (
+            "id",
+            "year",
+            "reason",
+            "reference",
+            "created_by",
+            "created_at",
+            "ends_on",
+            "end_reason",
+            "ended_by",
+        )
+
+
 class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     program = ProgramSerializer(read_only=True)
     admission_year = YearBriefSerializer(read_only=True)
@@ -55,6 +81,7 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     tuition_annual_net = MoneyField(read_only=True)
     docs_status_label = serializers.CharField(source="get_docs_status_display", read_only=True)
     admin_status_label = serializers.CharField(source="get_admin_status_display", read_only=True)
+    examinee_years = ExternalExamineeSerializer(many=True, read_only=True)
 
     class Meta:
         model = Enrollment
@@ -77,6 +104,7 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "docs_note",
             "admin_status",
             "admin_status_label",
+            "examinee_years",
             "created_at",
         )
 
@@ -192,14 +220,25 @@ class DocsStatusSerializer(serializers.Serializer[Any]):
     )
 
 
+def _enrollments(user: Any) -> Prefetch[Any]:
+    """The enrollments a file shows its reader: only those inside their departments."""
+    return Prefetch(
+        "enrollments",
+        queryset=services.enrollments_for(user).prefetch_related(
+            Prefetch(
+                "examinee_years",
+                queryset=ExternalExaminee.objects.select_related(
+                    "year", "created_by", "ended_by"
+                ).order_by("year__start_year"),
+            )
+        ),
+    )
+
+
 def _file(request: Request, student_id: int) -> dict[str, Any]:
     """The whole file as the caller may see it: only enrollments inside their departments."""
     user = current_user(request)
-    student = (
-        services.students_for(user)
-        .prefetch_related(Prefetch("enrollments", queryset=services.enrollments_for(user)))
-        .get(pk=student_id)
-    )
+    student = services.students_for(user).prefetch_related(_enrollments(user)).get(pk=student_id)
     return dict(StudentSerializer(student).data)
 
 
@@ -270,9 +309,7 @@ class StudentDetailView(generics.RetrieveAPIView[Student]):
 
     def get_queryset(self) -> QuerySet[Student]:
         user = current_user(self.request)
-        return services.students_for(user).prefetch_related(
-            Prefetch("enrollments", queryset=services.enrollments_for(user))
-        )
+        return services.students_for(user).prefetch_related(_enrollments(user))
 
     @extend_schema(
         operation_id="students_retrieve",
@@ -325,3 +362,45 @@ class EnrollmentDocsView(APIView):
             actor=current_user(request), enrollment_id=pk, **serializer.validated_data
         )
         return Response(_file(request, enrollment.student_id))
+
+
+class ExamineeMarkSerializer(serializers.Serializer[Any]):
+    year_id = serializers.IntegerField(min_value=1, help_text="عام مفتوح لا قيد للطالب في فصوله.")
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200)
+
+
+class ExamineeEndSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=300)
+
+
+class EnrollmentExamineeView(APIView):
+    @extend_schema(
+        operation_id="enrollments_mark_external_examinee",
+        request=ExamineeMarkSerializer,
+        responses={201: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ExamineeMarkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        examinee = services.mark_external_examinee(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(
+            _file(request, examinee.enrollment.student_id), status=status.HTTP_201_CREATED
+        )
+
+
+class ExamineeEndView(APIView):
+    @extend_schema(
+        operation_id="external_examinees_end",
+        request=ExamineeEndSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ExamineeEndSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        examinee = services.end_external_examinee(
+            actor=current_user(request), examinee_id=pk, **serializer.validated_data
+        )
+        return Response(_file(request, examinee.enrollment.student_id))

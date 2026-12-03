@@ -557,3 +557,65 @@ class StatusDecision(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} · {self.enrollment} · {self.get_state_display()}"
+
+
+class ExternalExaminee(models.Model):
+    """A student who sits a year's exams without studying its terms: an optional annual status.
+
+    For that year the student is registered in none of its terms, so nothing of
+    its tuition or registration fee is raised, no batch permit reaches them, and
+    no promotion moves them into it. They pay the exam fee alone, on a permit
+    of its own. The status ends when the year closes, or earlier on a reason; the
+    row stays as the record of that year. It is never removed, and only its end
+    is ever written after it (migration 0011).
+    """
+
+    enrollment = models.ForeignKey(
+        Enrollment,
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="examinee_years",
+    )
+    year = models.ForeignKey(
+        "college.AcademicYear", verbose_name="العام", on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.CharField("السبب", max_length=300)
+    reference = models.CharField("المرجع", max_length=200)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّله", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+    ends_on = models.DateField(
+        "انتهى في", null=True, blank=True, help_text="فارغ ما دامت الصفة قائمة."
+    )
+    end_reason = models.CharField("سبب الانتهاء", max_length=300, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أنهاه",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = "ممتحن من الخارج"
+        verbose_name_plural = "الممتحنون من الخارج"
+        ordering: ClassVar = ["enrollment", "year__start_year"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["enrollment", "year"], name="students_examinee_once_per_year"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reason="") & ~Q(reference=""), name="students_examinee_on_reference"
+            ),
+            # Ended says when, why and by whom; standing says none of them.
+            models.CheckConstraint(
+                condition=Q(ends_on__isnull=True, end_reason="", ended_by__isnull=True)
+                | (Q(ends_on__isnull=False, ended_by__isnull=False) & ~Q(end_reason="")),
+                name="students_examinee_end_has_its_fields",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"ممتحن من الخارج · {self.enrollment} · {self.year}"

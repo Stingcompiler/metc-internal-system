@@ -47,6 +47,7 @@ from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
 from apps.students.models import (
     Enrollment,
+    ExternalExaminee,
     PriorCertificateType,
     StatusDecision,
     TermRegistration,
@@ -233,6 +234,16 @@ class World:
             admin_status=Enrollment.Admin.FINANCIALLY_SUSPENDED
         )
         return enrollment
+
+    def examinee(self) -> ExternalExaminee:
+        """A standing external examinee year, so there is one to end."""
+        enrollment = self.enrollment()
+        examinee, _ = ExternalExaminee.objects.get_or_create(
+            enrollment=enrollment,
+            year=self.year(),
+            defaults={"reason": "للاختبار", "reference": "قرار", "created_by": self.preparer},
+        )
+        return examinee
 
     def finishing(self) -> Enrollment:
         """An enrollment registered in its program's last semester, so there is one to graduate."""
@@ -642,6 +653,16 @@ CALLS: dict[tuple[str, str], Call] = {
     ("enrollment-graduate", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-graduate", pk=w.finishing().pk),
         {"reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("enrollment-external-examinee", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-external-examinee", pk=w.enrollment().pk),
+        {"year_id": w.year().pk, "reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("external-examinee-end", "POST"): lambda w, a, c, _: c.post(
+        _url("external-examinee-end", pk=w.examinee().pk),
+        {"reason": "للاختبار"},
         format="json",
     ),
     ("decision-cancel", "POST"): lambda w, a, c, _: c.post(
