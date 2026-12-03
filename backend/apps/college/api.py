@@ -132,6 +132,9 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
     withdrawal_fee = serializers.SerializerMethodField(
         help_text="رسم الانسحاب المقطوع النافذ اليوم، قبل الحد الفاصل وبعده."
     )
+    exam_fee = serializers.SerializerMethodField(
+        help_text="رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد."
+    )
 
     class Meta:
         model = AcademicYear
@@ -147,6 +150,7 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
             "terms",
             "registration_fee",
             "withdrawal_fee",
+            "exam_fee",
         )
 
     @extend_schema_field(AmountSerializer(many=True))
@@ -158,6 +162,10 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
         fee = services.withdrawal_fee(year)
         shown = {timing: _listed(fee.get(timing, {})) for timing in ("before", "after")}
         return WithdrawalFeeSerializer(shown).data
+
+    @extend_schema_field(AmountSerializer(many=True))
+    def get_exam_fee(self, year: AcademicYear) -> list[dict[str, Any]]:
+        return AmountSerializer(_listed(services.exam_fee(year)), many=True).data  # type: ignore[return-value]
 
 
 class YearOpenSerializer(serializers.Serializer[Any]):
@@ -334,6 +342,25 @@ class YearWithdrawalFeeView(APIView):
             year_id=pk,
             before=_amounts(data["before"], "before"),
             after=_amounts(data["after"], "after"),
+            effective_from=data.get("effective_from"),
+        )
+        return Response(YearSerializer(_year(year)).data)
+
+
+class YearExamFeeView(APIView):
+    @extend_schema(
+        operation_id="years_set_exam_fee",
+        request=RegistrationFeeSerializer,
+        responses={200: YearSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = RegistrationFeeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        year = services.set_exam_fee(
+            actor=current_user(request),
+            year_id=pk,
+            amounts=_amounts(data["amounts"], "amounts"),
             effective_from=data.get("effective_from"),
         )
         return Response(YearSerializer(_year(year)).data)

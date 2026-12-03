@@ -581,6 +581,9 @@ CALLS: dict[tuple[str, str], Call] = {
         {"before": BOTH_CURRENCIES, "after": BOTH_CURRENCIES},
         format="json",
     ),
+    ("year-exam-fee", "POST"): lambda w, a, c, _: c.post(
+        _url("year-exam-fee", pk=w.year().pk), {"amounts": BOTH_CURRENCIES}, format="json"
+    ),
     ("term-dates", "POST"): lambda w, a, c, _: c.post(
         _url("term-dates", pk=w.year().terms.get(half=1).pk),
         {"actual_start": "2026-09-01", "cutoff_date": None},
