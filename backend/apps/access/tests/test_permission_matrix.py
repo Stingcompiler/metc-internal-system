@@ -245,6 +245,19 @@ class World:
         )
         return examinee
 
+    def examining(self) -> Enrollment:
+        """An external examinee of the year, with its exam fee set, so there is one to issue to."""
+        year = self.year()
+        for currency in ("SDG", "USD"):
+            FeeRate.objects.get_or_create(
+                fee_type=FeeType.EXAM,
+                year=year,
+                currency_id=currency,
+                effective_from="2026-01-01",
+                defaults={"amount": "30.00", "set_by": self.preparer},
+            )
+        return self.examinee().enrollment
+
     def finishing(self) -> Enrollment:
         """An enrollment registered in its program's last semester, so there is one to graduate."""
         enrollment, charge = self.owing()
@@ -700,6 +713,16 @@ CALLS: dict[tuple[str, str], Call] = {
             "term_id": w.first_term().pk,
             "expires_on": "2099-12-31",
             "attempt_key": "matrix-attempt-key-0001",
+        },
+        format="json",
+    ),
+    ("permit-exam", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-exam"),
+        {
+            "enrollment_id": w.examining().pk,
+            "term_id": w.first_term().pk,
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0020",
         },
         format="json",
     ),

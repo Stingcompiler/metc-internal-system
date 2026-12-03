@@ -81,6 +81,12 @@ class Charge(models.Model):
                 condition=Q(fee_type__in=["registration", "tuition"]),
                 name="fees_charge_one_share_per_term",
             ),
+            # An external examinee pays a term's exam fee once (migration 0006).
+            models.UniqueConstraint(
+                fields=["enrollment", "term"],
+                condition=Q(fee_type="exam"),
+                name="fees_charge_one_exam_fee_per_term",
+            ),
             models.CheckConstraint(
                 condition=Q(original__gt=0)
                 & Q(discount__gte=0)

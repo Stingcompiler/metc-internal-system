@@ -879,6 +879,36 @@ def statement(user: User, enrollment_id: int) -> Statement:
 # Charges raised and lifted by status decisions.
 
 
+def raise_exam_charge(*, actor: User, enrollment: Enrollment, term: Term) -> Charge:
+    """The exam fee of a term for an external examinee: raised once, then the same charge.
+
+    Raised at the year's exam fee in force today, in the student's currency, and
+    kept at that amount after. A permit cancelled before it was collected leaves
+    the charge owed, so the next exam permit of the term is for it again. Called
+    by the exam permit, inside its transaction, with the enrollment locked.
+    """
+    held = Charge.objects.filter(enrollment=enrollment, term=term, fee_type=FeeType.EXAM).first()
+    if held is not None:
+        return held
+    amount = college.exam_fee(term.year).get(enrollment.currency_id)
+    if amount is None:
+        raise InvalidState(
+            "EXAM_FEE_NOT_SET",
+            f"لم يُحدَّد رسم الامتحانات للعام {term.year.name} بعملة الطالب "
+            f"({enrollment.currency_id}). يحدده كبير المسجلين أولاً.",
+            currency=enrollment.currency_id,
+        )
+    return Charge.objects.create(
+        enrollment=enrollment,
+        term=term,
+        fee_type=FeeType.EXAM,
+        currency_id=enrollment.currency_id,
+        original=amount,
+        net=amount,
+        created_by=actor,
+    )
+
+
 def raise_withdrawal_charge(
     *, actor: User, enrollment: Enrollment, term: Term, amount: Decimal
 ) -> Charge:
