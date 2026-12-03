@@ -230,7 +230,8 @@ def test_no_permit_while_an_admission_document_is_missing(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("admin_status", ["frozen", "withdrawn", "graduated"])
+# A graduate is issued one for what they still owe: see payments/tests/test_graduation.py.
+@pytest.mark.parametrize("admin_status", ["frozen", "withdrawn", "financially_suspended"])
 def test_no_permit_for_a_student_who_is_not_active(
     registrar: User, registered: Enrollment, first_term: Term, admin_status: str
 ) -> None:

@@ -226,6 +226,17 @@ class World:
         Enrollment.objects.filter(pk=enrollment.pk).update(admin_status=Enrollment.Admin.FROZEN)
         return enrollment
 
+    def finishing(self) -> Enrollment:
+        """An enrollment registered in its program's last semester, so there is one to graduate."""
+        enrollment, charge = self.owing()
+        TermRegistration.objects.get_or_create(
+            enrollment=enrollment,
+            term=Term.objects.get(year=charge.term.year_id, half=Term.Half.SECOND),
+            defaults={"level_no": 1, "semester_no": 2, "created_by": self.preparer},
+        )
+        Program.objects.filter(pk=enrollment.program_id).update(last_semester_no=2)
+        return enrollment
+
     def freezable(self) -> tuple[Enrollment, Term]:
         """An enrollment owing its registration share, in a term that has begun."""
         enrollment, charge = self.owing()
@@ -609,6 +620,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("enrollment-freeze", "POST"): lambda w, a, c, _: _freeze(w, c),
     ("enrollment-unfreeze", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-unfreeze", pk=w.frozen().pk),
+        {"reason": "للاختبار", "reference": "قرار للاختبار"},
+        format="json",
+    ),
+    ("enrollment-graduate", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-graduate", pk=w.finishing().pk),
         {"reason": "للاختبار", "reference": "قرار للاختبار"},
         format="json",
     ),

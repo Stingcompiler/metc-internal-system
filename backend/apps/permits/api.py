@@ -424,6 +424,21 @@ class EnrollmentUnfreezeView(APIView):
         return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
 
 
+class EnrollmentGraduateView(APIView):
+    @extend_schema(
+        operation_id="enrollment_graduate",
+        request=ReturnSerializer,
+        responses={201: StatusDecisionSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = students.graduate(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(_decision(decision.pk), status=status.HTTP_201_CREATED)
+
+
 class DecisionCancelView(APIView):
     @extend_schema(
         operation_id="decisions_cancel",

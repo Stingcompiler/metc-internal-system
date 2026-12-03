@@ -122,12 +122,15 @@ def _open_year(year_id: int) -> AcademicYear:
     return year
 
 
-def _check_enrollment(enrollment: Enrollment, *, docs: bool = True) -> None:
+def _check_enrollment(enrollment: Enrollment, *, docs: bool = True, graduate: bool = False) -> None:
     """A permit is issued to an active student whose admission documents are complete.
 
     A permit for a withdrawal asks for no documents: a student may leave before completing them.
+    With `graduate`, a graduate is issued one too, for what they still owe of
+    the terms they studied: graduation lifts no debt.
     """
-    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+    allowed = {Enrollment.Admin.ACTIVE, *([Enrollment.Admin.GRADUATED] if graduate else [])}
+    if enrollment.admin_status not in allowed:
         raise InvalidState(
             "ENROLLMENT_NOT_ACTIVE",
             f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بإصدار إذن.",
@@ -279,7 +282,7 @@ def issue_permit(
         )
     except Enrollment.DoesNotExist:
         raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
-    _check_enrollment(enrollment)
+    _check_enrollment(enrollment, graduate=True)
     if not TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
         raise InvalidState(
             "NOT_REGISTERED_IN_TERM", "الطالب غير مقيَّد في هذا الفصل. يُقيَّد أولاً ثم يصدر الإذن."
@@ -387,7 +390,10 @@ def replace_permit(
             f"الإذن {original.number} {original.get_status_display()}، ولا يُستبدل.",
             status=original.status,
         )
-    _check_enrollment(enrollment, docs=original.decision_id is None)
+    # A request's permit follows its request. A permit for dues follows the
+    # debt, after graduation too.
+    of_request = original.decision_id is not None
+    _check_enrollment(enrollment, docs=not of_request, graduate=not of_request)
     _check_expiry(expires_on)
 
     terms = list(
@@ -1047,6 +1053,8 @@ def _left_out(enrollment: Enrollment, held: Permit | None, today: date) -> tuple
     A student who owes nothing for the term is the last check, made on the
     charges themselves: the preview sums them, the batch takes them locked.
     """
+    if enrollment.admin_status == Enrollment.Admin.GRADUATED:
+        return "GRADUATED", "الطالب متخرج: يصدر له إذن فردي بما بقي عليه."
     try:
         _check_enrollment(enrollment)
     except InvalidState as refused:
