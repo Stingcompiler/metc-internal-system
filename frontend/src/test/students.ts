@@ -13,6 +13,7 @@ export const YEAR = {
   terms: [],
   registration_fee: [],
   withdrawal_fee: { before: [], after: [] },
+  exam_fee: [],
 };
 export const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
 export const COHORT = { id: 5, start_year: 2026, name: "2026-2027", status: "open" };
@@ -52,6 +53,7 @@ export const ENROLLMENT = {
   docs_note: "",
   admin_status: "active",
   admin_status_label: "نشط",
+  examinee_years: [],
   created_at: "2026-09-02T08:00:00Z",
 };
 export const STUDENT = {
@@ -155,4 +157,26 @@ export const STATEMENT = {
   paid: "150000.00",
   remaining: "550000.00",
 };
-export const NOTHING_OWED = { ...STATEMENT, terms: [], net: "0.00", paid: "0.00", remaining: "0.00" };
+/** The year after the cohort's, and a student sitting its exams from outside. */
+export const NEXT = { id: 6, start_year: 2027, name: "2027-2028", status: "open" };
+export const EXAMINEE = {
+  id: 41,
+  year: NEXT,
+  reason: "يجلس لامتحان مادتين",
+  reference: "طلب اصطناعي ٤",
+  created_by: { id: 4, full_name: "مسجل تقانة المعلومات" },
+  created_at: "2027-09-02T08:00:00Z",
+  ends_on: null,
+  end_reason: "",
+  ended_by: null,
+};
+export const EXAMINEE_ENDED = {
+  ...EXAMINEE,
+  id: 40,
+  year: COHORT,
+  ends_on: "2026-12-01",
+  end_reason: "عدل عن الامتحان",
+  ended_by: { id: 2, full_name: "كبير المسجلين" },
+};
+
+export const NOTHING_OWED ={ ...STATEMENT, terms: [], net: "0.00", paid: "0.00", remaining: "0.00" };

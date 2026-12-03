@@ -11,6 +11,14 @@ export type CertificateType = Schemas["CertificateType"];
 export type Statement = Schemas["Statement"];
 export type TermStatement = Schemas["TermStatement"];
 export type Charge = Schemas["Charge"];
+export type Examinee = Schemas["ExternalExaminee"];
+
+/** The years the enrollment sits as an external examinee in now: no term of them is studied. */
+export function examineeYears(enrollment: Enrollment): Set<number> {
+  return new Set(
+    enrollment.examinee_years.filter((row) => !row.ends_on).map((row) => row.year.id),
+  );
+}
 
 export const fileKey = (id: number) => ["students", "file", id] as const;
 export const statementKey = (enrollmentId: number) =>

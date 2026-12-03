@@ -17,6 +17,7 @@ import {
   WithdrawalPage,
 } from "./pages/DecisionPages";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
+import { ExamineeMarkPage, ExamPermitPage } from "./pages/EnrollmentExaminee";
 import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
 import { GrantsPage } from "./pages/GrantsPage";
@@ -41,7 +42,7 @@ import { TermDatesPage } from "./pages/TermDatesPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
-import { YearFeePage } from "./pages/YearFeePage";
+import { YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
 import { YearPromotionPage } from "./pages/YearPromotionPage";
 import { YearWithdrawalFeePage } from "./pages/YearWithdrawalFeePage";
@@ -163,6 +164,14 @@ export function App() {
             path="/students/:id/enrollments/:enrollmentId/unsuspend"
             element={<UnsuspendPage />}
           />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/examinee"
+            element={<ExamineeMarkPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/exam-permit"
+            element={<ExamPermitPage />}
+          />
         </Route>
         <Route
           path="/students/:id"
@@ -224,6 +233,7 @@ export function App() {
           <Route path="/college/years/new" element={<YearNewPage />} />
           <Route path="/college/years/:id" element={<YearDetailPage />} />
           <Route path="/college/years/:id/fee" element={<YearFeePage />} />
+          <Route path="/college/years/:id/exam-fee" element={<YearExamFeePage />} />
           <Route
             path="/college/years/:id/withdrawal-fee"
             element={<YearWithdrawalFeePage />}

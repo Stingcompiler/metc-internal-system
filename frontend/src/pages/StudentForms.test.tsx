@@ -9,6 +9,9 @@ import type { FakeServer } from "../test/server";
 import {
   CLOSED,
   ENROLLMENT,
+  EXAMINEE,
+  EXAMINEE_ENDED,
+  NEXT,
   NOTHING_OWED,
   STATEMENT,
   STUDENT,
@@ -440,6 +443,18 @@ describe("registering for a term", () => {
     renderApp(route);
 
     expect(offered(await termField())).toEqual(["الفصل الأول 2027-2028", "الفصل الثاني 2027-2028"]);
+  });
+
+  it("offers no term of a year the student sits as an external examinee", async () => {
+    // Standing in 2027-2028; ended in 2026-2027, so studied there again.
+    const examinee = {
+      ...ENROLLMENT,
+      examinee_years: [EXAMINEE, { ...EXAMINEE_ENDED, year: { ...NEXT, id: 5 } }],
+    };
+    desk(REGISTRAR, { ...STUDENT, enrollments: [examinee] });
+    renderApp(route);
+
+    expect(offered(await termField())).toEqual(["الفصل الأول 2026-2027", "الفصل الثاني 2026-2027"]);
   });
 
   it("offers no term of a closed year, even the student's own", async () => {

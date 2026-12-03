@@ -12,39 +12,93 @@ import {
   isGeneral,
   useYears,
 } from "../api/college";
-import type { Charging, Year } from "../api/college";
+import type { Amount, Charging, Year } from "../api/college";
 import { t } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 
-export function YearFeePage() {
+/** A fee of one amount in each currency, set for a year from a date onward. */
+interface FlatFee {
+  path: string;
+  title: MessageKey;
+  intro: MessageKey;
+  label: MessageKey;
+  hint?: MessageKey;
+  submit: MessageKey;
+  /** What the year page says when none is set; a fee every year has needs none. */
+  none?: MessageKey;
+  current: (year: Year) => Amount[];
+  /** The word the year page is brought back with, if it says anything. */
+  saved?: string;
+}
+
+const REGISTRATION: FlatFee = {
+  path: "registration-fee",
+  title: "yearFee.title",
+  intro: "yearFee.intro",
+  label: "yearNew.fee",
+  hint: "yearNew.feeHint",
+  submit: "yearFee.submit",
+  current: (year) => year.registration_fee,
+};
+
+const EXAM: FlatFee = {
+  path: "exam-fee",
+  title: "examFee.title",
+  intro: "examFee.intro",
+  label: "examFee.amount",
+  submit: "examFee.submit",
+  none: "examFee.none",
+  current: (year) => year.exam_fee,
+  saved: "examFeeSaved",
+};
+
+/** The amounts in force today, or what the year page says when there are none. */
+export function FeeAmounts({ amounts, none }: { amounts: Amount[]; none?: MessageKey }) {
+  if (amounts.length === 0 && none) {
+    return <p className="m-0 text-muted">{t(none)}</p>;
+  }
+  return (
+    <span className="flex flex-wrap gap-x-4">
+      {amounts.map((row) => (
+        <Money key={row.currency} amount={row.amount} currency={row.currency} />
+      ))}
+    </span>
+  );
+}
+
+function FlatFeePage({ fee }: { fee: FlatFee }) {
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const year = useYears().data?.find((candidate) => candidate.id === id);
-  const [fee, setFee] = useState<Record<Charging, string>>({ SDG: "", USD: "" });
+  const [typed, setTyped] = useState<Record<Charging, string>>({ SDG: "", USD: "" });
   const [from, setFrom] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Charging, string>>>({});
 
   const save = useMutation({
     mutationFn: () =>
-      api<Year>(`/college/years/${id}/registration-fee/`, {
+      api<Year>(`/college/years/${id}/${fee.path}/`, {
         method: "POST",
-        body: { amounts: amountRows(fee), effective_from: from || null },
+        body: { amounts: amountRows(typed), effective_from: from || null },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["years"] });
-      await navigate(`/college/years/${id}`, { replace: true });
+      await navigate(`/college/years/${id}`, {
+        replace: true,
+        state: fee.saved ? { [fee.saved]: true } : null,
+      });
     },
   });
   const failure = save.error instanceof ApiError ? save.error : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const found = amountProblems(fee);
+    const found = amountProblems(typed);
     setProblems(found);
     if (Object.keys(found).length === 0) {
       save.mutate();
@@ -54,21 +108,19 @@ export function YearFeePage() {
   return (
     <>
       <h1 className="m-0 text-xl font-bold text-heading">
-        {t("yearFee.title")}{" "}
+        {t(fee.title)}{" "}
         {year && (
           <bdi dir="ltr" className="font-latin">
             {year.name}
           </bdi>
         )}
       </h1>
-      <p className="m-0 text-base text-muted">{t("yearFee.intro")}</p>
+      <p className="m-0 text-base text-muted">{t(fee.intro)}</p>
       {year && (
-        <p className="m-0 flex flex-wrap gap-x-4 text-base">
+        <div className="flex flex-wrap gap-x-4 text-base">
           <span className="text-muted">{t("yearFee.current")}:</span>
-          {year.registration_fee.map((row) => (
-            <Money key={row.currency} amount={row.amount} currency={row.currency} />
-          ))}
-        </p>
+          <FeeAmounts amounts={fee.current(year)} none={fee.none} />
+        </div>
       )}
       {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
       <form
@@ -80,11 +132,11 @@ export function YearFeePage() {
           <MoneyField
             key={currency}
             id={`fee-${currency}`}
-            label={t("yearNew.fee")}
-            hint={t("yearNew.feeHint")}
+            label={t(fee.label)}
+            hint={fee.hint && t(fee.hint)}
             currency={currency}
-            value={fee[currency]}
-            onChange={(event) => setFee({ ...fee, [currency]: event.target.value })}
+            value={typed[currency]}
+            onChange={(event) => setTyped({ ...typed, [currency]: event.target.value })}
             error={problems[currency] || amountError(failure, "amounts", currency)}
           />
         ))}
@@ -98,7 +150,7 @@ export function YearFeePage() {
           error={failure?.fieldErrors.effective_from?.[0]}
         />
         <Button type="submit" busy={save.isPending}>
-          {t("yearFee.submit")}
+          {t(fee.submit)}
         </Button>
       </form>
       <Link to={`/college/years/${id}`} className="text-base text-link">
@@ -106,4 +158,12 @@ export function YearFeePage() {
       </Link>
     </>
   );
+}
+
+export function YearFeePage() {
+  return <FlatFeePage fee={REGISTRATION} />;
+}
+
+export function YearExamFeePage() {
+  return <FlatFeePage fee={EXAM} />;
 }

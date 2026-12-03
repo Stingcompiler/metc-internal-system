@@ -27,6 +27,7 @@ export const STATUS = {
     tone: "danger",
   },
   "enrollment.requestPending": { label: "enrollment.requestPending", tone: "warning" },
+  "enrollment.externalExaminee": { label: "enrollment.externalExaminee", tone: "info" },
   "payment.unregistered": { label: "payment.unregistered", tone: "neutral" },
   "payment.registered": { label: "payment.registered", tone: "info" },
   "payment.fully_registered": { label: "payment.fully_registered", tone: "success" },
