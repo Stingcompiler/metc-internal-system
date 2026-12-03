@@ -18,6 +18,7 @@ import { StatementView } from "../ui/StatementView";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
+import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
@@ -86,6 +87,7 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
         <span className="flex flex-wrap gap-2">
           {pending && <StatusBadge status="admission.docsPending" />}
           {admin && <StatusBadge status={admin} />}
+          <ExamineeBadge enrollment={enrollment} />
           {waiting && <StatusBadge status="enrollment.requestPending" />}
         </span>
       </div>
@@ -165,6 +167,14 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
       </div>
       <EnrollmentPermits enrollmentId={enrollment.id} />
 
+      <ExamineeSection
+        studentId={studentId}
+        enrollment={enrollment}
+        forms={forms}
+        writes={writes}
+        waiting={waiting}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("decisions.title")}</h3>
         {writes && decisions.data && (
@@ -178,8 +188,8 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
 
 export function StudentPage() {
   const id = Number(useParams().id);
-  const { admitted, saved, registered, requested, decided } = useArrival<
-    "admitted" | "saved" | "registered" | "requested" | "decided"
+  const { admitted, saved, registered, requested, decided, marked } = useArrival<
+    "admitted" | "saved" | "registered" | "requested" | "decided" | "marked"
   >();
   const { can } = usePermissions();
   const writes = can("students.write");
@@ -215,6 +225,7 @@ export function StudentPage() {
       {registered && <Alert tone="success">{t("register.done")}</Alert>}
       {requested && <Alert tone="success">{t("decisions.requested")}</Alert>}
       {decided && <Alert tone="success">{t("decisions.decided")}</Alert>}
+      {marked && <Alert tone="success">{t("examineeMark.done")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>

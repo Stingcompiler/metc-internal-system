@@ -9,6 +9,7 @@ import { Fact, Facts } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
+import { FeeAmounts } from "./YearFeePage";
 
 function Day({ iso }: { iso: string | null | undefined }) {
   return <>{iso ? formatDate(iso) : t("year.notSet")}</>;
@@ -42,8 +43,8 @@ export function WithdrawalFeeFacts({ year }: { year: Year }) {
 
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const { created, closed, suspended, feeSaved } = useArrival<
-    "created" | "closed" | "suspended" | "feeSaved"
+  const { created, closed, suspended, feeSaved, examFeeSaved } = useArrival<
+    "created" | "closed" | "suspended" | "feeSaved" | "examFeeSaved"
   >();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
@@ -80,6 +81,7 @@ export function YearDetailPage() {
       {closed && <Alert tone="success">{t("year.closedDone")}</Alert>}
       {suspended && <Alert tone="warning">{t("year.closedSuspended")}</Alert>}
       {feeSaved && <Alert tone="success">{t("withdrawalFee.saved")}</Alert>}
+      {examFeeSaved && <Alert tone="success">{t("examFee.saved")}</Alert>}
       {!open && (
         <Alert tone="neutral">
           {t("year.closedNote")}
@@ -108,6 +110,21 @@ export function YearDetailPage() {
         {open && (
           <Link to={`/college/years/${year.id}/fee`} className="text-base text-link">
             {t("year.changeFee")}
+          </Link>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="year-exam-fee"
+        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+      >
+        <h2 id="year-exam-fee" className="m-0 text-lg font-semibold text-heading">
+          {t("examFee.heading")}
+        </h2>
+        <FeeAmounts amounts={year.exam_fee} none="examFee.none" />
+        {open && (
+          <Link to={`/college/years/${year.id}/exam-fee`} className="text-base text-link">
+            {t("examFee.change")}
           </Link>
         )}
       </section>

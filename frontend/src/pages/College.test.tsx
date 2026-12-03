@@ -50,6 +50,10 @@ const YEAR = {
       { currency: "USD", amount: "50.00" },
     ],
   },
+  exam_fee: [
+    { currency: "SDG", amount: "30000.00" },
+    { currency: "USD", amount: "30.00" },
+  ],
 };
 const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
 const PROGRAM = {
@@ -660,5 +664,96 @@ describe("a program's tariff", () => {
     renderApp("/college/programs/999");
 
     expect(await screen.findByText(t("programs.notFound"))).toBeInTheDocument();
+  });
+});
+
+describe("the exam fee", () => {
+  const NO_FEE = { ...YEAR, exam_fee: [] };
+
+  it("shows the fee in both currencies, with the way to change it", async () => {
+    college();
+    renderApp("/college/years/5");
+
+    const area = await screen.findByRole("region", { name: t("examFee.heading") });
+    expect(area).toHaveTextContent("٣٠٬٠٠٠ ج.س");
+    expect(area).toHaveTextContent("٣٠ دولار");
+    expect(within(area).getByRole("link", { name: t("examFee.change") })).toHaveAttribute(
+      "href",
+      "/college/years/5/exam-fee",
+    );
+  });
+
+  it("says when none is set, since no exam permit is issued without it", async () => {
+    college([NO_FEE]);
+    renderApp("/college/years/5");
+
+    const area = await screen.findByRole("region", { name: t("examFee.heading") });
+    expect(within(area).getByText(t("examFee.none"))).toBeVisible();
+  });
+
+  it("offers no change on a closed year", async () => {
+    college([CLOSED]);
+    renderApp("/college/years/4");
+
+    const area = await screen.findByRole("region", { name: t("examFee.heading") });
+    expect(within(area).queryByRole("link")).toBeNull();
+  });
+
+  it("sends both currencies from the chosen date, and says it was saved", async () => {
+    const server = college([NO_FEE]);
+    server.on("POST", "/college/years/5/exam-fee/", () => {
+      server.on("GET", "/college/years/", () => json([YEAR]));
+      return json(YEAR);
+    });
+    const user = userEvent.setup();
+    renderApp("/college/years/5/exam-fee");
+
+    expect(await screen.findByText(t("examFee.none"))).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: /رسم الامتحانات 2026-2027/ })).toBeVisible();
+    await user.type(amountField(t("examFee.amount"), "SDG"), "٣٠٬٠٠٠");
+    await user.type(amountField(t("examFee.amount"), "USD"), "30.5");
+    await user.type(screen.getByLabelText(t("yearFee.from")), "2026-12-15");
+    await user.click(screen.getByRole("button", { name: t("examFee.submit") }));
+
+    expect(await screen.findByText(t("examFee.saved"))).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "2026-2027" })).toBeInTheDocument();
+    expect(server.callsTo("POST", "/college/years/5/exam-fee/")[0]?.body).toEqual({
+      amounts: [
+        { currency: "SDG", amount: "30000.00" },
+        { currency: "USD", amount: "30.50" },
+      ],
+      effective_from: "2026-12-15",
+    });
+    expect(server.callsTo("POST", "/college/years/5/registration-fee/")).toEqual([]);
+  });
+
+  it("asks for both amounts before sending anything", async () => {
+    const server = college([NO_FEE]);
+    const user = userEvent.setup();
+    renderApp("/college/years/5/exam-fee");
+
+    await user.type(await screen.findByRole("textbox", { name: /ج\.س/ }), "100");
+    await user.click(screen.getByRole("button", { name: t("examFee.submit") }));
+
+    expect(await screen.findAllByText(t("field.required"))).toHaveLength(1);
+    expect(server.callsTo("POST", "/college/years/5/exam-fee/")).toEqual([]);
+  });
+
+  it("puts the server's word under the amount it is about", async () => {
+    const server = college([NO_FEE]);
+    server.on("POST", "/college/years/5/exam-fee/", () =>
+      apiError(400, "VALIDATION", "تحقق من الحقول.", {
+        "amounts.1.amount": ["مبلغ الدولار غير مقبول."],
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp("/college/years/5/exam-fee");
+
+    await user.type(await screen.findByRole("textbox", { name: /ج\.س/ }), "100");
+    await user.type(amountField(t("examFee.amount"), "USD"), "1");
+    await user.click(screen.getByRole("button", { name: t("examFee.submit") }));
+
+    expect(await screen.findByText("مبلغ الدولار غير مقبول.")).toBeVisible();
+    expect(amountField(t("examFee.amount"), "USD")).toHaveValue("1");
   });
 });

@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
-import { statementKey, useStatement } from "../api/students";
+import { examineeYears, statementKey, useStatement } from "../api/students";
 import type { Enrollment, Statement, Student } from "../api/students";
 import { formatCount } from "../design/format";
 import { t } from "../i18n";
@@ -30,11 +30,16 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
 
   const registered = statement.terms.filter((entry) => entry.registration !== null);
   const taken = new Set(registered.map((entry) => entry.term.id));
-  // A term of an open year, from the year the student started, not registered in yet.
-  // The earliest comes first: it is the one due next.
+  // A term of an open year, from the year the student started, not registered in yet,
+  // and not of a year the student sits as an external examinee. The earliest comes
+  // first: it is the one due next.
+  const examined = examineeYears(enrollment);
   const terms = (years.data ?? [])
     .filter(
-      (year) => year.status === "open" && year.start_year >= enrollment.study_start_year.start_year,
+      (year) =>
+        year.status === "open" &&
+        year.start_year >= enrollment.study_start_year.start_year &&
+        !examined.has(year.id),
     )
     .flatMap((year) =>
       year.terms.map((term) => ({ ...term, yearName: year.name, startYear: year.start_year })),

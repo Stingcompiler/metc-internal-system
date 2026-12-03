@@ -24,6 +24,7 @@ const YEAR = {
     { currency: "USD", amount: "100.00" },
   ],
   withdrawal_fee: { before: [], after: [] },
+  exam_fee: [],
 };
 const CLOSED = {
   ...YEAR,
