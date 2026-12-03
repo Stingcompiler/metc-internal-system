@@ -652,11 +652,25 @@ def test_the_charge_table_keeps_relief_to_its_record_and_off_the_registration_sh
     # Net that does not follow from the relief.
     with pytest.raises(IntegrityError), transaction.atomic():
         Charge.objects.filter(pk=fee.pk).update(relief=5, net=20)
-    # The registration share is never lifted.
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Charge.objects.filter(pk=registration.pk).update(
-            relief=registration.net, net=registration.original - registration.net
-        )
+
+    # The registration share is lifted on an internal transfer alone (fees migration 0010):
+    # not with no relief to say so, nor by a relief for a cancelled request.
+    def lifted(reason: str | None) -> None:
+        if reason is not None:
+            ChargeRelief.objects.create(
+                charge=registration,
+                amount=registration.net,
+                reason=reason,
+                decision=decision,
+                decided_by=registrar,
+            )
+        Charge.objects.filter(pk=registration.pk).update(relief=registration.net, net=0)
+        with connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+    for reason in (None, "request_cancelled"):
+        with pytest.raises(IntegrityError), transaction.atomic():
+            lifted(reason)
     # A relief on another enrollment's decision.
     foreign = decision_row(enrollment, priced)
     with pytest.raises(IntegrityError), transaction.atomic():

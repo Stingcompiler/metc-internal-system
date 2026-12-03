@@ -33,8 +33,9 @@ from apps.access import policy
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
+from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees import services as fees
-from apps.fees.models import Charge, CreditEntry
+from apps.fees.models import Charge, ChargeRelief, CreditEntry
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
@@ -42,7 +43,7 @@ from apps.payments.models import Allocation, PaidMove, PaidMoveLine, Receipt, Re
 from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.students import services as students
-from apps.students.models import Enrollment, StatusDecision, Student
+from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 from apps.treasury import services as treasury
 
 COLLECT = "payments.collect"
@@ -372,3 +373,187 @@ def move_paid(
         for source, left in sources
     )
     return move
+
+
+TRANSFER = "payments.transfer"
+_SHARES = (FeeType.REGISTRATION.value, FeeType.TUITION.value)
+
+
+def _year_shares(enrollment: Enrollment, term: Term) -> list[Charge]:
+    """The enrollment's two shares in the term and the terms after it in the year, in order."""
+    found = Charge.objects.select_related("term").filter(
+        enrollment=enrollment,
+        term__year_id=term.year_id,
+        term__half__gte=term.half,
+        fee_type__in=_SHARES,
+    )
+    return sorted(found, key=lambda c: (c.term.half, _SHARES.index(c.fee_type), c.pk))
+
+
+@transaction.atomic
+def transfer_program(
+    *,
+    actor: User,
+    enrollment_id: int,
+    program_id: int,
+    term_id: int,
+    reason: str,
+    reference: str,
+    attempt_key: str,
+) -> Enrollment:
+    """Move a student to another program from a term they are registered in.
+
+    The old enrollment ends «محوَّل» by a decision on its reference, and a new
+    one opens in the new program, at the same semester, registered in the term
+    with the new program's charges in full. What the old one paid in this term
+    and the terms after it in the year is moved off its charges by a paid-move
+    document and becomes the new enrollment's credit, and what was unpaid is
+    relieved: it is owed in the new program instead. The credit is then spent
+    on the new charges, in the order they are collected; what is left stays
+    credit for the permits to come. Earlier terms stay with the old enrollment.
+
+    It moves money, so it takes an attempt key. Locks: the year, the old
+    enrollment, its charges, then the new enrollment's.
+    """
+    writable = students.enrollments_to_write(actor)
+    reason = reason.strip()
+    reference = reference.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب التحويل.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار التحويل.")
+    if len(reference) > 80:
+        raise InvalidInput("REFERENCE_TOO_LONG", "مرجع القرار ٨٠ حرفاً على الأكثر.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=TRANSFER,
+        key=attempt_key,
+        payload={
+            "enrollment_id": enrollment_id,
+            "program_id": program_id,
+            "term_id": term_id,
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    if attempt.replayed:
+        moved: Enrollment = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=moved.pk).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return moved
+
+    term = Term.objects.filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    year = AcademicYear.objects.select_for_update().get(pk=term.year_id)
+    if not year.is_open:
+        raise InvalidState(
+            "YEAR_CLOSED", f"العام {year.name} مغلق ولا يُحوَّل فيه.", status=year.status
+        )
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",))
+            .select_related("student", "program", "admission_year")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بالتحويل.",
+            admin_status=enrollment.admin_status,
+        )
+    pending = students.pending_decision(enrollment)
+    if pending is not None:
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. يُلغى أولاً.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    if held is not None:
+        raise Conflict(
+            "PERMIT_OPEN",
+            f"للطالب إذن قائم رقم {held.number}. يُلغى بسببه أو يُحصَّل قبل التحويل.",
+            permit_id=held.pk,
+            number=held.number,
+            state=held.state_on(timezone.localdate()),
+        )
+    registration = (
+        TermRegistration.objects.filter(enrollment=enrollment, term=term)
+        .select_related("term")
+        .first()
+    )
+    if registration is None:
+        raise InvalidState(
+            "NOT_REGISTERED_IN_TERM",
+            "الطالب غير مقيَّد في هذا الفصل. التحويل من فصل يدرسه الطالب.",
+        )
+
+    moved, decision = students.open_transfer(
+        actor=actor,
+        enrollment=enrollment,
+        program_id=program_id,
+        registration=registration,
+        reason=reason,
+        reference=reference,
+    )
+    old_shares = _year_shares(enrollment, term)
+    moves: list[PaidMove] = []
+    reliefs: list[ChargeRelief] = []
+    for charge in old_shares:
+        done = move_paid(
+            actor=actor,
+            charge_id=charge.pk,
+            to_enrollment=moved,
+            decision=decision,
+            reason=PaidMove.Reason.TRANSFER,
+        )
+        if done is not None:
+            moves.append(done)
+        lifted = fees.relieve(
+            actor=actor,
+            charge_id=charge.pk,
+            decision=decision,
+            reason=ChargeRelief.Reason.TRANSFER,
+        )
+        if lifted is not None:
+            reliefs.append(lifted)
+    fees.register_for_term(
+        actor=actor, enrollment_id=moved.pk, term_id=term.pk, semester_no=registration.semester_no
+    )
+    # Written in this transaction, so no one else sees them to lock them.
+    new_shares = _year_shares(moved, term)
+    spent = fees.apply_credit(actor=actor, enrollment=moved, charges=new_shares)
+    left = fees.credit_balance(moved)
+
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="payments.transfer",
+        summary=(
+            f"حوّل الطالب {student.name_ar} ({student.system_no}) من «{enrollment.program.name}» "
+            f"إلى «{moved.program.name}» من {term}، ونقل {sum(m.amount for m in moves)} "
+            f"{moved.currency_id} رصيداً خُصم منه {-sum(e.amount for e in spent)}"
+        ),
+        target=moved,
+        data={
+            "from_enrollment_id": enrollment.pk,
+            "enrollment_id": moved.pk,
+            "program_id": moved.program_id,
+            "term_id": term.pk,
+            "semester_no": registration.semester_no,
+            "decision_id": decision.pk,
+            "reference": reference,
+            "currency": moved.currency_id,
+            "moved": [{"charge_id": m.charge_id, "amount": str(m.amount)} for m in moves],
+            "relieved": [{"charge_id": r.charge_id, "amount": str(r.amount)} for r in reliefs],
+            "credit_spent": [{"charge_id": e.charge_id, "amount": str(-e.amount)} for e in spent],
+            "credit_left": str(left),
+        },
+    )
+    attempt.complete(moved)
+    return moved

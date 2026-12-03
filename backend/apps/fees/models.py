@@ -95,11 +95,12 @@ class Charge(models.Model):
                 & Q(net=F("original") - F("discount") - F("relief")),
                 name="fees_charge_net_is_original_less_discount_and_relief",
             ),
-            # Relief reaches tuition (a freeze) and the withdrawal fee (a request
-            # cancelled before it was paid); the registration fee is always due.
+            # Relief reaches tuition (a freeze), the withdrawal fee (a request
+            # cancelled before it was paid), and on an internal transfer the
+            # registration share too, owed instead in the new program (migration 0009).
             models.CheckConstraint(
-                condition=Q(relief=0) | Q(fee_type__in=["tuition", "withdrawal"]),
-                name="fees_charge_relief_on_tuition_or_withdrawal",
+                condition=Q(relief=0) | Q(fee_type__in=["registration", "tuition", "withdrawal"]),
+                name="fees_charge_relief_on_shares_or_withdrawal",
             ),
             models.CheckConstraint(
                 condition=Q(paid__gte=0) & Q(paid__lte=F("net")),
@@ -143,6 +144,7 @@ class ChargeRelief(models.Model):
     class Reason(models.TextChoices):
         FREEZE = "freeze", "تجميد: لا يُطالب بها"
         REQUEST_CANCELLED = "request_cancelled", "أُلغي الطلب قبل السداد"
+        TRANSFER = "transfer", "تحويل داخلي: يُستحق في البرنامج الجديد"
 
     charge = models.OneToOneField(
         Charge, verbose_name="البند", on_delete=models.PROTECT, related_name="relief_record"

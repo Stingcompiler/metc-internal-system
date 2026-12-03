@@ -22,6 +22,7 @@ export const STATUS = {
   "enrollment.frozen": { label: "enrollment.frozen", tone: "neutral" },
   "enrollment.withdrawn": { label: "enrollment.withdrawn", tone: "neutral" },
   "enrollment.graduated": { label: "enrollment.graduated", tone: "neutral" },
+  "enrollment.transferred": { label: "enrollment.transferred", tone: "neutral" },
   "enrollment.financially_suspended": {
     label: "enrollment.financially_suspended",
     tone: "danger",

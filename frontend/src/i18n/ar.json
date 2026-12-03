@@ -277,6 +277,7 @@
   "enrollment.withdrawn": "منسحب",
   "enrollment.graduated": "متخرج",
   "enrollment.financially_suspended": "موقوف مالياً",
+  "enrollment.transferred": "محوَّل",
   "payment.unregistered": "غير مسجل",
   "payment.registered": "مسجل",
   "payment.fully_registered": "تم التسجيل",

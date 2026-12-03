@@ -55,6 +55,7 @@ const ADMIN_STATUS: Record<Exclude<AdminStatus, "active">, StatusKey> = {
   withdrawn: "enrollment.withdrawn",
   graduated: "enrollment.graduated",
   financially_suspended: "enrollment.financially_suspended",
+  transferred: "enrollment.transferred",
 };
 
 /** The badge for an enrollment's administrative state. An active one carries none. */

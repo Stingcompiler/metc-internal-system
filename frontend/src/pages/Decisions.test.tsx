@@ -139,6 +139,24 @@ describe("the status decisions in the file", () => {
     expect(within(death).queryByRole("button", { name: t("decisions.cancel") })).toBeNull();
   });
 
+  it("marks a transferred enrollment and offers it no decision", async () => {
+    desk({ student: withStatus("transferred") });
+    renderApp("/students/3");
+
+    const area = await statusArea();
+    expect(within(area).getByText(t("enrollment.transferred"))).toBeVisible();
+    for (const key of [
+      "decisions.withdraw",
+      "decisions.freeze",
+      "decisions.unfreeze",
+      "decisions.graduate",
+      "decisions.unsuspend",
+      "decisions.return",
+    ] as const) {
+      expect(within(area).queryByRole("link", { name: t(key) })).toBeNull();
+    }
+  });
+
   it("shows a request waiting for its permit, and offers nothing else until it ends", async () => {
     desk({ decisions: [FREEZE_WAITING] });
     renderApp("/students/3");
