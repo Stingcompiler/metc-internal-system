@@ -42,7 +42,8 @@ from apps.college.models import (
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
-from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.payments import services as payment_services
+from apps.payments.models import Allocation, PaidMove, Receipt, ReceiptPart
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
 from apps.students.models import (
@@ -212,6 +213,59 @@ class World:
             defaults={"annual_amount": "400.00", "set_by": self.preparer},
         )
         return enrollment, target
+
+    def credited(self) -> Enrollment:
+        """The same student in another program, owing a registration share its credit covers.
+
+        What the first enrollment paid for its share is moved to the second as credit,
+        by the paid-move document, as a transfer moves it.
+        """
+        allocation = self.receipt().allocations.get()
+        # The receipt here is written directly; the charge's paid follows its allocation.
+        Charge.objects.filter(pk=allocation.charge_id).update(paid=allocation.amount)
+        paid = allocation.charge
+        old, target = self.transferable()
+        term = self.first_term()
+        new = Enrollment.objects.create(
+            student=old.student,
+            program=target,
+            admission_year=old.admission_year,
+            study_start_year=old.study_start_year,
+            admission_path=old.admission_path,
+            currency_id=old.currency_id,
+            tuition_annual_base=old.tuition_annual_base,
+            tuition_annual_net=old.tuition_annual_net,
+            docs_status=old.docs_status,
+            created_by=self.preparer,
+        )
+        TermRegistration.objects.create(
+            enrollment=new, term=term, level_no=1, semester_no=1, created_by=self.preparer
+        )
+        Charge.objects.create(
+            enrollment=new,
+            term=term,
+            fee_type=FeeType.REGISTRATION,
+            currency_id=new.currency_id,
+            original="50.00",
+            net="50.00",
+            created_by=self.preparer,
+        )
+        decision = StatusDecision.objects.create(
+            enrollment=old,
+            kind=StatusDecision.Kind.RETURN,
+            state=StatusDecision.State.APPROVED,
+            reason="للاختبار",
+            requested_by=self.preparer,
+            approved_at=timezone.now(),
+        )
+        payment_services.move_paid(
+            actor=self.preparer,
+            charge_id=paid.pk,
+            to_enrollment=new,
+            decision=decision,
+            reason=PaidMove.Reason.TRANSFER,
+        )
+        return new
 
     def permit(self, department: Department | None = None) -> Permit:
         """An issued permit for what that enrollment owes."""
@@ -740,6 +794,15 @@ CALLS: dict[tuple[str, str], Call] = {
             "term_id": w.first_term().pk,
             "expires_on": "2099-12-31",
             "attempt_key": "matrix-attempt-key-0020",
+        },
+        format="json",
+    ),
+    ("permit-credit", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-credit"),
+        {
+            "enrollment_id": w.credited().pk,
+            "term_id": w.first_term().pk,
+            "attempt_key": "matrix-attempt-key-0021",
         },
         format="json",
     ),

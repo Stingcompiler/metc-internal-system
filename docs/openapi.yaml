@@ -2715,6 +2715,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/permits/credit/:
+    post:
+      operationId: permits_spend_credit
+      description: يسدّد متبقي فصل من رصيد الطالب بلا إذن، حين يغطيه الرصيد كله، ويرد
+        كشف الالتحاق بعد الخصم.
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpendCredit'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Statement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/permits/exam/:
     post:
       operationId: permits_issue_exam
@@ -7052,6 +7104,25 @@ components:
       - direct
       type: string
       description: '* `direct` - مباشر'
+    SpendCredit:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          minimum: 1
+        term_id:
+          type: integer
+          minimum: 1
+          description: فصل مقيَّد فيه الطالب، أو فصل من عام هو فيه ممتحن من الخارج.
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُخصم مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - enrollment_id
+      - term_id
     StaffAccount:
       type: object
       properties:

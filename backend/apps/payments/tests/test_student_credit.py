@@ -17,9 +17,10 @@ from django.db import DataError, IntegrityError, connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.access.models import Role, RoleAssignment
 from apps.audit.models import AuditEvent
 from apps.college import services as college
-from apps.college.models import FeeType, Term
+from apps.college.models import Department, FeeType, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, CreditEntry
 from apps.identity.models import User
@@ -33,7 +34,7 @@ from apps.permits.tests.conftest import OTHER_KEY, issue
 from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, TermRegistration
 from apps.students.tests.conftest import admit, certificate, priced
-from conftest import ClientFor
+from conftest import Assign, ClientFor
 
 pytestmark = pytest.mark.usefixtures("box")
 
@@ -1117,6 +1118,216 @@ def test_an_exam_permit_replaced_spends_credit_that_came_after_it(
     assert fees.credit_balance(examinee) == 0
     event = AuditEvent.objects.get(action="permits.replace", object_id=str(replacement.pk))
     assert "بعد خصم 20.00 من رصيده" in event.summary
+
+
+# Spending credit with no permit, when it covers what the term owes.
+
+SPEND_KEY = "credit-spend-attempt-key-0001"
+
+
+def spend(actor: User, enrollment: Enrollment, term: Term) -> Enrollment:
+    return permits.spend_credit(
+        actor=actor, enrollment_id=enrollment.pk, term_id=term.pk, attempt_key=SPEND_KEY
+    )
+
+
+@pytest.mark.django_db
+def test_credit_that_covers_the_term_pays_it_with_no_permit(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+    client_for: ClientFor,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    answer = client_for(registrar).post(
+        "/api/v1/permits/credit/",
+        {"enrollment_id": owing.pk, "term_id": first_term.pk, "attempt_key": SPEND_KEY},
+        format="json",
+    )
+    checked()
+
+    assert answer.status_code == 201, answer.json()
+    assert (answer.json()["credit"], answer.json()["remaining"]) == ("0.00", "350.00")
+    for fee_type, amount in ((FeeType.REGISTRATION, "50.00"), (FeeType.TUITION, "300.00")):
+        charge = share(owing, first_term, fee_type)
+        assert (charge.paid, traced(charge)) == (D(amount), D(amount))
+    assert not Permit.objects.filter(enrollment=owing).exists()
+    assert (
+        TermRegistration.objects.get(enrollment=owing, term=first_term).payment_status
+        == TermRegistration.Payment.FULLY_REGISTERED
+    )
+    event = AuditEvent.objects.get(action="permits.credit")
+    assert (event.actor, event.object_id) == (registrar, str(owing.pk))
+    assert event.data == {
+        "enrollment_id": owing.pk,
+        "term_id": first_term.pk,
+        "currency": "USD",
+        "total": "350.00",
+        "credit": [
+            {"charge_id": share(owing, first_term, FeeType.REGISTRATION).pk, "amount": "50.00"},
+            {"charge_id": share(owing, first_term, FeeType.TUITION).pk, "amount": "300.00"},
+        ],
+    }
+    assert "بلا إذن" in event.summary
+    # Nothing is left for a permit to ask.
+    assert refusal(lambda: issue(registrar, owing, first_term, attempt_key=OTHER_KEY)) == (
+        "NOTHING_DUE"
+    )
+
+
+@pytest.mark.django_db
+def test_a_permit_refused_for_covering_credit_says_to_spend_it_instead(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    with pytest.raises(DomainError) as caught:
+        issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    assert caught.value.code == "CREDIT_COVERS_DUE"
+    assert "يُخصم الرصيد من مستحق الفصل بلا إذن" in caught.value.message
+
+
+@pytest.mark.django_db
+def test_credit_short_of_the_term_is_left_for_the_next_permit(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    with pytest.raises(DomainError) as caught:
+        spend(registrar, owing, first_term)
+
+    assert caught.value.code == "CREDIT_SHORT"
+    assert caught.value.state == {"credit": "50.00", "due": "350.00", "currency": "USD"}
+    assert fees.credit_balance(owing) == D("50.00")
+    assert not CreditEntry.objects.filter(enrollment=owing, source="applied").exists()
+
+
+@pytest.mark.django_db
+def test_spending_again_with_the_same_key_answers_and_spends_nothing_more(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+    first = spend(registrar, owing, first_term)
+
+    again = spend(registrar, owing, first_term)
+
+    assert again.pk == first.pk == owing.pk
+    applied = CreditEntry.objects.filter(enrollment=owing, source="applied")
+    assert [entry.amount for entry in applied] == [D("-50.00"), D("-300.00")]
+    assert AuditEvent.objects.filter(action="permits.credit").count() == 1
+
+
+@pytest.mark.django_db
+def test_the_answer_is_not_repeated_to_a_registrar_moved_to_another_department(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+    assign: Assign,
+    business_department: Department,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+    spend(registrar, owing, first_term)
+    RoleAssignment.objects.filter(user=registrar).update(
+        revoked_at=timezone.now(), revoke_reason="نُقل إلى قسم آخر"
+    )
+    assign(registrar, Role.REGISTRAR, business_department)
+
+    assert refusal(lambda: spend(registrar, owing, first_term)) == "ENROLLMENT_NOT_FOUND"
+
+
+@pytest.mark.django_db
+def test_a_paid_term_owes_nothing_to_spend_on(
+    registrar: User, paid: Permit, registered: Enrollment, first_term: Term
+) -> None:
+    assert refusal(lambda: spend(registrar, registered, first_term)) == "NOTHING_DUE"
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_spends_none_of_the_credit(
+    registrar: User,
+    ba_registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    assert refusal(lambda: spend(ba_registrar, owing, first_term)) == "ENROLLMENT_NOT_FOUND"
+
+    assert fees.credit_balance(owing) == D("350.00")
+
+
+@pytest.mark.django_db
+def test_credit_is_not_spent_beside_an_open_permit(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    held = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    with pytest.raises(DomainError) as caught:
+        spend(registrar, owing, first_term)
+
+    # Collecting the permit after would pay the term twice.
+    assert (caught.value.code, caught.value.state["number"]) == ("PERMIT_OPEN", held.number)
+    assert fees.credit_balance(owing) == D("350.00")
+
+
+@pytest.mark.django_db
+def test_credit_pays_an_examinees_exam_fee_with_no_permit(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    moved_to: Enrollment,
+    first_term: Term,
+) -> None:
+    college.set_exam_fee(
+        actor=chief, year_id=first_term.year_id, amounts={"SDG": D("30000"), "USD": D("30")}
+    )
+    students.mark_external_examinee(
+        actor=registrar,
+        enrollment_id=moved_to.pk,
+        year_id=first_term.year_id,
+        reason="يجلس لامتحان مادتين",
+        reference="طلب ١٤",
+    )
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), moved_to)
+
+    spend(registrar, moved_to, first_term)
+    checked()
+
+    charge = Charge.objects.get(enrollment=moved_to, fee_type=FeeType.EXAM)
+    assert (charge.term, charge.net, charge.paid, traced(charge)) == (
+        first_term,
+        D("30.00"),
+        D("30.00"),
+        D("30.00"),
+    )
+    assert fees.credit_balance(moved_to) == D("20.00")
+    assert not Permit.objects.filter(enrollment=moved_to).exists()
+
+
+@pytest.mark.django_db
+def test_a_term_the_student_neither_studies_nor_sits_owes_nothing_to_spend_on(
+    registrar: User, paid: Permit, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), moved_to)
+
+    assert refusal(lambda: spend(registrar, moved_to, first_term)) == "NOT_REGISTERED_IN_TERM"
+    assert fees.credit_balance(moved_to) == D("50.00")
 
 
 # What the database refuses on its own.

@@ -16,7 +16,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.college.models import AcademicYear
-from apps.fees.api import StatementTermSerializer
+from apps.fees import services as fees
+from apps.fees.api import StatementSerializer, StatementTermSerializer
 from apps.fees.models import Charge
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
@@ -171,6 +172,18 @@ class ReplaceSerializer(serializers.Serializer[Any]):
     attempt_key = serializers.CharField(max_length=80)
 
 
+class SpendCreditSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(min_value=1)
+    term_id = serializers.IntegerField(
+        min_value=1,
+        help_text="فصل مقيَّد فيه الطالب، أو فصل من عام هو فيه ممتحن من الخارج.",
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُخصم مرتين.",
+    )
+
+
 class CancelSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=500)
 
@@ -232,6 +245,27 @@ class ExamPermitView(APIView):
             actor=current_user(request), **serializer.validated_data
         )
         return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
+
+
+class SpendCreditView(APIView):
+    @extend_schema(
+        operation_id="permits_spend_credit",
+        request=SpendCreditSerializer,
+        responses={201: StatementSerializer, **ERRORS},
+        description=(
+            "يسدّد متبقي فصل من رصيد الطالب بلا إذن، حين يغطيه الرصيد كله، "
+            "ويرد كشف الالتحاق بعد الخصم."
+        ),
+    )
+    def post(self, request: Request) -> Response:
+        serializer = SpendCreditSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = current_user(request)
+        enrollment = services.spend_credit(actor=user, **serializer.validated_data)
+        return Response(
+            StatementSerializer(fees.statement(user, enrollment.pk)).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class PermitDetailView(generics.RetrieveAPIView[Permit]):
