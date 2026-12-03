@@ -42,6 +42,7 @@ from apps.students.models import Enrollment, StatusDecision, Student, TermRegist
 
 ISSUE = "permits.issue"
 ISSUE_EXAM = "permits.issue_exam"
+SPEND_CREDIT = "permits.credit"
 REPLACE = "permits.replace"
 DOCUMENT = "permit"
 _CENT = Decimal("0.01")
@@ -234,7 +235,13 @@ def _write(
     return permit, lines
 
 
-def _credit_covers(balance: Decimal, due: Decimal, currency: str, then: str = "") -> InvalidState:
+_SPEND_INSTEAD = " يُخصم الرصيد من مستحق الفصل بلا إذن."
+"""What a permit refused for credit that covers it all leaves the registrar to do."""
+
+
+def _credit_covers(
+    balance: Decimal, due: Decimal, currency: str, then: str = _SPEND_INSTEAD
+) -> InvalidState:
     return InvalidState(
         "CREDIT_COVERS_DUE",
         f"رصيد الطالب {balance} {currency} يغطي المتبقي {due}، فلا يبقى ما يصدر به إذن.{then}",
@@ -249,7 +256,7 @@ _FREEZE_AGAIN = " يُلغى طلب التجميد ويُطلب ثانية، ف�
 
 
 def _spend_on(
-    actor: User, enrollment: Enrollment, charges: list[Charge], then: str = ""
+    actor: User, enrollment: Enrollment, charges: list[Charge], then: str = _SPEND_INSTEAD
 ) -> list[CreditEntry]:
     """Spend the student's credit on locked charges, in order, before a permit for the rest.
 
@@ -507,6 +514,90 @@ def issue_exam_permit(
 
 
 @transaction.atomic
+def spend_credit(*, actor: User, enrollment_id: int, term_id: int, attempt_key: str) -> Enrollment:
+    """Pay what a term owes from the student's credit, with no permit, when the credit covers it.
+
+    The plan's allocation without a permit: a permit is refused when credit
+    covers all it would ask (`CREDIT_COVERS_DUE`), and this command spends the
+    credit instead. A student registered in the term pays its shares; an
+    external examinee of its year, its exam fee, raised here if no permit
+    raised it before. Credit short of what the term owes is left for the next
+    permit (`CREDIT_SHORT`). The checks are the permit's: an open year, an
+    active student or a graduate, complete documents, and no permit open.
+    """
+    writable = students.enrollments_to_write(actor)
+    attempt = attempts.claim(
+        actor=actor,
+        command=SPEND_CREDIT,
+        key=attempt_key,
+        payload={"enrollment_id": enrollment_id, "term_id": term_id},
+    )
+    if attempt.replayed:
+        entry: CreditEntry = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=entry.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return Enrollment.objects.get(pk=entry.enrollment_id)
+
+    term = Term.objects.select_related("year").filter(pk=term_id).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    year = _open_year(term.year_id)
+    enrollment = _lock_enrollment(writable, enrollment_id)
+    _check_enrollment(enrollment, graduate=True)
+    _refuse_open_permit(enrollment, timezone.localdate())
+    if TermRegistration.objects.filter(enrollment=enrollment, term=term).exists():
+        charges = sorted(
+            Charge.objects.select_for_update(of=("self",))
+            .select_related("term")
+            .filter(enrollment=enrollment, term=term, fee_type__in=_ORDER),
+            key=_position,
+        )
+    elif enrollment.pk in students.examinees_in(year.pk):
+        charge = fees.raise_exam_charge(actor=actor, enrollment=enrollment, term=term)
+        charges = [Charge.objects.select_for_update(of=("self",)).get(pk=charge.pk)]
+    else:
+        raise InvalidState(
+            "NOT_REGISTERED_IN_TERM",
+            "الطالب غير مقيَّد في هذا الفصل ولا ممتحن من الخارج في عامه، فلا مستحق فيه.",
+        )
+    due = sum((charge.remaining for charge in charges), Decimal("0.00"))
+    if due <= 0:
+        raise InvalidState("NOTHING_DUE", "لا متبقٍّ على الطالب في هذا الفصل.")
+    balance = fees.credit_balance(enrollment)
+    if balance < due:
+        raise InvalidState(
+            "CREDIT_SHORT",
+            f"رصيد الطالب {balance} {enrollment.currency_id} أقل من المتبقي {due}، "
+            "فيُخصم عند إصدار الإذن.",
+            credit=str(balance),
+            due=str(due),
+            currency=enrollment.currency_id,
+        )
+    spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
+    student = enrollment.student
+    record(
+        actor=actor,
+        action=SPEND_CREDIT,
+        summary=(
+            f"خصم {due} {enrollment.currency_id} من رصيد الطالب {student.name_ar} "
+            f"({student.system_no}) سدّد بها متبقي {term.get_half_display()} "
+            f"من العام {year.name} بلا إذن"
+        ),
+        target=enrollment,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "currency": enrollment.currency_id,
+            "total": str(due),
+            "credit": _credit_data(spent),
+        },
+    )
+    attempt.complete(spent[0])
+    return enrollment
+
+
+@transaction.atomic
 def replace_permit(
     *,
     actor: User,
@@ -595,7 +686,7 @@ def replace_permit(
                 .filter(pk__in=charge_ids),
                 key=_position,
             ),
-            _FREEZE_AGAIN if original.kind == Permit.Kind.FREEZE else "",
+            _FREEZE_AGAIN if original.kind == Permit.Kind.FREEZE else _SPEND_INSTEAD,
         )
     permit, lines = _write(
         actor=actor,

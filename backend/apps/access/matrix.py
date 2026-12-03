@@ -447,6 +447,13 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "permit-credit",
+        "POST",
+        "تسديد متبقي فصل من رصيد الطالب بلا إذن، حين يغطيه الرصيد كله",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "permit-cancel",
         "POST",
         "إلغاء إذن لم يُحصَّل، بسبب مكتوب",
