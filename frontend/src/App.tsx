@@ -8,7 +8,13 @@ import { CashClosePage } from "./pages/CashClosePage";
 import { CashOpenPage } from "./pages/CashOpenPage";
 import { CashSessionPage } from "./pages/CashSessionPage";
 import { CollectPage } from "./pages/CollectPage";
-import { FreezePage, ReturnPage, UnfreezePage, WithdrawalPage } from "./pages/DecisionPages";
+import {
+  FreezePage,
+  GraduationPage,
+  ReturnPage,
+  UnfreezePage,
+  WithdrawalPage,
+} from "./pages/DecisionPages";
 import { EnrollmentDocsPage } from "./pages/EnrollmentDocsPage";
 import { EnrollmentRegisterPage } from "./pages/EnrollmentRegisterPage";
 import { GrantNewPage } from "./pages/GrantNewPage";
@@ -147,6 +153,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/return"
             element={<ReturnPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/graduate"
+            element={<GraduationPage />}
           />
         </Route>
         <Route
