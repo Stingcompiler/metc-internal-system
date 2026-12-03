@@ -18,6 +18,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
+from apps.college import services as college
 from apps.college.models import FeeType, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, CreditEntry
@@ -29,6 +30,7 @@ from apps.payments.tests.conftest import collect
 from apps.permits import services as permits
 from apps.permits.models import Permit, PermitBatch, PermitBatchRow
 from apps.permits.tests.conftest import OTHER_KEY, issue
+from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, TermRegistration
 from apps.students.tests.conftest import admit, certificate, priced
 from conftest import ClientFor
@@ -699,6 +701,308 @@ def test_a_registrar_of_another_department_neither_replaces_nor_spends(
     original.refresh_from_db()
     assert original.status == Permit.Status.ISSUED
     assert fees.credit_balance(owing) == D("50.00")
+
+
+# Spending credit on what a freeze demands. The plan (§3): "on a freeze or a
+# withdrawal credit is spent first on the fees due", and the freeze "takes
+# effect once paid in full, or at once when that was paid before".
+
+FREEZE_KEY = "credit-freeze-attempt-key-0001"
+
+
+@pytest.fixture
+def ahead(first_term: Term) -> Term:
+    """The first term starts in ten days: a freeze asked today is before its cutoff."""
+    Term.objects.filter(pk=first_term.pk).update(
+        actual_start=timezone.localdate() + timedelta(days=10)
+    )
+    return Term.objects.get(pk=first_term.pk)
+
+
+def freeze(actor: User, enrollment: Enrollment, term: Term) -> StatusDecision:
+    return permits.request_freeze(
+        actor=actor,
+        enrollment_id=enrollment.pk,
+        term_id=term.pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+        reason="ظروف صحية",
+        attempt_key=FREEZE_KEY,
+    )
+
+
+@pytest.mark.django_db
+def test_a_freeze_spends_credit_first_and_asks_for_the_rest(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, ahead: Term
+) -> None:
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    decision = freeze(registrar, owing, ahead)
+    checked()
+
+    # Before the cutoff it demands the year's registration, 50 and 50: credit pays the first.
+    assert decision.state == StatusDecision.State.AWAITING_PAYMENT
+    permit = Permit.objects.get(decision=decision)
+    assert permit.total == D("50.00")
+    assert [(line.charge.term.half, line.charge.fee_type) for line in permit.lines.all()] == [
+        (2, FeeType.REGISTRATION)
+    ]
+    registration = share(owing, ahead, FeeType.REGISTRATION)
+    assert (registration.paid, traced(registration)) == (D("50.00"), D("50.00"))
+    assert fees.credit_balance(owing) == 0
+    event = AuditEvent.objects.get(action="permits.freeze.request")
+    assert event.data["credit"] == [{"charge_id": registration.pk, "amount": "50.00"}]
+    assert "بعد خصم 50.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_credit_that_pays_all_a_freeze_demands_approves_it_at_once(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, ahead: Term
+) -> None:
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, ahead, FeeType.TUITION), owing)
+
+    decision = freeze(registrar, owing, ahead)
+    checked()
+
+    assert decision.state == StatusDecision.State.APPROVED
+    owing.refresh_from_db()
+    assert owing.admin_status == Enrollment.Admin.FROZEN
+    assert not Permit.objects.filter(enrollment=owing).exists()
+    # 100 of the 350 pays the year's registration; the rest stays credit.
+    second = Term.objects.get(year_id=ahead.year_id, half=Term.Half.SECOND)
+    for term in (ahead, second):
+        charge = share(owing, term, FeeType.REGISTRATION)
+        assert (charge.paid, traced(charge)) == (D("50.00"), D("50.00"))
+        # Tuition the freeze does not demand is lifted, not paid by credit.
+        tuition = share(owing, term, FeeType.TUITION)
+        assert (tuition.paid, tuition.remaining) == (D("0.00"), D("0.00"))
+    assert fees.credit_balance(owing) == D("250.00")
+    event = AuditEvent.objects.get(action="permits.freeze.approve")
+    assert [row["amount"] for row in event.data["credit"]] == ["50.00", "50.00"]
+    assert "ولا متبقٍّ عليه، بعد خصم 100.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_a_freeze_asked_again_with_its_key_spends_nothing_more(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, ahead: Term
+) -> None:
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+    first = freeze(registrar, owing, ahead)
+
+    again = freeze(registrar, owing, ahead)
+
+    assert again.pk == first.pk
+    applied = CreditEntry.objects.filter(enrollment=owing, source="applied")
+    assert [entry.amount for entry in applied] == [D("-50.00")]
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_neither_freezes_nor_spends(
+    registrar: User,
+    ba_registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+) -> None:
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    assert refusal(lambda: freeze(ba_registrar, owing, ahead)) == "ENROLLMENT_NOT_FOUND"
+
+    assert fees.credit_balance(owing) == D("50.00")
+    assert not StatusDecision.objects.filter(enrollment=owing, kind="freeze").exists()
+
+
+@pytest.mark.django_db
+def test_a_freeze_permit_replaced_spends_credit_that_came_after_it(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, ahead: Term
+) -> None:
+    original = Permit.objects.get(decision=freeze(registrar, owing, ahead))
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    replacement = replace(registrar, original)
+    checked()
+
+    assert (original.total, replacement.total) == (D("100.00"), D("50.00"))
+    assert replacement.decision_id == original.decision_id
+    assert [(line.charge.term.half, line.amount) for line in replacement.lines.all()] == [
+        (2, D("50.00"))
+    ]
+    assert fees.credit_balance(owing) == 0
+    event = AuditEvent.objects.get(action="permits.replace", object_id=str(replacement.pk))
+    assert "بعد خصم 50.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_credit_that_covers_a_freeze_permit_refuses_its_replacement_and_says_what_to_do(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, ahead: Term
+) -> None:
+    original = Permit.objects.get(decision=freeze(registrar, owing, ahead))
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, ahead, FeeType.TUITION), owing)
+
+    with pytest.raises(DomainError) as caught, transaction.atomic():
+        replace(registrar, original)
+
+    assert caught.value.code == "CREDIT_COVERS_DUE"
+    assert caught.value.state == {"credit": "350.00", "due": "100.00", "currency": "USD"}
+    assert "يُلغى طلب التجميد ويُطلب ثانية" in caught.value.message
+    original.refresh_from_db()
+    assert original.status == Permit.Status.ISSUED
+    assert fees.credit_balance(owing) == D("350.00")
+
+
+@pytest.mark.django_db
+def test_a_withdrawal_permit_replaced_leaves_the_credit_alone(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+) -> None:
+    fee = {"SDG": D("40000"), "USD": D("40")}
+    college.set_withdrawal_fee(
+        actor=chief,
+        year_id=ahead.year_id,
+        before=fee,
+        after=fee,
+        effective_from=timezone.localdate() - timedelta(days=30),
+    )
+    decision = permits.request_withdrawal(
+        actor=registrar,
+        enrollment_id=owing.pk,
+        cause=StatusDecision.Cause.VOLUNTARY,
+        reason="ظروف أسرية",
+        attempt_key="credit-withdraw-attempt-key-0001",
+        term_id=ahead.pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+    )
+    original = Permit.objects.get(decision=decision)
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    replacement = replace(registrar, original)
+
+    # Credit spent on the fee would not come back if the request were cancelled.
+    assert (original.total, replacement.total) == (D("40.00"), D("40.00"))
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+# Spending credit on an external examinee's exam fee.
+
+EXAM_KEY = "credit-exam-attempt-key-0001"
+
+
+@pytest.fixture
+def examinee(chief: User, registrar: User, moved_to: Enrollment, first_term: Term) -> Enrollment:
+    """The new enrollment sits the year's exams from outside: 30 a term in dollars."""
+    college.set_exam_fee(
+        actor=chief, year_id=first_term.year_id, amounts={"SDG": D("30000"), "USD": D("30")}
+    )
+    students.mark_external_examinee(
+        actor=registrar,
+        enrollment_id=moved_to.pk,
+        year_id=first_term.year_id,
+        reason="يجلس لامتحان مادتين",
+        reference="طلب ١٤",
+    )
+    return moved_to
+
+
+def sit(actor: User, enrollment: Enrollment, term: Term) -> Permit:
+    return permits.issue_exam_permit(
+        actor=actor,
+        enrollment_id=enrollment.pk,
+        term_id=term.pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+        attempt_key=EXAM_KEY,
+    )
+
+
+@pytest.fixture
+def twenty(registrar: User, accountant: User, registered: Enrollment, first_term: Term) -> Charge:
+    """The old enrollment paid 20 of its registration share, ready to move."""
+    collect(accountant, issue(registrar, registered, first_term, amount=D("20")))
+    return share(registered, first_term, FeeType.REGISTRATION)
+
+
+@pytest.mark.django_db
+def test_an_exam_permit_spends_credit_first_and_asks_for_the_rest(
+    registrar: User, twenty: Charge, examinee: Enrollment, first_term: Term
+) -> None:
+    move(registrar, twenty, examinee)
+
+    permit = sit(registrar, examinee, first_term)
+    checked()
+
+    charge = Charge.objects.get(enrollment=examinee, fee_type=FeeType.EXAM)
+    assert (charge.net, charge.paid, traced(charge)) == (D("30.00"), D("20.00"), D("20.00"))
+    assert permit.total == D("10.00")
+    assert [(line.charge_id, line.amount) for line in permit.lines.all()] == [
+        (charge.pk, D("10.00"))
+    ]
+    assert fees.credit_balance(examinee) == 0
+    event = AuditEvent.objects.get(action="permits.issue_exam")
+    assert event.data["credit"] == [{"charge_id": charge.pk, "amount": "20.00"}]
+    assert "بعد خصم 20.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_credit_that_covers_the_exam_fee_is_refused_and_raises_nothing(
+    registrar: User, paid: Permit, registered: Enrollment, examinee: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), examinee)
+
+    with pytest.raises(DomainError) as caught:
+        sit(registrar, examinee, first_term)
+
+    assert caught.value.code == "CREDIT_COVERS_DUE"
+    assert caught.value.state == {"credit": "50.00", "due": "30.00", "currency": "USD"}
+    assert not Charge.objects.filter(enrollment=examinee, fee_type=FeeType.EXAM).exists()
+    assert fees.credit_balance(examinee) == D("50.00")
+
+
+@pytest.mark.django_db
+def test_an_exam_permit_asked_again_with_its_key_spends_nothing_more(
+    registrar: User, twenty: Charge, examinee: Enrollment, first_term: Term
+) -> None:
+    move(registrar, twenty, examinee)
+    first = sit(registrar, examinee, first_term)
+
+    again = sit(registrar, examinee, first_term)
+
+    assert again.pk == first.pk
+    applied = CreditEntry.objects.filter(enrollment=examinee, source="applied")
+    assert [entry.amount for entry in applied] == [D("-20.00")]
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_issues_no_exam_permit_and_spends_nothing(
+    registrar: User, ba_registrar: User, twenty: Charge, examinee: Enrollment, first_term: Term
+) -> None:
+    move(registrar, twenty, examinee)
+
+    assert refusal(lambda: sit(ba_registrar, examinee, first_term)) == "ENROLLMENT_NOT_FOUND"
+
+    assert fees.credit_balance(examinee) == D("20.00")
+    assert not Charge.objects.filter(enrollment=examinee, fee_type=FeeType.EXAM).exists()
+
+
+@pytest.mark.django_db
+def test_an_exam_permit_replaced_spends_credit_that_came_after_it(
+    registrar: User, twenty: Charge, examinee: Enrollment, first_term: Term
+) -> None:
+    original = sit(registrar, examinee, first_term)
+    move(registrar, twenty, examinee)
+
+    replacement = replace(registrar, original)
+    checked()
+
+    assert (original.total, replacement.total) == (D("30.00"), D("10.00"))
+    assert replacement.kind == Permit.Kind.EXAM
+    assert fees.credit_balance(examinee) == 0
+    event = AuditEvent.objects.get(action="permits.replace", object_id=str(replacement.pk))
+    assert "بعد خصم 20.00 من رصيده" in event.summary
 
 
 # What the database refuses on its own.

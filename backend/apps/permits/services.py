@@ -234,37 +234,51 @@ def _write(
     return permit, lines
 
 
-def _credit_covers(balance: Decimal, due: Decimal, currency: str) -> InvalidState:
+def _credit_covers(balance: Decimal, due: Decimal, currency: str, then: str = "") -> InvalidState:
     return InvalidState(
         "CREDIT_COVERS_DUE",
-        f"رصيد الطالب {balance} {currency} يغطي المتبقي {due}، فلا يبقى ما يصدر به إذن.",
+        f"رصيد الطالب {balance} {currency} يغطي المتبقي {due}، فلا يبقى ما يصدر به إذن.{then}",
         credit=str(balance),
         due=str(due),
         currency=currency,
     )
 
 
-def _spend_credit(actor: User, enrollment: Enrollment, terms: list[Term]) -> list[CreditEntry]:
-    """Spend the student's credit on the terms' shares before a permit is written for the rest.
+_FREEZE_AGAIN = " يُلغى طلب التجميد ويُطلب ثانية، فيُعتمد في الحال بخصم الرصيد."
+"""What a freeze waiting on a permit does once credit covers what it demands."""
 
-    Spent once, at issue: cancelling the permit later leaves the shares paid by
-    it. Credit that covers all the terms owe is not spent here, since no permit
-    would be left to write. Every permit for terms spends it: one issued alone,
-    for two terms, in a batch, or in place of another.
+
+def _spend_on(
+    actor: User, enrollment: Enrollment, charges: list[Charge], then: str = ""
+) -> list[CreditEntry]:
+    """Spend the student's credit on locked charges, in order, before a permit for the rest.
+
+    Spent once, at issue: cancelling the permit later leaves the charges paid by
+    it. Credit that covers all the charges owe is not spent here, since no permit
+    would be left to write.
     """
     balance = fees.credit_balance(enrollment)
     if balance <= 0:
         return []
+    due = sum((charge.remaining for charge in charges), Decimal("0.00"))
+    if 0 < due <= balance:
+        raise _credit_covers(balance, due, enrollment.currency_id, then)
+    return fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
+
+
+def _spend_credit(actor: User, enrollment: Enrollment, terms: list[Term]) -> list[CreditEntry]:
+    """Spend the student's credit on the terms' shares before a permit is written for the rest.
+
+    Every permit for terms spends it: one issued alone, for two terms, in a
+    batch, or in place of another.
+    """
     charges = sorted(
         Charge.objects.select_for_update(of=("self",))
         .select_related("term")
         .filter(enrollment=enrollment, term__in=terms, fee_type__in=_ORDER),
         key=_position,
     )
-    due = sum((charge.remaining for charge in charges), Decimal("0.00"))
-    if 0 < due <= balance:
-        raise _credit_covers(balance, due, enrollment.currency_id)
-    return fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
+    return _spend_on(actor, enrollment, charges)
 
 
 def _after_credit(spent: list[CreditEntry]) -> str:
@@ -452,6 +466,11 @@ def issue_exam_permit(
             state=held.state_on(today),
         )
     charge = fees.raise_exam_charge(actor=actor, enrollment=enrollment, term=term)
+    # Credit pays the exam fee first. Credit that covers it all is refused with
+    # the fee it would pay, and the fee raised here goes with the refusal.
+    spent = _spend_on(
+        actor, enrollment, [Charge.objects.select_for_update(of=("self",)).get(pk=charge.pk)]
+    )
     permit, lines = _write(
         actor=actor,
         enrollment=enrollment,
@@ -469,7 +488,7 @@ def issue_exam_permit(
         summary=(
             f"أصدر إذن الامتحانات {permit.number} للطالب {student.name_ar} ({student.system_no}) "
             f"عن {term.get_half_display()} من العام {year.name} بمبلغ {permit.total} "
-            f"{permit.currency_id}"
+            f"{permit.currency_id}{_after_credit(spent)}"
         ),
         target=permit,
         data={
@@ -480,6 +499,7 @@ def issue_exam_permit(
             "total": str(permit.total),
             "expires_on": expires_on.isoformat(),
             "lines": _lines_data(lines),
+            **({"credit": _credit_data(spent)} if spent else {}),
         },
     )
     attempt.complete(permit)
@@ -559,9 +579,24 @@ def replace_permit(
     original.cancelled_by = actor
     original.cancelled_at = timezone.now()
     original.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
-    # A permit for terms is replaced for what remains after the student's credit;
-    # credit for a request's or the exams' own charges comes with those permits.
-    spent = [] if own_charges else _spend_credit(actor, enrollment, terms)
+    # Replaced for what remains after the student's credit. A withdrawal's fee is
+    # left as it was: credit spent on it is not given back if the request is cancelled.
+    if charge_ids is None:
+        spent = _spend_credit(actor, enrollment, terms)
+    elif original.kind == Permit.Kind.WITHDRAWAL:
+        spent = []
+    else:
+        spent = _spend_on(
+            actor,
+            enrollment,
+            sorted(
+                Charge.objects.select_for_update(of=("self",))
+                .select_related("term")
+                .filter(pk__in=charge_ids),
+                key=_position,
+            ),
+            _FREEZE_AGAIN if original.kind == Permit.Kind.FREEZE else "",
+        )
     permit, lines = _write(
         actor=actor,
         enrollment=enrollment,
@@ -1028,8 +1063,9 @@ def request_freeze(
 
     Before the term's cutoff it demands what remains of the year's registration;
     after it, also what remains of the tuition of this term and the terms before
-    it in the year. A permit is issued for that and collecting it approves the
-    freeze. With nothing left to pay the freeze is approved at once. On approval
+    it in the year. The student's credit pays that first; a permit is issued for
+    what is left and collecting it approves the freeze. With nothing left to pay,
+    credit having paid it or not, the freeze is approved at once. On approval
     what remains of the tuition the freeze does not demand is lifted by relief;
     what was paid stays paid. It writes a document, so it takes an attempt key.
     """
@@ -1086,7 +1122,15 @@ def request_freeze(
     _check_expiry(expires_on)
     timing = timing_on(term, today)
     split = fees.freeze_split(enrollment=enrollment, term=term, timing=timing)
-    owed = [charge for charge in split.demanded if charge.remaining > 0]
+    owed = sorted(
+        Charge.objects.select_for_update(of=("self",))
+        .select_related("term")
+        .filter(pk__in=[charge.pk for charge in split.demanded if charge.remaining > 0]),
+        key=_position,
+    )
+    # The student's credit pays what the freeze demands first, all of it if it can.
+    spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=owed) if owed else []
+    owed = [charge for charge in owed if charge.remaining > 0]
     student = enrollment.student
     data: dict[str, object] = {
         "enrollment_id": enrollment.pk,
@@ -1094,6 +1138,7 @@ def request_freeze(
         "timing": timing,
         "reason": reason,
         "reference": reference,
+        **({"credit": _credit_data(spent)} if spent else {}),
     }
     if not owed:
         decision = students.decide_at_once(
@@ -1111,7 +1156,7 @@ def request_freeze(
             action="permits.freeze.approve",
             summary=(
                 f"جمّد الطالب {student.name_ar} ({student.system_no}) "
-                f"{decision.get_timing_display()} ولا متبقٍّ عليه: {reason}"
+                f"{decision.get_timing_display()} ولا متبقٍّ عليه{_after_credit(spent)}: {reason}"
             ),
             target=decision,
             data={**data, "relieved": _reliefs_data(reliefs)},
@@ -1145,7 +1190,7 @@ def request_freeze(
         summary=(
             f"طلب تجميد الطالب {student.name_ar} ({student.system_no}) "
             f"{decision.get_timing_display()}، وأصدر الإذن {permit.number} "
-            f"بالمطلوب {permit.total} {permit.currency_id}: {reason}"
+            f"بالمطلوب {permit.total} {permit.currency_id}{_after_credit(spent)}: {reason}"
         ),
         target=decision,
         data={
