@@ -1,0 +1,649 @@
+"""Student credit: paid money moved off a charge, and spent on the next permit.
+
+The plan's example in dollars: 50 registration and 300 tuition a term. A
+student who paid a term moves to another program of the same department; the
+decision that moves them (the transfer command, next) takes what they paid off
+the old charges and credits the new enrollment, which spends it when its
+first permit is issued.
+"""
+
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.db import DataError, IntegrityError, connection, transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.audit.models import AuditEvent
+from apps.college.models import FeeType, Term
+from apps.fees import services as fees
+from apps.fees.models import Charge, CreditEntry
+from apps.identity.models import User
+from apps.kernel.errors import DomainError
+from apps.payments import services
+from apps.payments.models import Allocation, PaidMove, PaidMoveLine
+from apps.payments.tests.conftest import collect
+from apps.permits.models import Permit
+from apps.permits.tests.conftest import OTHER_KEY, issue
+from apps.students.models import Enrollment, StatusDecision, TermRegistration
+from apps.students.tests.conftest import admit, certificate, priced
+
+pytestmark = pytest.mark.usefixtures("box")
+
+D = Decimal
+
+
+def checked() -> None:
+    """Run the checks the database keeps for the end of the transaction, now."""
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+
+def refused(action: Callable[[], Any]) -> bool:
+    """True when the database refuses the action, its end-of-transaction checks included."""
+    try:
+        with transaction.atomic():
+            action()
+            checked()
+    except (IntegrityError, DataError):
+        return True
+    return False
+
+
+def refusal(action: Callable[[], Any]) -> str:
+    with pytest.raises(DomainError) as caught:
+        action()
+    return caught.value.code
+
+
+def traced(charge: Charge) -> Decimal:
+    """What paid a charge, read from its documents: allocations − moved off + credit spent."""
+    allocated = Allocation.objects.filter(charge=charge).aggregate(s=Sum("amount"))["s"] or 0
+    moved = PaidMove.objects.filter(charge=charge).aggregate(s=Sum("amount"))["s"] or 0
+    spent = CreditEntry.objects.filter(charge=charge).aggregate(s=Sum("amount"))["s"] or 0
+    return D(allocated) - D(moved) - D(spent)
+
+
+def share(enrollment: Enrollment, term: Term, fee_type: str) -> Charge:
+    return Charge.objects.get(enrollment=enrollment, term=term, fee_type=fee_type)
+
+
+def decided(enrollment: Enrollment, actor: User) -> StatusDecision:
+    """A decision on the old enrollment, as the transfer command will write one."""
+    return StatusDecision.objects.create(
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.RETURN,
+        state=StatusDecision.State.APPROVED,
+        reason="تحويل اصطناعي",
+        requested_by=actor,
+        approved_at=timezone.now(),
+    )
+
+
+def move(actor: User, charge: Charge, to: Enrollment) -> PaidMove | None:
+    with transaction.atomic():
+        return services.move_paid(
+            actor=actor,
+            charge_id=charge.pk,
+            to_enrollment=to,
+            decision=decided(charge.enrollment, actor),
+            reason=PaidMove.Reason.TRANSFER,
+        )
+
+
+@pytest.fixture
+def paid(registrar: User, accountant: User, permit: Permit) -> Permit:
+    """The first term paid in full: 50 registration and 300 tuition."""
+    collect(accountant, permit)
+    return permit
+
+
+@pytest.fixture
+def moved_to(registered: Enrollment, chief: User) -> Enrollment:
+    """The same student in another program of the department, in the same currency."""
+    program = priced(registered.program.department, registered.admission_year, chief, name="نظم")
+    return Enrollment.objects.create(
+        student=registered.student,
+        program=program,
+        admission_year=registered.admission_year,
+        study_start_year=registered.study_start_year,
+        admission_path="regular",
+        currency_id=registered.currency_id,
+        tuition_annual_base=registered.tuition_annual_base,
+        tuition_annual_net=registered.tuition_annual_net,
+        docs_status=registered.docs_status,
+        created_by=chief,
+    )
+
+
+@pytest.fixture
+def owing(registrar: User, moved_to: Enrollment, first_term: Term) -> Enrollment:
+    """The new enrollment registered in the first term: it owes 50 and 300."""
+    fees.register_for_term(
+        actor=registrar, enrollment_id=moved_to.pk, term_id=first_term.pk, semester_no=1
+    )
+    return moved_to
+
+
+# The paid move.
+
+
+@pytest.mark.django_db
+def test_a_move_takes_what_a_charge_paid_off_it_and_credits_the_new_enrollment(
+    registrar: User, paid: Permit, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    tuition = share(registered, first_term, FeeType.TUITION)
+    allocation = Allocation.objects.get(charge=tuition)
+
+    done = move(registrar, tuition, moved_to)
+    checked()
+
+    assert done is not None
+    assert done.amount == D("300.00")
+    assert [(line.allocation_id, line.applied_id, line.amount) for line in done.lines.all()] == [
+        (allocation.pk, None, D("300.00"))
+    ]
+    tuition.refresh_from_db()
+    assert tuition.paid == 0
+    assert traced(tuition) == 0
+    # The allocation that paid it is never edited.
+    allocation.refresh_from_db()
+    assert allocation.amount == D("300.00")
+    assert done.credit.enrollment == moved_to
+    assert (done.credit.amount, done.credit.currency_id) == (D("300.00"), "USD")
+    assert fees.credit_balance(moved_to) == D("300.00")
+    assert fees.credit_balance(registered) == 0
+    # The registration share stays paid; the term is paid in part now.
+    registration = TermRegistration.objects.get(enrollment=registered, term=first_term)
+    assert registration.payment_status == TermRegistration.Payment.REGISTERED
+
+
+@pytest.mark.django_db
+def test_a_charge_with_nothing_paid_moves_nothing(
+    registrar: User, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    assert move(registrar, share(registered, first_term, FeeType.TUITION), moved_to) is None
+    assert not PaidMove.objects.exists()
+    assert fees.credit_balance(moved_to) == 0
+
+
+@pytest.mark.django_db
+def test_a_charge_moved_once_has_nothing_left_to_move(
+    registrar: User, paid: Permit, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    tuition = share(registered, first_term, FeeType.TUITION)
+    move(registrar, tuition, moved_to)
+
+    assert move(registrar, tuition, moved_to) is None
+    assert fees.credit_balance(moved_to) == D("300.00")
+
+
+@pytest.mark.django_db
+def test_a_charge_paid_again_after_a_move_moves_only_the_new_payment(
+    registrar: User,
+    accountant: User,
+    paid: Permit,
+    registered: Enrollment,
+    moved_to: Enrollment,
+    first_term: Term,
+) -> None:
+    tuition = share(registered, first_term, FeeType.TUITION)
+    move(registrar, tuition, moved_to)
+    again = issue(registrar, registered, first_term, attempt_key=OTHER_KEY)
+    collect(accountant, again, attempt_key="receipt-attempt-key-0003")
+    later = Allocation.objects.get(charge=tuition, receipt__permit=again)
+
+    second = move(registrar, tuition, moved_to)
+    checked()
+
+    assert second is not None
+    assert [(line.allocation_id, line.amount) for line in second.lines.all()] == [
+        (later.pk, D("300.00"))
+    ]
+    assert fees.credit_balance(moved_to) == D("600.00")
+    assert traced(share(registered, first_term, FeeType.TUITION)) == 0
+
+
+@pytest.mark.django_db
+def test_paid_that_its_documents_do_not_account_for_is_not_moved(
+    registrar: User, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    tuition = share(registered, first_term, FeeType.TUITION)
+    Charge.objects.filter(pk=tuition.pk).update(paid=D("100.00"))
+
+    assert refusal(lambda: move(registrar, tuition, moved_to)) == "PAID_UNTRACED"
+    assert fees.credit_balance(moved_to) == 0
+
+
+# Spending credit when a permit is issued.
+
+
+@pytest.mark.django_db
+def test_credit_is_spent_before_the_permit_is_written_for_the_rest(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    checked()
+
+    # 50 of credit pays the registration share; the permit is for the 300 of tuition.
+    assert permit.total == D("300.00")
+    assert [(line.charge.fee_type, line.amount) for line in permit.lines.all()] == [
+        (FeeType.TUITION, D("300.00"))
+    ]
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    assert registration.paid == D("50.00")
+    assert traced(registration) == D("50.00")
+    assert fees.credit_balance(owing) == 0
+    assert (
+        TermRegistration.objects.get(enrollment=owing, term=first_term).payment_status
+        == TermRegistration.Payment.REGISTERED
+    )
+    event = AuditEvent.objects.get(action="permits.issue", object_id=str(permit.pk))
+    assert event.data["credit"] == [{"charge_id": registration.pk, "amount": "50.00"}]
+    assert "بعد خصم 50.00 من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_collecting_the_rest_leaves_every_charge_traced_to_its_documents(
+    registrar: User,
+    accountant: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    collect(accountant, permit, attempt_key="receipt-attempt-key-0003")
+    checked()
+
+    for charge in Charge.objects.filter(enrollment__in=[registered, owing]):
+        assert charge.paid == traced(charge), charge
+    assert (
+        TermRegistration.objects.get(enrollment=owing, term=first_term).payment_status
+        == TermRegistration.Payment.FULLY_REGISTERED
+    )
+
+
+@pytest.mark.django_db
+def test_credit_that_covers_the_term_is_refused_and_nothing_is_spent(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    with pytest.raises(DomainError) as caught:
+        issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    assert caught.value.code == "CREDIT_COVERS_DUE"
+    assert caught.value.state == {"credit": "350.00", "due": "350.00", "currency": "USD"}
+    assert fees.credit_balance(owing) == D("350.00")
+    assert not Permit.objects.filter(enrollment=owing).exists()
+
+
+@pytest.mark.django_db
+def test_an_amount_beyond_what_credit_leaves_is_refused_and_nothing_is_spent(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    with pytest.raises(DomainError) as caught:
+        issue(registrar, owing, first_term, attempt_key=OTHER_KEY, amount=D("320"))
+
+    assert caught.value.code == "AMOUNT_OUT_OF_RANGE"
+    assert caught.value.state["due"] == "300.00"
+    assert fees.credit_balance(owing) == D("50.00")
+    assert share(owing, first_term, FeeType.REGISTRATION).paid == 0
+
+
+@pytest.mark.django_db
+def test_a_smaller_amount_is_laid_over_what_credit_leaves(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY, amount=D("120"))
+
+    assert permit.total == D("120.00")
+    assert [(line.charge.fee_type, line.amount) for line in permit.lines.all()] == [
+        (FeeType.TUITION, D("120.00"))
+    ]
+    assert fees.credit_balance(owing) == 0
+
+
+@pytest.mark.django_db
+def test_the_same_key_again_answers_with_the_permit_and_spends_nothing_more(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+    first = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    again = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    assert again.pk == first.pk
+    assert first.total == D("50.00")
+    # 300 of credit paid the 50 and 250 of the 300, once.
+    assert [e.amount for e in CreditEntry.objects.filter(enrollment=owing, source="applied")] == [
+        D("-50.00"),
+        D("-250.00"),
+    ]
+    assert fees.credit_balance(owing) == 0
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_neither_issues_nor_spends(
+    registrar: User,
+    ba_registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+
+    code = refusal(lambda: issue(ba_registrar, owing, first_term, attempt_key=OTHER_KEY))
+
+    assert code == "ENROLLMENT_NOT_FOUND"
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+@pytest.mark.django_db
+def test_a_permit_for_both_terms_spends_credit_on_the_first_term_first(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+    second_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+
+    permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY, advance=True)
+
+    # 300 of credit pays the first term's 50 and 250 of its 300; the permit is for the rest.
+    assert permit.total == D("400.00")
+    assert [
+        (line.charge.term_id, line.charge.fee_type, line.amount) for line in permit.lines.all()
+    ] == [
+        (first_term.pk, FeeType.TUITION, D("50.00")),
+        (second_term.pk, FeeType.REGISTRATION, D("50.00")),
+        (second_term.pk, FeeType.TUITION, D("300.00")),
+    ]
+
+
+@pytest.mark.django_db
+def test_cancelling_the_permit_leaves_the_credit_spent(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    from apps.permits import services as permits
+
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    permit = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+
+    permits.cancel_permit(actor=registrar, permit_id=permit.pk, reason="خطأ في التاريخ")
+
+    assert share(owing, first_term, FeeType.REGISTRATION).paid == D("50.00")
+    assert fees.credit_balance(owing) == 0
+
+
+@pytest.mark.django_db
+def test_a_charge_paid_by_credit_moves_back_to_credit(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    spent = CreditEntry.objects.get(charge=registration)
+
+    again = move(registrar, registration, owing)
+    checked()
+
+    assert again is not None
+    assert [(line.allocation_id, line.applied_id, line.amount) for line in again.lines.all()] == [
+        (None, spent.pk, D("50.00"))
+    ]
+    assert share(owing, first_term, FeeType.REGISTRATION).paid == 0
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+@pytest.mark.django_db
+def test_credit_spent_again_after_a_move_moves_only_what_was_spent_last(
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    first_term: Term,
+) -> None:
+    from apps.permits import services as permits
+
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    first = issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    move(registrar, registration, owing)
+    permits.cancel_permit(actor=registrar, permit_id=first.pk, reason="يُعاد إصداره")
+    issue(registrar, owing, first_term, attempt_key="permit-attempt-key-0003")
+    last = CreditEntry.objects.filter(charge=registration).latest("pk")
+
+    again = move(registrar, registration, owing)
+    checked()
+
+    assert again is not None
+    assert [(line.applied_id, line.amount) for line in again.lines.all()] == [(last.pk, D("50.00"))]
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+# What the database refuses on its own.
+
+
+def entry(enrollment: Enrollment, actor: User, amount: str, **changes: Any) -> CreditEntry:
+    values: dict[str, Any] = {
+        "enrollment": enrollment,
+        "currency_id": enrollment.currency_id,
+        "amount": D(amount),
+        "source": CreditEntry.Source.APPLIED,
+        "created_by": actor,
+    }
+    return CreditEntry.objects.create(**{**values, **changes})
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_credit_from_going_below_zero(
+    registrar: User, owing: Enrollment, first_term: Term
+) -> None:
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+
+    assert refused(lambda: entry(owing, registrar, "-10", charge=registration))
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_credit_in_and_out_to_their_sources(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+
+    # Spent without a charge, or coming in negative.
+    assert refused(lambda: entry(owing, registrar, "-10"))
+    assert refused(lambda: entry(owing, registrar, "-10", source="paid_move"))
+    # Coming in with no paid move that names it.
+    assert refused(lambda: entry(owing, registrar, "10", source="paid_move"))
+    # In another currency than the enrollment's.
+    assert refused(lambda: entry(owing, registrar, "-10", charge=registration, currency_id="SDG"))
+    # Spent on a charge of another enrollment.
+    other = share(registered, first_term, FeeType.REGISTRATION)
+    assert refused(lambda: entry(owing, registrar, "-10", charge=other))
+    # The right row is accepted.
+    assert not refused(lambda: entry(owing, registrar, "-10", charge=registration))
+
+
+@pytest.mark.django_db
+def test_the_table_refuses_credit_of_the_wrong_shape_at_once(
+    registrar: User, owing: Enrollment, first_term: Term
+) -> None:
+    """Refused on insert, before any check kept for the end of the transaction."""
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    wrong: list[dict[str, Any]] = [
+        {"amount": "-10"},  # spent on no charge
+        {"amount": "10", "charge": registration},  # spent, but coming in
+        {"amount": "-10", "source": "paid_move"},  # coming in negative
+        {"amount": "10", "source": "paid_move", "charge": registration},  # in, naming a charge
+        {"amount": "0", "source": "paid_move"},
+    ]
+    for changes in wrong:
+        amount = changes.pop("amount")
+        with pytest.raises(IntegrityError), transaction.atomic():
+            entry(owing, registrar, amount, **changes)
+
+
+@pytest.mark.django_db
+def test_the_database_never_changes_or_removes_credit_or_a_move(
+    registrar: User, paid: Permit, registered: Enrollment, moved_to: Enrollment, first_term: Term
+) -> None:
+    done = move(registrar, share(registered, first_term, FeeType.TUITION), moved_to)
+    assert done is not None
+    line = done.lines.get()
+    # Something to delete that nothing points at: credit spent on a charge.
+    fees.register_for_term(
+        actor=registrar, enrollment_id=moved_to.pk, term_id=first_term.pk, semester_no=1
+    )
+    spent = entry(moved_to, registrar, "-10", charge=share(moved_to, first_term, "registration"))
+    checked()
+    now = timezone.now()
+
+    credit = CreditEntry.objects.filter(pk=done.credit_id)
+    assert refused(lambda: credit.update(created_at=now))
+    assert refused(lambda: CreditEntry.objects.filter(pk=spent.pk).delete())
+    assert refused(lambda: PaidMove.objects.filter(pk=done.pk).update(created_at=now))
+    assert refused(lambda: PaidMove.objects.filter(pk=done.pk).delete())
+    assert refused(lambda: PaidMoveLine.objects.filter(pk=line.pk).update(amount=1))
+    assert refused(lambda: PaidMoveLine.objects.filter(pk=line.pk).delete())
+
+
+def written(
+    actor: User,
+    charge: Charge,
+    to: Enrollment,
+    *,
+    amount: str,
+    lines: list[tuple[Allocation | CreditEntry, str]],
+    credit: str | None = None,
+    decision_on: Enrollment | None = None,
+) -> PaidMove:
+    """A paid move written straight to the tables, as a faulty command would."""
+    brought = fees.add_credit(actor=actor, enrollment=to, amount=D(credit or amount))
+    done = PaidMove.objects.create(
+        charge=charge,
+        amount=D(amount),
+        reason=PaidMove.Reason.TRANSFER,
+        decision=decided(decision_on or charge.enrollment, actor),
+        credit=brought,
+        created_by=actor,
+    )
+    for source, part in lines:
+        PaidMoveLine.objects.create(
+            move=done,
+            allocation=source if isinstance(source, Allocation) else None,
+            applied=source if isinstance(source, CreditEntry) else None,
+            amount=D(part),
+        )
+    return done
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_a_move_to_the_credit_spent_on_its_charge(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
+    issue(registrar, owing, first_term, attempt_key=OTHER_KEY)
+    registration = share(owing, first_term, FeeType.REGISTRATION)
+    spent = CreditEntry.objects.get(charge=registration)
+    checked()
+
+    def faulty(amount: str) -> Callable[[], Any]:
+        return lambda: written(
+            registrar, registration, owing, amount=amount, lines=[(spent, amount)]
+        )
+
+    # More off the credit spent than was spent.
+    assert refused(faulty("60"))
+    assert not refused(faulty("50"))
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_a_move_to_what_paid_its_charge(
+    registrar: User,
+    chief: User,
+    paid: Permit,
+    registered: Enrollment,
+    moved_to: Enrollment,
+    first_term: Term,
+) -> None:
+    stranger = admit(
+        registrar,
+        registered.program,
+        registered.admission_year,
+        id_document_no="P7700002",
+        name_ar="هبة صالح النور",
+        name_en="Hiba Salih Elnour",
+        prior_certificate_type_id=certificate("foreign").pk,
+    ).enrollments.get()
+    tuition = share(registered, first_term, FeeType.TUITION)
+    registration = share(registered, first_term, FeeType.REGISTRATION)
+    on_tuition = Allocation.objects.get(charge=tuition)
+    on_registration = Allocation.objects.get(charge=registration)
+
+    def faulty(**changes: Any) -> Callable[[], Any]:
+        values: dict[str, Any] = {"amount": "300", "lines": [(on_tuition, "300")]}
+        return lambda: written(registrar, tuition, moved_to, **{**values, **changes})
+
+    # Lines that do not add up to the move.
+    assert refused(faulty(lines=[(on_tuition, "200")]))
+    # More off an allocation than it settled.
+    assert refused(faulty(amount="301", lines=[(on_tuition, "301")], credit="301"))
+    # An allocation of another charge.
+    assert refused(faulty(amount="50", lines=[(on_registration, "50")]))
+    # Credit other than the amount moved.
+    assert refused(faulty(credit="200"))
+    # Credit to another student, though in the same currency.
+    assert refused(
+        lambda: written(registrar, tuition, stranger, amount="300", lines=[(on_tuition, "300")])
+    )
+    # A decision on another enrollment.
+    assert refused(faulty(decision_on=moved_to))
+    # The right move is accepted, and a second one off the same allocation is not.
+    assert not refused(faulty())
+    assert refused(faulty())

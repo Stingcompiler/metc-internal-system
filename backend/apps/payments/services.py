@@ -34,15 +34,15 @@ from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
 from apps.fees import services as fees
-from apps.fees.models import Charge
+from apps.fees.models import Charge, CreditEntry
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
-from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.payments.models import Allocation, PaidMove, PaidMoveLine, Receipt, ReceiptPart
 from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.students import services as students
-from apps.students.models import Enrollment, Student
+from apps.students.models import Enrollment, StatusDecision, Student
 from apps.treasury import services as treasury
 
 COLLECT = "payments.collect"
@@ -302,3 +302,73 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     )
     attempt.complete(receipt)
     return receipt
+
+
+# Paid moves: paid money taken off a charge and made student credit.
+
+
+def _left_on(charge: Charge) -> list[tuple[Allocation | CreditEntry, Decimal]]:
+    """What paid a charge and has not been moved off it: allocations, then credit spent on it."""
+    sources: list[tuple[Allocation | CreditEntry, Decimal]] = []
+    for allocation in (
+        Allocation.objects.filter(charge=charge)
+        .annotate(taken=Coalesce(Sum("moved__amount"), Decimal("0.00")))
+        .order_by("pk")
+    ):
+        sources.append((allocation, allocation.amount - allocation.taken))
+    for spent in (
+        CreditEntry.objects.filter(charge=charge, source=CreditEntry.Source.APPLIED)
+        .annotate(taken=Coalesce(Sum("moved__amount"), Decimal("0.00")))
+        .order_by("pk")
+    ):
+        sources.append((spent, -spent.amount - spent.taken))
+    return [(source, left) for source, left in sources if left > 0]
+
+
+def move_paid(
+    *,
+    actor: User,
+    charge_id: int,
+    to_enrollment: Enrollment,
+    decision: StatusDecision,
+    reason: str,
+) -> PaidMove | None:
+    """Take all a charge has paid off it, and credit it to an enrollment of the same student.
+
+    The move points at the allocations and the credit spent that paid the
+    charge, and never edits them. Nothing paid, nothing moved. Called by the
+    decision's command, inside its transaction, with both enrollments locked;
+    the charge is locked here. That command takes the attempt key and writes
+    the audit record.
+    """
+    charge = Charge.objects.select_for_update().get(pk=charge_id)
+    amount = charge.paid
+    if amount <= 0:
+        return None
+    sources = _left_on(charge)
+    if sum((left for _, left in sources), Decimal("0.00")) != amount:
+        raise InvalidState(
+            "PAID_UNTRACED",
+            f"ما سُدِّد من البند ({amount}) لا يطابق تخصيصاته والرصيد المخصوم له.",
+            charge_id=charge.pk,
+        )
+    fees.take_paid(charge, amount)
+    credit = fees.add_credit(actor=actor, enrollment=to_enrollment, amount=amount)
+    move = PaidMove.objects.create(
+        charge=charge,
+        amount=amount,
+        reason=reason,
+        decision=decision,
+        credit=credit,
+        created_by=actor,
+    )
+    PaidMoveLine.objects.bulk_create(
+        PaidMoveLine(
+            move=move,
+            allocation=source if isinstance(source, Allocation) else None,
+            applied=source if isinstance(source, CreditEntry) else None,
+            amount=left,
+        )
+        for source, left in sources
+    )
+    return move

@@ -57,7 +57,7 @@ class Charge(models.Model):
         max_digits=MONEY_DIGITS,
         decimal_places=MONEY_PLACES,
         default=0,
-        help_text="مجموع ما خُصِّص لهذا البند. يُحدَّث داخل معاملة التحصيل.",
+        help_text=("مجموع ما خُصِّص لهذا البند، ناقصاً ما نُقل منه، وزائداً ما خُصم له من الرصيد."),
     )
     origin = models.CharField(
         "المصدر", max_length=10, choices=Origin.choices, default=Origin.REGULAR
@@ -218,3 +218,77 @@ class Discount(models.Model):
 
     def __str__(self) -> str:
         return f"تخفيض {self.percent}٪ · {self.charge}"
+
+
+class CreditEntry(models.Model):
+    """One movement of an enrollment's credit: money it has paid and no charge holds.
+
+    The balance is the sum of the rows, never a stored figure, and never below
+    zero (migration 0007). Paid money moved off a charge comes in as a positive
+    row, which the paid-move document that brought it names (payments, migration
+    0003). Credit spent on a charge goes out as a negative row that names the
+    charge, and adds to what the charge has paid. A row is never changed or removed.
+    """
+
+    class Source(models.TextChoices):
+        PAID_MOVE = "paid_move", "نقل المدفوع"
+        APPLIED = "applied", "خُصم من بند"
+
+    enrollment = models.ForeignKey(
+        "students.Enrollment",
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="credit_entries",
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField(
+        "المبلغ",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        help_text="موجب لما يدخل الرصيد، وسالب لما يُخصم منه.",
+    )
+    source = models.CharField("المصدر", max_length=12, choices=Source.choices)
+    charge = models.ForeignKey(
+        Charge,
+        verbose_name="البند",
+        on_delete=models.PROTECT,
+        related_name="credit_applied",
+        null=True,
+        blank=True,
+        help_text="البند الذي خُصم الرصيد له، للخصم وحده.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أنشأه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField("وقت الإنشاء", default=timezone.now)
+
+    class Meta:
+        verbose_name = "حركة رصيد"
+        verbose_name_plural = "حركات رصيد الطلاب"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            # Money comes in from a paid move, and goes out to one named charge.
+            models.CheckConstraint(
+                condition=(
+                    Q(source="paid_move", amount__gt=0, charge__isnull=True)
+                    | Q(source="applied", amount__lt=0, charge__isnull=False)
+                ),
+                name="fees_credit_in_from_a_move_out_to_a_charge",
+            ),
+            models.CheckConstraint(
+                condition=Q(currency__in=CHARGING_CURRENCIES),
+                name="fees_credit_charging_currency",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_source_display()} · {self.amount} {self.currency_id}"
