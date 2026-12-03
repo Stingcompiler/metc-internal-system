@@ -97,8 +97,16 @@ function cents(amount: string): bigint {
  * Worked in whole cents, so a count of the cash box never passes through a float.
  */
 export function subtractAmounts(amount: string, less: string): string {
-  const difference = cents(amount) - cents(less);
-  const size = difference < 0n ? -difference : difference;
+  return fromCents(cents(amount) - cents(less));
+}
+
+/** Amounts as the API writes them, added in whole cents and written the same way. */
+export function sumAmounts(amounts: readonly string[]): string {
+  return fromCents(amounts.reduce((total, amount) => total + cents(amount), 0n));
+}
+
+function fromCents(value: bigint): string {
+  const size = value < 0n ? -value : value;
   const fraction = String(size % 100n).padStart(2, "0");
-  return `${difference < 0n ? "-" : ""}${size / 100n}.${fraction}`;
+  return `${value < 0n ? "-" : ""}${size / 100n}.${fraction}`;
 }
