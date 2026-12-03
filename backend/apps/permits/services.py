@@ -762,7 +762,8 @@ def request_withdrawal(
     A voluntary withdrawal is paid for first: the request raises the flat
     withdrawal fee on the term, at its value before or after the term's cutoff
     today, and issues a permit for it; collecting the permit approves the
-    withdrawal. On death or dropout the withdrawal is recorded on its reference
+    withdrawal. Credit that covers the whole fee pays it, and the withdrawal is
+    approved at once with no permit. On death or dropout the withdrawal is recorded on its reference
     and approved at once, with nothing to pay; what the student owed stays owed.
     It writes a document, so it takes an attempt key.
     """
@@ -868,6 +869,16 @@ def _request_paid_withdrawal(
             f"لم يُحدَّد رسم الانسحاب للعام {year.name}. يحدده كبير المسجلين أولاً.",
             year_id=year.pk,
         )
+    if fees.credit_balance(enrollment) >= amount:
+        return _withdraw_on_credit(
+            actor=actor,
+            enrollment=enrollment,
+            term=term,
+            timing=timing,
+            amount=amount,
+            reason=reason,
+            reference=reference,
+        )
 
     decision = students.request_decision(
         actor=actor,
@@ -915,6 +926,61 @@ def _request_paid_withdrawal(
             "total": str(permit.total),
             "expires_on": expires_on.isoformat(),
             "lines": _lines_data(lines),
+        },
+    )
+    return decision
+
+
+def _withdraw_on_credit(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    term: Term,
+    timing: str,
+    amount: Decimal,
+    reason: str,
+    reference: str,
+) -> StatusDecision:
+    """Withdraw a student whose credit pays the whole fee: approved at once, with no permit.
+
+    Credit is spent on the fee only when it covers it. Spent on part of it, it
+    would be lost if the request were cancelled: cancelling lifts what remains
+    of the fee and gives nothing paid back.
+    """
+    decision = students.decide_at_once(
+        actor=actor,
+        enrollment=enrollment,
+        kind=StatusDecision.Kind.WITHDRAWAL,
+        cause=_CAUSES.VOLUNTARY,
+        term=term,
+        timing=timing,
+        reason=reason,
+        reference=reference,
+    )
+    charge = fees.raise_withdrawal_charge(
+        actor=actor, enrollment=enrollment, term=term, amount=amount
+    )
+    spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=[charge])
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="permits.withdrawal.approve",
+        summary=(
+            f"سحب الطالب {student.name_ar} ({student.system_no}) "
+            f"{decision.get_timing_display()} برسمه {amount} {enrollment.currency_id} "
+            f"مخصوماً من رصيده: {reason}"
+        ),
+        target=decision,
+        data={
+            "enrollment_id": enrollment.pk,
+            "term_id": term.pk,
+            "timing": timing,
+            "reason": reason,
+            "reference": reference,
+            "charge_id": charge.pk,
+            "currency": enrollment.currency_id,
+            "total": str(amount),
+            "credit": _credit_data(spent),
         },
     )
     return decision

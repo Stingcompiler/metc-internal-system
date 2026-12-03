@@ -852,6 +852,136 @@ def test_credit_that_covers_a_freeze_permit_refuses_its_replacement_and_says_wha
     assert fees.credit_balance(owing) == D("350.00")
 
 
+# Spending credit on the withdrawal fee: only when it pays the whole fee, since
+# cancelling a request lifts what remains of its fee and gives nothing paid back.
+
+WITHDRAW_KEY = "credit-withdraw-attempt-key-0001"
+
+
+def withdrawal_fee(chief: User, term: Term, dollars: str) -> None:
+    fee = {"SDG": D(dollars) * 1000, "USD": D(dollars)}
+    college.set_withdrawal_fee(
+        actor=chief,
+        year_id=term.year_id,
+        before=fee,
+        after=fee,
+        effective_from=timezone.localdate() - timedelta(days=30),
+    )
+
+
+def withdraw(actor: User, enrollment: Enrollment, term: Term) -> StatusDecision:
+    return permits.request_withdrawal(
+        actor=actor,
+        enrollment_id=enrollment.pk,
+        cause=StatusDecision.Cause.VOLUNTARY,
+        reason="ظروف أسرية",
+        attempt_key=WITHDRAW_KEY,
+        term_id=term.pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("dollars", "left"), [("40", "10.00"), ("50", "0.00")])
+def test_credit_that_pays_the_withdrawal_fee_approves_it_at_once(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+    dollars: str,
+    left: str,
+) -> None:
+    withdrawal_fee(chief, ahead, dollars)
+    fee_due = f"{dollars}.00"
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    decision = withdraw(registrar, owing, ahead)
+    checked()
+
+    assert (decision.state, decision.cause, decision.timing, decision.term_id) == (
+        StatusDecision.State.APPROVED,
+        StatusDecision.Cause.VOLUNTARY,
+        StatusDecision.Timing.BEFORE,
+        ahead.pk,
+    )
+    owing.refresh_from_db()
+    assert owing.admin_status == Enrollment.Admin.WITHDRAWN
+    assert not Permit.objects.filter(enrollment=owing).exists()
+    fee = share(owing, ahead, FeeType.WITHDRAWAL)
+    assert (fee.net, fee.paid, traced(fee)) == (D(fee_due), D(fee_due), D(fee_due))
+    assert fees.credit_balance(owing) == D(left)
+    event = AuditEvent.objects.get(action="permits.withdrawal.approve")
+    assert event.object_id == str(decision.pk)
+    assert event.data["credit"] == [{"charge_id": fee.pk, "amount": fee_due}]
+    assert (event.data["total"], event.data["currency"]) == (fee_due, "USD")
+    assert f"برسمه {fee_due} USD مخصوماً من رصيده" in event.summary
+
+
+@pytest.mark.django_db
+def test_credit_short_of_the_withdrawal_fee_is_left_alone_and_the_fee_asked_in_full(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+) -> None:
+    withdrawal_fee(chief, ahead, "60")
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    decision = withdraw(registrar, owing, ahead)
+
+    assert decision.state == StatusDecision.State.AWAITING_PAYMENT
+    assert Permit.objects.get(decision=decision).total == D("60.00")
+    assert fees.credit_balance(owing) == D("50.00")
+    assert not CreditEntry.objects.filter(enrollment=owing, source="applied").exists()
+    # Cancelled, it takes nothing of the credit with it.
+    permits.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل عن الانسحاب")
+    assert fees.credit_balance(owing) == D("50.00")
+
+
+@pytest.mark.django_db
+def test_a_withdrawal_asked_again_with_its_key_spends_nothing_more(
+    chief: User,
+    registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+) -> None:
+    withdrawal_fee(chief, ahead, "40")
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+    first = withdraw(registrar, owing, ahead)
+
+    again = withdraw(registrar, owing, ahead)
+
+    assert again.pk == first.pk
+    applied = CreditEntry.objects.filter(enrollment=owing, source="applied")
+    assert [entry.amount for entry in applied] == [D("-40.00")]
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_neither_withdraws_nor_spends(
+    chief: User,
+    registrar: User,
+    ba_registrar: User,
+    paid: Permit,
+    registered: Enrollment,
+    owing: Enrollment,
+    ahead: Term,
+) -> None:
+    withdrawal_fee(chief, ahead, "40")
+    move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
+
+    assert refusal(lambda: withdraw(ba_registrar, owing, ahead)) == "ENROLLMENT_NOT_FOUND"
+
+    owing.refresh_from_db()
+    assert owing.admin_status == Enrollment.Admin.ACTIVE
+    assert fees.credit_balance(owing) == D("50.00")
+
+
 @pytest.mark.django_db
 def test_a_withdrawal_permit_replaced_leaves_the_credit_alone(
     chief: User,
@@ -861,24 +991,8 @@ def test_a_withdrawal_permit_replaced_leaves_the_credit_alone(
     owing: Enrollment,
     ahead: Term,
 ) -> None:
-    fee = {"SDG": D("40000"), "USD": D("40")}
-    college.set_withdrawal_fee(
-        actor=chief,
-        year_id=ahead.year_id,
-        before=fee,
-        after=fee,
-        effective_from=timezone.localdate() - timedelta(days=30),
-    )
-    decision = permits.request_withdrawal(
-        actor=registrar,
-        enrollment_id=owing.pk,
-        cause=StatusDecision.Cause.VOLUNTARY,
-        reason="ظروف أسرية",
-        attempt_key="credit-withdraw-attempt-key-0001",
-        term_id=ahead.pk,
-        expires_on=timezone.localdate() + timedelta(days=7),
-    )
-    original = Permit.objects.get(decision=decision)
+    withdrawal_fee(chief, ahead, "40")
+    original = Permit.objects.get(decision=withdraw(registrar, owing, ahead))
     move(registrar, share(registered, ahead, FeeType.REGISTRATION), owing)
 
     replacement = replace(registrar, original)

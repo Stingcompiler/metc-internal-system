@@ -270,6 +270,7 @@ describe("asking for a withdrawal", () => {
     expect((screen.getByLabelText(t("issue.expiresOn")) as HTMLInputElement).value).toMatch(
       /^\d{4}-\d{2}-\d{2}$/,
     );
+    expect(screen.queryByText(new RegExp(t("withdraw.credit")))).toBeNull();
     await user.type(screen.getByLabelText(t("decisions.reason")), "سفر");
     await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
 
@@ -278,6 +279,27 @@ describe("asking for a withdrawal", () => {
     expect(sent).toMatchObject({ cause: "voluntary", term_id: 12, reason: "سفر", reference: "" });
     expect(sent?.expires_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+  });
+
+  it("tells of the student's credit, and says so when it paid the fee at once", async () => {
+    const server = desk({ statement: { ...TWO_TERMS, credit: "30000.00" } });
+    server.on("POST", "/students/enrollments/9/withdrawal/", () =>
+      json({ ...FREEZE_WAITING, kind: "withdrawal", kind_label: "انسحاب", state: "approved" }, 201),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/withdrawal");
+
+    await user.selectOptions(
+      await screen.findByLabelText(t("withdraw.cause")),
+      t("withdraw.cause.voluntary"),
+    );
+    const told = screen.getByText(new RegExp(t("withdraw.credit")));
+    expect(told).toHaveTextContent("٣٠٬٠٠٠");
+    expect(told).toHaveTextContent(t("withdraw.creditRule"));
+    await user.type(screen.getByLabelText(t("decisions.reason")), "سفر");
+    await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
+
+    expect(await screen.findByText(t("decisions.decided"))).toBeVisible();
   });
 
   it("records a death on its reference, decided at once with nothing to pay", async () => {
