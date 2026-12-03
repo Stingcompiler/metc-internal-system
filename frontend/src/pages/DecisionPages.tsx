@@ -9,13 +9,14 @@ import type { StatusDecision, WithdrawalCause } from "../api/decisions";
 import { useAttemptKey } from "../api/permits";
 import { useStatement } from "../api/students";
 import type { Enrollment, Statement, Student } from "../api/students";
-import { dayAfter } from "../design/format";
+import { dayAfter, formatCount } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
+import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
 import { StudentFormPage } from "./StudentFormPage";
@@ -149,7 +150,7 @@ function WithStatement({
   return <>{children(statement.data)}</>;
 }
 
-/** The frame shared by the four forms: the file, then the enrollment it names. */
+/** The frame shared by the decision forms: the file, then the enrollment it names. */
 function DecisionFormPage({
   title,
   intro,
@@ -470,6 +471,103 @@ export function UnfreezePage() {
           command="unfreeze"
           submitLabel={t("unfreeze.submit")}
         />
+      )}
+    </DecisionFormPage>
+  );
+}
+
+/**
+ * Graduation is documented on its academic reference and decided at once. The server
+ * takes the latest term registered: the form says what it will find there first.
+ */
+function GraduationForm({
+  student,
+  enrollment,
+  statement,
+}: {
+  student: Student;
+  enrollment: Enrollment;
+  statement: Statement;
+}) {
+  const request = useRequest(student, `/students/enrollments/${enrollment.id}/graduate/`);
+  const [reason, setReason] = useState("");
+  const [reference, setReference] = useState("");
+  const [problems, setProblems] = useState<BackProblems>({});
+  const failure = request.error instanceof ApiError ? request.error : null;
+  const latest = registeredTerms(statement).at(-1);
+
+  if (!latest?.registration) {
+    return <Alert tone="warning">{t("graduate.noTerm")}</Alert>;
+  }
+  const last = enrollment.program.last_semester_no;
+  const semester = latest.registration.semester_no;
+  // The same two refusals as the server, said before anything is written.
+  const blocked =
+    semester !== last
+      ? t("graduate.notLast")
+      : latest.term.half === 1
+        ? t("graduate.firstTerm")
+        : null;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const found: BackProblems = {};
+    if (!reason.trim()) found.reason = t("field.required");
+    if (!reference.trim()) found.reference = t("field.required");
+    setProblems(found);
+    if (Object.keys(found).length === 0) {
+      request.mutate({ reason, reference });
+    }
+  }
+
+  return (
+    <>
+      {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
+      <div className={FORM}>
+        <p className="m-0 font-semibold">{enrollment.program.name}</p>
+        <Facts>
+          <Fact label={t("graduate.term")}>{termName(latest)}</Fact>
+          <Fact label={t("graduate.semester")}>{formatCount(semester)}</Fact>
+          <Fact label={t("program.lastSemester")}>{formatCount(last)}</Fact>
+          <Fact label={t("graduate.remaining")}>
+            <Money amount={statement.remaining} currency={statement.currency} />
+          </Fact>
+        </Facts>
+        {blocked ? (
+          <Alert tone="warning">{blocked}</Alert>
+        ) : (
+          <form onSubmit={submit} noValidate className="grid gap-4">
+            <p className="m-0 text-muted">{t("graduate.debt")}</p>
+            <Grounds
+              prefix="graduate"
+              reason={reason}
+              reference={reference}
+              setReason={setReason}
+              setReference={setReference}
+              reasonError={problems.reason || failure?.fieldErrors.reason?.[0]}
+              referenceError={problems.reference || failure?.fieldErrors.reference?.[0]}
+              referenceHint={t("graduate.referenceHint")}
+              referenceOptional={false}
+            />
+            <Button type="submit" busy={request.isPending}>
+              {t("graduate.submit")}
+            </Button>
+          </form>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function GraduationPage() {
+  return (
+    <DecisionFormPage title={t("graduate.title")} intro={t("graduate.intro")}>
+      {(student, enrollment) => (
+        <WithStatement key={enrollment.id} enrollment={enrollment}>
+          {(statement) => (
+            <GraduationForm student={student} enrollment={enrollment} statement={statement} />
+          )}
+        </WithStatement>
       )}
     </DecisionFormPage>
   );

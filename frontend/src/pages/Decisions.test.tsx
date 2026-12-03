@@ -8,7 +8,7 @@ import { DEATH, FREEZE_CANCELLED, FREEZE_WAITING } from "../test/decisions";
 import { PERMIT } from "../test/permits";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
-import { ENROLLMENT, NOTHING_OWED, STATEMENT, STUDENT } from "../test/students";
+import { ENROLLMENT, NOTHING_OWED, STATEMENT, STUDENT, TERM_2 } from "../test/students";
 
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read", "payments.collect"];
@@ -68,6 +68,10 @@ describe("the status decisions in the file", () => {
       "href",
       "/students/3/enrollments/9/freeze",
     );
+    expect(within(area).getByRole("link", { name: t("decisions.graduate") })).toHaveAttribute(
+      "href",
+      "/students/3/enrollments/9/graduate",
+    );
     expect(within(area).queryByRole("link", { name: t("decisions.unfreeze") })).toBeNull();
     expect(within(area).queryByRole("link", { name: t("decisions.return") })).toBeNull();
   });
@@ -83,6 +87,7 @@ describe("the status decisions in the file", () => {
     );
     expect(within(area).getByRole("link", { name: t("decisions.withdraw") })).toBeVisible();
     expect(within(area).queryByRole("link", { name: t("decisions.freeze") })).toBeNull();
+    expect(within(area).queryByRole("link", { name: t("decisions.graduate") })).toBeNull();
     expect(within(area).queryByRole("link", { name: t("decisions.return") })).toBeNull();
   });
 
@@ -95,7 +100,12 @@ describe("the status decisions in the file", () => {
       "href",
       "/students/3/enrollments/9/return",
     );
-    for (const key of ["decisions.withdraw", "decisions.freeze", "decisions.unfreeze"] as const) {
+    for (const key of [
+      "decisions.withdraw",
+      "decisions.freeze",
+      "decisions.unfreeze",
+      "decisions.graduate",
+    ] as const) {
       expect(within(area).queryByRole("link", { name: t(key) })).toBeNull();
     }
     const death = within(area).getByRole("article", { name: "انسحاب" });
@@ -357,8 +367,137 @@ describe.each([
   });
 });
 
+/** In the second term, in the last semester of a program of eight: one who may graduate. */
+const FINISHING = {
+  ...STATEMENT,
+  terms: STATEMENT.terms.map((entry, index) => ({
+    ...entry,
+    registration:
+      index === 0
+        ? { ...entry.registration, semester_no: 7 }
+        : { ...STATEMENT.terms[0]?.registration, id: 22, semester_no: 8 },
+  })),
+};
+
+/** The program ends on the semester the student is registered in now. */
+function endingOn(last_semester_no: number) {
+  return {
+    ...STUDENT,
+    enrollments: [{ ...ENROLLMENT, program: { ...ENROLLMENT.program, last_semester_no } }],
+  };
+}
+
+const GRADUATION = {
+  ...DEATH,
+  id: 43,
+  kind: "graduation",
+  kind_label: "تخرج",
+  cause: "",
+  cause_label: "—",
+  term: TERM_2,
+  reason: "أكمل متطلبات البرنامج",
+  reference: "قرار ٤",
+};
+
+describe("documenting a graduation", () => {
+  it("documents it from the last semester on a reference, and says the debt stays", async () => {
+    const server = desk({ statement: FINISHING });
+    server.on("POST", "/students/enrollments/9/graduate/", () => {
+      server.on("GET", "/students/3/", () => json(withStatus("graduated")));
+      server.on("GET", DECISIONS, () => json([GRADUATION]));
+      return json(GRADUATION, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/graduate");
+
+    expect(await screen.findByText(t("graduate.term"))).toBeVisible();
+    expect(screen.getByText("الفصل الثاني")).toBeVisible();
+    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("٨");
+    expect(screen.getByText(t("program.lastSemester")).nextSibling).toHaveTextContent("٨");
+    expect(screen.getByText(t("graduate.remaining")).nextSibling).toHaveTextContent(
+      "٥٥٠٬٠٠٠ ج.س",
+    );
+    expect(screen.getByText(t("graduate.debt"))).toBeVisible();
+    await user.type(screen.getByLabelText(t("decisions.reason")), "أكمل متطلبات البرنامج");
+    await user.click(screen.getByRole("button", { name: t("graduate.submit") }));
+    expect(await screen.findByText(t("field.required"))).toBeVisible();
+    expect(posts(server, "/students/enrollments/9/graduate/")).toEqual([]);
+
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٤");
+    await user.click(screen.getByRole("button", { name: t("graduate.submit") }));
+
+    expect(await screen.findByText(t("decisions.decided"))).toBeVisible();
+    expect(posts(server, "/students/enrollments/9/graduate/")).toEqual([
+      { reason: "أكمل متطلبات البرنامج", reference: "قرار ٤" },
+    ]);
+    const area = await statusArea();
+    const graduation = await within(area).findByRole("article", { name: "تخرج" });
+    expect(within(graduation).getByText("قرار ٤")).toBeVisible();
+    expect(within(area).getByText(t("enrollment.graduated"))).toBeVisible();
+  });
+
+  it("documents no one before the last semester of the program", async () => {
+    desk();
+    renderApp("/students/3/enrollments/9/graduate");
+
+    expect(await screen.findByText(t("graduate.notLast"))).toBeVisible();
+    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("٣");
+    expect(screen.queryByRole("button", { name: t("graduate.submit") })).toBeNull();
+  });
+
+  it("waits on the college for a program that ends in the first term", async () => {
+    desk({ student: endingOn(3) });
+    renderApp("/students/3/enrollments/9/graduate");
+
+    expect(await screen.findByText(t("graduate.firstTerm"))).toBeVisible();
+    expect(screen.queryByRole("button", { name: t("graduate.submit") })).toBeNull();
+  });
+
+  it("documents no one who is in no term", async () => {
+    desk({ statement: NOTHING_OWED });
+    renderApp("/students/3/enrollments/9/graduate");
+
+    expect(await screen.findByText(t("graduate.noTerm"))).toBeVisible();
+    expect(screen.queryByRole("button", { name: t("graduate.submit") })).toBeNull();
+  });
+
+  it("shows the server's refusal", async () => {
+    const server = desk({ statement: FINISHING });
+    server.on("POST", "/students/enrollments/9/graduate/", () =>
+      apiError(409, "DECISION_PENDING", "للطالب طلب بانتظار السداد."),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/graduate");
+
+    await user.type(await screen.findByLabelText(t("decisions.reason")), "أكمل");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٤");
+    await user.click(screen.getByRole("button", { name: t("graduate.submit") }));
+
+    expect(await screen.findByText("للطالب طلب بانتظار السداد.")).toBeVisible();
+  });
+
+  it.each([
+    ["graduated", true],
+    ["frozen", false],
+    ["withdrawn", false],
+    ["financially_suspended", false],
+  ])("offers a %s student a permit for what is owed: %s", async (status, offered) => {
+    desk({ student: withStatus(status) });
+    renderApp("/students/3");
+
+    const area = await statusArea();
+    const link = within(area).queryByRole("link", { name: t("enrollment.issuePermit") });
+    expect(link !== null).toBe(offered);
+    // A graduate is asked nothing more.
+    if (status === "graduated") {
+      expect(within(area).queryByRole("link", { name: t("decisions.withdraw") })).toBeNull();
+      expect(within(area).queryByRole("link", { name: t("decisions.graduate") })).toBeNull();
+    }
+  });
+});
+
 describe("who may ask", () => {
-  it.each(["withdrawal", "freeze", "unfreeze", "return"])(
+  it.each(["withdrawal", "freeze", "unfreeze", "return", "graduate"])(
     "sends a reader home from the %s form",
     async (form) => {
       desk({ permissions: FINANCE });

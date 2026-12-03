@@ -176,6 +176,7 @@ export function DecisionActions({ forms, admin, pending }: DecisionActionsProps)
   }
   if (admin === "active") {
     links.push({ to: `${forms}/freeze`, label: t("decisions.freeze") });
+    links.push({ to: `${forms}/graduate`, label: t("decisions.graduate") });
   }
   if (admin === "frozen") {
     links.push({ to: `${forms}/unfreeze`, label: t("decisions.unfreeze") });

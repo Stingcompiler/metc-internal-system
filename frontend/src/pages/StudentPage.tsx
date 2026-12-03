@@ -72,6 +72,8 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
   const forms = `/students/${studentId}/enrollments/${enrollment.id}`;
   const headingId = `enrollment-${enrollment.id}`;
   const admin = adminStatusKey(enrollment.admin_status);
+  // A graduate pays what is still owed on a permit of their own.
+  const payable = admin === null || enrollment.admin_status === "graduated";
   const pending = enrollment.docs_status === "pending";
   const discounted = enrollment.entry_discount !== "0.00";
 
@@ -151,8 +153,8 @@ function EnrollmentCard({ studentId, enrollment, writes }: EnrollmentCardProps) 
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
-        {/* A permit is issued for an active student whose admission papers are complete. */}
-        {writes && admin === null && !pending && (
+        {/* A permit is issued for an active student or a graduate whose admission papers are complete. */}
+        {writes && payable && !pending && (
           <Link
             to={`${forms}/permit`}
             className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
