@@ -5,32 +5,67 @@ import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import { isGeneral } from "../api/college";
+import { useAttemptKey } from "../api/permits";
 import { statementKey, useStatement } from "../api/students";
 import type { Enrollment, Statement, Student, TermStatement } from "../api/students";
-import { formatCount } from "../design/format";
+import { formatCount, sumAmounts } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
-import { Latin } from "../ui/Facts";
+import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
+import { Money } from "../ui/Money";
 import { TextAreaField } from "../ui/TextAreaField";
 import { StudentFormPage } from "./StudentFormPage";
 
 type Registered = TermStatement & { registration: NonNullable<TermStatement["registration"]> };
-type Outcome = "approved" | "repeat";
+type Outcome = "approved" | "repeat" | "suspended";
+
+function registeredIn(statement: Statement): Registered[] {
+  return statement.terms.filter((entry): entry is Registered => entry.registration !== null);
+}
+
+/** Whether a suspension took the enrollment's latest registration back: nothing corrects it. */
+export function latestCancelled(statement: Statement): boolean {
+  return registeredIn(statement).at(-1)?.registration.academic_decision === "cancelled";
+}
 
 /**
  * The registration a review corrects and the one it is measured on: the latest two of
- * the enrollment, or null when the latest has none before it. The server sends the
- * terms in the order they are taught.
+ * the enrollment, or null when the latest has none before it or was cancelled. The
+ * server sends the terms in the order they are taught.
  */
 export function correctable(statement: Statement): { latest: Registered; before: Registered } | null {
-  const registered = statement.terms.filter(
-    (entry): entry is Registered => entry.registration !== null,
-  );
+  const registered = registeredIn(statement);
   const latest = registered.at(-1);
   const before = registered.at(-2);
-  return latest && before ? { latest, before } : null;
+  if (!latest || !before || latest.registration.academic_decision === "cancelled") {
+    return null;
+  }
+  return { latest, before };
+}
+
+const YEAR_SHARES = new Set(["registration", "tuition"]);
+
+/**
+ * What a suspension does to the year's money, as the statement shows it now: what was paid
+ * of the registration and tuition shares from the registration's term onward goes to
+ * credit, and what is left of them is relieved. The server works it out again when sent.
+ */
+export function suspensionMoney(
+  statement: Statement,
+  latest: Registered,
+): { toCredit: string; relieved: string } {
+  const charges = statement.terms
+    .filter(
+      (entry) => entry.term.year_id === latest.term.year_id && entry.term.half >= latest.term.half,
+    )
+    .flatMap((entry) => entry.charges)
+    .filter((charge) => YEAR_SHARES.has(charge.fee_type));
+  return {
+    toCredit: sumAmounts(charges.map((charge) => charge.paid)),
+    relieved: sumAmounts(charges.map((charge) => charge.remaining)),
+  };
 }
 
 /** One registration as the clerk reads it: the term, then where it stands in the program. */
@@ -57,15 +92,17 @@ function RegistrationFacts({ heading, entry }: { heading: string; entry: Registe
 interface CorrectionFormProps {
   student: Student;
   enrollment: Enrollment;
+  statement: Statement;
   latest: Registered;
   before: Registered;
 }
 
 type Problems = Partial<Record<"outcome" | "reference" | "reason", string>>;
 
-function CorrectionForm({ student, enrollment, latest, before }: CorrectionFormProps) {
+function CorrectionForm({ student, enrollment, statement, latest, before }: CorrectionFormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const attemptKey = useAttemptKey();
   const [outcome, setOutcome] = useState<Outcome | "">("");
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
@@ -75,18 +112,32 @@ function CorrectionForm({ student, enrollment, latest, before }: CorrectionFormP
   // which is taught in the first term of a year.
   const repeatSemester = before.registration.level_no * 2 - 1;
   const repeatable = latest.term.half === 1;
+  // A suspension takes back a move between years: from the second term of one year to
+  // the first of the next. The server also checks that a move opened the registration.
+  const suspendable =
+    latest.term.half === 1 && before.term.half === 2 && latest.term.year_id !== before.term.year_id;
+  const money = suspensionMoney(statement, latest);
 
   const correct = useMutation({
     mutationFn: () =>
-      api<Student>(`/students/registrations/${latest.registration.id}/correct/`, {
-        method: "POST",
-        body: { outcome, reference: reference.trim(), reason: reason.trim() },
-      }),
+      outcome === "suspended"
+        ? api<Student>(`/payments/registrations/${latest.registration.id}/suspend/`, {
+            method: "POST",
+            body: { reference: reference.trim(), reason: reason.trim(), attempt_key: attemptKey },
+          })
+        : api<Student>(`/students/registrations/${latest.registration.id}/correct/`, {
+            method: "POST",
+            body: { outcome, reference: reference.trim(), reason: reason.trim() },
+          }),
     onSuccess: async () => {
-      // The answer is the file, which holds no registration. The term's new semester is
-      // read with the statement before the file opens, so it never shows the old one.
+      // The answer is the file, which holds no registration. The term as it now stands is
+      // read with the statement before the file opens, so it never shows the old one. The
+      // file and its permits are read again as it opens.
       await queryClient.invalidateQueries({ queryKey: statementKey(enrollment.id) });
-      await navigate(`/students/${student.id}`, { replace: true, state: { corrected: true } });
+      await navigate(`/students/${student.id}`, {
+        replace: true,
+        state: outcome === "suspended" ? { suspended: true } : { corrected: true },
+      });
     },
   });
   const failure = correct.error instanceof ApiError ? correct.error : null;
@@ -122,6 +173,14 @@ function CorrectionForm({ student, enrollment, latest, before }: CorrectionFormP
           ? `${t("statement.semester")} ${formatCount(repeatSemester)} · ${t("enrollment.level")} ${formatCount(before.registration.level_no)}`
           : undefined,
         off: !repeatable,
+      },
+      {
+        value: "suspended",
+        label: t("registrationCorrection.suspended"),
+        hint: suspendable
+          ? t("registrationCorrection.suspendedHint")
+          : t("registrationCorrection.suspendedNotMove"),
+        off: !suspendable,
       },
     ];
 
@@ -190,8 +249,23 @@ function CorrectionForm({ student, enrollment, latest, before }: CorrectionFormP
           onChange={(event) => setReason(event.target.value)}
           error={problems.reason || failure?.fieldErrors.reason?.[0]}
         />
+        {outcome === "suspended" && (
+          <>
+            <Facts>
+              <Fact label={t("registrationCorrection.toCredit")}>
+                <Money amount={money.toCredit} currency={statement.currency} />
+              </Fact>
+              <Fact label={t("registrationCorrection.relieved")}>
+                <Money amount={money.relieved} currency={statement.currency} />
+              </Fact>
+            </Facts>
+            <Alert tone="warning">{t("registrationCorrection.suspendedMoney")}</Alert>
+          </>
+        )}
         <Button type="submit" busy={correct.isPending}>
-          {t("registrationCorrection.submit")}
+          {outcome === "suspended"
+            ? t("registrationCorrection.suspendSubmit")
+            : t("registrationCorrection.submit")}
         </Button>
       </form>
     </>
@@ -206,6 +280,9 @@ function Loaded({ student, enrollment }: { student: Student; enrollment: Enrollm
   if (statement.error) {
     return <Alert tone="danger">{statement.error.message}</Alert>;
   }
+  if (latestCancelled(statement.data)) {
+    return <Alert tone="warning">{t("registrationCorrection.cancelled")}</Alert>;
+  }
   const pair = correctable(statement.data);
   if (!pair) {
     return <Alert tone="warning">{t("registrationCorrection.nothingBefore")}</Alert>;
@@ -216,6 +293,7 @@ function Loaded({ student, enrollment }: { student: Student; enrollment: Enrollm
       key={pair.latest.registration.id}
       student={student}
       enrollment={enrollment}
+      statement={statement.data}
       latest={pair.latest}
       before={pair.before}
     />

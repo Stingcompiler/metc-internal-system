@@ -6,12 +6,13 @@ import { t } from "../i18n";
 import { renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
-import { STATEMENT, STUDENT, TERM_2 } from "../test/students";
+import { charge, REGISTRATION_FEE, STATEMENT, STUDENT, TERM_1, TERM_2, TUITION } from "../test/students";
 
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read"];
 const ROUTE = "/students/3/enrollments/9/registration-correction";
 const COMMAND = "/students/registrations/22/correct/";
+const SUSPEND = "/payments/registrations/22/suspend/";
 
 const TERM_NEXT = { id: 13, year_id: 6, year_name: "2027-2028", half: 1, half_label: "الفصل الأول" };
 const TERM_NEXT_2 = { ...TERM_NEXT, id: 14, half: 2, half_label: "الفصل الثاني" };
@@ -254,6 +255,199 @@ describe("correcting a registration", () => {
     expect(await screen.findByText(t("registrationCorrection.nothingBefore"))).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: t("registrationCorrection.submit") }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+const CANCELLED: [string, string] = ["cancelled", "أُلغي بالتعليق الأكاديمي"];
+const EXAM_FEE: [string, string] = ["exam", "رسم الامتحان"];
+
+function term(
+  at: typeof TERM_NEXT,
+  row: ReturnType<typeof registration> | null,
+  charges: ReturnType<typeof charge>[],
+) {
+  return { term: at, registration: row, charges, net: "0.00", paid: "0.00", remaining: "0.00" };
+}
+
+/**
+ * Moved straight to semester 5 and paid part of the year. What was owed last year and
+ * the exam fee stay outside what a suspension moves.
+ */
+const PAID_IN_PART = {
+  ...PROMOTED,
+  terms: [
+    term(TERM_2, registration(20, 4, APPROVED), [
+      charge(41, TUITION, "250000.00", "100000.00", "150000.00"),
+    ]),
+    term(TERM_NEXT, registration(22, 5, PENDING), [
+      charge(51, REGISTRATION_FEE, "50000.00", "50000.00", "0.00"),
+      charge(52, TUITION, "250000.00", "100000.00", "150000.00"),
+      charge(53, EXAM_FEE, "20000.00", "20000.00", "0.00"),
+    ]),
+    term(TERM_NEXT_2, null, [
+      charge(54, REGISTRATION_FEE, "50000.00", "0.00", "50000.00"),
+      charge(55, TUITION, "250000.00", "0.00", "250000.00"),
+    ]),
+  ],
+};
+
+/** The same year after the suspension: the registration stays, cancelled. */
+const TAKEN_BACK = {
+  ...PROMOTED,
+  terms: [
+    term(TERM_2, registration(20, 4, ["suspended_academic", "معلَّق أكاديمياً"]), []),
+    term(TERM_NEXT, { ...registration(22, 5, CANCELLED), payment_status: "unregistered" }, []),
+  ],
+};
+
+describe("an academic suspension after a direct move", () => {
+  const reference = () => screen.getByLabelText(t("registrationCorrection.reference"));
+  const reason = () => screen.getByLabelText(t("registrationCorrection.reason"));
+  const suspension = () => screen.findByRole("radio", { name: /تعليق أكاديمي/ });
+  const send = () =>
+    screen.getByRole("button", { name: t("registrationCorrection.suspendSubmit") });
+
+  it("shows what goes to credit and what is relieved before it is sent", async () => {
+    desk(REGISTRAR, PAID_IN_PART);
+    const user = userEvent.setup();
+    renderApp(ROUTE);
+
+    await user.click(await suspension());
+
+    // Paid of this year's shares from the term on: 50,000 and 100,000. Left of them:
+    // 150,000, 50,000 and 250,000. Last year's tuition and the exam fee are not counted.
+    const toCredit = screen.getByText(t("registrationCorrection.toCredit")).parentElement;
+    expect(toCredit).toHaveTextContent("١٥٠٬٠٠٠");
+    const relieved = screen.getByText(t("registrationCorrection.relieved")).parentElement;
+    expect(relieved).toHaveTextContent("٤٥٠٬٠٠٠");
+    expect(screen.getByText(t("registrationCorrection.suspendedMoney"))).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: t("registrationCorrection.submit") }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no money until the suspension is chosen", async () => {
+    desk(REGISTRAR, PAID_IN_PART);
+    const user = userEvent.setup();
+    renderApp(ROUTE);
+
+    await user.click(await screen.findByRole("radio", { name: /إعادة المستوى/ }));
+
+    expect(screen.queryByText(t("registrationCorrection.toCredit"))).not.toBeInTheDocument();
+    expect(screen.queryByText(t("registrationCorrection.suspendedMoney"))).not.toBeInTheDocument();
+  });
+
+  it("suspends with a key and comes back to the file with the registration cancelled", async () => {
+    const server = desk(REGISTRAR, PAID_IN_PART);
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.on("POST", SUSPEND, () => {
+      // The statement is read once before the file opens, held until the test lets it
+      // through, and no read after returns: the file shows the cancelled term on arrival.
+      let reads = 0;
+      server.on("GET", "/fees/enrollments/9/statement/", () =>
+        reads++ === 0
+          ? answered.then(() => json(TAKEN_BACK))
+          : new Promise<Response>(() => undefined),
+      );
+      server.on("GET", "/students/3/", () => new Promise<Response>(() => undefined));
+      return json(STUDENT);
+    });
+    const user = userEvent.setup();
+    renderApp(ROUTE);
+
+    await user.click(await suspension());
+    await user.type(reference(), "  كشف اصطناعي ٩ ");
+    await user.type(reason(), " قرار لجنة النتائج ");
+    await user.click(send());
+    await waitFor(() => expect(server.callsTo("GET", "/fees/enrollments/9/statement/")).toHaveLength(2));
+    expect(screen.queryByText(t("registrationCorrection.suspendedDone"))).not.toBeInTheDocument();
+    release();
+
+    expect(
+      await screen.findByText(t("registrationCorrection.suspendedDone")),
+    ).toBeInTheDocument();
+    const latest = screen.getByRole("region", { name: "الفصل الأول 2027-2028" });
+    expect(latest).toHaveTextContent("أُلغي بالتعليق الأكاديمي");
+    expect(
+      screen.queryByRole("link", { name: t("registrationCorrection.open") }),
+    ).not.toBeInTheDocument();
+    const body = server.callsTo("POST", SUSPEND)[0]?.body as Record<string, string>;
+    expect(body).toMatchObject({ reference: "كشف اصطناعي ٩", reason: "قرار لجنة النتائج" });
+    expect(body.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    expect(server.callsTo("POST", COMMAND)).toHaveLength(0);
+  });
+
+  it("sends again with the same key after a refusal, and keeps what was typed", async () => {
+    const server = desk(REGISTRAR, PAID_IN_PART);
+    server.on("POST", SUSPEND, () =>
+      apiError(409, "NOT_A_MOVE_BETWEEN_YEARS", "لم يفتح هذا القيدَ ترحيلٌ بين عامين."),
+    );
+    const user = userEvent.setup();
+    renderApp(ROUTE);
+
+    await user.click(await suspension());
+    await user.type(reference(), "كشف اصطناعي ٩");
+    await user.type(reason(), "قرار لجنة النتائج");
+    await user.click(send());
+    expect(await screen.findByRole("alert")).toHaveTextContent("ترحيلٌ بين عامين");
+    await user.click(send());
+
+    await waitFor(() => expect(server.callsTo("POST", SUSPEND)).toHaveLength(2));
+    const [first, second] = server.callsTo("POST", SUSPEND).map(
+      (call) => (call.body as Record<string, string>).attempt_key,
+    );
+    expect(second).toBe(first);
+    expect(screen.getByRole("radio", { name: /تعليق أكاديمي/ })).toBeChecked();
+    expect(reference()).toHaveValue("كشف اصطناعي ٩");
+  });
+
+  it("is not offered on a move within a year", async () => {
+    desk(REGISTRAR, {
+      ...PROMOTED,
+      terms: [
+        entry(TERM_NEXT, registration(20, 5, APPROVED)),
+        entry(TERM_NEXT_2, registration(22, 6, PENDING)),
+      ],
+    });
+    renderApp(ROUTE);
+
+    expect(await suspension()).toBeDisabled();
+    expect(screen.getByText(t("registrationCorrection.suspendedNotMove"))).toBeInTheDocument();
+  });
+
+  it("is not offered when the registration before is in a first term", async () => {
+    desk(REGISTRAR, {
+      ...PROMOTED,
+      terms: [
+        entry(TERM_1, registration(20, 3, APPROVED)),
+        entry(TERM_NEXT, registration(22, 5, PENDING)),
+      ],
+    });
+    renderApp(ROUTE);
+
+    expect(await suspension()).toBeDisabled();
+  });
+
+  it("leaves nothing to correct once the registration is cancelled", async () => {
+    desk(REGISTRAR, TAKEN_BACK);
+    renderApp(ROUTE);
+
+    expect(await screen.findByText(t("registrationCorrection.cancelled"))).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("takes the link off the file once the registration is cancelled", async () => {
+    desk(REGISTRAR, TAKEN_BACK);
+    renderApp("/students/3");
+
+    const latest = await termBlock("الفصل الأول 2027-2028");
+    expect(latest).toHaveTextContent("أُلغي بالتعليق الأكاديمي");
+    expect(
+      screen.queryByRole("link", { name: t("registrationCorrection.open") }),
     ).not.toBeInTheDocument();
   });
 });

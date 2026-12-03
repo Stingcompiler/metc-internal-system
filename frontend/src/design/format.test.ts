@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatDate, parseAmount, parseWhole, subtractAmounts } from "./format";
+import {
+  formatAmount,
+  formatDate,
+  parseAmount,
+  parseWhole,
+  subtractAmounts,
+  sumAmounts,
+} from "./format";
 
 describe("formatAmount", () => {
   it.each([
@@ -75,5 +82,17 @@ describe("subtractAmounts", () => {
 
   it("writes a shortfall with a sign the amount format keeps", () => {
     expect(formatAmount(subtractAmounts("1500.00", "3000.00"))).toBe("-١٬٥٠٠");
+  });
+});
+
+describe("sumAmounts", () => {
+  it.each([
+    [[], "0.00"],
+    [["50000.00", "250000.00"], "300000.00"],
+    [["0.10", "0.20"], "0.30"],
+    [["100.5", "0.05"], "100.55"],
+    [["9007199254740993.01", "0.02"], "9007199254740993.03"],
+  ])("adds %j to %s", (amounts, total) => {
+    expect(sumAmounts(amounts)).toBe(total);
   });
 });
