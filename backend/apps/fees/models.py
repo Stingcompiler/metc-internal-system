@@ -238,6 +238,7 @@ class CreditEntry(models.Model):
     class Source(models.TextChoices):
         PAID_MOVE = "paid_move", "نقل المدفوع"
         OVERPAID = "overpaid", "زيادة تحويل بنكي"
+        EMERGENCY = "emergency", "إيصال طوارئ قيد المراجعة"
         APPLIED = "applied", "خُصم من بند"
 
     enrollment = models.ForeignKey(
@@ -282,10 +283,15 @@ class CreditEntry(models.Model):
         verbose_name_plural = "حركات رصيد الطلاب"
         ordering: ClassVar = ["id"]
         constraints: ClassVar = [
-            # Money comes in from a paid move or a receipt, and goes out to one named charge.
+            # Money comes in from a paid move, a receipt or a paper receipt posted later, and
+            # goes out to one named charge.
             models.CheckConstraint(
                 condition=(
-                    Q(source__in=["paid_move", "overpaid"], amount__gt=0, charge__isnull=True)
+                    Q(
+                        source__in=["paid_move", "overpaid", "emergency"],
+                        amount__gt=0,
+                        charge__isnull=True,
+                    )
                     | Q(source="applied", amount__lt=0, charge__isnull=False)
                 ),
                 name="fees_credit_in_from_a_document_out_to_a_charge",

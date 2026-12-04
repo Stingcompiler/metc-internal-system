@@ -12,9 +12,10 @@ enrollment and the permit in the same order, so the two never deadlock.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import (
     Case,
     DecimalField,
@@ -42,6 +43,7 @@ from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments.models import (
     Allocation,
+    EmergencyReceipt,
     PaidMove,
     PaidMoveLine,
     Receipt,
@@ -49,11 +51,17 @@ from apps.payments.models import (
     ReceiptPart,
 )
 from apps.permits import services as permits
-from apps.permits.models import Permit
+from apps.permits.models import Permit, PermitLine
 from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 from apps.treasury import services as treasury
-from apps.treasury.models import BankAccount, Currency, ExchangeRate, MoneyMovement
+from apps.treasury.models import (
+    BankAccount,
+    CashSession,
+    Currency,
+    ExchangeRate,
+    MoneyMovement,
+)
 
 COLLECT = "payments.collect"
 DOCUMENT = "receipt"
@@ -407,6 +415,106 @@ def _refuse_taken(parts: list[Part], accounts: dict[int, BankAccount]) -> None:
             )
 
 
+def _post_receipt(
+    *,
+    actor: User,
+    permit: Permit,
+    enrollment: Enrollment,
+    lines: list[PermitLine],
+    parts: list[Part],
+    valued: Valued,
+    session: CashSession | None,
+    accounts: dict[int, BankAccount],
+    business_date: date,
+    source: str = Receipt.Source.DIRECT,
+) -> Receipt:
+    """Write a receipt for a permit whose charges are settled, and move its money.
+
+    The caller holds the enrollment, the permit, the charges, the session and the
+    accounts locked, in that order. Cash goes into the session, change out of it,
+    and each transfer into its account.
+    """
+    checked = parts
+    cash = [part for part in parts if part.method == ReceiptPart.Method.CASH]
+    transfers = [part for part in parts if part.method == ReceiptPart.Method.BANK]
+    over = valued.credited
+    credit = (
+        fees.add_credit(
+            actor=actor, enrollment=enrollment, amount=over, source=CreditEntry.Source.OVERPAID
+        )
+        if over > 0
+        else None
+    )
+    receipt = Receipt.objects.create(
+        number=next_number(DOCUMENT),
+        permit=permit,
+        enrollment=enrollment,
+        currency_id=permit.currency_id,
+        total=permit.total,
+        business_date=business_date,
+        source=source,
+        session=session,
+        received_by=actor,
+        credited=over,
+        credit=credit,
+    )
+    ReceiptPart.objects.bulk_create(
+        ReceiptPart(
+            receipt=receipt,
+            method=part.method,
+            currency_id=part.currency,
+            amount=part.amount,
+            bank_account_id=part.bank_account_id,
+            bank_reference=part.reference,
+            rate=rate,
+            rate_value=rate.rate if rate else None,
+            equivalent=equivalent,
+        )
+        for part, rate, equivalent in zip(checked, valued.rates, valued.equivalents, strict=True)
+    )
+    change = valued.change
+    if change is not None:
+        ReceiptChange.objects.create(
+            receipt=receipt,
+            currency_id=change.currency,
+            amount=change.amount,
+            rate=change.rate,
+            rate_value=change.rate.rate if change.rate else None,
+            equivalent=change.equivalent,
+        )
+    Allocation.objects.bulk_create(
+        Allocation(receipt=receipt, charge_id=line.charge_id, amount=line.amount) for line in lines
+    )
+    permits.mark_collected(permit, actor=actor)
+    if session is not None:
+        for part in cash:
+            treasury.take_cash(
+                actor=actor,
+                session=session,
+                document=receipt,
+                currency=part.currency,
+                amount=part.amount,
+            )
+        if change is not None:
+            treasury.take_cash(
+                actor=actor,
+                session=session,
+                document=receipt,
+                currency=change.currency,
+                amount=change.amount,
+                direction=MoneyMovement.Direction.OUT,
+            )
+    for part in transfers:
+        treasury.take_into_bank(
+            actor=actor,
+            account=accounts[part.bank_account_id or 0],
+            document=receipt,
+            amount=part.amount,
+            business_date=receipt.business_date,
+        )
+    return receipt
+
+
 @transaction.atomic
 def collect(
     *,
@@ -468,7 +576,6 @@ def collect(
     permit = Permit.objects.select_for_update(of=("self",)).select_related("year").get(pk=found.pk)
     _refuse_closed(permit)
     valued = _value(permit, checked, rate_id, change_currency)
-    over = valued.credited
 
     lines = list(permit.lines.order_by("id"))
     fees.settle([(line.charge_id, line.amount) for line in lines])
@@ -480,79 +587,18 @@ def collect(
     )
     _refuse_taken(transfers, accounts)
 
-    credit = (
-        fees.add_credit(
-            actor=actor, enrollment=enrollment, amount=over, source=CreditEntry.Source.OVERPAID
-        )
-        if over > 0
-        else None
-    )
-    receipt = Receipt.objects.create(
-        number=next_number(DOCUMENT),
+    receipt = _post_receipt(
+        actor=actor,
         permit=permit,
         enrollment=enrollment,
-        currency_id=permit.currency_id,
-        total=permit.total,
-        business_date=timezone.localdate(),
+        lines=lines,
+        parts=checked,
+        valued=valued,
         session=session,
-        received_by=actor,
-        credited=over,
-        credit=credit,
-    )
-    ReceiptPart.objects.bulk_create(
-        ReceiptPart(
-            receipt=receipt,
-            method=part.method,
-            currency_id=part.currency,
-            amount=part.amount,
-            bank_account_id=part.bank_account_id,
-            bank_reference=part.reference,
-            rate=rate,
-            rate_value=rate.rate if rate else None,
-            equivalent=equivalent,
-        )
-        for part, rate, equivalent in zip(checked, valued.rates, valued.equivalents, strict=True)
+        accounts=accounts,
+        business_date=timezone.localdate(),
     )
     change = valued.change
-    if change is not None:
-        ReceiptChange.objects.create(
-            receipt=receipt,
-            currency_id=change.currency,
-            amount=change.amount,
-            rate=change.rate,
-            rate_value=change.rate.rate if change.rate else None,
-            equivalent=change.equivalent,
-        )
-    Allocation.objects.bulk_create(
-        Allocation(receipt=receipt, charge_id=line.charge_id, amount=line.amount) for line in lines
-    )
-    permits.mark_collected(permit, actor=actor)
-    if session is not None:
-        for part in cash:
-            treasury.take_cash(
-                actor=actor,
-                session=session,
-                document=receipt,
-                currency=part.currency,
-                amount=part.amount,
-            )
-        if change is not None:
-            treasury.take_cash(
-                actor=actor,
-                session=session,
-                document=receipt,
-                currency=change.currency,
-                amount=change.amount,
-                direction=MoneyMovement.Direction.OUT,
-            )
-    for part in transfers:
-        treasury.take_into_bank(
-            actor=actor,
-            account=accounts[part.bank_account_id or 0],
-            document=receipt,
-            amount=part.amount,
-            business_date=receipt.business_date,
-        )
 
     student = enrollment.student
     record(
@@ -590,7 +636,7 @@ def collect(
                     checked, valued.rates, valued.equivalents, strict=True
                 )
             ],
-            "credited": str(over),
+            "credited": str(valued.credited),
             "change": None
             if change is None
             else {
@@ -606,6 +652,266 @@ def collect(
     )
     attempt.complete(receipt)
     return receipt
+
+
+# Paper receipts: cash taken while the system was out of reach, posted later.
+
+POST_EMERGENCY = "payments.emergency.post"
+
+
+@dataclass(frozen=True)
+class Paper:
+    """What a paper receipt says: its number, the day, the cash, and who paid."""
+
+    paper_number: str
+    business_date: date
+    currency: str
+    amount: Decimal
+    written_permit: int | None = None
+    written_student_no: str = ""
+    written_name: str = ""
+    note: str = ""
+
+
+def _read_paper(paper: Paper) -> Paper:
+    number = " ".join(paper.paper_number.split()).upper()
+    if not number:
+        raise InvalidInput("PAPER_NUMBER_REQUIRED", "اكتب رقم الإيصال الورقي كما في الدفتر.")
+    if len(number) > 30:
+        raise InvalidInput("PAPER_NUMBER_INVALID", "رقم الإيصال الورقي لا يزيد على ٣٠ حرفاً.")
+    if paper.amount <= 0 or paper.amount != paper.amount.quantize(_CENT):
+        raise InvalidInput(
+            "AMOUNT_INVALID", "المبلغ المقبوض أكبر من صفر وبخانتين عشريتين على الأكثر."
+        )
+    if paper.business_date > timezone.localdate():
+        raise InvalidInput("BUSINESS_DATE_INVALID", "يوم القبض لا يكون بعد اليوم.")
+    currency = paper.currency.strip().upper()
+    _known({currency})
+    student_no = "".join(paper.written_student_no.split())
+    name = " ".join(paper.written_name.split())
+    if paper.written_permit is None and not student_no and not name:
+        raise InvalidInput(
+            "WHO_PAID_REQUIRED", "اكتب رقم الإذن أو رقم الطالب أو اسمه كما في الإيصال الورقي."
+        )
+    return Paper(
+        paper_number=number,
+        business_date=paper.business_date,
+        currency=currency,
+        amount=paper.amount,
+        written_permit=paper.written_permit,
+        written_student_no=student_no,
+        written_name=name,
+        note=paper.note.strip(),
+    )
+
+
+def _not_collectable_on(permit: Permit, day: date) -> str:
+    """Why a permit could not be collected on the day the paper says, or nothing."""
+    if permit.status != Permit.Status.ISSUED:
+        return {
+            Permit.Status.COLLECTED: "PERMIT_COLLECTED",
+            Permit.Status.CANCELLED: "PERMIT_CANCELLED",
+            Permit.Status.REPLACED: "PERMIT_REPLACED",
+        }[Permit.Status(permit.status)]
+    if timezone.localdate(permit.created_at) > day:
+        return "PERMIT_NOT_ISSUED_YET"
+    if permit.state_on(day) == Permit.EXPIRED:
+        return "PERMIT_EXPIRED"
+    if not permit.year.is_open:
+        return "YEAR_CLOSED"
+    return ""
+
+
+def emergency_receipts_for(user: User) -> QuerySet[EmergencyReceipt]:
+    """Paper receipts posted for the departments the user collects for, and those whose
+    student is not known yet, which no department holds."""
+    within = students.enrollments_within(policy.collection_scope(user))
+    return EmergencyReceipt.objects.filter(
+        Q(enrollment__in=within) | Q(enrollment__isnull=True)
+    ).select_related("permit", "enrollment__student", "receipt", "posted_by")
+
+
+@transaction.atomic
+def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> EmergencyReceipt:
+    """Post a paper receipt: take its cash into the box of its day once, then settle it.
+
+    - The permit it names, if that could be collected that day for this amount and
+      currency, is collected by a receipt of its own.
+    - Otherwise, when the student is known and paid in the currency of the
+      enrollment, the money becomes the student's credit, held for review.
+    - Otherwise it is held until the student is known.
+
+    A paper number already posted is refused, naming what it was posted as: the
+    cash is never taken twice. The box of that day must still be open.
+    """
+    within = students.enrollments_within(policy.collection_scope(actor))
+    paper = _read_paper(paper)
+    attempt = attempts.claim(
+        actor=actor,
+        command=POST_EMERGENCY,
+        key=attempt_key,
+        payload={
+            "paper_number": paper.paper_number,
+            "business_date": paper.business_date.isoformat(),
+            "currency": paper.currency,
+            "amount": str(paper.amount.quantize(_CENT)),
+            "written_permit": paper.written_permit,
+            "written_student_no": paper.written_student_no,
+            "written_name": paper.written_name,
+        },
+    )
+    if attempt.replayed:
+        posted: EmergencyReceipt = attempt.result()
+        return posted
+
+    # One paper number at a time, whatever day or permit it names.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))", [f"{POST_EMERGENCY}:{paper.paper_number}"]
+        )
+    already = EmergencyReceipt.objects.filter(paper_number=paper.paper_number).first()
+    if already is not None:
+        raise Conflict(
+            "PAPER_RECEIPT_POSTED",
+            f"الإيصال الورقي {paper.paper_number} رُحّل من قبل ({already.get_outcome_display()})، "
+            "ولا يُقبض نقده مرة ثانية.",
+            emergency_id=already.pk,
+            outcome=already.outcome,
+        )
+
+    # Who paid, as far as the paper tells.
+    reason = ""
+    found = (
+        Permit.objects.filter(number=paper.written_permit, enrollment__in=within).first()
+        if paper.written_permit is not None
+        else None
+    )
+    named = (
+        within.filter(
+            Q(student__system_no=paper.written_student_no)
+            | Q(student__university_no=paper.written_student_no)
+        )
+        .order_by("-id")
+        .first()
+        if paper.written_student_no
+        else None
+    )
+    enrollment_id: int | None = None
+    if found is not None:
+        enrollment_id = found.enrollment_id
+        # A student number written beside the permit must be the permit's student.
+        if paper.written_student_no and (
+            named is None or named.student_id != found.enrollment.student_id
+        ):
+            reason, enrollment_id = "STUDENT_MISMATCH", None
+    elif named is not None:
+        enrollment_id = named.pk
+        reason = "PERMIT_NOT_FOUND" if paper.written_permit is not None else "NO_PERMIT"
+    else:
+        reason = "STUDENT_UNKNOWN"
+
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",)).get(pk=enrollment_id)
+        if enrollment_id is not None
+        else None
+    )
+    permit = (
+        Permit.objects.select_for_update(of=("self",)).select_related("year").get(pk=found.pk)
+        if found is not None
+        else None
+    )
+    if permit is not None and not reason:
+        reason = _not_collectable_on(permit, paper.business_date)
+        if not reason and paper.currency != permit.currency_id:
+            reason = "CURRENCY_DIFFERS"
+        if not reason and paper.amount != permit.total:
+            reason = "AMOUNT_DIFFERS"
+
+    receipt: Receipt | None = None
+    credit: CreditEntry | None = None
+    if permit is not None and enrollment is not None and not reason:
+        outcome = EmergencyReceipt.Outcome.ALLOCATED
+        lines = list(permit.lines.order_by("id"))
+        fees.settle([(line.charge_id, line.amount) for line in lines])
+        session = treasury.lock_session_on(paper.business_date)
+        receipt = _post_receipt(
+            actor=actor,
+            permit=permit,
+            enrollment=enrollment,
+            lines=lines,
+            parts=[Part(ReceiptPart.Method.CASH, paper.currency, paper.amount)],
+            valued=Valued(equivalents=[None], rates=[None], credited=ZERO, change=None),
+            session=session,
+            accounts={},
+            business_date=paper.business_date,
+            source=Receipt.Source.EMERGENCY,
+        )
+    elif enrollment is not None and paper.currency == enrollment.currency_id:
+        outcome = EmergencyReceipt.Outcome.CREDITED
+        session = treasury.lock_session_on(paper.business_date)
+        credit = fees.add_credit(
+            actor=actor,
+            enrollment=enrollment,
+            amount=paper.amount,
+            source=CreditEntry.Source.EMERGENCY,
+        )
+    else:
+        outcome = EmergencyReceipt.Outcome.HELD
+        session = treasury.lock_session_on(paper.business_date)
+        # A known student whose money came in another currency than they are charged in.
+        if enrollment is not None:
+            reason = "CURRENCY_DIFFERS"
+
+    emergency = EmergencyReceipt.objects.create(
+        paper_number=paper.paper_number,
+        business_date=paper.business_date,
+        session=session,
+        currency_id=paper.currency,
+        amount=paper.amount,
+        written_permit=paper.written_permit,
+        written_student_no=paper.written_student_no,
+        written_name=paper.written_name,
+        permit=permit,
+        enrollment=enrollment,
+        outcome=outcome,
+        reason=reason,
+        receipt=receipt,
+        credit=credit,
+        note=paper.note,
+        posted_by=actor,
+    )
+    if receipt is None:
+        treasury.take_cash(
+            actor=actor,
+            session=session,
+            document=emergency,
+            currency=paper.currency,
+            amount=paper.amount,
+        )
+    record(
+        actor=actor,
+        action=POST_EMERGENCY,
+        summary=(
+            f"رحّل الإيصال الورقي {emergency.paper_number} ليوم "
+            f"{emergency.business_date.isoformat()}: {emergency.amount} {emergency.currency_id}، "
+            f"{emergency.get_outcome_display()}"
+        ),
+        target=emergency,
+        data={
+            "paper_number": emergency.paper_number,
+            "business_date": emergency.business_date.isoformat(),
+            "currency": emergency.currency_id,
+            "amount": str(emergency.amount),
+            "outcome": outcome,
+            "reason": reason,
+            "permit_number": permit.number if permit else None,
+            "enrollment_id": enrollment.pk if enrollment else None,
+            "receipt_number": receipt.number if receipt else None,
+            "credit_id": credit.pk if credit else None,
+        },
+    )
+    attempt.complete(emergency)
+    return emergency
 
 
 # Paid moves: paid money taken off a charge and made student credit.
