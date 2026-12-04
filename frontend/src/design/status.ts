@@ -40,6 +40,8 @@ export const STATUS = {
   "decision.awaiting_payment": { label: "decision.awaiting_payment", tone: "warning" },
   "decision.approved": { label: "decision.approved", tone: "success" },
   "decision.cancelled": { label: "decision.cancelled", tone: "neutral" },
+  "batch.running": { label: "batch.running", tone: "warning" },
+  "batch.done": { label: "batch.done", tone: "success" },
   "cash.open": { label: "cash.open", tone: "success" },
   "cash.closed": { label: "cash.closed", tone: "neutral" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
