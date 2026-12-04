@@ -41,6 +41,7 @@ import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
+import { RatesPage } from "./pages/RatesPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
@@ -212,6 +213,7 @@ export function App() {
         >
           <Route path="/treasury" element={<TreasuryPage />} />
           <Route path="/treasury/sessions/:id" element={<CashSessionPage />} />
+          <Route path="/treasury/rates" element={<RatesPage />} />
         </Route>
         <Route
           element={

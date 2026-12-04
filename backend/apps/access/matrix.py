@@ -56,6 +56,9 @@ KEEPS_TREASURY: frozenset[str] = frozenset(
 )
 READS_TREASURY: frozenset[str] = KEEPS_TREASURY | {Role.ACCOUNTANT.value}
 
+# The approved rate of a currency: set by the finance manager alone.
+FINANCE_MANAGER_ONLY: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value})
+
 # Collecting: the finance manager for the college, an accountant within own departments.
 COLLECTS: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value})
 
@@ -216,6 +219,20 @@ RULES: tuple[Rule, ...] = (
         "دفتر حركة الأموال",
         READS_TREASURY,
         reach="كل الحركات",
+    ),
+    Rule(
+        "exchange-rates",
+        "GET",
+        "السعر المعتمد النافذ لكل عملة وما قبله",
+        READS_TREASURY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "exchange-rates",
+        "POST",
+        "اعتماد سعر عملة من الآن",
+        FINANCE_MANAGER_ONLY,
+        reach="مشتركة للكلية",
     ),
     Rule("programs", "POST", "إضافة برنامج", CHIEF_REGISTRAR_ONLY),
     Rule("program-tariffs", "POST", "تحديد تعرفة برنامج لدفعة", CHIEF_REGISTRAR_ONLY),

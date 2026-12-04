@@ -319,6 +319,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("treasury.read")
     if can_keep_treasury(user):
         granted.append("treasury.keep")
+    if has_role(user, Role.FINANCE_MANAGER):
+        granted.append("rates.set")
     if can_collect(user):
         granted.append("payments.collect")
     if can_delegate_discounts(user):

@@ -81,6 +81,9 @@ export function TreasuryPage() {
         {t("cash.title")}
       </h1>
       <Today />
+      <Link to="/treasury/rates" className="justify-self-start text-base text-link">
+        {t("cash.rates")}
+      </Link>
 
       <h2 className="m-0 text-lg font-semibold text-heading">{t("cash.sessions")}</h2>
       {sessions.error && <Alert tone="danger">{sessions.error.message}</Alert>}

@@ -54,3 +54,17 @@ export function openingExpected(lastClosed: CashSession | null, currency: string
   const figures = lastClosed?.figures.find((row) => row.currency === currency);
   return figures?.closing_counted ?? "0.00";
 }
+
+export type ExchangeRate = Schemas["ExchangeRate"];
+export type RateBoard = Schemas["RateBoard"];
+export type RateBoardRow = Schemas["RateBoardRow"];
+
+export const rateBoardKey = ["treasury", "rates"] as const;
+
+/** The base currency, and each other currency with the rate that holds now and the ones before. */
+export function useRateBoard() {
+  return useQuery({
+    queryKey: rateBoardKey,
+    queryFn: () => api<RateBoard>("/treasury/rates/"),
+  });
+}

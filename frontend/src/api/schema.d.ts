@@ -1225,6 +1225,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/rates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The rate that holds now for each currency, with the ones before it. */
+        get: operations["exchange_rates_board"];
+        put?: never;
+        /** @description The rate that holds now for each currency, with the ones before it. */
+        post: operations["exchange_rates_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/sessions/": {
         parameters: {
             query?: never;
@@ -1976,6 +1994,23 @@ export interface components {
             reason: string;
             reference: string;
         };
+        ExchangeRate: {
+            readonly id: number;
+            readonly currency: string;
+            /**
+             * Format: decimal
+             * @description قيمة وحدة واحدة من العملة بعملة الأساس.
+             */
+            readonly rate: string;
+            /**
+             * نافذ من
+             * Format: date-time
+             */
+            readonly effective_at: string;
+            readonly set_by: string;
+            /** ملاحظة */
+            readonly note: string;
+        };
         /**
          * @description A year the student sits its exams without studying its terms.
          *
@@ -2582,6 +2617,16 @@ export interface components {
             /** الاسم بالعربية */
             name_ar: string;
         };
+        RateBoard: {
+            readonly base: components["schemas"]["Currency"];
+            readonly currencies: components["schemas"]["RateBoardRow"][];
+        };
+        RateBoardRow: {
+            readonly currency: components["schemas"]["Currency"];
+            readonly current: components["schemas"]["ExchangeRate"] | null;
+            /** @description ما قبل النافذ، الأحدث أولاً. */
+            readonly history: components["schemas"]["ExchangeRate"][];
+        };
         Receipt: {
             readonly id: number;
             /**
@@ -2777,6 +2822,15 @@ export interface components {
             email: string;
             code: string;
             password: string;
+        };
+        SetRate: {
+            currency: string;
+            /**
+             * Format: decimal
+             * @description قيمة وحدة واحدة من العملة بعملة الأساس.
+             */
+            rate: string;
+            note?: string;
         };
         SetupCode: {
             /** @description يُعرض مرة واحدة ويُسلَّم للموظف. */
@@ -7630,6 +7684,104 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exchange_rates_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateBoard"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exchange_rates_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRate"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

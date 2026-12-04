@@ -218,3 +218,48 @@ class MoneyMovement(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_direction_display()} {self.amount} {self.currency_id}"
+
+
+RATE_DIGITS = 18
+RATE_PLACES = 6
+
+
+class ExchangeRate(models.Model):
+    """What one unit of a currency is worth in the base currency, from a moment on.
+
+    The finance manager approves a rate; it holds until the next one for that
+    currency. A rate row is never changed or removed, so a document that names
+    the rate it used reads the same worth for ever.
+    """
+
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    rate = models.DecimalField(
+        "السعر",
+        max_digits=RATE_DIGITS,
+        decimal_places=RATE_PLACES,
+        help_text="قيمة وحدة واحدة من العملة بعملة الأساس.",
+    )
+    effective_at = models.DateTimeField("نافذ من", default=timezone.now)
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="اعتمده", on_delete=models.PROTECT, related_name="+"
+    )
+    note = models.TextField("ملاحظة", blank=True)
+
+    class Meta:
+        verbose_name = "سعر معتمد"
+        verbose_name_plural = "الأسعار المعتمدة"
+        ordering: ClassVar = ["currency_id", "-effective_at", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(condition=Q(rate__gt=0), name="treasury_rate_positive"),
+            models.UniqueConstraint(
+                fields=["currency", "effective_at"], name="treasury_rate_one_per_moment"
+            ),
+        ]
+        indexes: ClassVar = [
+            models.Index(fields=["currency", "-effective_at"], name="treasury_rate_latest"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.currency_id} = {self.rate} من {self.effective_at:%Y-%m-%d %H:%M}"

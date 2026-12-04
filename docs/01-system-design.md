@@ -300,7 +300,7 @@
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
 | `Currency` | `code` (ثلاثة أحرف كبيرة)، `name`، `is_base`، `is_active` | الجنيه أساس، وعملة أساس واحدة (فهرس فريد جزئي). الجنيه والدولار يُعادان بعد كل هجرة وكل مسح للجداول (`treasury.reference`)، وغيرهما صف يُضاف. الجداول الأخرى تشير إلى العملة برمزها |
-| `FxRate` | `currency`، `sdg_per_unit`، `effective_at`، `approved_by` | السعر النافذ = أحدث صف قبل لحظة الحركة |
+| `ExchangeRate` | `currency`، `rate` (قيمة الوحدة بعملة الأساس، `NUMERIC(18,6)`)، `effective_at`، `set_by`، `note` | السعر النافذ = أحدث صف قبل لحظة الحركة. `rate` > ٠. فريد (`currency`، `effective_at`). لا سعر لعملة الأساس (قادح). لا يُعدَّل ولا يُحذف (قادح)، فيبقى ما سجّلته حركة به قابلاً للقراءة |
 | `BankAccount` | `bank_name`، `account_name`، `account_no`، `currency`، `status` | فريد (`bank_name`، `account_no`) |
 | `CashSession` | `business_date`، `status`، `opened_by`، `opened_at`، `closed_by`، `closed_at` | جلسة مفتوحة واحدة (فهرس فريد جزئي). فريد `business_date`. المقفلة لها من أقفلها ومتى. لا تُحذف، ويومها وفتحها لا يتغيران، والمقفلة لا تُمس |
 | `CashCount` | `session`، `currency`، `kind` (فتح / قفل)، `counted`، `expected`، `difference`، `explanation` | مرة لكل عملة ونوع في الجلسة. `counted` ≥ ٠. `difference` = `counted` − `expected`. التفسير إلزامي إذا `difference` ≠ ٠. لا يُعدَّل ولا يُحذف |
@@ -310,6 +310,8 @@
 رصيد الخزينة لكل عملة ورصيد كل حساب = مجموع حركات الدفتر. لا يوجد حقل «رصيد» يُكتب فيه مباشرة. رصيد البنك يُعرض باسم «رصيد حركات النظام» لأن الرواتب خارج النظام.
 
 **أوامر الوحدة حتى الآن.** `open_session` يفتح خزينة اليوم بالمعدود بكل عملة نشطة، والمتوقع ما أُقفلت عليه آخر جلسة؛ الفرق يُحفظ بتفسيره وتُفتح الخزينة، لأن النقد موجود فعلاً. لا تُفتح وجلسة يوم سابق لم تُقفل، ولا يُفتح يوم أُقفل. `close_session` يقفل الجلسة أولاً ثم يقارن المعدود بالمتوقع: معدود الفتح + الداخل − الخارج، والفرق يشترط تفسيراً. لا ينشئ أيٌّ منهما مستنداً مالياً فلا يأخذ مفتاح محاولة: الإعادة تُرفض بأن الجلسة مفتوحة أو مقفلة. للتحصيل: `lock_todays_session` يقفل جلسة اليوم المفتوحة حتى نهاية معاملة التحصيل، فلا يجري إقفال بجانب نقد يُقبض، والنقد بعد الإقفال يجد الجلسة مقفلة. `take_cash` يكتب حركة نقدية واحدة باسم مستندها، ويرفض إخراج ما يزيد على المتاح بالعملة (`CASH_SHORT`).
+
+`set_rate` يعتمد سعر عملة من لحظته، والسابق يبقى صفاً كما هو. للمدير المالي وحده. يقفل صف العملة فيأتي اعتمادان لعملة واحدة متتاليين، ويرفض السعر المساوي للنافذ (`RATE_UNCHANGED`)، فالإعادة لا تضيف شيئاً ولا يحتاج مفتاح محاولة لأنه لا ينشئ مستنداً مالياً. يرفض عملة الأساس (`RATE_FOR_BASE`) والعملة غير النشطة (`CURRENCY_UNKNOWN`) والسعر الذي ليس أكبر من صفر بست خانات عشرية على الأكثر (`RATE_INVALID`). `current_rate` يعيد السعر النافذ لعملة في لحظة. الأسعار يقرؤها كل من يقرأ الخزينة (`GET /treasury/rates/`: لكل عملة غير الأساس سعرها النافذ وعشرة قبله)، ويعتمدها المدير المالي (`POST /treasury/rates/`). شاشتها `/treasury/rates` من صفحة الخزينة.
 
 الخزينة واحدة للكلية: يفتحها ويقفلها المدير المالي ومن له صلاحية الخزينة، ويقرؤها معهما موظف الحسابات أياً كان قسمه، لأن التحصيل النقدي يحتاج معرفة أنها مفتوحة.
 
@@ -425,7 +427,7 @@
 | `fees/apply-discount` · `fees/schedule-installments` | المسجل | يتحقق من التفويض |
 | `permits/issue` · `permits/cancel` · `permits/replace` · `permits/issue-batch` | المسجل · كبير المسجلين | الإصدار الجماعي مرة واحدة ويُستأنف. المبني: `POST /permits/` (بـ`attempt_key` في جسم الطلب، و`advance` لإذن الفصلين) و`POST /permits/<id>/cancel/` و`POST /permits/<id>/replace/`، والجماعي `POST /permits/batches/` (بـ`attempt_key`، ويجيب بتقرير التنفيذ) و`POST /permits/batches/<id>/resume/` و`GET /permits/batches/` و`GET /permits/batches/<id>/` و`GET /permits/batches/preview/?year=&semester_no=`، والقراءة `GET /permits/` (بحث برقم الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالالتحاق أو الحالة) و`GET /permits/<id>/` |
 | `payments/collect` · `payments/post-emergency-receipt` · `payments/adjust` | المحاسب · المدير المالي | الأمر المحوري، انظر أدناه. المبني: `POST /payments/receipts/` (بـ`attempt_key` في جسم الطلب)، والقراءة `GET /payments/receipts/` (بحث برقم الإيصال أو الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالإذن أو الالتحاق) و`GET /payments/receipts/<id>/` |
-| `treasury/open-session` · `treasury/close-session` · `treasury/deposit` · `treasury/withdraw` · `treasury/bank-transfer` · `fx/approve-rate` | المالية | السعر للمدير المالي وحده |
+| `treasury/open-session` · `treasury/close-session` · `treasury/deposit` · `treasury/withdraw` · `treasury/bank-transfer` · `fx/approve-rate` | المالية | السعر للمدير المالي وحده. المبني: `POST /treasury/rates/` والقراءة `GET /treasury/rates/` |
 | `expenses/submit` · `expenses/record-paper-approval` · `expenses/pay` | المالية | الدفع يشترط مرجع التصديق |
 | `certificates/submit` · `certificates/clearance` · `certificates/eligibility` · `certificates/record-print` · `certificates/deliver` | حسب المكتب | كل أمر ينقل الطلب لمكتب محدد |
 | `roles/request-grant` · `roles/approve-grant` · `delegations/grant` | مدير النظام · معتمِد · الشؤون العلمية | لا يعتمد أحد دوراً لنفسه |

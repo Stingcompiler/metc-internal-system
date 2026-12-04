@@ -57,6 +57,7 @@ def test_me_lists_what_the_interface_may_offer(
         "students.read",
         "treasury.read",
         "treasury.keep",
+        "rates.set",
         "payments.collect",
     }
     assert permissions(nobody) == set()
