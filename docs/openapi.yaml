@@ -4201,6 +4201,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/permits/settlement/:
+    post:
+      operationId: permits_issue_settlement
+      description: A permit for everything a student still owes in the open years,
+        in full.
+      tags:
+      - permits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementIssue'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Permit'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -10461,6 +10513,7 @@ components:
       - withdrawal
       - freeze
       - exam
+      - settlement
       type: string
       description: |-
         * `individual` - فردي
@@ -10469,6 +10522,7 @@ components:
         * `withdrawal` - انسحاب
         * `freeze` - تجميد
         * `exam` - امتحانات
+        * `settlement` - تسوية
     PermitLine:
       type: object
       properties:
@@ -11409,6 +11463,25 @@ components:
       required:
       - currency
       - rate
+    SettlementIssue:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          minimum: 1
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم يُحصَّل فيه الإذن.
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يصدر إذنان.
+          maxLength: 80
+      required:
+      - attempt_key
+      - enrollment_id
+      - expires_on
     SetupCode:
       type: object
       properties:

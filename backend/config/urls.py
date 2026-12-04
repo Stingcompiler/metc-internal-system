@@ -241,6 +241,11 @@ api_v1 = [
     ),
     path("permits/", permits_api.PermitListCreateView.as_view(), name="permits"),
     path("permits/exam/", permits_api.ExamPermitView.as_view(), name="permit-exam"),
+    path(
+        "permits/settlement/",
+        permits_api.SettlementPermitView.as_view(),
+        name="permit-settlement",
+    ),
     path("permits/credit/", permits_api.SpendCreditView.as_view(), name="permit-credit"),
     path("permits/batches/", permits_api.PermitBatchListView.as_view(), name="permit-batches"),
     path(

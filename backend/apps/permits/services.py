@@ -42,6 +42,7 @@ from apps.students.models import Enrollment, StatusDecision, Student, TermRegist
 
 ISSUE = "permits.issue"
 ISSUE_EXAM = "permits.issue_exam"
+ISSUE_SETTLEMENT = "permits.issue_settlement"
 SPEND_CREDIT = "permits.credit"
 REPLACE = "permits.replace"
 DOCUMENT = "permit"
@@ -55,6 +56,11 @@ def _position(charge: Charge) -> tuple[int, int, int]:
     """The first term before the second, and within a term registration before tuition."""
     rank = _ORDER.index(charge.fee_type) if charge.fee_type in _ORDER else len(_ORDER)
     return charge.term.half, rank, charge.pk
+
+
+def _in_years(charge: Charge) -> tuple[int, int, int, int]:
+    """Earlier years first, then as within a term: the order a permit over years is collected in."""
+    return (charge.term.year.start_year, *_position(charge))
 
 
 def _spread(amount: Decimal, charges: list[Charge]) -> list[tuple[Charge, Decimal]]:
@@ -183,12 +189,12 @@ def _write(
     A term's charges are its two shares; a permit for a decision names its own
     charges instead.
     """
-    found = Charge.objects.select_for_update(of=("self",)).select_related("term")
+    found = Charge.objects.select_for_update(of=("self",)).select_related("term__year")
     if charge_ids is None:
         found = found.filter(enrollment=enrollment, term__in=terms, fee_type__in=_ORDER)
     else:
         found = found.filter(enrollment=enrollment, pk__in=charge_ids)
-    charges = sorted(found, key=_position)
+    charges = sorted(found, key=_in_years)
     due = sum((charge.remaining for charge in charges), Decimal("0.00"))
     where = "في هذا الفصل" if len(terms) == 1 else "في الفصلين"
     if due <= 0:
@@ -514,6 +520,104 @@ def issue_exam_permit(
 
 
 @transaction.atomic
+def issue_settlement_permit(
+    *, actor: User, enrollment_id: int, expires_on: date, attempt_key: str
+) -> Permit:
+    """Issue a permit for everything a student still owes, in full: the plan's settlement.
+
+    It clears the way for a certificate: finance sends a request back while
+    anything is owed, and reviews it again once the student has paid. There is
+    no waiver and no part payment. Every charge with something left, in every
+    open year, whatever the student's state now: a graduate or a student who
+    left owes what they owed. Debt of a closed year waits on the college's
+    decision on arrears, so it is left out. Credit pays first, as for any permit.
+    """
+    writable = students.enrollments_to_write(actor)
+    attempt = attempts.claim(
+        actor=actor,
+        command=ISSUE_SETTLEMENT,
+        key=attempt_key,
+        payload={"enrollment_id": enrollment_id, "expires_on": expires_on.isoformat()},
+    )
+    if attempt.replayed:
+        permit: Permit = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=permit.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return permit
+
+    if not writable.filter(pk=enrollment_id).exists():
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+    owing = Charge.objects.filter(enrollment_id=enrollment_id, net__gt=F("paid"))
+    open_years = sorted(
+        AcademicYear.objects.filter(
+            pk__in=owing.values("term__year_id"), status=AcademicYear.Status.OPEN
+        ).values_list("pk", flat=True)
+    )
+    # The years first, in one order, then the enrollment: the order every command locks in.
+    years = [_open_year(year_id) for year_id in open_years]
+    enrollment = (
+        writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
+    )
+    _check_expiry(expires_on)
+    today = timezone.localdate()
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    if held is not None:
+        expired = held.state_on(today) == Permit.EXPIRED
+        raise Conflict(
+            "PERMIT_OPEN",
+            f"للطالب إذن {'منتهي الصلاحية' if expired else 'قائم'} رقم {held.number}. "
+            "يُلغى بسببه أو يُستبدل قبل إصدار غيره.",
+            permit_id=held.pk,
+            number=held.number,
+            state=held.state_on(today),
+        )
+    charges = sorted(
+        Charge.objects.select_for_update(of=("self",))
+        .select_related("term__year")
+        .filter(enrollment=enrollment, net__gt=F("paid"), term__year__in=years),
+        key=_in_years,
+    )
+    if not charges:
+        raise InvalidState(
+            "NOTHING_DUE", "لا متبقٍّ على الطالب في عام مفتوح.", currency=enrollment.currency_id
+        )
+    spent = _spend_on(actor, enrollment, charges)
+    year = max(years, key=lambda one: one.start_year)
+    permit, lines = _write(
+        actor=actor,
+        enrollment=enrollment,
+        year=year,
+        terms=[],
+        amount=None,
+        expires_on=expires_on,
+        kind=Permit.Kind.SETTLEMENT,
+        charge_ids=[charge.pk for charge in charges],
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action=ISSUE_SETTLEMENT,
+        summary=(
+            f"أصدر إذن التسوية {permit.number} للطالب {student.name_ar} ({student.system_no}) "
+            f"بكامل ما عليه {permit.total} {permit.currency_id}{_after_credit(spent)}"
+        ),
+        target=permit,
+        data={
+            "number": permit.number,
+            "enrollment_id": enrollment.pk,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": expires_on.isoformat(),
+            "lines": _lines_data(lines),
+            **({"credit": _credit_data(spent)} if spent else {}),
+        },
+    )
+    attempt.complete(permit)
+    return permit
+
+
+@transaction.atomic
 def spend_credit(*, actor: User, enrollment_id: int, term_id: int, attempt_key: str) -> Enrollment:
     """Pay what a term owes from the student's credit, with no permit, when the credit covers it.
 
@@ -653,17 +757,26 @@ def replace_permit(
             status=original.status,
         )
     # A request's permit follows its request. A permit for dues follows the
-    # debt, after graduation too.
+    # debt, after graduation too. A settlement follows it whatever the student's state.
+    settlement = original.kind == Permit.Kind.SETTLEMENT
+    if settlement and amount is not None:
+        raise InvalidInput(
+            "SETTLEMENT_IN_FULL", "إذن التسوية بكامل ما على الطالب، ولا يُستبدل بمبلغ أقل."
+        )
     of_request = original.decision_id is not None
-    _check_enrollment(enrollment, docs=not of_request, graduate=not of_request)
+    if not settlement:
+        _check_enrollment(enrollment, docs=not of_request, graduate=not of_request)
     _check_expiry(expires_on)
 
     terms = list(
         Term.objects.filter(pk__in=original.lines.values("charge__term_id")).order_by("half")
     )
-    # A permit for a decision or for exams pays for the same charges again; one
-    # for terms, for their shares.
-    own_charges = original.decision_id is not None or original.kind == Permit.Kind.EXAM
+    # A permit for a decision, for exams or a settlement pays for the same charges
+    # again; one for terms, for their shares.
+    own_charges = original.decision_id is not None or original.kind in (
+        Permit.Kind.EXAM,
+        Permit.Kind.SETTLEMENT,
+    )
     charge_ids = list(original.lines.values_list("charge_id", flat=True)) if own_charges else None
     original.status = Permit.Status.REPLACED
     original.cancel_reason = reason

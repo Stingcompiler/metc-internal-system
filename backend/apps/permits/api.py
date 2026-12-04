@@ -161,6 +161,15 @@ class ExamIssueSerializer(serializers.Serializer[Any]):
     )
 
 
+class SettlementIssueSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(min_value=1)
+    expires_on = serializers.DateField(help_text="آخر يوم يُحصَّل فيه الإذن.")
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يصدر إذنان.",
+    )
+
+
 class ReplaceSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=500)
     expires_on = serializers.DateField(help_text="آخر يوم يُحصَّل فيه الإذن البديل.")
@@ -242,6 +251,23 @@ class ExamPermitView(APIView):
         serializer = ExamIssueSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         permit = services.issue_exam_permit(
+            actor=current_user(request), **serializer.validated_data
+        )
+        return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
+
+
+class SettlementPermitView(APIView):
+    """A permit for everything a student still owes in the open years, in full."""
+
+    @extend_schema(
+        operation_id="permits_issue_settlement",
+        request=SettlementIssueSerializer,
+        responses={201: PermitSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = SettlementIssueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        permit = services.issue_settlement_permit(
             actor=current_user(request), **serializer.validated_data
         )
         return Response(_permit(request, permit.pk), status=status.HTTP_201_CREATED)
