@@ -6239,8 +6239,11 @@ components:
     MethodEnum:
       enum:
       - cash
+      - bank
       type: string
-      description: '* `cash` - نقد'
+      description: |-
+        * `cash` - نقد
+        * `bank` - تحويل بنكي
     MfaConfirm:
       type: object
       properties:
@@ -6714,6 +6717,15 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        bank_account_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 'للتحويل: الحساب الذي وصل إليه.'
+        reference:
+          type: string
+          description: 'للتحويل: مرجعه كما في إشعار البنك.'
+          maxLength: 80
       required:
       - amount
       - currency
@@ -7216,6 +7228,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        credited:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب.
         business_date:
           type: string
           format: date
@@ -7257,6 +7275,7 @@ components:
       required:
       - allocations
       - business_date
+      - credited
       - currency
       - department_name
       - enrollment_id
@@ -7290,11 +7309,25 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        bank_account_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        bank_account:
+          type: string
+          readOnly: true
+          nullable: true
+        reference:
+          type: string
+          readOnly: true
       required:
       - amount
+      - bank_account
+      - bank_account_id
       - currency
       - method
       - method_label
+      - reference
     RecoveryCodes:
       type: object
       properties:

@@ -229,12 +229,15 @@ class CreditEntry(models.Model):
     The balance is the sum of the rows, never a stored figure, and never below
     zero (migration 0007). Paid money moved off a charge comes in as a positive
     row, which the paid-move document that brought it names (payments, migration
-    0003). Credit spent on a charge goes out as a negative row that names the
-    charge, and adds to what the charge has paid. A row is never changed or removed.
+    0004); so does a bank transfer larger than its permit, which the receipt
+    names (payments, migration 0007). Credit spent on a charge goes out as a
+    negative row that names the charge, and adds to what the charge has paid. A
+    row is never changed or removed.
     """
 
     class Source(models.TextChoices):
         PAID_MOVE = "paid_move", "نقل المدفوع"
+        OVERPAID = "overpaid", "زيادة تحويل بنكي"
         APPLIED = "applied", "خُصم من بند"
 
     enrollment = models.ForeignKey(
@@ -279,13 +282,13 @@ class CreditEntry(models.Model):
         verbose_name_plural = "حركات رصيد الطلاب"
         ordering: ClassVar = ["id"]
         constraints: ClassVar = [
-            # Money comes in from a paid move, and goes out to one named charge.
+            # Money comes in from a paid move or a receipt, and goes out to one named charge.
             models.CheckConstraint(
                 condition=(
-                    Q(source="paid_move", amount__gt=0, charge__isnull=True)
+                    Q(source__in=["paid_move", "overpaid"], amount__gt=0, charge__isnull=True)
                     | Q(source="applied", amount__lt=0, charge__isnull=False)
                 ),
-                name="fees_credit_in_from_a_move_out_to_a_charge",
+                name="fees_credit_in_from_a_document_out_to_a_charge",
             ),
             models.CheckConstraint(
                 condition=Q(currency__in=CHARGING_CURRENCIES),

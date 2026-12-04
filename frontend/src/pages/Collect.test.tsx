@@ -14,14 +14,57 @@ const ACCOUNTANT = ["students.read", "treasury.read", "payments.collect"];
 const FINANCE = ["students.read", "treasury.read", "treasury.keep", "payments.collect"];
 const REGISTRAR = ["students.read", "students.write"];
 
-/** An accountant at the counter: the permit to collect, and today's box open or not. */
-function counter(permissions = ACCOUNTANT, permit: unknown = PERMIT, open: unknown = OPEN_SESSION) {
+const FEES_ACCOUNT = {
+  id: 3,
+  bank_name: "بنك الخرطوم",
+  account_name: "حساب الرسوم",
+  account_no: "0011223344",
+  currency: "SDG",
+  is_active: true,
+  balance: "1500000.00",
+  opening_date: "2026-11-30",
+  opening_reference: "كشف 30 نوفمبر",
+  opened_by: "سلمى عثمان",
+  opened_at: "2026-12-01T08:00:00Z",
+};
+const OTHER_ACCOUNT = { ...FEES_ACCOUNT, id: 4, account_name: "حساب المنح", account_no: "55" };
+// Neither takes a transfer for a permit in pounds: one is retired, the other in dollars.
+const RETIRED = { ...FEES_ACCOUNT, id: 5, account_name: "حساب قديم", is_active: false };
+const DOLLARS = { ...FEES_ACCOUNT, id: 6, account_name: "حساب الدولار", currency: "USD" };
+
+const BY_TRANSFER = {
+  ...RECEIPT,
+  id: 52,
+  session_id: null,
+  credited: "50000.00",
+  parts: [
+    {
+      method: "bank",
+      method_label: "تحويل بنكي",
+      currency: "SDG",
+      amount: "400000.00",
+      bank_account_id: 3,
+      bank_account: "بنك الخرطوم · حساب الرسوم (SDG)",
+      reference: "FT-2611-0001",
+    },
+  ],
+};
+
+/** An accountant at the counter: the permit to collect, today's box, and the bank accounts. */
+function counter(
+  permissions = ACCOUNTANT,
+  permit: unknown = PERMIT,
+  open: unknown = OPEN_SESSION,
+  accounts: unknown[] = [FEES_ACCOUNT, OTHER_ACCOUNT, RETIRED, DOLLARS],
+) {
   const server = serverFor(permissions);
   server.on("GET", "/permits/21/", () => json(permit));
   server.on("GET", "/treasury/sessions/?status=open&limit=1&offset=0", () =>
     json(page(open ? [open] : [])),
   );
+  server.on("GET", "/treasury/banks/", () => json(accounts));
   server.on("GET", "/payments/receipts/51/", () => json(RECEIPT));
+  server.on("GET", "/payments/receipts/52/", () => json(BY_TRANSFER));
   return server;
 }
 
@@ -32,6 +75,12 @@ function collecting(server: FakeServer) {
 }
 
 const cash = () => screen.getByRole("textbox", { name: new RegExp(t("collect.cash")) });
+const transferred = () =>
+  screen.getByRole("textbox", { name: new RegExp(t("collect.transfer")) });
+const reference = () => screen.getByRole("textbox", { name: t("collect.reference") });
+const account = () => screen.getByRole("combobox", { name: t("collect.account") });
+const by = (method: "cash" | "bank" | "mixed") =>
+  screen.getByRole("radio", { name: t(`collect.by.${method}`) });
 
 describe("collecting a permit", () => {
   it("takes the whole amount in cash from the permit and shows the receipt", async () => {
@@ -85,7 +134,12 @@ describe("collecting a permit", () => {
     );
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
-    expect(await screen.findByText(t("collect.wholeOnly"))).toBeInTheDocument();
+    expect(await screen.findByText(t("collect.short"))).toBeInTheDocument();
+    await user.clear(cash());
+    await user.type(cash(), "350000.50");
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: ٠٫٥٠ ج.س`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+    expect(await screen.findByText(t("collect.cashOver"))).toBeInTheDocument();
     expect(collecting(server)).toHaveLength(0);
   });
 
@@ -137,7 +191,7 @@ describe("collecting a permit", () => {
     );
   });
 
-  it("takes no cash while the box is closed, and offers its keeper to open it", async () => {
+  it("takes a transfer but no cash while the box is closed, and offers its keeper to open it", async () => {
     counter(FINANCE, PERMIT, null);
     renderApp("/permits/21/collect");
 
@@ -146,15 +200,176 @@ describe("collecting a permit", () => {
       "href",
       "/treasury/open",
     );
-    expect(screen.queryByRole("button", { name: t("collect.submit") })).toBeNull();
+    expect(by("cash")).toBeDisabled();
+    expect(by("mixed")).toBeDisabled();
+    expect(by("bank")).toBeChecked();
+    expect(screen.queryByRole("textbox", { name: new RegExp(t("collect.cash")) })).toBeNull();
+    expect(screen.getByRole("button", { name: t("collect.submit") })).toBeInTheDocument();
   });
 
-  it("does not offer an accountant to open the closed box", async () => {
-    counter(ACCOUNTANT, PERMIT, null);
+  it("takes nothing while the box is closed and no account takes the permit's currency", async () => {
+    counter(ACCOUNTANT, PERMIT, null, [RETIRED, DOLLARS]);
     renderApp("/permits/21/collect");
 
     expect(await screen.findByText(t("collect.boxClosed"))).toBeInTheDocument();
+    expect(screen.getByText(t("collect.noAccount"))).toBeInTheDocument();
+    // Opening the box is the keeper's, not the accountant's.
     expect(screen.queryByRole("link", { name: t("cash.openBox") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("collect.submit") })).toBeNull();
+  });
+
+  it("offers cash alone while no account takes the permit's currency", async () => {
+    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [DOLLARS]);
+    renderApp("/permits/21/collect");
+
+    expect(await screen.findByText(t("collect.noAccount"))).toBeInTheDocument();
+    expect(by("cash")).toBeChecked();
+    expect(by("bank")).toBeDisabled();
+    expect(by("mixed")).toBeDisabled();
+  });
+
+  it("takes a transfer into an account with its reference, and keeps what it brings over as credit", async () => {
+    const server = counter();
+    server.on("POST", "/payments/receipts/", () => json(BY_TRANSFER, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
+    expect(screen.queryByRole("textbox", { name: new RegExp(t("collect.cash")) })).toBeNull();
+    // Only the active accounts in the permit's currency are offered.
+    expect(within(account()).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      t("collect.chooseAccount"),
+      "بنك الخرطوم · حساب الرسوم · 0011223344",
+      "بنك الخرطوم · حساب المنح · 55",
+    ]);
+    await user.selectOptions(account(), "3");
+    await user.type(transferred(), "٤٠٠٬٠٠٠");
+    await user.type(reference(), " FT-2611-0001 ");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `${t("collect.overToCredit")}: ٥٠٬٠٠٠ ج.س`,
+    );
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]?.parts).toEqual([
+      {
+        method: "bank",
+        currency: "SDG",
+        amount: "400000.00",
+        bank_account_id: 3,
+        reference: "FT-2611-0001",
+      },
+    ]);
+    // The receipt says what came in; what it paid is the permit, the rest is credit.
+    expect(screen.getByRole("region", { name: t("receipt.details") })).toHaveTextContent(
+      `${t("receipt.total")}٤٠٠٬٠٠٠ ج.س`,
+    );
+    const parts = screen.getByRole("region", { name: t("receipt.parts") });
+    expect(parts).toHaveTextContent(
+      `تحويل بنكي · بنك الخرطوم · حساب الرسوم (SDG) · ${t("receipt.reference")} FT-2611-0001`,
+    );
+    expect(parts).toHaveTextContent(`${t("receipt.credited")}: ٥٠٬٠٠٠ ج.س`);
+    // Taken into a bank, the receipt has no day in the box to lead to.
+    expect(screen.queryByRole("link", { name: "٢ ديسمبر ٢٠٢٦" })).toBeNull();
+  });
+
+  it("takes cash and a transfer together as two parts", async () => {
+    const server = counter();
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.mixed") }));
+    await user.type(cash(), "100000");
+    await user.selectOptions(account(), "4");
+    await user.type(transferred(), "250000");
+    await user.type(reference(), "FT-9");
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]?.parts).toEqual([
+      { method: "cash", currency: "SDG", amount: "100000.00" },
+      { method: "bank", currency: "SDG", amount: "250000.00", bank_account_id: 4, reference: "FT-9" },
+    ]);
+  });
+
+  it("asks for the account, amount and reference of a transfer before sending", async () => {
+    const server = counter();
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
+    await user.type(reference(), "   ");
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(account()).toHaveAccessibleDescription(t("collect.accountRequired"));
+    expect(transferred()).toHaveAccessibleDescription(
+      expect.stringContaining(t("field.required")),
+    );
+    expect(reference()).toHaveAccessibleDescription(
+      expect.stringContaining(t("collect.referenceRequired")),
+    );
+    expect(collecting(server)).toHaveLength(0);
+  });
+
+  it("takes no more cash than the permit, even beside a transfer", async () => {
+    const server = counter();
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.mixed") }));
+    await user.type(cash(), "360000");
+    await user.selectOptions(account(), "3");
+    await user.type(transferred(), "5000");
+    await user.type(reference(), "FT-1");
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: ١٥٬٠٠٠ ج.س`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(transferred()).toHaveAccessibleDescription(
+      expect.stringContaining(t("collect.cashOver")),
+    );
+    expect(collecting(server)).toHaveLength(0);
+  });
+
+  it("leads to the receipt that already took a transfer", async () => {
+    const server = counter();
+    server.on("POST", "/payments/receipts/", () =>
+      json(
+        {
+          code: "TRANSFER_TAKEN",
+          message: "التحويل FT-1 إلى الحساب بنك الخرطوم · حساب الرسوم (SDG) قُبض من قبل بالإيصال 1.",
+          field_errors: {},
+          current_state: { receipt_id: 51, receipt_number: 1 },
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
+    await user.selectOptions(account(), "3");
+    await user.type(transferred(), "350000");
+    await user.type(reference(), "FT-1");
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(/قُبض من قبل بالإيصال 1/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t("collect.openReceipt") })).toHaveAttribute(
+      "href",
+      "/receipts/51",
+    );
+    // The form stays as typed, to be corrected and sent again.
+    expect(reference()).toHaveValue("FT-1");
+  });
+
+  it("chooses the only account that takes the permit's currency", async () => {
+    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [FEES_ACCOUNT, DOLLARS]);
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
+    expect(account()).toHaveValue("3");
   });
 
   it("collects no replaced permit, and leads to the replacement", async () => {

@@ -34,10 +34,23 @@ class ReceiptPartSerializer(serializers.ModelSerializer[ReceiptPart]):
     method_label = serializers.CharField(source="get_method_display", read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
     amount = MoneyField(read_only=True)
+    bank_account_id = serializers.IntegerField(read_only=True, allow_null=True)
+    bank_account = serializers.CharField(
+        source="bank_account.label", read_only=True, allow_null=True, default=None
+    )
+    reference = serializers.CharField(source="bank_reference", read_only=True)
 
     class Meta:
         model = ReceiptPart
-        fields = ("method", "method_label", "currency", "amount")
+        fields = (
+            "method",
+            "method_label",
+            "currency",
+            "amount",
+            "bank_account_id",
+            "bank_account",
+            "reference",
+        )
 
 
 class AllocationSerializer(serializers.ModelSerializer[Allocation]):
@@ -63,6 +76,9 @@ class ReceiptSerializer(serializers.ModelSerializer[Receipt]):
     )
     currency = serializers.CharField(source="currency_id", read_only=True)
     total = MoneyField(read_only=True)
+    credited = MoneyField(
+        read_only=True, help_text="ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب."
+    )
     source_label = serializers.CharField(source="get_source_display", read_only=True)
     session_id = serializers.IntegerField(read_only=True, allow_null=True)
     received_by = serializers.CharField(source="received_by.full_name", read_only=True)
@@ -85,6 +101,7 @@ class ReceiptSerializer(serializers.ModelSerializer[Receipt]):
             "department_name",
             "currency",
             "total",
+            "credited",
             "business_date",
             "posted_at",
             "source",
@@ -101,6 +118,15 @@ class PartSerializer(serializers.Serializer[Any]):
     method = serializers.ChoiceField(choices=ReceiptPart.Method.choices)
     currency = serializers.CharField(max_length=3)
     amount = MoneyField()
+    bank_account_id = serializers.IntegerField(
+        min_value=1, required=False, allow_null=True, help_text="للتحويل: الحساب الذي وصل إليه."
+    )
+    reference = serializers.CharField(
+        max_length=80,
+        required=False,
+        allow_blank=True,
+        help_text="للتحويل: مرجعه كما في إشعار البنك.",
+    )
 
 
 class CollectSerializer(serializers.Serializer[Any]):

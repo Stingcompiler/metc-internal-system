@@ -6,7 +6,8 @@ Two clerks collecting the same permit at once each wait for the other's lock,
 and the second finds the permit collected.
 
 Locks are taken in one order: the enrollment, the permit, the charges, the
-day's cash session, then the number counter. Cancelling a permit takes the
+day's cash session, the bank accounts transfers came into, then the number
+counter. Cancelling a permit takes the
 enrollment and the permit in the same order, so the two never deadlock.
 """
 
@@ -45,6 +46,7 @@ from apps.permits.models import Permit
 from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 from apps.treasury import services as treasury
+from apps.treasury.models import BankAccount
 
 COLLECT = "payments.collect"
 DOCUMENT = "receipt"
@@ -54,11 +56,16 @@ _CENT = Decimal("0.01")
 
 @dataclass(frozen=True)
 class Part:
-    """How part of the money came in."""
+    """How part of the money came in. A transfer names its account and the bank's reference."""
 
     method: str
     currency: str
     amount: Decimal
+    bank_account_id: int | None = None
+    reference: str = ""
+
+
+_TAKEN_AS: dict[str, str] = {ReceiptPart.Method.CASH: "نقداً", ReceiptPart.Method.BANK: "بتحويل"}
 
 
 # Reading within scope.
@@ -87,7 +94,7 @@ def receipts_for(user: User) -> QuerySet[Receipt]:
         .select_related(
             "permit", "enrollment__student", "enrollment__program__department", "received_by"
         )
-        .prefetch_related("parts", "allocations__charge__term__year")
+        .prefetch_related("parts__bank_account", "allocations__charge__term__year")
         .annotate(remaining_now=Coalesce(_owed_now(), Value(ZERO)))
     )
 
@@ -126,9 +133,7 @@ def _checked(parts: list[Part]) -> list[Part]:
     for part in parts:
         if part.method not in ReceiptPart.Method.values:
             raise InvalidInput(
-                "METHOD_NOT_AVAILABLE",
-                "التحصيل الآن نقدي. التحويل البنكي يأتي مع حسابات البنوك.",
-                method=part.method,
+                "METHOD_NOT_AVAILABLE", "يُحصَّل نقداً أو بتحويل بنكي.", method=part.method
             )
         if part.amount <= 0 or part.amount != part.amount.quantize(_CENT):
             raise InvalidInput(
@@ -136,9 +141,21 @@ def _checked(parts: list[Part]) -> list[Part]:
             )
         currency = part.currency.strip().upper()
         if (part.method, currency) in seen:
-            raise InvalidInput("PART_REPEATED", f"اكتب المقبوض نقداً بعملة {currency} مرة واحدة.")
+            raise InvalidInput(
+                "PART_REPEATED",
+                f"اكتب المقبوض {_TAKEN_AS[part.method]} بعملة {currency} مرة واحدة.",
+            )
         seen.add((part.method, currency))
-        checked.append(Part(part.method, currency, part.amount))
+        # A reference is read as the bank prints it, whatever spaces or case it was typed with.
+        reference = "".join(part.reference.split()).upper()
+        if part.method == ReceiptPart.Method.CASH:
+            if part.bank_account_id is not None or reference:
+                raise InvalidInput("PART_INVALID", "النقد لا يُسمّى له حساب بنكي ولا مرجع تحويل.")
+        elif part.bank_account_id is None:
+            raise InvalidInput("BANK_ACCOUNT_REQUIRED", "اختر الحساب البنكي الذي وصل إليه التحويل.")
+        elif not reference:
+            raise InvalidInput("BANK_REFERENCE_REQUIRED", "اكتب مرجع التحويل كما في إشعار البنك.")
+        checked.append(Part(part.method, currency, part.amount, part.bank_account_id, reference))
     return checked
 
 
@@ -182,7 +199,12 @@ def _refuse_closed(permit: Permit) -> None:
         )
 
 
-def _refuse_mismatch(permit: Permit, parts: list[Part]) -> None:
+def _refuse_mismatch(permit: Permit, parts: list[Part]) -> Decimal:
+    """Refuse parts that do not pay the permit whole; answer what a transfer paid over it.
+
+    The money is the permit's or more. Cash is taken to the permit's amount, so
+    only a transfer may bring more, and what it brings over becomes credit.
+    """
     for part in parts:
         if part.currency != permit.currency_id:
             raise InvalidInput(
@@ -192,13 +214,48 @@ def _refuse_mismatch(permit: Permit, parts: list[Part]) -> None:
                 currency=permit.currency_id,
             )
     given = sum((part.amount for part in parts), ZERO)
-    if given != permit.total:
+    transferred = sum(
+        (part.amount for part in parts if part.method == ReceiptPart.Method.BANK), ZERO
+    )
+    over = given - permit.total
+    if over < 0 or over > transferred:
         raise InvalidInput(
             "TOTAL_MISMATCH",
-            f"الإذن بمبلغ {permit.total} {permit.currency_id}، والمقبوض {given}. الإذن يُحصَّل كاملاً.",
+            f"الإذن بمبلغ {permit.total} {permit.currency_id}، والمقبوض {given}. "
+            + (
+                "الإذن يُحصَّل كاملاً."
+                if over < 0
+                else "النقد يُقبض بقدر الإذن، والزائد بالتحويل وحده يصير رصيداً للطالب."
+            ),
             expected=str(permit.total),
             given=str(given),
         )
+    return over
+
+
+def _refuse_taken(parts: list[Part], accounts: dict[int, BankAccount]) -> None:
+    """A transfer's reference is taken once in its account, so no transfer is counted twice."""
+    for part in parts:
+        if part.method != ReceiptPart.Method.BANK:
+            continue
+        held = (
+            ReceiptPart.objects.filter(
+                method=ReceiptPart.Method.BANK,
+                bank_account_id=part.bank_account_id,
+                bank_reference=part.reference,
+            )
+            .select_related("receipt")
+            .first()
+        )
+        if held is not None:
+            raise Conflict(
+                "TRANSFER_TAKEN",
+                f"التحويل {part.reference} إلى الحساب "
+                f"{accounts[part.bank_account_id or 0].label} قُبض من قبل "
+                f"بالإيصال {held.receipt.number}.",
+                receipt_id=held.receipt_id,
+                receipt_number=held.receipt.number,
+            )
 
 
 @transaction.atomic
@@ -206,7 +263,9 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     """Collect a permit whole and post its receipt.
 
     The receipt settles the charges the permit names, in its lines' order: the
-    registration share, then tuition. Cash goes into today's open session.
+    registration share, then tuition. Cash goes into today's open session, and
+    each transfer into the bank account it came to. What a transfer brought
+    over the permit becomes the student's credit, which the receipt names.
     """
     within = students.enrollments_within(policy.collection_scope(actor))
     checked = _checked(parts)
@@ -218,7 +277,14 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
             "permit_id": permit_id,
             # The same parts however they were written or ordered are one request.
             "parts": sorted(
-                [part.method, part.currency, str(part.amount.quantize(_CENT))] for part in checked
+                [
+                    part.method,
+                    part.currency,
+                    str(part.amount.quantize(_CENT)),
+                    part.bank_account_id or 0,
+                    part.reference,
+                ]
+                for part in checked
             ),
         },
     )
@@ -239,13 +305,26 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     )
     permit = Permit.objects.select_for_update(of=("self",)).select_related("year").get(pk=found.pk)
     _refuse_closed(permit)
-    _refuse_mismatch(permit, checked)
+    over = _refuse_mismatch(permit, checked)
 
     lines = list(permit.lines.order_by("id"))
     fees.settle([(line.charge_id, line.amount) for line in lines])
     cash = [part for part in checked if part.method == ReceiptPart.Method.CASH]
+    transfers = [part for part in checked if part.method == ReceiptPart.Method.BANK]
     session = treasury.lock_todays_session() if cash else None
+    accounts = treasury.lock_receiving_accounts(
+        [part.bank_account_id for part in transfers if part.bank_account_id is not None],
+        permit.currency_id,
+    )
+    _refuse_taken(transfers, accounts)
 
+    credit = (
+        fees.add_credit(
+            actor=actor, enrollment=enrollment, amount=over, source=CreditEntry.Source.OVERPAID
+        )
+        if over > 0
+        else None
+    )
     receipt = Receipt.objects.create(
         number=next_number(DOCUMENT),
         permit=permit,
@@ -255,10 +334,17 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
         business_date=timezone.localdate(),
         session=session,
         received_by=actor,
+        credited=over,
+        credit=credit,
     )
     ReceiptPart.objects.bulk_create(
         ReceiptPart(
-            receipt=receipt, method=part.method, currency_id=part.currency, amount=part.amount
+            receipt=receipt,
+            method=part.method,
+            currency_id=part.currency,
+            amount=part.amount,
+            bank_account_id=part.bank_account_id,
+            bank_reference=part.reference,
         )
         for part in checked
     )
@@ -275,6 +361,14 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
                 currency=part.currency,
                 amount=part.amount,
             )
+    for part in transfers:
+        treasury.take_into_bank(
+            actor=actor,
+            account=accounts[part.bank_account_id or 0],
+            document=receipt,
+            amount=part.amount,
+            business_date=receipt.business_date,
+        )
 
     student = enrollment.student
     record(
@@ -293,9 +387,19 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
             "total": str(receipt.total),
             "business_date": receipt.business_date.isoformat(),
             "parts": [
-                {"method": part.method, "currency": part.currency, "amount": str(part.amount)}
+                {
+                    "method": part.method,
+                    "currency": part.currency,
+                    "amount": str(part.amount),
+                    **(
+                        {"bank_account_id": part.bank_account_id, "reference": part.reference}
+                        if part.method == ReceiptPart.Method.BANK
+                        else {}
+                    ),
+                }
                 for part in checked
             ],
+            "credited": str(over),
             "allocations": [
                 {"charge_id": line.charge_id, "amount": str(line.amount)} for line in lines
             ],

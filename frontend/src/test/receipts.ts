@@ -21,7 +21,18 @@ export const RECEIPT = {
   received_by: "موظف الحسابات التجريبي",
   // The second term is still owed in full.
   remaining_now: "350000.00",
-  parts: [{ method: "cash", method_label: "نقد", currency: "SDG", amount: "350000.00" }],
+  credited: "0.00",
+  parts: [
+    {
+      method: "cash",
+      method_label: "نقد",
+      currency: "SDG",
+      amount: "350000.00",
+      bank_account_id: null,
+      bank_account: null,
+      reference: "",
+    },
+  ],
   allocations: PERMIT.lines.map((line) => ({
     charge_id: line.charge_id,
     fee_type: line.fee_type,

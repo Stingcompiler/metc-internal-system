@@ -1,8 +1,10 @@
 """Receipts: what finance collected against a permit, and the charges it settled.
 
 A receipt is posted once and never edited or removed. It is made of parts (how
-the money came in) and allocations (which charges it settled). Both add up to
-the receipt's total, which is the permit's total: a permit is collected whole.
+the money came in) and allocations (which charges it settled). The allocations
+add up to the receipt's total, which is the permit's total: a permit is
+collected whole. The parts add up to the total and what the receipt credited:
+a bank transfer larger than the permit leaves the rest as the student's credit.
 A mistake is put right later by a document that points at the receipt.
 """
 
@@ -63,6 +65,21 @@ class Receipt(models.Model):
         related_name="+",
     )
     posted_at = models.DateTimeField("وقت الترحيل", default=timezone.now)
+    credited = models.DecimalField(
+        "الزائد رصيداً",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        default=0,
+        help_text="ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب.",
+    )
+    credit = models.OneToOneField(
+        "fees.CreditEntry",
+        verbose_name="حركة الرصيد",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="receipt",
+    )
 
     class Meta:
         verbose_name = "إيصال"
@@ -76,6 +93,12 @@ class Receipt(models.Model):
                 condition=Q(currency__in=CHARGING_CURRENCIES),
                 name="payments_receipt_charging_currency",
             ),
+            # What it credited is a row of the student's credit, and nothing credited names none.
+            models.CheckConstraint(
+                condition=Q(credited=0, credit__isnull=True)
+                | Q(credited__gt=0, credit__isnull=False),
+                name="payments_receipt_credit_names_its_row",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -83,10 +106,16 @@ class Receipt(models.Model):
 
 
 class ReceiptPart(models.Model):
-    """How part of a receipt came in. Cash only for now; bank transfers come with banks."""
+    """How part of a receipt came in: cash into the box, or a transfer into a bank account.
+
+    A transfer names the account it came into and the bank's reference for it,
+    and one reference is taken once in an account, so a transfer is never
+    counted twice.
+    """
 
     class Method(models.TextChoices):
         CASH = "cash", "نقد"
+        BANK = "bank", "تحويل بنكي"
 
     receipt = models.ForeignKey(
         Receipt, verbose_name="الإيصال", on_delete=models.PROTECT, related_name="parts"
@@ -100,6 +129,17 @@ class ReceiptPart(models.Model):
         related_name="+",
     )
     amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    bank_account = models.ForeignKey(
+        "treasury.BankAccount",
+        verbose_name="الحساب البنكي",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    bank_reference = models.CharField(
+        "مرجع التحويل", max_length=80, blank=True, default="", help_text="كما في إشعار البنك."
+    )
 
     class Meta:
         verbose_name = "جزء إيصال"
@@ -107,9 +147,19 @@ class ReceiptPart(models.Model):
         ordering: ClassVar = ["id"]
         constraints: ClassVar = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="payments_part_amount_positive"),
-            models.CheckConstraint(condition=Q(method__in=["cash"]), name="payments_part_method"),
+            # Cash names no account; a transfer names its account and its reference.
+            models.CheckConstraint(
+                condition=Q(method="cash", bank_account__isnull=True, bank_reference="")
+                | (Q(method="bank", bank_account__isnull=False) & ~Q(bank_reference="")),
+                name="payments_part_cash_or_named_transfer",
+            ),
             models.UniqueConstraint(
                 fields=["receipt", "method", "currency"], name="payments_part_once_per_method"
+            ),
+            models.UniqueConstraint(
+                fields=["bank_account", "bank_reference"],
+                condition=Q(method="bank"),
+                name="payments_transfer_taken_once",
             ),
         ]
 
