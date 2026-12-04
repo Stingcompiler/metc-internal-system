@@ -954,6 +954,15 @@ def relieve(
     return relief
 
 
+def owed(enrollment: Enrollment) -> Decimal:
+    """What an enrollment still owes on every charge raised, in its currency.
+
+    A credit balance is not taken off: it pays a charge only through its own command.
+    """
+    rows = Charge.objects.filter(enrollment=enrollment).values_list("net", "paid")
+    return sum((net - paid for net, paid in rows), ZERO)
+
+
 # Student credit: paid money no charge holds, kept per enrollment.
 
 

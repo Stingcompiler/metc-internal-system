@@ -6,8 +6,9 @@ records an audit row, in the command's transaction. Each command takes an attemp
 key: sent twice with the same key, the second arrival gets what the first did.
 
 The registry writes requests within its departments: the registrar within theirs,
-the chief registrar in every one. Whoever reads student files reads the requests
-of the same departments.
+the chief registrar in every one. Finance reviews the dues of the requests sent to
+it within the departments it collects for. Whoever reads student files reads the
+requests of the same departments.
 """
 
 from dataclasses import asdict, dataclass
@@ -20,8 +21,14 @@ from apps.access import policy
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
-from apps.certificates.models import CertificateRequest, CertificateTransition, Office
+from apps.certificates.models import (
+    CertificateRequest,
+    CertificateTransition,
+    DuesReview,
+    Office,
+)
 from apps.college.models import CertificateKind
+from apps.fees import services as fees
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.students import services as students
@@ -32,6 +39,7 @@ Status = CertificateRequest.Status
 SUBMIT = "certificates.request.submit"
 CHANGE = "certificates.request.change"
 REFER_TO_FINANCE = "certificates.request.refer_to_finance"
+REVIEW_DUES = "certificates.request.review_dues"
 CANCEL = "certificates.request.cancel"
 
 NAME_LENGTH = 150
@@ -88,7 +96,7 @@ def requests_for(user: User) -> QuerySet[CertificateRequest]:
     scope = policy.student_files_scope(user)
     requests = CertificateRequest.objects.select_related(
         "kind", "created_by", "enrollment__student", "enrollment__program__department"
-    )
+    ).prefetch_related("dues_reviews__reviewed_by")
     if scope is not None:
         requests = requests.filter(enrollment__program__department_id__in=scope)
     return requests.order_by("-number")
@@ -343,7 +351,11 @@ def change_request(
 def refer_to_finance(
     *, actor: User, request_id: int, version: int, attempt_key: str
 ) -> CertificateRequest:
-    """Send the request to finance to check the student's dues, as it now reads."""
+    """Send the request to finance to check the student's dues, as it now reads.
+
+    A request sent back to settle comes again the same way once the student has paid,
+    and finance reviews it anew.
+    """
     policy.student_files_scope(actor, write=True)
     attempt = attempts.claim(
         actor=actor,
@@ -355,15 +367,20 @@ def refer_to_finance(
         replayed: CertificateRequest = attempt.result()
         return replayed
     request = _locked(actor, request_id)
-    _refuse_state(request, (Status.SUBMITTED,), "يُحال إلى المالية")
+    _refuse_state(request, (Status.SUBMITTED, Status.SETTLEMENT), "يُحال إلى المالية")
     _refuse_other_version(request, version)
+    again = request.status == Status.SETTLEMENT
     _move(
         request,
         actor=actor,
         to=Status.FINANCE_REVIEW,
         office=Office.REGISTRY,
         action=REFER_TO_FINANCE,
-        summary=f"أحال طلب الشهادة {request.number} إلى المالية لخلو الطرف",
+        summary=(
+            f"أعاد طلب الشهادة {request.number} إلى المالية بعد السداد"
+            if again
+            else f"أحال طلب الشهادة {request.number} إلى المالية لخلو الطرف"
+        ),
         data={"version": request.version},
     )
     attempt.complete(request)
@@ -404,6 +421,61 @@ def cancel_request(
         action=CANCEL,
         summary=f"ألغى طلب الشهادة {request.number}: {reason}",
         data={"reason": reason},
+    )
+    attempt.complete(request)
+    return request
+
+
+def _locked_for_finance(actor: User, request_id: int) -> CertificateRequest:
+    scope = policy.collection_scope(actor)
+    requests = CertificateRequest.objects.all()
+    if scope is not None:
+        requests = requests.filter(enrollment__program__department_id__in=scope)
+    request = (
+        requests.select_for_update(of=("self",))
+        .select_related("enrollment")
+        .filter(pk=request_id)
+        .first()
+    )
+    if request is None:
+        raise InvalidState("CERTIFICATE_REQUEST_NOT_FOUND", "طلب الشهادة غير موجود أو خارج أقسامك.")
+    return request
+
+
+@transaction.atomic
+def review_dues(*, actor: User, request_id: int, attempt_key: str) -> CertificateRequest:
+    """Finance reads what the student still owes: nothing clears the request, anything sends
+    it back to the registrar to settle in full. There is no waiver."""
+    policy.collection_scope(actor)
+    attempt = attempts.claim(
+        actor=actor, command=REVIEW_DUES, key=attempt_key, payload={"request_id": request_id}
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked_for_finance(actor, request_id)
+    _refuse_state(request, (Status.FINANCE_REVIEW,), "تُراجع مستحقاته")
+    enrollment = request.enrollment
+    owed = fees.owed(enrollment)
+    currency = enrollment.currency_id
+    outcome = DuesReview.Outcome.CLEARED if owed == 0 else DuesReview.Outcome.SETTLEMENT
+    DuesReview.objects.create(
+        request=request, outcome=outcome, owed=owed, currency_id=currency, reviewed_by=actor
+    )
+    cleared = outcome == DuesReview.Outcome.CLEARED
+    _move(
+        request,
+        actor=actor,
+        to=Status.CLEARED if cleared else Status.SETTLEMENT,
+        office=Office.FINANCE,
+        reason="" if cleared else f"عليه {owed} {currency}",
+        action=REVIEW_DUES,
+        summary=(
+            f"خلو طرف لطلب الشهادة {request.number}"
+            if cleared
+            else f"طلب الشهادة {request.number}: على الطالب {owed} {currency}"
+        ),
+        data={"outcome": outcome, "owed": str(owed), "currency": currency},
     )
     attempt.complete(request)
     return request

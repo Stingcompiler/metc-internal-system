@@ -682,6 +682,21 @@ class World:
         )
         return request
 
+    def referred_request(self) -> CertificateRequest:
+        """A request sent to finance to review the student's dues."""
+        request = self.certificate_request()
+        if request.status == "submitted":
+            CertificateTransition.objects.create(
+                request=request,
+                from_status="submitted",
+                to_status="finance_review",
+                office="registry",
+                actor=self.preparer,
+            )
+            request.status = "finance_review"
+            request.save(update_fields=["status"])
+        return request
+
     def certificate_kind(self) -> CertificateKind:
         kind = CertificateKind.objects.first()
         if kind is not None:
@@ -1238,6 +1253,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("certificate-request-refer-to-finance", "POST"): lambda w, a, c, _: c.post(
         _url("certificate-request-refer-to-finance", pk=w.certificate_request().pk),
         {"version": 1, "attempt_key": "matrix-certificate-refer-0001"},
+        format="json",
+    ),
+    ("certificate-request-review-dues", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-review-dues", pk=w.referred_request().pk),
+        {"attempt_key": "matrix-certificate-dues-0001"},
         format="json",
     ),
     ("certificate-request-cancel", "POST"): lambda w, a, c, _: c.post(

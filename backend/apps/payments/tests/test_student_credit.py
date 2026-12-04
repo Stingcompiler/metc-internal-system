@@ -168,6 +168,21 @@ def test_a_move_takes_what_a_charge_paid_off_it_and_credits_the_new_enrollment(
 
 
 @pytest.mark.django_db
+def test_what_is_owed_counts_every_charge_and_leaves_credit_to_its_own_command(
+    registrar: User, paid: Permit, registered: Enrollment, owing: Enrollment, first_term: Term
+) -> None:
+    """Finance clears a certificate request on what is owed: credit pays only when spent."""
+    move(registrar, share(registered, first_term, FeeType.TUITION), owing)
+    checked()
+
+    # Registering raises both terms of the year: 350 each.
+    assert fees.credit_balance(owing) == D("300.00")
+    assert fees.owed(owing) == D("700.00")
+    # The old enrollment: 300 of the first term moved off, and the second term unpaid.
+    assert fees.owed(registered) == D("650.00")
+
+
+@pytest.mark.django_db
 def test_a_charge_with_nothing_paid_moves_nothing(
     registrar: User, registered: Enrollment, moved_to: Enrollment, first_term: Term
 ) -> None:
