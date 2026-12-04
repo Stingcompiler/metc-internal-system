@@ -12,6 +12,8 @@ import { BankReconciliationPage } from "./pages/BankReconciliationPage";
 import { BankTransferPage } from "./pages/BankTransferPage";
 import { DepositPage } from "./pages/DepositPage";
 import { CollectPage } from "./pages/CollectPage";
+import { ExpensesPage } from "./pages/ExpensesPage";
+import { ExpenseTypesPage } from "./pages/ExpenseTypesPage";
 import {
   FreezePage,
   GraduationPage,
@@ -259,6 +261,16 @@ export function App() {
           <Route path="/receipts/paper" element={<PaperReceiptsPage />} />
           <Route path="/receipts/paper/new" element={<PaperReceiptNewPage />} />
           <Route path="/receipts/paper/:id" element={<PaperReceiptPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["expenses.spend"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/expenses" element={<ExpensesPage />} />
+          <Route path="/expenses/types" element={<ExpenseTypesPage />} />
         </Route>
         <Route
           element={

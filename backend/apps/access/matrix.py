@@ -59,6 +59,9 @@ READS_TREASURY: frozenset[str] = KEEPS_TREASURY | {Role.ACCOUNTANT.value}
 # The approved rate of a currency: set by the finance manager alone.
 FINANCE_MANAGER_ONLY: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value})
 
+# Spending: finance prepares and pays from the box; the finance manager keeps its kinds.
+SPENDS: frozenset[str] = KEEPS_TREASURY
+
 # Collecting: the finance manager for the college, an accountant within own departments.
 COLLECTS: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value})
 
@@ -640,6 +643,28 @@ RULES: tuple[Rule, ...] = (
         "ترحيل إيصال ورقي: نقده في خزينة يومه مرة واحدة، ثم يُحصِّل إذنه أو يصير رصيداً أو يُحتجز",
         COLLECTS,
         reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
+    ),
+    # Spending.
+    Rule(
+        "expense-types",
+        "GET",
+        "أنواع المصروفات، ما يُستعمل منها أولاً",
+        SPENDS,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "expense-types",
+        "POST",
+        "إضافة نوع مصروف",
+        FINANCE_MANAGER_ONLY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "expense-type",
+        "PATCH",
+        "تسمية نوع مصروف من جديد، أو إيقاف استعماله أو إعادته",
+        FINANCE_MANAGER_ONLY,
+        reach="مشتركة للكلية",
     ),
     # Moving a student to another program.
     Rule(

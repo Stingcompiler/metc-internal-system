@@ -39,6 +39,7 @@ from apps.college.models import (
     ProgramTariff,
     Term,
 )
+from apps.expenses.models import ExpenseType
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
@@ -559,6 +560,12 @@ class World:
         Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
         return receipt
 
+    def expense_type(self) -> ExpenseType:
+        kind = ExpenseType.objects.first()
+        if kind is not None:
+            return kind
+        return ExpenseType.objects.create(name="قرطاسية", created_by=self.preparer)
+
     def emergency(self, department: Department | None = None) -> EmergencyReceipt:
         """A paper receipt of that enrollment, held: paid in the currency it is not charged in."""
         enrollment, _ = self.owing(department)
@@ -1061,6 +1068,13 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("money-movements", "GET"): lambda w, a, c, _: c.get(_url("money-movements")),
     ("exchange-rates", "GET"): lambda w, a, c, _: c.get(_url("exchange-rates")),
+    ("expense-types", "GET"): lambda w, a, c, _: c.get(_url("expense-types")),
+    ("expense-types", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-types"), {"name": "إيجار المبنى"}, format="json"
+    ),
+    ("expense-type", "PATCH"): lambda w, a, c, _: c.patch(
+        _url("expense-type", pk=w.expense_type().pk), {"is_active": False}, format="json"
+    ),
     ("bank-accounts", "GET"): lambda w, a, c, _: c.get(_url("bank-accounts")),
     ("bank-accounts", "POST"): lambda w, a, c, _: c.post(
         _url("bank-accounts"),

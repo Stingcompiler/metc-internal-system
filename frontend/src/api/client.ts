@@ -84,7 +84,7 @@ export function renewSession(): Promise<Session> {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PUT";
+  method?: "GET" | "POST" | "PUT" | "PATCH";
   body?: unknown;
   /** False for the few endpoints that work without a session. */
   auth?: boolean;

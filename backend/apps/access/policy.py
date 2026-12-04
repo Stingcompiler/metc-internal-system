@@ -179,6 +179,34 @@ def require_treasury(user: User, *, keep: bool = False) -> None:
     )
 
 
+# Spending: finance prepares and pays from the box, the finance manager alone keeps
+# the list of the kinds of expense.
+SPENDERS: tuple[str, ...] = TREASURY_KEEPERS
+
+
+def can_spend(user: User) -> bool:
+    return any(has_role(user, role) for role in SPENDERS)
+
+
+def require_spending(user: User, *, manage: bool = False) -> None:
+    """Refuse whoever has no part in spending: to read and prepare it, or to keep its kinds."""
+    if manage:
+        if has_role(user, Role.FINANCE_MANAGER):
+            return
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "أنواع المصروفات يحددها المدير المالي.",
+            required_roles=[Role.FINANCE_MANAGER.value],
+        )
+    if can_spend(user):
+        return
+    raise NotAllowed(
+        "ROLE_REQUIRED",
+        "المنصرفات للمدير المالي ومن له صلاحية الخزينة.",
+        required_roles=list(SPENDERS),
+    )
+
+
 # Collecting: finance takes what a permit says, an accountant within own departments.
 COLLECTORS: tuple[str, ...] = (Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value)
 
@@ -325,6 +353,10 @@ def permissions_for(user: User) -> list[str]:
         granted.append("banks.reconcile")
     if can_collect(user):
         granted.append("payments.collect")
+    if can_spend(user):
+        granted.append("expenses.spend")
+    if has_role(user, Role.FINANCE_MANAGER):
+        granted.append("expenses.types")
     if can_delegate_discounts(user):
         granted.append("discounts.delegate")
     if can_discount(user):

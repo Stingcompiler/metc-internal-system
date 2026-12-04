@@ -3,6 +3,7 @@ from django.urls import include, path
 from apps.access import accounts_api
 from apps.access import api as access_api
 from apps.college import api as college_api
+from apps.expenses import api as expenses_api
 from apps.fees import api as fees_api
 from apps.identity import api as identity_api
 from apps.payments import api as payments_api
@@ -252,6 +253,12 @@ api_v1 = [
         "payments/emergency-receipts/<int:pk>/",
         payments_api.EmergencyReceiptDetailView.as_view(),
         name="emergency-receipt",
+    ),
+    path("expenses/types/", expenses_api.ExpenseTypeListCreateView.as_view(), name="expense-types"),
+    path(
+        "expenses/types/<int:pk>/",
+        expenses_api.ExpenseTypeDetailView.as_view(),
+        name="expense-type",
     ),
     path("payments/transfers/", payments_api.TransferView.as_view(), name="transfers"),
     path(
