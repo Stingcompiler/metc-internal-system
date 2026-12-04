@@ -51,6 +51,9 @@ function Account({ account }: { account: BankAccount }) {
         </Fact>
         {!account.is_active && <Fact label={t("banks.state")}>{t("banks.inactive")}</Fact>}
       </Facts>
+      <Link to={`/treasury/banks/${account.id}/statement`} className="text-base text-link">
+        {t("banks.statement")}
+      </Link>
     </section>
   );
 }
