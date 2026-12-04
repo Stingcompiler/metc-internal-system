@@ -322,6 +322,7 @@ def permissions_for(user: User) -> list[str]:
     if has_role(user, Role.FINANCE_MANAGER):
         granted.append("rates.set")
         granted.append("banks.open")
+        granted.append("banks.reconcile")
     if can_collect(user):
         granted.append("payments.collect")
     if can_delegate_discounts(user):

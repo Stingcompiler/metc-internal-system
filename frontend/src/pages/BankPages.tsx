@@ -49,11 +49,19 @@ function Account({ account }: { account: BankAccount }) {
           {formatDate(account.opening_date)}
           {account.opening_reference && ` · ${account.opening_reference}`}
         </Fact>
+        <Fact label={t("reconcile.through")}>
+          {account.reconciled_through ? formatDate(account.reconciled_through) : t("reconcile.never")}
+        </Fact>
         {!account.is_active && <Fact label={t("banks.state")}>{t("banks.inactive")}</Fact>}
       </Facts>
-      <Link to={`/treasury/banks/${account.id}/statement`} className="text-base text-link">
-        {t("banks.statement")}
-      </Link>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link to={`/treasury/banks/${account.id}/statement`} className="text-base text-link">
+          {t("banks.statement")}
+        </Link>
+        <Link to={`/treasury/banks/${account.id}/reconciliations`} className="text-base text-link">
+          {t("banks.reconcile")}
+        </Link>
+      </div>
     </section>
   );
 }

@@ -59,6 +59,7 @@ def test_me_lists_what_the_interface_may_offer(
         "treasury.keep",
         "rates.set",
         "banks.open",
+        "banks.reconcile",
         "payments.collect",
     }
     assert permissions(nobody) == set()

@@ -84,3 +84,4 @@ export function useBankAccounts() {
 export type AccountTransfer = Schemas["AccountTransfer"];
 export type BankStatement = Schemas["BankStatement"];
 export type BankStatementLine = Schemas["BankStatementLine"];
+export type BankReconciliation = Schemas["Reconciliation"];
