@@ -7,6 +7,7 @@ in the ledger, and a row is never changed.
 """
 
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -341,15 +342,27 @@ class Transfer(models.Model):
     """Money moved between two accounts of the college: neither collected nor spent.
 
     Its two rows in the ledger, out of one account and into the other, name it
-    and are written in the same transaction. Built so far: a deposit of cash
-    from the box into a bank account of the same currency, out of the day's
-    session and into the account on the day the bank enters it.
+    and are written in the same transaction. A deposit takes cash from the box
+    into a bank account of the same currency, out of the day's session and into
+    the account on the day the bank enters it. A transfer between two bank
+    accounts leaves one today and enters the other on the bank's day; across
+    currencies it keeps the rate in force and what actually arrived. What the
+    bank charged for it is a fee of its own, out of the account that bore it.
     """
 
     class Kind(models.TextChoices):
         DEPOSIT = "deposit", "إيداع في البنك"
+        BETWEEN = "between", "تحويل بين حسابين"
 
     kind = models.CharField("النوع", max_length=10, choices=Kind.choices)
+    from_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب المحوِّل",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="transfers_out",
+    )
     session = models.ForeignKey(
         CashSession,
         verbose_name="جلسة الخزينة",
@@ -369,7 +382,24 @@ class Transfer(models.Model):
         Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
     )
     amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
-    reference = models.CharField("المرجع", max_length=60, help_text="رقم إشعار الإيداع من البنك.")
+    received_amount = models.DecimalField(
+        "المبلغ المستلم",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        null=True,
+        blank=True,
+        help_text="ما دخل الحساب المستلم بعملته، في التحويل بين حسابين.",
+    )
+    rate = models.ForeignKey(
+        "ExchangeRate",
+        verbose_name="السعر المعتمد",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="السعر النافذ وقت التحويل بين عملتين.",
+    )
+    reference = models.CharField("المرجع", max_length=60, help_text="رقم إشعار البنك.")
     bank_date = models.DateField(
         "تاريخ القيد البنكي", help_text="اليوم الذي يقيد فيه البنك المبلغ في الحساب."
     )
@@ -385,7 +415,27 @@ class Transfer(models.Model):
         ordering: ClassVar = ["-created_at", "-id"]
         constraints: ClassVar = [
             models.CheckConstraint(
-                condition=Q(kind__in=["deposit"]), name="treasury_transfer_kind_known"
+                condition=Q(kind__in=["deposit", "between"]), name="treasury_transfer_kind_known"
+            ),
+            # A deposit comes out of the box: no account sends it, and what arrives is what left.
+            models.CheckConstraint(
+                condition=~Q(kind="deposit")
+                | Q(from_account__isnull=True, received_amount__isnull=True, rate__isnull=True),
+                name="treasury_deposit_from_the_box_only",
+            ),
+            # Between two bank accounts: no session, two different accounts, and what arrived.
+            models.CheckConstraint(
+                condition=~Q(kind="between")
+                | (
+                    Q(
+                        session__isnull=True,
+                        from_account__isnull=False,
+                        received_amount__isnull=False,
+                        received_amount__gt=0,
+                    )
+                    & ~Q(from_account=F("to_account"))
+                ),
+                name="treasury_between_two_accounts",
             ),
             models.CheckConstraint(
                 condition=Q(amount__gt=0), name="treasury_transfer_amount_positive"
@@ -413,5 +463,53 @@ class Transfer(models.Model):
 
     @property
     def pending_reconciliation(self) -> bool:
-        """The bank enters it on another day than it left the box, so the two are matched later."""
+        """The bank enters it on another day than it left, so the two are matched later."""
         return self.bank_date != self.business_date
+
+    @property
+    def received(self) -> Decimal:
+        """What entered the receiving account, in its currency."""
+        return self.amount if self.received_amount is None else self.received_amount
+
+
+class BankFee(models.Model):
+    """What a bank charged for a transfer, out of the account that bore it.
+
+    A line of its own, so the transfer neither grows nor shrinks: what left one
+    account and what arrived in the other stay as the banks wrote them. Its one
+    row in the ledger leaves the account on the day that account moved: the day
+    of the transfer for the sending account, the bank's day for the receiving one.
+    """
+
+    transfer = models.ForeignKey(
+        Transfer, verbose_name="التحويل", on_delete=models.PROTECT, related_name="fees"
+    )
+    bank_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب الذي تحملها",
+        on_delete=models.PROTECT,
+        related_name="fees",
+    )
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    business_date = models.DateField("يوم الخصم")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّلها", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "عمولة بنكية"
+        verbose_name_plural = "العمولات البنكية"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="treasury_fee_amount_positive"),
+            models.UniqueConstraint(
+                fields=["transfer", "bank_account"], name="treasury_fee_once_per_side"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"عمولة {self.amount} {self.currency_id} · {self.transfer_id}"

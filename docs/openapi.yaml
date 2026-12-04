@@ -4356,13 +4356,14 @@ paths:
   /api/v1/treasury/transfers/:
     get:
       operationId: transfers_list
-      description: Transfers between the college's accounts, the latest first.
+      description: Transfers between the college's accounts, the latest first; and
+        a new one between two.
       parameters:
       - in: query
         name: bank_account
         schema:
           type: integer
-        description: تحويلات إلى حساب بنكي بعينه
+        description: تحويلات من حساب بنكي بعينه أو إليه
       - name: limit
         required: false
         in: query
@@ -4392,6 +4393,57 @@ paths:
                 $ref: '#/components/schemas/PaginatedAccountTransferList'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: transfers_create
+      description: Transfers between the college's accounts, the latest first; and
+        a new one between two.
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BetweenAccounts'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountTransfer'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -4511,6 +4563,15 @@ components:
           format: date
           readOnly: true
           title: يوم العمل
+        from_account_id:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: الحساب المحوِّل. لا يوجد في الإيداع من الخزينة.
+        from_account:
+          type: string
+          readOnly: true
+          nullable: true
         bank_account_id:
           type: integer
           readOnly: true
@@ -4520,16 +4581,39 @@ components:
         currency:
           type: string
           readOnly: true
+          description: عملة ما خرج.
         amount:
           type: string
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+          description: ما خرج من الخزينة أو من الحساب المحوِّل.
+        received_currency:
+          type: string
+          readOnly: true
+        received_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما دخل الحساب المستلم بعملته.
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          readOnly: true
+          nullable: true
+          description: السعر المعتمد النافذ وقت التحويل بين عملتين.
+        fees:
+          type: array
+          items:
+            $ref: '#/components/schemas/BankFee'
+          readOnly: true
         reference:
           type: string
           readOnly: true
           title: المرجع
-          description: رقم إشعار الإيداع من البنك.
+          description: رقم إشعار البنك.
         bank_date:
           type: string
           format: date
@@ -4539,8 +4623,7 @@ components:
         pending_reconciliation:
           type: boolean
           readOnly: true
-          description: يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان
-            لاحقاً.
+          description: يقيده البنك في يوم غير يوم خروجه، فيُطابق الطرفان لاحقاً.
         note:
           type: string
           readOnly: true
@@ -4562,18 +4645,27 @@ components:
       - created_at
       - created_by
       - currency
+      - fees
+      - from_account
+      - from_account_id
       - id
       - kind
       - kind_label
       - note
       - pending_reconciliation
+      - rate
+      - received_amount
+      - received_currency
       - reference
       - session_id
     AccountTransferKindEnum:
       enum:
       - deposit
+      - between
       type: string
-      description: '* `deposit` - إيداع في البنك'
+      description: |-
+        * `deposit` - إيداع في البنك
+        * `between` - تحويل بين حسابين
     AdminStatusEnum:
       enum:
       - active
@@ -4861,6 +4953,13 @@ components:
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
           description: 'رصيد حركات النظام: مجموع حركات الحساب في الدفتر.'
+        available:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'ما يتاح للتحويل منه اليوم: حركاته حتى اليوم، بلا ما يقيده
+            البنك بعده.'
         opening_date:
           type: string
           format: date
@@ -4882,6 +4981,7 @@ components:
       required:
       - account_name
       - account_no
+      - available
       - balance
       - bank_name
       - currency
@@ -4891,6 +4991,38 @@ components:
       - opened_by
       - opening_date
       - opening_reference
+    BankFee:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bank_account_id:
+          type: integer
+          readOnly: true
+        bank_account:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم الخصم
+      required:
+      - amount
+      - bank_account
+      - bank_account_id
+      - business_date
+      - currency
+      - id
     Batch:
       type: object
       description: A batch with its counts. `waiting` is what a run cut off left to
@@ -5175,6 +5307,64 @@ components:
       required:
       - id
       - name
+    BetweenAccounts:
+      type: object
+      properties:
+        from_account_id:
+          type: integer
+          description: الحساب الذي يخرج منه المبلغ.
+        to_account_id:
+          type: integer
+          description: الحساب الذي يدخله، غير المحوِّل.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما خرج، بعملة الحساب المحوِّل.
+        received_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: ما دخل، بعملة الحساب المستلم. واجب بين عملتين، ويُترك في العملة
+            الواحدة.
+        reference:
+          type: string
+          description: رقم إشعار التحويل من البنك.
+          maxLength: 60
+        bank_date:
+          type: string
+          format: date
+          description: اليوم الذي يقيده فيه البنك في الحساب المستلم. اليوم إن لم يُذكر،
+            وإلى 14 يوماً بعده.
+        fee_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: عمولة البنك على التحويل، إن خصمها.
+        fee_side:
+          description: |-
+            الحساب الذي تحمّل العمولة.
+
+            * `from` - الحساب المحوِّل
+            * `to` - الحساب المستلم
+          oneOf:
+          - $ref: '#/components/schemas/FeeSideEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        note:
+          type: string
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُحوَّل المبلغ مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - attempt_key
+      - from_account_id
+      - reference
+      - to_account_id
     BetweenYears:
       type: object
       properties:
@@ -6272,6 +6462,14 @@ components:
       - reason
       - reference
       - year
+    FeeSideEnum:
+      enum:
+      - from
+      - to
+      type: string
+      description: |-
+        * `from` - الحساب المحوِّل
+        * `to` - الحساب المستلم
     FeeTypeEnum:
       enum:
       - registration

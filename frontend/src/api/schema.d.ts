@@ -1351,10 +1351,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Transfers between the college's accounts, the latest first. */
+        /** @description Transfers between the college's accounts, the latest first; and a new one between two. */
         get: operations["transfers_list"];
         put?: never;
-        post?: never;
+        /** @description Transfers between the college's accounts, the latest first; and a new one between two. */
+        post: operations["transfers_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1424,14 +1425,33 @@ export interface components {
              * Format: date
              */
             readonly business_date: string;
+            /** @description الحساب المحوِّل. لا يوجد في الإيداع من الخزينة. */
+            readonly from_account_id: number | null;
+            readonly from_account: string | null;
             readonly bank_account_id: number;
             readonly bank_account: string;
+            /** @description عملة ما خرج. */
             readonly currency: string;
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description ما خرج من الخزينة أو من الحساب المحوِّل.
+             */
             readonly amount: string;
+            readonly received_currency: string;
+            /**
+             * Format: decimal
+             * @description ما دخل الحساب المستلم بعملته.
+             */
+            readonly received_amount: string;
+            /**
+             * Format: decimal
+             * @description السعر المعتمد النافذ وقت التحويل بين عملتين.
+             */
+            readonly rate: string | null;
+            readonly fees: components["schemas"]["BankFee"][];
             /**
              * المرجع
-             * @description رقم إشعار الإيداع من البنك.
+             * @description رقم إشعار البنك.
              */
             readonly reference: string;
             /**
@@ -1440,7 +1460,7 @@ export interface components {
              * @description اليوم الذي يقيد فيه البنك المبلغ في الحساب.
              */
             readonly bank_date: string;
-            /** @description يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان لاحقاً. */
+            /** @description يقيده البنك في يوم غير يوم خروجه، فيُطابق الطرفان لاحقاً. */
             readonly pending_reconciliation: boolean;
             /** ملاحظة */
             readonly note: string;
@@ -1453,9 +1473,10 @@ export interface components {
         };
         /**
          * @description * `deposit` - إيداع في البنك
+         *     * `between` - تحويل بين حسابين
          * @enum {string}
          */
-        AccountTransferKindEnum: "deposit";
+        AccountTransferKindEnum: "deposit" | "between";
         /**
          * @description * `active` - نشط
          *     * `frozen` - مجمَّد
@@ -1577,6 +1598,11 @@ export interface components {
              */
             readonly balance: string;
             /**
+             * Format: decimal
+             * @description ما يتاح للتحويل منه اليوم: حركاته حتى اليوم، بلا ما يقيده البنك بعده.
+             */
+            readonly available: string;
+            /**
              * تاريخ الرصيد الافتتاحي
              * Format: date
              */
@@ -1592,6 +1618,19 @@ export interface components {
              * Format: date-time
              */
             readonly opened_at: string;
+        };
+        BankFee: {
+            readonly id: number;
+            readonly bank_account_id: number;
+            readonly bank_account: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /**
+             * يوم الخصم
+             * Format: date
+             */
+            readonly business_date: string;
         };
         /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
         Batch: {
@@ -1710,6 +1749,44 @@ export interface components {
         BatchYear: {
             readonly id: number;
             readonly name: string;
+        };
+        BetweenAccounts: {
+            /** @description الحساب الذي يخرج منه المبلغ. */
+            from_account_id: number;
+            /** @description الحساب الذي يدخله، غير المحوِّل. */
+            to_account_id: number;
+            /**
+             * Format: decimal
+             * @description ما خرج، بعملة الحساب المحوِّل.
+             */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description ما دخل، بعملة الحساب المستلم. واجب بين عملتين، ويُترك في العملة الواحدة.
+             */
+            received_amount?: string | null;
+            /** @description رقم إشعار التحويل من البنك. */
+            reference: string;
+            /**
+             * Format: date
+             * @description اليوم الذي يقيده فيه البنك في الحساب المستلم. اليوم إن لم يُذكر، وإلى 14 يوماً بعده.
+             */
+            bank_date?: string;
+            /**
+             * Format: decimal
+             * @description عمولة البنك على التحويل، إن خصمها.
+             */
+            fee_amount?: string | null;
+            /**
+             * @description الحساب الذي تحمّل العمولة.
+             *
+             *     * `from` - الحساب المحوِّل
+             *     * `to` - الحساب المستلم
+             */
+            fee_side?: components["schemas"]["FeeSideEnum"] | components["schemas"]["BlankEnum"];
+            note?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُحوَّل المبلغ مرتين. */
+            attempt_key: string;
         };
         BetweenYears: {
             year_id: number;
@@ -2222,6 +2299,12 @@ export interface components {
             end_reason?: string;
             readonly ended_by: components["schemas"]["UserBrief"] | null;
         };
+        /**
+         * @description * `from` - الحساب المحوِّل
+         *     * `to` - الحساب المستلم
+         * @enum {string}
+         */
+        FeeSideEnum: "from" | "to";
         /**
          * @description * `registration` - رسم التسجيل
          *     * `tuition` - رسوم الدراسة
@@ -8494,7 +8577,7 @@ export interface operations {
     transfers_list: {
         parameters: {
             query?: {
-                /** @description تحويلات إلى حساب بنكي بعينه */
+                /** @description تحويلات من حساب بنكي بعينه أو إليه */
                 bank_account?: number;
                 /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
                 limit?: number;
@@ -8518,6 +8601,69 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    transfers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BetweenAccounts"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountTransfer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

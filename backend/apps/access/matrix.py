@@ -256,6 +256,13 @@ RULES: tuple[Rule, ...] = (
         reach="كل التحويلات",
     ),
     Rule(
+        "treasury-transfers",
+        "POST",
+        "تحويل بين حسابين بنكيين للكلية، بعمولته إن وُجدت",
+        KEEPS_TREASURY,
+        reach="حسابات الكلية المشتركة",
+    ),
+    Rule(
         "treasury-transfer",
         "GET",
         "قراءة تحويل بين حسابات الكلية",
