@@ -21,10 +21,11 @@ from apps.access.models import Role
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
-from apps.expenses.models import ExpenseRequest, ExpenseType
+from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
-from apps.treasury.models import Currency
+from apps.treasury import services as treasury
+from apps.treasury.models import Currency, MoneyMovement
 
 NAME_LENGTH = 120
 
@@ -149,7 +150,7 @@ def expense_requests_for(user: User) -> models.QuerySet[ExpenseRequest]:
     """Every request, the latest first. Read by whoever prepares spending."""
     policy.require_spending(user)
     return ExpenseRequest.objects.select_related(
-        "type", "created_by", "approval_recorded_by", "cancelled_by"
+        "type", "created_by", "approval_recorded_by", "cancelled_by", "voucher"
     ).order_by("-number")
 
 
@@ -484,3 +485,114 @@ def cancel_expense_request(
     )
     attempt.complete(request)
     return request
+
+
+# Paying out of the box.
+
+PAY = "expenses.request.pay"
+
+
+def expense_vouchers_for(user: User) -> models.QuerySet[ExpenseVoucher]:
+    """Every voucher, the latest first. Read by whoever prepares spending."""
+    policy.require_spending(user)
+    return ExpenseVoucher.objects.select_related("request", "request__type", "paid_by").order_by(
+        "-number"
+    )
+
+
+def _refuse_unapproved(request: ExpenseRequest) -> None:
+    """Nothing is paid without its approval, nor paid twice, nor paid once cancelled."""
+    if request.status == ExpenseRequest.Status.APPROVED:
+        return
+    if request.status == ExpenseRequest.Status.AWAITING_APPROVAL:
+        raise InvalidState(
+            "APPROVAL_REQUIRED",
+            f"طلب الصرف {request.number} بلا مرجع تصديق، فلا يُصرف. "
+            "يسجّل المدير المالي التصديق الورقي أولاً.",
+            status=request.status,
+        )
+    if request.status == ExpenseRequest.Status.PAID:
+        voucher = ExpenseVoucher.objects.get(request=request)
+        raise InvalidState(
+            "EXPENSE_REQUEST_PAID",
+            f"صُرف طلب الصرف {request.number} من قبل بسند الصرف {voucher.number}.",
+            status=request.status,
+            voucher_id=voucher.pk,
+            voucher_number=voucher.number,
+        )
+    raise InvalidState(
+        "EXPENSE_REQUEST_CLOSED",
+        f"طلب الصرف {request.number} {request.get_status_display()}، فلا يُصرف.",
+        status=request.status,
+    )
+
+
+@transaction.atomic
+def pay_expense_request(
+    *, actor: User, request_id: int, version: int, note: str = "", attempt_key: str
+) -> ExpenseVoucher:
+    """Pay an approved request in cash out of today's box, with a numbered voucher.
+
+    The box must hold the amount in the request's currency; the request becomes paid
+    and is not touched again.
+    """
+    policy.require_spending(actor)
+    note = _one_line(note)
+    if len(note) > TEXT_LENGTH:
+        raise InvalidInput("NOTE_TOO_LONG", f"الملاحظة {TEXT_LENGTH} حرف على الأكثر.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=PAY,
+        key=attempt_key,
+        payload={"request_id": request_id, "version": version, "note": note},
+    )
+    if attempt.replayed:
+        replayed: ExpenseVoucher = attempt.result()
+        return replayed
+    request = _locked(request_id)
+    _refuse_unapproved(request)
+    _refuse_other_version(request, version)
+    session = treasury.lock_todays_session()
+    voucher = ExpenseVoucher.objects.create(
+        number=next_number(PAY),
+        request=request,
+        version=request.version,
+        payee=request.payee,
+        currency=request.currency,
+        amount=request.amount,
+        approval_reference=request.approval_reference,
+        session=session,
+        business_date=session.business_date,
+        note=note,
+        paid_by=actor,
+    )
+    treasury.take_cash(
+        actor=actor,
+        session=session,
+        document=voucher,
+        currency=request.currency_id,
+        amount=request.amount,
+        direction=MoneyMovement.Direction.OUT,
+    )
+    request.status = ExpenseRequest.Status.PAID
+    request.save(update_fields=["status"])
+    record(
+        actor=actor,
+        action=PAY,
+        summary=(
+            f"صرف طلب الصرف {request.number} بسند الصرف {voucher.number}: "
+            f"{voucher.amount} {voucher.currency_id} إلى {voucher.payee}"
+        ),
+        target=voucher,
+        data={
+            "request_id": request.pk,
+            "version": voucher.version,
+            "currency": voucher.currency_id,
+            "amount": str(voucher.amount),
+            "approval_reference": voucher.approval_reference,
+            "business_date": voucher.business_date.isoformat(),
+            "note": note,
+        },
+    )
+    attempt.complete(voucher)
+    return voucher

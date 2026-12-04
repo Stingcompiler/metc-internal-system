@@ -1954,6 +1954,69 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/expenses/requests/{id}/pay/:
+    post:
+      operationId: expense_requests_pay
+      description: Pay an approved request in cash out of today's box, with its voucher.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpensePay'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseVoucher'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/expenses/types/:
     get:
       operationId: expense_types_list
@@ -2090,6 +2153,73 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/expenses/vouchers/:
+    get:
+      operationId: expense_vouchers_list
+      description: Vouchers paid out of the box, the latest first.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      tags:
+      - expenses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedExpenseVoucherList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/expenses/vouchers/{id}/:
+    get:
+      operationId: expense_vouchers_retrieve
+      description: One voucher, as it was paid.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseVoucher'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
           content:
             application/json:
               schema:
@@ -7462,6 +7592,25 @@ components:
       required:
       - attempt_key
       - reason
+    ExpensePay:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة الطلب المصدَّقة التي تُصرف.
+        note:
+          type: string
+          default: ''
+          maxLength: 1000
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُصرف مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - version
     ExpenseRequest:
       type: object
       properties:
@@ -7559,6 +7708,14 @@ components:
           format: date-time
           readOnly: true
           title: أُعدّ في
+        voucher_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        voucher_number:
+          type: integer
+          nullable: true
+          readOnly: true
       required:
       - amount
       - approval_date
@@ -7582,6 +7739,8 @@ components:
       - type
       - type_name
       - version
+      - voucher_id
+      - voucher_number
     ExpenseRequestBody:
       type: object
       properties:
@@ -7670,6 +7829,86 @@ components:
       - id
       - is_active
       - name
+    ExpenseVoucher:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم السند
+        request:
+          type: integer
+          readOnly: true
+          title: الطلب
+        request_number:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+          title: نسخة الطلب
+        type_name:
+          type: string
+          readOnly: true
+        payee:
+          type: string
+          readOnly: true
+          title: المستفيد
+        purpose:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        approval_reference:
+          type: string
+          readOnly: true
+          title: مرجع التصديق
+        session_id:
+          type: integer
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم الصرف
+        note:
+          type: string
+          readOnly: true
+          title: ملاحظة
+        paid_by:
+          type: string
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: صُرف في
+      required:
+      - amount
+      - approval_reference
+      - business_date
+      - currency
+      - id
+      - note
+      - number
+      - paid_at
+      - paid_by
+      - payee
+      - purpose
+      - request
+      - request_number
+      - session_id
+      - type_name
+      - version
     ExternalExaminee:
       type: object
       description: |-
@@ -8345,6 +8584,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExpenseRequest'
+    PaginatedExpenseVoucherList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpenseVoucher'
     PaginatedGrantRequestList:
       type: object
       required:

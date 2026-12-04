@@ -40,7 +40,7 @@ from apps.college.models import (
     ProgramTariff,
     Term,
 )
-from apps.expenses.models import ExpenseRequest, ExpenseType
+from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
@@ -578,6 +578,49 @@ class World:
             status=ExpenseRequest.Status.AWAITING_APPROVAL,
             created_by=self.preparer,
         )
+
+    def approved_request(self) -> ExpenseRequest:
+        """A request approved on paper, small enough for the pounds in the box."""
+        existing = ExpenseRequest.objects.filter(status=ExpenseRequest.Status.APPROVED).first()
+        if existing is not None:
+            return existing
+        return ExpenseRequest.objects.create(
+            number=next_number("expenses.request.submit"),
+            type=self.expense_type(),
+            payee="مكتبة الجامعة",
+            purpose="أوراق طباعة",
+            expense_date=timezone.localdate(),
+            currency_id="SDG",
+            amount=Decimal("100.00"),
+            source=ExpenseRequest.Source.CASH,
+            status=ExpenseRequest.Status.APPROVED,
+            approval_reference="ع/١",
+            approval_date=timezone.localdate(),
+            approval_recorded_by=self.preparer,
+            approval_recorded_at=timezone.now(),
+            created_by=self.preparer,
+        )
+
+    def voucher(self) -> ExpenseVoucher:
+        """That request paid out of the box, written straight to the tables."""
+        existing = ExpenseVoucher.objects.first()
+        if existing is not None:
+            return existing
+        request, session = self.approved_request(), self.cash_in_box()
+        voucher = ExpenseVoucher.objects.create(
+            number=next_number("expenses.request.pay"),
+            request=request,
+            version=request.version,
+            payee=request.payee,
+            currency_id=request.currency_id,
+            amount=request.amount,
+            approval_reference=request.approval_reference,
+            session=session,
+            business_date=session.business_date,
+            paid_by=self.preparer,
+        )
+        ExpenseRequest.objects.filter(pk=request.pk).update(status=ExpenseRequest.Status.PAID)
+        return voucher
 
     def expense_type(self) -> ExpenseType:
         kind = ExpenseType.objects.first()
@@ -1139,6 +1182,15 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("expense-request-cancel", pk=w.expense_request().pk),
         {"reason": "أُلغيت الصيانة", "attempt_key": "matrix-expense-cancel-0001"},
         format="json",
+    ),
+    ("expense-request-pay", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-request-pay", pk=w.approved_request().pk),
+        {"version": 1, "attempt_key": f"matrix-expense-pay-{w.cash_in_box().pk:04d}"},
+        format="json",
+    ),
+    ("expense-vouchers", "GET"): lambda w, a, c, _: c.get(_url("expense-vouchers")),
+    ("expense-voucher", "GET"): lambda w, a, c, _: c.get(
+        _url("expense-voucher", pk=w.voucher().pk)
     ),
     ("bank-accounts", "GET"): lambda w, a, c, _: c.get(_url("bank-accounts")),
     ("bank-accounts", "POST"): lambda w, a, c, _: c.post(

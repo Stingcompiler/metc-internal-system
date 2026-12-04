@@ -4,14 +4,14 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.http import Http404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.expenses import services
-from apps.expenses.models import ExpenseRequest, ExpenseType
+from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 
@@ -99,6 +99,22 @@ class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
     cancelled_by = serializers.CharField(
         source="cancelled_by.full_name", read_only=True, allow_null=True, default=None
     )
+    voucher_id = serializers.SerializerMethodField()
+    voucher_number = serializers.SerializerMethodField()
+
+    @staticmethod
+    def _voucher(request: ExpenseRequest) -> ExpenseVoucher | None:
+        return getattr(request, "voucher", None)
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_voucher_id(self, request: ExpenseRequest) -> int | None:
+        voucher = self._voucher(request)
+        return None if voucher is None else voucher.pk
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_voucher_number(self, request: ExpenseRequest) -> int | None:
+        voucher = self._voucher(request)
+        return None if voucher is None else voucher.number
 
     class Meta:
         model = ExpenseRequest
@@ -125,8 +141,51 @@ class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
             "cancelled_at",
             "created_by",
             "created_at",
+            "voucher_id",
+            "voucher_number",
         )
         read_only_fields = fields
+
+
+class ExpenseVoucherSerializer(serializers.ModelSerializer[ExpenseVoucher]):
+    request_number = serializers.IntegerField(source="request.number", read_only=True)
+    type_name = serializers.CharField(source="request.type.name", read_only=True)
+    purpose = serializers.CharField(source="request.purpose", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    session_id = serializers.IntegerField(read_only=True)
+    paid_by = serializers.CharField(source="paid_by.full_name", read_only=True)
+
+    class Meta:
+        model = ExpenseVoucher
+        fields = (
+            "id",
+            "number",
+            "request",
+            "request_number",
+            "version",
+            "type_name",
+            "payee",
+            "purpose",
+            "currency",
+            "amount",
+            "approval_reference",
+            "session_id",
+            "business_date",
+            "note",
+            "paid_by",
+            "paid_at",
+        )
+        read_only_fields = fields
+
+
+class ExpensePaySerializer(serializers.Serializer[Any]):
+    version = serializers.IntegerField(min_value=1, help_text="نسخة الطلب المصدَّقة التي تُصرف.")
+    note = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُصرف مرتين.",
+    )
 
 
 class ExpenseRequestBodySerializer(serializers.Serializer[Any]):
@@ -307,3 +366,59 @@ class ExpenseRequestCancelView(APIView):
             attempt_key=serializer.validated_data["attempt_key"],
         )
         return _shown(actor, cancelled)
+
+
+class ExpenseRequestPayView(APIView):
+    """Pay an approved request in cash out of today's box, with its voucher."""
+
+    @extend_schema(
+        operation_id="expense_requests_pay",
+        request=ExpensePaySerializer,
+        responses={201: ExpenseVoucherSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = current_user(request)
+        if not services.expense_requests_for(actor).filter(pk=pk).exists():
+            raise Http404
+        serializer = ExpensePaySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        voucher = services.pay_expense_request(
+            actor=actor,
+            request_id=pk,
+            version=data["version"],
+            note=data["note"],
+            attempt_key=data["attempt_key"],
+        )
+        found = services.expense_vouchers_for(actor).get(pk=voucher.pk)
+        return Response(ExpenseVoucherSerializer(found).data, status=status.HTTP_201_CREATED)
+
+
+class ExpenseVoucherListView(generics.ListAPIView[ExpenseVoucher]):
+    """Vouchers paid out of the box, the latest first."""
+
+    serializer_class = ExpenseVoucherSerializer
+
+    def get_queryset(self) -> QuerySet[ExpenseVoucher]:
+        return services.expense_vouchers_for(current_user(self.request))
+
+    @extend_schema(
+        operation_id="expense_vouchers_list",
+        responses={200: ExpenseVoucherSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class ExpenseVoucherDetailView(APIView):
+    """One voucher, as it was paid."""
+
+    @extend_schema(
+        operation_id="expense_vouchers_retrieve",
+        responses={200: ExpenseVoucherSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        found = services.expense_vouchers_for(current_user(request)).filter(pk=pk).first()
+        if found is None:
+            raise Http404
+        return Response(ExpenseVoucherSerializer(found).data)

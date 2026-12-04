@@ -588,6 +588,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expenses/requests/{id}/pay/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Pay an approved request in cash out of today's box, with its voucher. */
+        post: operations["expense_requests_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expenses/types/": {
         parameters: {
             query?: never;
@@ -621,6 +638,40 @@ export interface paths {
         head?: never;
         /** @description One kind of expense: renamed, or put out of use and back. */
         patch: operations["expense_types_change"];
+        trace?: never;
+    };
+    "/api/v1/expenses/vouchers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Vouchers paid out of the box, the latest first. */
+        get: operations["expense_vouchers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/vouchers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One voucher, as it was paid. */
+        get: operations["expense_vouchers_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/fees/charges/{id}/discount/": {
@@ -2575,6 +2626,14 @@ export interface components {
             reason: string;
             attempt_key: string;
         };
+        ExpensePay: {
+            /** @description نسخة الطلب المصدَّقة التي تُصرف. */
+            version: number;
+            /** @default  */
+            note: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُصرف مرتين. */
+            attempt_key: string;
+        };
         ExpenseRequest: {
             readonly id: number;
             /** رقم الطلب */
@@ -2628,6 +2687,8 @@ export interface components {
              * Format: date-time
              */
             readonly created_at: string;
+            readonly voucher_id: number | null;
+            readonly voucher_number: number | null;
         };
         ExpenseRequestBody: {
             /** @description نوع المصروف، من الأنواع قيد الاستعمال. */
@@ -2671,6 +2732,39 @@ export interface components {
              * Format: date-time
              */
             readonly created_at: string;
+        };
+        ExpenseVoucher: {
+            readonly id: number;
+            /** رقم السند */
+            readonly number: number;
+            /** الطلب */
+            readonly request: number;
+            readonly request_number: number;
+            /** نسخة الطلب */
+            readonly version: number;
+            readonly type_name: string;
+            /** المستفيد */
+            readonly payee: string;
+            readonly purpose: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** مرجع التصديق */
+            readonly approval_reference: string;
+            readonly session_id: number;
+            /**
+             * يوم الصرف
+             * Format: date
+             */
+            readonly business_date: string;
+            /** ملاحظة */
+            readonly note: string;
+            readonly paid_by: string;
+            /**
+             * صُرف في
+             * Format: date-time
+             */
+            readonly paid_at: string;
         };
         /**
          * @description A year the student sits its exams without studying its terms.
@@ -3033,6 +3127,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ExpenseRequest"][];
+        };
+        PaginatedExpenseVoucherList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ExpenseVoucher"][];
         };
         PaginatedGrantRequestList: {
             /** @example 123 */
@@ -6388,6 +6497,79 @@ export interface operations {
             };
         };
     };
+    expense_requests_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpensePay"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseVoucher"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     expense_types_list: {
         parameters: {
             query?: never;
@@ -6550,6 +6732,75 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_vouchers_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedExpenseVoucherList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_vouchers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseVoucher"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -708,6 +708,15 @@ RULES: tuple[Rule, ...] = (
         FINANCE_MANAGER_ONLY,
         reach="ما لم يُدفع ولم يُلغَ",
     ),
+    Rule(
+        "expense-request-pay",
+        "POST",
+        "صرف طلب مصدَّق نقداً من خزينة اليوم بسند صرف",
+        SPENDS,
+        reach="طلب مصدَّق، والمتاح في الخزينة بعملته يكفيه",
+    ),
+    Rule("expense-vouchers", "GET", "سندات الصرف، الأحدث أولاً", SPENDS),
+    Rule("expense-voucher", "GET", "سند صرف واحد كما صُرف", SPENDS),
     # Moving a student to another program.
     Rule(
         "transfers",
