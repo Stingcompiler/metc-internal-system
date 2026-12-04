@@ -2297,27 +2297,24 @@ export interface components {
         EmergencyReceipt: {
             readonly id: number;
             /** رقم الإيصال الورقي */
-            paper_number: string;
+            readonly paper_number: string;
             /**
              * يوم القبض
              * Format: date
              */
-            business_date: string;
+            readonly business_date: string;
             readonly session_id: number;
             readonly currency: string;
             /** Format: decimal */
             readonly amount: string;
-            /**
-             * رقم الإذن في الورقة
-             * Format: int64
-             */
-            written_permit?: number | null;
+            /** رقم الإذن في الورقة */
+            readonly written_permit: number | null;
             /** رقم الطالب في الورقة */
-            written_student_no?: string;
+            readonly written_student_no: string;
             /** اسم الطالب في الورقة */
-            written_name?: string;
+            readonly written_name: string;
             /** النتيجة */
-            outcome: components["schemas"]["EmergencyReceiptOutcomeEnum"];
+            readonly outcome: components["schemas"]["EmergencyReceiptOutcomeEnum"];
             readonly outcome_label: string;
             /** @description لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة. فارغ لما خُصِّص. */
             readonly reason: string;
@@ -2329,13 +2326,13 @@ export interface components {
             readonly receipt_number: number | null;
             readonly credit_id: number | null;
             /** ملاحظة */
-            note?: string;
+            readonly note: string;
             readonly posted_by: string;
             /**
              * وقت الترحيل
              * Format: date-time
              */
-            posted_at?: string;
+            readonly posted_at: string;
         };
         /**
          * @description * `allocated` - خُصص للإذن

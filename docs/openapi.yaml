@@ -6594,11 +6594,12 @@ components:
           readOnly: true
         paper_number:
           type: string
+          readOnly: true
           title: رقم الإيصال الورقي
-          maxLength: 30
         business_date:
           type: string
           format: date
+          readOnly: true
           title: يوم القبض
         session_id:
           type: integer
@@ -6613,22 +6614,21 @@ components:
           readOnly: true
         written_permit:
           type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
+          readOnly: true
           nullable: true
           title: رقم الإذن في الورقة
         written_student_no:
           type: string
+          readOnly: true
           title: رقم الطالب في الورقة
-          maxLength: 20
         written_name:
           type: string
+          readOnly: true
           title: اسم الطالب في الورقة
-          maxLength: 160
         outcome:
           allOf:
           - $ref: '#/components/schemas/EmergencyReceiptOutcomeEnum'
+          readOnly: true
           title: النتيجة
         outcome_label:
           type: string
@@ -6668,6 +6668,7 @@ components:
           nullable: true
         note:
           type: string
+          readOnly: true
           title: ملاحظة
         posted_by:
           type: string
@@ -6675,6 +6676,7 @@ components:
         posted_at:
           type: string
           format: date-time
+          readOnly: true
           title: وقت الترحيل
       required:
       - amount
@@ -6683,17 +6685,22 @@ components:
       - currency
       - enrollment_id
       - id
+      - note
       - outcome
       - outcome_label
       - paper_number
       - permit_id
       - permit_number
+      - posted_at
       - posted_by
       - reason
       - receipt_id
       - receipt_number
       - session_id
       - student
+      - written_name
+      - written_permit
+      - written_student_no
     EmergencyReceiptOutcomeEnum:
       enum:
       - allocated

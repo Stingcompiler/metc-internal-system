@@ -346,6 +346,7 @@ class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
             "posted_by",
             "posted_at",
         )
+        read_only_fields = fields
 
 
 class PaperSerializer(serializers.Serializer[Any]):
