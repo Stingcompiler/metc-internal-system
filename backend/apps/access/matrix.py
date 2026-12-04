@@ -249,6 +249,20 @@ RULES: tuple[Rule, ...] = (
         reach="مشتركة للكلية",
     ),
     Rule(
+        "bank-reconciliations",
+        "GET",
+        "مطابقات حساب بنكي بكشف البنك",
+        READS_TREASURY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "bank-reconciliations",
+        "POST",
+        "مطابقة حساب بنكي برصيد كشف البنك في يوم مضى، وتفسير الفرق",
+        FINANCE_MANAGER_ONLY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
         "deposits",
         "POST",
         "إيداع نقد من خزينة اليوم في حساب بنكي بعملته",
