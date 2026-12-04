@@ -333,11 +333,13 @@
 
 | الجدول | أهم الحقول | القيود |
 |---|---|---|
-| `ExpenseType` | `name`، `is_active` | — |
+| `ExpenseType` | `name`، `is_active`، `created_by`، `created_at` | المبني: الاسم غير فارغ وبلا مسافة في طرفيه، وفريد بلا اعتبار لحالة الحروف (`expenses_type_name_once`). لا يُحذف: يُوقف استعماله، فيبقى اسمه على ما صُرف به |
 | `ExpenseRequest` | `number`، `type`، `payee`، `purpose`، `date`، `currency`، `amount`، `source`، `status`، `version`، `paper_approval_ref`، `paper_approval_date`، `approval_attachment` | لا دفع دون مرجع تصديق. تغيير جوهري يرفع `version` ويبطل التصديق |
 | `ExpenseVoucher` | `number`، `request`، `paid_by`، `paid_at`، `movement` | سند واحد لكل طلب (مفتوح: الدفع الجزئي) |
 | `CertificateRequest` | `number`، `enrollment`، `type`، الاسمان، `status`، `fee_permit` | طلب جارٍ واحد لكل نوع وطالب |
 | `CertificateTransition` | `request`، `from_status`، `to_status`، `actor`، `office`، `reason`، `at` | يُبنى منه سجل التتبع |
+
+**الواجهة.** عنصر «المنصرفات» في التنقل لمن يصرف، وصفحته `/expenses` تقود إلى «أنواع المصروفات» `/expenses/types`. يقرأ القائمة من يصرف، ما يُستعمل أولاً والموقوف بوسمه. المدير المالي وحده يرى نموذج الإضافة، وأمام كل نوع «تغيير الاسم» و«إيقاف الاستعمال» أو «إعادة الاستعمال». الاسم يُرتَّب في الصفحة كما يحفظه الخادم، والفارغ وما زاد على ١٢٠ حرفاً يُرفضان قبل الإرسال. الاسم المأخوذ تظهر رسالة الخادم تحت حقله.
 
 جداول الإضافة المسعّرة (`DeanDecision`، `WithdrawalLetter`) لا تُنشأ في الإصدار الأساسي، لكن `ExpenseRequest.status` و`version` مصمَّمان من الآن ليستوعباها.
 
@@ -442,7 +444,7 @@
 | `permits/issue` · `permits/cancel` · `permits/replace` · `permits/issue-batch` | المسجل · كبير المسجلين | الإصدار الجماعي مرة واحدة ويُستأنف. المبني: `POST /permits/` (بـ`attempt_key` في جسم الطلب، و`advance` لإذن الفصلين) و`POST /permits/<id>/cancel/` و`POST /permits/<id>/replace/`، والجماعي `POST /permits/batches/` (بـ`attempt_key`، ويجيب بتقرير التنفيذ) و`POST /permits/batches/<id>/resume/` و`GET /permits/batches/` و`GET /permits/batches/<id>/` و`GET /permits/batches/preview/?year=&semester_no=`، والقراءة `GET /permits/` (بحث برقم الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالالتحاق أو الحالة) و`GET /permits/<id>/` |
 | `payments/collect` · `payments/post-emergency-receipt` · `payments/adjust` | المحاسب · المدير المالي | الأمر المحوري، انظر أدناه. المبني: `POST /payments/receipts/` (بـ`attempt_key` في جسم الطلب)، والقراءة `GET /payments/receipts/` (بحث برقم الإيصال أو الإذن أو اسم الطالب أو أحد رقميه، وتضييق بالإذن أو الالتحاق) و`GET /payments/receipts/<id>/`، وما يساويه الإذن بعملة أخرى `GET /payments/permits/<id>/quote/?currency=` |
 | `treasury/open-session` · `treasury/close-session` · `treasury/deposit` · `treasury/withdraw` · `treasury/bank-transfer` · `fx/approve-rate` | المالية | السعر للمدير المالي وحده. المبني: `POST /treasury/rates/` والقراءة `GET /treasury/rates/`، والإيداع `POST /treasury/deposits/` (بـ`attempt_key` في جسم الطلب) والتحويل بين حسابين `POST /treasury/transfers/`، والقراءة `GET /treasury/transfers/` و`GET /treasury/transfers/<id>/`، وكشف الحساب `GET /treasury/banks/<id>/statement/`، والمطابقة `GET`/`POST /treasury/banks/<id>/reconciliations/` (للمدير المالي) |
-| `expenses/submit` · `expenses/record-paper-approval` · `expenses/pay` | المالية | الدفع يشترط مرجع التصديق |
+| `expenses/submit` · `expenses/record-paper-approval` · `expenses/pay` | المالية | الدفع يشترط مرجع التصديق. المبني: أنواع المصروفات `GET /expenses/types/` لمن يصرف، و`POST` للإضافة و`PATCH /expenses/types/<id>/` للتسمية والإيقاف والإعادة، للمدير المالي وحده. لا تأخذ مفتاح محاولة لأنها بيانات مرجعية لا مستند مالي: الإرسال الثاني يُجاب `EXPENSE_TYPE_EXISTS` |
 | `certificates/submit` · `certificates/clearance` · `certificates/eligibility` · `certificates/record-print` · `certificates/deliver` | حسب المكتب | كل أمر ينقل الطلب لمكتب محدد |
 | `roles/request-grant` · `roles/approve-grant` · `delegations/grant` | مدير النظام · معتمِد · الشؤون العلمية | لا يعتمد أحد دوراً لنفسه |
 
@@ -611,6 +613,7 @@ payments/collect(permit_id, parts[], change, confirmed_rate_id, attempt_key)
 | عملة الباقي إذا كان الإذن بالدولار | `ReceiptChange.currency` | **مبني على الافتراض:** عملة الأساس إن لم يطلب الموظف غيرها، ويُرفض ما لا تحمله الخزينة (`CASH_SHORT`) |
 | الدفع الجزئي لطلب صرف مصدّق | `ExpenseVoucher` | سند واحد لكل طلب |
 | من يعتمد تعيين المديرين والحساب الأول | `RoleGrantRequest` | **مبني على الافتراض:** حسابا البداية بأمر على الخادم، ومعتمِد الأدوار (`role_approver`) يبتّ في تعيين المديرين. يبقى على الكلية تسمية من يحمل هذا الدور |
+| من يصرف ومن يحدد أنواع المصروفات | `access.policy.SPENDERS` | **مبني على الافتراض:** المدير المالي ومن له صلاحية الخزينة يقرؤون الأنواع ويعدّون الطلبات ويصرفون من الخزينة. الأنواع يضيفها ويوقفها المدير المالي وحده. الخطة تقول للمحاسب «بتخويل»، وهو هنا دور صلاحية الخزينة المستقل، لا دور المحاسب |
 | من يحصّل ومن يقرأ الإيصالات | `access.policy.COLLECTORS` | **مبني على الافتراض:** المدير المالي لكل الأقسام والمحاسب لأقسامه، ولا يشترط التحصيل النقدي دوراً للخزينة فوق ذلك. الخطة تقول «صلاحية المحاسب على الخزينة إن وُجد نقد»، والمحاسب يقرأ الخزينة أصلاً. أمين الخزينة لا يحصّل |
 | تحصيل طالب موقوف أو مجمَّد | `payments.collect` | **مبني على الافتراض:** لا يُفحص في التحصيل. الإذن لا يصدر إلا لطالب نشط، وإيقاف التحصيل وأذونات التجميد والانسحاب تأتي في المرحلة ٤ |
 | إشعار التحويل البنكي | `ReceiptPart.attachment` | **مبني على الافتراض:** يُكتب مرجع التحويل كما في الإشعار ويُقبض مرة في حسابه، ويُرفق الإشعار نفسه حين تُبنى المرفقات الخاصة (القسم ٩). حتى ذلك يحفظ الموظف الإشعار ورقياً بمرجعه |
