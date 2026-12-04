@@ -1020,6 +1020,9 @@ CALLS: dict[tuple[str, str], Call] = {
         },
         format="json",
     ),
+    ("bank-statement", "GET"): lambda w, a, c, _: c.get(
+        _url("bank-statement", pk=w.deposit().to_account_id)
+    ),
     ("treasury-transfers", "GET"): lambda w, a, c, _: c.get(_url("treasury-transfers")),
     ("treasury-transfers", "POST"): lambda w, a, c, _: c.post(
         _url("treasury-transfers"),

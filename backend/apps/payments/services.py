@@ -1000,3 +1000,25 @@ def suspend_after_promotion(
     )
     attempt.complete(registration)
     return registration
+
+
+# What a receipt is on the statement of a bank account it brought money into.
+
+
+def receipts_on_statement(account: BankAccount, ids: list[int]) -> dict[int, treasury.Described]:
+    """Each receipt's number and the bank's reference for what it brought into the account.
+
+    A receipt takes one transfer in each currency, and an account is in one
+    currency, so a receipt has one reference in an account.
+    """
+    references = dict(
+        ReceiptPart.objects.filter(receipt_id__in=ids, bank_account=account).values_list(
+            "receipt_id", "bank_reference"
+        )
+    )
+    return {
+        receipt.pk: treasury.Described(
+            number=receipt.number, reference=references.get(receipt.pk, "")
+        )
+        for receipt in Receipt.objects.filter(pk__in=ids).only("id", "number")
+    }

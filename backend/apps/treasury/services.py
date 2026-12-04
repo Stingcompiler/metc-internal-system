@@ -9,7 +9,7 @@ bank account only through `take_into_bank`, after `lock_receiving_accounts`.
 A deposit moves cash from the box to a bank through both, in one transaction.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
@@ -1226,3 +1226,158 @@ def move_between_accounts(*, actor: User, new: NewAccountTransfer, attempt_key: 
     )
     attempt.complete(transfer)
     return transfer
+
+
+# The statement of a bank account: what the ledger says moved in it over a period.
+
+STATEMENT_DAYS = 366
+
+
+@dataclass(frozen=True)
+class Described:
+    """What a statement says of the document behind one of its rows.
+
+    `number` is the document's own number where it has one, a receipt's.
+    `counterpart` is the other account of the college that the money came from
+    or went to; a deposit from the box names none.
+    """
+
+    number: int | None = None
+    reference: str = ""
+    counterpart_id: int | None = None
+    counterpart: str = ""
+    pending: bool = False
+
+
+Describer = Callable[[BankAccount, list[int]], dict[int, Described]]
+_DESCRIBERS: dict[str, Describer] = {}
+
+
+def describe_bank_rows(document_type: str, describer: Describer) -> None:
+    """Let a module above this one say what its documents are on a bank statement.
+
+    The describer is given the account and the ids of its documents with rows in
+    it, and answers for each id. It reads its own tables: this module never does.
+    """
+    _DESCRIBERS[document_type] = describer
+
+
+@dataclass(frozen=True)
+class StatementLine:
+    movement: MoneyMovement
+    balance: Decimal
+    described: Described
+
+
+@dataclass(frozen=True)
+class Statement:
+    account: BankAccount
+    start: date
+    end: date
+    opening: Decimal
+    closing: Decimal
+    total_in: Decimal
+    total_out: Decimal
+    lines: list[StatementLine]
+
+
+def _transfers_described(account: BankAccount, ids: list[int]) -> dict[int, Described]:
+    found = Transfer.objects.select_related("from_account", "to_account").filter(pk__in=ids)
+    described = {}
+    for transfer in found:
+        sent = transfer.from_account_id == account.pk
+        other = transfer.to_account if sent else transfer.from_account
+        described[transfer.pk] = Described(
+            reference=transfer.reference,
+            counterpart_id=None if other is None else other.pk,
+            counterpart="" if other is None else other.label,
+            pending=not sent and transfer.pending_reconciliation,
+        )
+    return described
+
+
+def _fees_described(account: BankAccount, ids: list[int]) -> dict[int, Described]:
+    found = BankFee.objects.select_related("transfer").filter(pk__in=ids)
+    return {fee.pk: Described(reference=fee.transfer.reference) for fee in found}
+
+
+def _openings_described(account: BankAccount, ids: list[int]) -> dict[int, Described]:
+    return {account.pk: Described(reference=account.opening_reference)} if account.pk in ids else {}
+
+
+describe_bank_rows(Transfer._meta.label_lower, _transfers_described)
+describe_bank_rows(BankFee._meta.label_lower, _fees_described)
+describe_bank_rows(BankAccount._meta.label_lower, _openings_described)
+
+
+def _statement_period(start: date | None, end: date | None, today: date) -> tuple[date, date]:
+    """The days asked for: by default from the first of the month to today."""
+    if end is None:
+        end = today if start is None or start <= today else start
+    if start is None:
+        start = end.replace(day=1)
+    if start > end:
+        raise InvalidInput(
+            "STATEMENT_PERIOD_INVALID",
+            "بداية الكشف بعد نهايته.",
+            start=start.isoformat(),
+            end=end.isoformat(),
+        )
+    if (end - start).days >= STATEMENT_DAYS:
+        raise InvalidInput(
+            "STATEMENT_PERIOD_TOO_LONG",
+            f"الكشف لا يزيد على {STATEMENT_DAYS} يوماً. اطلبه على فترات.",
+            days=STATEMENT_DAYS,
+        )
+    return start, end
+
+
+def bank_statement(
+    user: User, *, account_id: int, start: date | None = None, end: date | None = None
+) -> Statement | None:
+    """What the ledger says moved in one account between two days, both included.
+
+    Opens with what it held the day before, and gives each row the balance after
+    it, the rows in the order of their day and then of their writing. None when
+    no account has that id. Read by whoever may read the cash box.
+    """
+    policy.require_treasury(user)
+    start, end = _statement_period(start, end, timezone.localdate())
+    account = bank_accounts_for(user).filter(pk=account_id).first()
+    if account is None:
+        return None
+    opening = bank_balance(account, on=start - timedelta(days=1))
+    rows = list(
+        MoneyMovement.objects.filter(
+            bank_account=account, business_date__gte=start, business_date__lte=end
+        ).order_by("business_date", "id")
+    )
+    wanted: dict[str, list[int]] = {}
+    for row in rows:
+        wanted.setdefault(row.document_type, []).append(row.document_id)
+    described: dict[str, dict[int, Described]] = {}
+    for document_type, ids in wanted.items():
+        describer = _DESCRIBERS.get(document_type)
+        described[document_type] = {} if describer is None else describer(account, sorted(set(ids)))
+    lines = []
+    balance = opening
+    total_in = total_out = ZERO
+    for row in rows:
+        if row.direction == MoneyMovement.Direction.IN:
+            balance += row.amount
+            total_in += row.amount
+        else:
+            balance -= row.amount
+            total_out += row.amount
+        about = described[row.document_type].get(row.document_id, Described())
+        lines.append(StatementLine(movement=row, balance=balance, described=about))
+    return Statement(
+        account=account,
+        start=start,
+        end=end,
+        opening=opening,
+        closing=balance,
+        total_in=total_in,
+        total_out=total_out,
+        lines=lines,
+    )

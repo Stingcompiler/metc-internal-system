@@ -1226,6 +1226,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/banks/{id}/statement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the ledger says moved in one bank account over a period, row by row. */
+        get: operations["bank_accounts_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/currencies/": {
         parameters: {
             query?: never;
@@ -1631,6 +1648,53 @@ export interface components {
              * Format: date
              */
             readonly business_date: string;
+        };
+        BankStatement: {
+            account: components["schemas"]["BankAccount"];
+            /** Format: date */
+            start: string;
+            /** Format: date */
+            end: string;
+            /**
+             * Format: decimal
+             * @description رصيد الحساب في الدفتر قبل أول يوم من الكشف.
+             */
+            opening: string;
+            /**
+             * Format: decimal
+             * @description رصيده بعد آخر يوم من الكشف.
+             */
+            closing: string;
+            /** Format: decimal */
+            total_in: string;
+            /** Format: decimal */
+            total_out: string;
+            lines: components["schemas"]["BankStatementLine"][];
+        };
+        BankStatementLine: {
+            /** @description الحركة في الدفتر. */
+            id: number;
+            /** Format: date */
+            business_date: string;
+            document_type: string;
+            document_id: number;
+            /** @description رقم المستند إن كان له رقم، كالإيصال. */
+            number: number | null;
+            /** @description مرجع البنك. */
+            reference: string;
+            /** @description الحساب البنكي الآخر للكلية في التحويل. لا يوجد في الإيداع من الخزينة. */
+            counterpart_id: number | null;
+            counterpart: string;
+            direction: string;
+            /** Format: decimal */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description رصيد الحساب بعد هذه الحركة.
+             */
+            balance: string;
+            /** @description دخل في يوم غير يوم خروجه، فيُطابق لاحقاً. */
+            pending_reconciliation: boolean;
         };
         /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
         Batch: {
@@ -8113,6 +8177,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankAccount"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bank_accounts_statement: {
+        parameters: {
+            query?: {
+                /** @description آخر يوم. اليوم إن لم يُذكر. */
+                end?: string;
+                /** @description أول يوم. أول الشهر إن لم يُذكر. */
+                start?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankStatement"];
                 };
             };
             400: {

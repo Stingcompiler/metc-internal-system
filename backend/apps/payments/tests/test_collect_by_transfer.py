@@ -436,3 +436,57 @@ def test_one_transfer_brought_to_two_permits_at_once_is_taken_by_one(
     assert sorted(outcomes, key=str) == [1, "TRANSFER_TAKEN"]
     assert Receipt.objects.count() == 1
     assert treasury.bank_balance(dollars) == D("1350.00")
+
+
+# On the statement of the account.
+
+
+@pytest.mark.django_db
+def test_the_statement_of_the_account_names_the_receipt_and_the_banks_reference(
+    accountant: User, permit: Permit, dollars: BankAccount
+) -> None:
+    receipt = collect(accountant, permit, parts=[transfer(dollars, "350.00", "FT-2611-0001")])
+
+    found = treasury.bank_statement(accountant, account_id=dollars.pk, start=receipt.business_date)
+    assert found is not None
+    row = found.lines[-1]
+    assert (row.movement.document_type, row.movement.document_id) == (
+        "payments.receipt",
+        receipt.pk,
+    )
+    assert (row.described.number, row.described.reference) == (receipt.number, "FT-2611-0001")
+    assert (row.described.counterpart_id, row.described.counterpart, row.described.pending) == (
+        None,
+        "",
+        False,
+    )
+    assert row.balance == D("1350.00")
+
+
+@pytest.mark.django_db
+def test_a_receipt_paid_into_two_accounts_shows_each_its_own_reference(
+    accountant: User,
+    finance_manager: User,
+    permit: Permit,
+    dollars: BankAccount,
+    pounds: BankAccount,
+) -> None:
+    rate = treasury.set_rate(actor=finance_manager, currency="USD", rate=D("2500"))
+    receipt = collect(
+        accountant,
+        permit,
+        parts=[
+            transfer(dollars, "100.00", "FT-USD-0001"),
+            services.Part("bank", "SDG", D("625000.00"), pounds.pk, "FT-SDG-0001"),
+        ],
+        rate_id=rate.pk,
+    )
+
+    for account, reference in ((dollars, "FT-USD-0001"), (pounds, "FT-SDG-0001")):
+        found = treasury.bank_statement(
+            accountant, account_id=account.pk, start=receipt.business_date
+        )
+        assert found is not None
+        assert [(line.described.number, line.described.reference) for line in found.lines] == [
+            (receipt.number, reference)
+        ]
