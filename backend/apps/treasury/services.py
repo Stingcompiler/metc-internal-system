@@ -6,11 +6,12 @@ open, or already closed, and nothing changes. Cash itself moves only through
 `take_cash`, which a collecting command calls inside its own transaction after
 locking the day's session with `lock_todays_session`. A transfer comes into a
 bank account only through `take_into_bank`, after `lock_receiving_accounts`.
+A deposit moves cash from the box to a bank through both, in one transaction.
 """
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, connection, models, transaction
@@ -23,9 +24,10 @@ from apps.access.models import Role
 from apps.audit import attempts
 from apps.audit.services import record
 from apps.identity.models import User
-from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.treasury.models import (
+    BANK_DATE_LAG_DAYS,
     RATE_DIGITS,
     RATE_PLACES,
     BankAccount,
@@ -34,6 +36,7 @@ from apps.treasury.models import (
     Currency,
     ExchangeRate,
     MoneyMovement,
+    Transfer,
 )
 
 ZERO = Decimal("0.00")
@@ -744,7 +747,7 @@ def lock_receiving_accounts(currencies: Mapping[int, str]) -> dict[int, BankAcco
         if not account.is_active:
             raise InvalidState(
                 "BANK_ACCOUNT_INACTIVE",
-                f"الحساب {account.label} موقوف ولا يُحصَّل فيه.",
+                f"الحساب {account.label} موقوف ولا يدخله مال.",
                 bank_account_id=account_id,
             )
         if account.currency_id != currencies[account_id]:
@@ -778,3 +781,152 @@ def take_into_bank(
         business_date=business_date,
         created_by=actor,
     )
+
+
+# Moving money between the college's own accounts.
+
+DEPOSIT = "treasury.deposit"
+
+
+@dataclass(frozen=True)
+class NewDeposit:
+    """What the clerk writes to take cash from the box to the bank."""
+
+    bank_account_id: int
+    currency: str
+    amount: Decimal
+    reference: str
+    bank_date: date | None = None
+    note: str = ""
+
+
+def transfers_for(user: User) -> models.QuerySet[Transfer]:
+    """Transfers between the college's accounts, latest first, for whoever may read the cash box."""
+    policy.require_treasury(user)
+    return Transfer.objects.select_related("session", "to_account", "created_by")
+
+
+def _checked_deposit(new: NewDeposit, today: date) -> NewDeposit:
+    amount = new.amount
+    if amount <= 0 or amount != amount.quantize(_CENT):
+        raise InvalidInput(
+            "AMOUNT_INVALID", "المبلغ المودع أكبر من صفر وبخانتين عشريتين على الأكثر."
+        )
+    reference = " ".join(new.reference.split())
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب رقم إشعار الإيداع من البنك.")
+    bank_date = new.bank_date or today
+    latest = today + timedelta(days=BANK_DATE_LAG_DAYS)
+    if not today <= bank_date <= latest:
+        raise InvalidInput(
+            "BANK_DATE_INVALID",
+            f"تاريخ القيد البنكي من يوم الإيداع {today.isoformat()} "
+            f"إلى {BANK_DATE_LAG_DAYS} يوماً بعده.",
+            earliest=today.isoformat(),
+            latest=latest.isoformat(),
+        )
+    return NewDeposit(
+        bank_account_id=new.bank_account_id,
+        currency=new.currency.strip().upper(),
+        amount=amount,
+        reference=reference,
+        bank_date=bank_date,
+        note=new.note.strip(),
+    )
+
+
+@transaction.atomic
+def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
+    """Take cash out of today's box into a bank account of the same currency.
+
+    Neither collected nor spent: the box gives what the account takes, so the
+    box's expected count falls by it and the account's balance rises by it.
+    The bank may enter it on a later day than it left the box; until the two
+    are matched, the deposit says it is pending reconciliation.
+
+    The day's session is locked first, so the cash on hand is read with no
+    collection or closing beside it; then the account, so its references are
+    read with no other deposit into it beside this one.
+    """
+    if not policy.can_keep_treasury(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "الإيداع في البنك للمدير المالي ومن له صلاحية الخزينة.",
+            required_roles=list(policy.TREASURY_KEEPERS),
+        )
+    today = timezone.localdate()
+    checked = _checked_deposit(new, today)
+    bank_date = checked.bank_date or today
+    attempt = attempts.claim(
+        actor=actor,
+        command=DEPOSIT,
+        key=attempt_key,
+        payload={
+            "bank_account_id": checked.bank_account_id,
+            "currency": checked.currency,
+            "amount": str(checked.amount),
+            "reference": checked.reference,
+            "bank_date": bank_date.isoformat(),
+        },
+    )
+    if attempt.replayed:
+        replayed: Transfer = attempt.result()
+        return replayed
+
+    session = lock_todays_session()
+    account = lock_receiving_accounts({checked.bank_account_id: checked.currency})[
+        checked.bank_account_id
+    ]
+    taken = Transfer.objects.filter(to_account=account, reference=checked.reference).first()
+    if taken is not None:
+        raise Conflict(
+            "DEPOSIT_REFERENCE_TAKEN",
+            f"الإشعار {checked.reference} مسجّل من قبل في الحساب {account.label}.",
+            transfer_id=taken.pk,
+        )
+    transfer = Transfer.objects.create(
+        kind=Transfer.Kind.DEPOSIT,
+        session=session,
+        business_date=session.business_date,
+        to_account=account,
+        currency_id=checked.currency,
+        amount=checked.amount,
+        reference=checked.reference,
+        bank_date=bank_date,
+        note=checked.note,
+        created_by=actor,
+    )
+    take_cash(
+        actor=actor,
+        session=session,
+        document=transfer,
+        currency=checked.currency,
+        amount=checked.amount,
+        direction=MoneyMovement.Direction.OUT,
+    )
+    take_into_bank(
+        actor=actor,
+        account=account,
+        document=transfer,
+        amount=checked.amount,
+        business_date=bank_date,
+    )
+    record(
+        actor=actor,
+        action=DEPOSIT,
+        summary=(
+            f"أودع {checked.amount} {checked.currency} من خزينة {session.business_date} "
+            f"في الحساب {account.label} بالإشعار {checked.reference}"
+        ),
+        target=transfer,
+        data={
+            "bank_account_id": account.pk,
+            "currency": checked.currency,
+            "amount": str(checked.amount),
+            "reference": checked.reference,
+            "business_date": session.business_date.isoformat(),
+            "bank_date": bank_date.isoformat(),
+        },
+    )
+    attempt.complete(transfer)
+    return transfer

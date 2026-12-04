@@ -20,6 +20,7 @@ from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.treasury import services
 from apps.treasury.models import (
+    BANK_DATE_LAG_DAYS,
     RATE_DIGITS,
     RATE_PLACES,
     BankAccount,
@@ -27,6 +28,7 @@ from apps.treasury.models import (
     Currency,
     ExchangeRate,
     MoneyMovement,
+    Transfer,
 )
 
 ERRORS = {
@@ -429,3 +431,115 @@ class BankAccountListCreateView(APIView):
         )
         shown = services.bank_accounts_for(actor).get(pk=account.pk)
         return Response(BankAccountSerializer(shown).data, status=status.HTTP_201_CREATED)
+
+
+# Moving money between the college's own accounts.
+
+
+class AccountTransferSerializer(serializers.ModelSerializer[Transfer]):
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    session_id = serializers.IntegerField(read_only=True, allow_null=True)
+    bank_account_id = serializers.IntegerField(source="to_account_id", read_only=True)
+    bank_account = serializers.CharField(source="to_account.label", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    pending_reconciliation = serializers.BooleanField(
+        read_only=True,
+        help_text="يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان لاحقاً.",
+    )
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = Transfer
+        fields = (
+            "id",
+            "kind",
+            "kind_label",
+            "session_id",
+            "business_date",
+            "bank_account_id",
+            "bank_account",
+            "currency",
+            "amount",
+            "reference",
+            "bank_date",
+            "pending_reconciliation",
+            "note",
+            "created_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class DepositSerializer(serializers.Serializer[Any]):
+    bank_account_id = serializers.IntegerField(help_text="الحساب المستلم، بعملة الإيداع.")
+    currency = serializers.CharField(max_length=3, help_text="عملة النقد المودع.")
+    amount = MoneyField()
+    reference = serializers.CharField(max_length=60, help_text="رقم إشعار الإيداع من البنك.")
+    bank_date = serializers.DateField(
+        required=False,
+        help_text="اليوم الذي يقيد فيه البنك المبلغ. اليوم إن لم يُذكر، "
+        f"وإلى {BANK_DATE_LAG_DAYS} يوماً بعده.",
+    )
+    note = serializers.CharField(required=False, allow_blank=True)
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُودع المبلغ مرتين.",
+    )
+
+
+class DepositView(APIView):
+    @extend_schema(
+        operation_id="deposits_create",
+        request=DepositSerializer,
+        responses={201: AccountTransferSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = DepositSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        key = data.pop("attempt_key")
+        actor = current_user(request)
+        transfer = services.deposit(actor=actor, new=services.NewDeposit(**data), attempt_key=key)
+        shown = services.transfers_for(actor).get(pk=transfer.pk)
+        return Response(AccountTransferSerializer(shown).data, status=status.HTTP_201_CREATED)
+
+
+class TransferListView(generics.ListAPIView[Transfer]):
+    """Transfers between the college's accounts, the latest first."""
+
+    serializer_class = AccountTransferSerializer
+
+    def get_queryset(self) -> QuerySet[Transfer]:
+        transfers = services.transfers_for(current_user(self.request))
+        params = self.request.query_params
+        session = params.get("session", "")
+        if session.isascii() and session.isdigit():
+            transfers = transfers.filter(session_id=int(session))
+        bank = params.get("bank_account", "")
+        if bank.isascii() and bank.isdigit():
+            transfers = transfers.filter(to_account_id=int(bank))
+        return transfers
+
+    @extend_schema(
+        operation_id="transfers_list",
+        parameters=[
+            OpenApiParameter("session", int, description="تحويلات جلسة خزينة بعينها"),
+            OpenApiParameter("bank_account", int, description="تحويلات إلى حساب بنكي بعينه"),
+        ],
+        responses={200: AccountTransferSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class TransferDetailView(APIView):
+    @extend_schema(
+        operation_id="transfers_retrieve",
+        responses={200: AccountTransferSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        found = services.transfers_for(current_user(request)).filter(pk=pk).first()
+        if found is None:
+            raise Http404
+        return Response(AccountTransferSerializer(found).data)
