@@ -357,6 +357,7 @@ def permissions_for(user: User) -> list[str]:
         granted.append("expenses.spend")
     if has_role(user, Role.FINANCE_MANAGER):
         granted.append("expenses.types")
+        granted.append("expenses.approve")
     if can_delegate_discounts(user):
         granted.append("discounts.delegate")
     if can_discount(user):

@@ -63,6 +63,7 @@ def test_me_lists_what_the_interface_may_offer(
         "payments.collect",
         "expenses.spend",
         "expenses.types",
+        "expenses.approve",
     }
     assert permissions(nobody) == set()
 

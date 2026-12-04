@@ -49,6 +49,12 @@ export const STATUS = {
   "paper.allocated": { label: "paper.allocated", tone: "success" },
   "paper.credited": { label: "paper.credited", tone: "warning" },
   "paper.held": { label: "paper.held", tone: "warning" },
+  "expenseRequest.awaiting_approval": { label: "expenseRequest.awaiting_approval", tone: "info" },
+  "expenseRequest.approved": { label: "expenseRequest.approved", tone: "warning" },
+  "expenseRequest.paid": { label: "expenseRequest.paid", tone: "success" },
+  "expenseRequest.cancelled": { label: "expenseRequest.cancelled", tone: "neutral" },
+  "expenseRequest.returned": { label: "expenseRequest.returned", tone: "danger" },
+  "expenseRequest.rejected": { label: "expenseRequest.rejected", tone: "danger" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;
