@@ -8,6 +8,7 @@ import type { Listing } from "./paging";
 export type Currency = Schemas["Currency"];
 export type CashSession = Schemas["CashSession"];
 export type CashFigures = Schemas["CashFigures"];
+export type CashFlow = Schemas["CashFlow"];
 export type Movement = Schemas["Movement"];
 
 export const SESSION_STATE: Record<Schemas["CashSessionStatusEnum"], StatusKey> = {

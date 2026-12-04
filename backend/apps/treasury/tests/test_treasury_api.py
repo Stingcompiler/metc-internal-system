@@ -51,6 +51,7 @@ def test_opening_and_closing_over_http_return_the_session_with_money_as_text(
         "opening_explanation": "رصيد افتتاحي",
         "cash_in": "0.00",
         "cash_out": "0.00",
+        "flows": [],
         "expected": "1000.00",
         "closing_counted": None,
         "closing_difference": None,
@@ -74,6 +75,14 @@ def test_opening_and_closing_over_http_return_the_session_with_money_as_text(
         "300.00",
         "0.00",
     )
+    assert usd["flows"] == [
+        {
+            "document_type": "treasury.cashsession",
+            "direction": "in",
+            "documents": 1,
+            "total": "300.00",
+        }
+    ]
 
 
 @pytest.mark.django_db

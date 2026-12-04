@@ -54,6 +54,16 @@ class Count:
     explanation: str = ""
 
 
+@dataclass(frozen=True)
+class Flow:
+    """Cash that moved one way in one currency against one kind of document, and how many."""
+
+    document_type: str
+    direction: str
+    documents: int
+    total: Decimal
+
+
 @dataclass
 class Figures:
     """One currency of one session: what it opened with, what moved, and how it closed."""
@@ -66,6 +76,9 @@ class Figures:
     cash_out: Decimal = ZERO
     closing_counted: Decimal | None = None
     closing_explanation: str = ""
+    # What came in first, then what went out, each by kind of document: what the day's
+    # receipts and deposits are matched against.
+    flows: list[Flow] = field(default_factory=list)
 
     @property
     def opening_difference(self) -> Decimal:
@@ -114,16 +127,24 @@ def attach_figures(sessions: Iterable[CashSession]) -> None:
                 figures.closing_explanation = count.explanation
     moved = (
         MoneyMovement.objects.filter(session__in=tallies, account_kind=MoneyMovement.Account.CASH)
-        .values("session_id", "currency_id", "direction")
-        .annotate(total=Sum("amount"))
+        .values("session_id", "currency_id", "direction", "document_type")
+        .annotate(total=Sum("amount"), documents=models.Count("document_id", distinct=True))
+        # In before out, then by kind of document.
+        .order_by("session_id", "currency_id", "direction", "document_type")
     )
     for row in moved:
         figures = tallies[row["session_id"]].of(str(row["currency_id"]))
-        total = Decimal(row["total"])
-        if row["direction"] == MoneyMovement.Direction.IN:
-            figures.cash_in = total
+        flow = Flow(
+            document_type=row["document_type"],
+            direction=row["direction"],
+            documents=row["documents"],
+            total=Decimal(row["total"]),
+        )
+        figures.flows.append(flow)
+        if flow.direction == MoneyMovement.Direction.IN:
+            figures.cash_in += flow.total
         else:
-            figures.cash_out = total
+            figures.cash_out += flow.total
     for session in sessions:
         session.figures = sorted(  # type: ignore[attr-defined]
             tallies[session.pk].figures.values(), key=lambda figures: figures.currency

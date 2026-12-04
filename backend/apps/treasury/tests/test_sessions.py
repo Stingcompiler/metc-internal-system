@@ -218,6 +218,45 @@ def test_two_clerks_opening_at_once_open_one_session(keeper: User, finance_manag
 
 
 @pytest.mark.django_db
+def test_what_moved_is_told_by_document_and_way_with_how_many_documents(
+    keeper: User, finance_manager: User
+) -> None:
+    session = open_today(keeper)
+    take(keeper, session, "SDG", "350000.00")
+    take(keeper, session, "SDG", "2000.00", direction="out")
+    take(keeper, session, "USD", "300.00")
+    # Two documents of another kind, one of them in two parts.
+    for document, amount in ((keeper, "1000.00"), (keeper, "250.00"), (finance_manager, "500.00")):
+        services.take_cash(
+            actor=keeper, session=session, document=document, currency="SDG", amount=Decimal(amount)
+        )
+    services.take_cash(
+        actor=keeper,
+        session=session,
+        document=finance_manager,
+        currency="SDG",
+        amount=Decimal("100.00"),
+        direction="out",
+    )
+    other = keeper._meta.label_lower
+
+    sdg, usd = figures(session)["SDG"], figures(session)["USD"]
+
+    assert [
+        (flow.document_type, flow.direction, flow.documents, flow.total) for flow in sdg.flows
+    ] == [
+        (other, "in", 2, Decimal("1750.00")),
+        ("treasury.cashsession", "in", 1, Decimal("350000.00")),
+        (other, "out", 1, Decimal("100.00")),
+        ("treasury.cashsession", "out", 1, Decimal("2000.00")),
+    ]
+    assert (sdg.cash_in, sdg.cash_out) == (Decimal("351750.00"), Decimal("2100.00"))
+    assert [(flow.document_type, flow.direction, flow.total) for flow in usd.flows] == [
+        ("treasury.cashsession", "in", Decimal("300.00"))
+    ]
+
+
+@pytest.mark.django_db
 def test_closing_compares_the_count_with_what_the_day_should_have_left(keeper: User) -> None:
     session = open_today(keeper, "1000.00", why_sdg="رصيد افتتاحي")
     take(keeper, session, "SDG", "350000.00")
