@@ -10,7 +10,7 @@ A deposit moves cash from the box to a bank through both, in one transaction.
 """
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
@@ -32,6 +32,7 @@ from apps.treasury.models import (
     RATE_PLACES,
     BankAccount,
     BankFee,
+    BankReconciliation,
     CashCount,
     CashSession,
     Currency,
@@ -569,8 +570,9 @@ def _signed() -> Case:
 
 
 def bank_accounts_for(user: User) -> models.QuerySet[BankAccount]:
-    """Every bank account with `balance`, the sum of its rows in the ledger, and `available`,
-    the sum of those dated today or before: what may leave it today.
+    """Every bank account with `balance`, the sum of its rows in the ledger, `available`,
+    the sum of those dated today or before: what may leave it today, and
+    `reconciled_through`, the last day matched with the bank's statement.
 
     Read by whoever has a part in the cash box, since a clerk picks the account
     a transfer came into.
@@ -579,6 +581,11 @@ def bank_accounts_for(user: User) -> models.QuerySet[BankAccount]:
     money = DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
     today = timezone.localdate()
     return BankAccount.objects.select_related("opened_by", "currency").annotate(
+        reconciled_through=models.Subquery(
+            BankReconciliation.objects.filter(bank_account_id=models.OuterRef("pk"))
+            .order_by("-statement_date")
+            .values("statement_date")[:1]
+        ),
         balance=Coalesce(Sum(_signed(), output_field=money), Value(ZERO), output_field=money),
         available=Coalesce(
             Sum(
@@ -822,9 +829,23 @@ class NewDeposit:
 def transfers_for(user: User) -> models.QuerySet[Transfer]:
     """Transfers between the college's accounts, latest first, for whoever may read the cash box."""
     policy.require_treasury(user)
-    return Transfer.objects.select_related(
-        "session", "from_account", "to_account", "rate", "created_by"
-    ).prefetch_related("fees__bank_account")
+    return _with_reconciled(
+        Transfer.objects.select_related(
+            "session", "from_account", "to_account", "rate", "created_by"
+        ).prefetch_related("fees__bank_account")
+    )
+
+
+def _with_reconciled(transfers: models.QuerySet[Transfer]) -> models.QuerySet[Transfer]:
+    """Mark each transfer whose receiving account is reconciled through the day it entered."""
+    return transfers.annotate(
+        reconciled=models.Exists(
+            BankReconciliation.objects.filter(
+                bank_account_id=models.OuterRef("to_account_id"),
+                statement_date__gte=models.OuterRef("bank_date"),
+            )
+        )
+    )
 
 
 def _checked_deposit(new: NewDeposit, today: date) -> NewDeposit:
@@ -1282,7 +1303,9 @@ class Statement:
 
 
 def _transfers_described(account: BankAccount, ids: list[int]) -> dict[int, Described]:
-    found = Transfer.objects.select_related("from_account", "to_account").filter(pk__in=ids)
+    found = _with_reconciled(
+        Transfer.objects.select_related("from_account", "to_account").filter(pk__in=ids)
+    )
     described = {}
     for transfer in found:
         sent = transfer.from_account_id == account.pk
@@ -1381,3 +1404,138 @@ def bank_statement(
         total_out=total_out,
         lines=lines,
     )
+
+
+# Reconciling an account with the bank's own statement.
+
+RECONCILE = "treasury.bank.reconcile"
+
+
+@dataclass(frozen=True)
+class NewReconciliation:
+    """What the finance manager reads off the bank's statement for an account."""
+
+    bank_account_id: int
+    statement_date: date
+    bank_balance: Decimal
+    reference: str
+    explanation: str = ""
+
+
+def reconciliations_for(user: User, account_id: int) -> models.QuerySet[BankReconciliation]:
+    """An account's reconciliations, the latest day first, for whoever may read the cash box."""
+    policy.require_treasury(user)
+    return BankReconciliation.objects.select_related("bank_account", "created_by").filter(
+        bank_account_id=account_id
+    )
+
+
+def _checked_reconciliation(new: NewReconciliation) -> NewReconciliation:
+    checked = replace(
+        new, reference=" ".join(new.reference.split()), explanation=new.explanation.strip()
+    )
+    balance = checked.bank_balance
+    if balance < 0 or balance != balance.quantize(_CENT):
+        raise InvalidInput(
+            "BANK_BALANCE_INVALID",
+            "رصيد البنك مبلغ لا يقل عن صفر وبخانتين عشريتين على الأكثر.",
+        )
+    if not checked.reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب رقم كشف البنك أو تاريخه.")
+    return checked
+
+
+@transaction.atomic
+def reconcile(*, actor: User, new: NewReconciliation, attempt_key: str) -> BankReconciliation:
+    """Write what the bank's statement shows for an account at the end of a past day.
+
+    The ledger's balance up to that day is taken beside it, and a difference
+    must be explained. The day must be before today, so nothing more is written
+    on it, and after the account's last reconciled day.
+    """
+    policy.require_role(actor, Role.FINANCE_MANAGER)
+    checked = _checked_reconciliation(new)
+    attempt = attempts.claim(
+        actor=actor,
+        command=RECONCILE,
+        key=attempt_key,
+        payload={
+            "bank_account_id": checked.bank_account_id,
+            "statement_date": checked.statement_date.isoformat(),
+            "bank_balance": str(checked.bank_balance.quantize(_CENT)),
+            "reference": checked.reference,
+        },
+    )
+    if attempt.replayed:
+        found: BankReconciliation = attempt.result()
+        return found
+
+    account = BankAccount.objects.select_for_update().filter(pk=checked.bank_account_id).first()
+    if account is None:
+        raise InvalidInput(
+            "BANK_ACCOUNT_UNKNOWN",
+            "الحساب البنكي غير موجود.",
+            bank_account_id=checked.bank_account_id,
+        )
+    today = timezone.localdate()
+    if not account.opening_date <= checked.statement_date < today:
+        raise InvalidInput(
+            "STATEMENT_DATE_INVALID",
+            f"يوم الكشف من تاريخ الرصيد الافتتاحي {account.opening_date.isoformat()} "
+            "إلى أمس: ما يُكتب اليوم لم يكتمل في كشف البنك بعد.",
+            earliest=account.opening_date.isoformat(),
+            latest=(today - timedelta(days=1)).isoformat(),
+        )
+    latest = (
+        BankReconciliation.objects.filter(bank_account=account)
+        .order_by("-statement_date")
+        .values_list("statement_date", flat=True)
+        .first()
+    )
+    if latest is not None and checked.statement_date <= latest:
+        raise InvalidState(
+            "RECONCILED_ALREADY",
+            f"الحساب {account.label} مطابق حتى {latest.isoformat()}. طابقه بكشف يوم بعده.",
+            reconciled_through=latest.isoformat(),
+        )
+    ledger = bank_balance(account, on=checked.statement_date)
+    difference = checked.bank_balance - ledger
+    if difference and not checked.explanation:
+        raise InvalidInput(
+            "EXPLANATION_REQUIRED",
+            f"رصيد البنك يختلف عن رصيد حركات النظام بـ{difference} {account.currency_id}. "
+            "اكتب سبب الفرق، مثل رواتب صُرفت خارج النظام.",
+            ledger_balance=str(ledger),
+            difference=str(difference),
+        )
+    reconciliation = BankReconciliation.objects.create(
+        bank_account=account,
+        statement_date=checked.statement_date,
+        bank_balance=checked.bank_balance,
+        ledger_balance=ledger,
+        difference=difference,
+        reference=checked.reference,
+        explanation=checked.explanation if difference else "",
+        created_by=actor,
+    )
+    record(
+        actor=actor,
+        action=RECONCILE,
+        summary=(
+            f"طابق {account.label} بكشف {checked.reference} في {checked.statement_date}: "
+            f"البنك {checked.bank_balance} والنظام {ledger} {account.currency_id}"
+        ),
+        target=reconciliation,
+        data={
+            "bank_account_id": account.pk,
+            "statement_date": checked.statement_date.isoformat(),
+            "bank_balance": str(checked.bank_balance),
+            "ledger_balance": str(ledger),
+            "difference": str(difference),
+            "currency": account.currency_id,
+            "reference": checked.reference,
+            "explanation": reconciliation.explanation,
+        },
+    )
+    attempt.complete(reconciliation)
+    return reconciliation

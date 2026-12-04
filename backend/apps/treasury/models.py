@@ -463,8 +463,20 @@ class Transfer(models.Model):
 
     @property
     def pending_reconciliation(self) -> bool:
-        """The bank enters it on another day than it left, so the two are matched later."""
-        return self.bank_date != self.business_date
+        """The bank enters it on another day than it left, so the two are matched later:
+        until the receiving account is reconciled through the day it entered.
+
+        A reading that lists transfers annotates `reconciled`, so this asks the
+        database only for a transfer read on its own.
+        """
+        if self.bank_date == self.business_date:
+            return False
+        reconciled = getattr(self, "reconciled", None)
+        if reconciled is None:
+            reconciled = BankReconciliation.objects.filter(
+                bank_account_id=self.to_account_id, statement_date__gte=self.bank_date
+            ).exists()
+        return not reconciled
 
     @property
     def received(self) -> Decimal:
@@ -513,3 +525,76 @@ class BankFee(models.Model):
 
     def __str__(self) -> str:
         return f"عمولة {self.amount} {self.currency_id} · {self.transfer_id}"
+
+
+class BankReconciliation(models.Model):
+    """The balance the bank's own statement shows for an account at the end of a day,
+    beside what the ledger says it held then.
+
+    The finance manager writes it from the bank's statement; the ledger's balance
+    and the difference are taken when it is written, and a difference is
+    explained, since salaries paid outside the system leave the bank lower. A day
+    once reconciled is closed: no row of the account is dated on or before it.
+    Never changed or removed.
+    """
+
+    bank_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب البنكي",
+        on_delete=models.PROTECT,
+        related_name="reconciliations",
+    )
+    statement_date = models.DateField("يوم الكشف", help_text="آخر يوم في كشف البنك.")
+    bank_balance = models.DecimalField(
+        "رصيد البنك",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        help_text="كما في كشف البنك في آخر ذلك اليوم.",
+    )
+    ledger_balance = models.DecimalField(
+        "رصيد حركات النظام",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        help_text="حركات الحساب في الدفتر حتى ذلك اليوم.",
+    )
+    difference = models.DecimalField(
+        "الفرق",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        help_text="رصيد البنك ناقص رصيد حركات النظام.",
+    )
+    reference = models.CharField("مرجع الكشف", max_length=60, help_text="رقم كشف البنك أو تاريخه.")
+    explanation = models.TextField("تفسير الفرق", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّلها", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "مطابقة حساب بنكي"
+        verbose_name_plural = "مطابقات الحسابات البنكية"
+        ordering: ClassVar = ["-statement_date", "-id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["bank_account", "statement_date"],
+                name="treasury_reconciliation_once_a_day",
+            ),
+            models.CheckConstraint(
+                condition=Q(bank_balance__gte=0),
+                name="treasury_reconciliation_balance_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(difference=F("bank_balance") - F("ledger_balance")),
+                name="treasury_reconciliation_difference_adds_up",
+            ),
+            models.CheckConstraint(
+                condition=~Q(reference=""), name="treasury_reconciliation_names_its_statement"
+            ),
+            models.CheckConstraint(
+                condition=Q(difference=0) | ~Q(explanation=""),
+                name="treasury_reconciliation_difference_explained",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"مطابقة {self.bank_account} · {self.statement_date}"

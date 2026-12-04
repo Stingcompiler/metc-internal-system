@@ -1226,6 +1226,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/banks/{id}/reconciliations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description An account's reconciliations with the bank's statement, latest first; and a new one. */
+        get: operations["bank_reconciliations_list"];
+        put?: never;
+        /** @description An account's reconciliations with the bank's statement, latest first; and a new one. */
+        post: operations["bank_reconciliations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/banks/{id}/statement/": {
         parameters: {
             query?: never;
@@ -1619,6 +1637,11 @@ export interface components {
              * @description ما يتاح للتحويل منه اليوم: حركاته حتى اليوم، بلا ما يقيده البنك بعده.
              */
             readonly available: string;
+            /**
+             * Format: date
+             * @description آخر يوم طوبق فيه الحساب بكشف البنك.
+             */
+            readonly reconciled_through: string | null;
             /**
              * تاريخ الرصيد الافتتاحي
              * Format: date
@@ -2742,6 +2765,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Receipt"][];
         };
+        PaginatedReconciliationList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Reconciliation"][];
+        };
         PaginatedStaffAccountList: {
             /** @example 123 */
             count: number;
@@ -3094,6 +3132,57 @@ export interface components {
              * @description ما يساويه الجزء بعملة الإيصال بذلك السعر.
              */
             readonly equivalent: string | null;
+        };
+        Reconcile: {
+            /**
+             * Format: date
+             * @description آخر يوم في كشف البنك، قبل اليوم.
+             */
+            statement_date: string;
+            /**
+             * Format: decimal
+             * @description رصيد الحساب في كشف البنك في آخر ذلك اليوم.
+             */
+            bank_balance: string;
+            /** @description رقم كشف البنك أو تاريخه. */
+            reference: string;
+            /** @description واجب إذا اختلف رصيد البنك عن رصيد النظام. */
+            explanation?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا تُسجَّل المطابقة مرتين. */
+            attempt_key: string;
+        };
+        Reconciliation: {
+            readonly id: number;
+            readonly bank_account_id: number;
+            /**
+             * يوم الكشف
+             * Format: date
+             * @description آخر يوم في كشف البنك.
+             */
+            readonly statement_date: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly bank_balance: string;
+            /** Format: decimal */
+            readonly ledger_balance: string;
+            /**
+             * Format: decimal
+             * @description رصيد البنك ناقص رصيد حركات النظام.
+             */
+            readonly difference: string;
+            /**
+             * مرجع الكشف
+             * @description رقم كشف البنك أو تاريخه.
+             */
+            readonly reference: string;
+            /** تفسير الفرق */
+            readonly explanation: string;
+            readonly created_by: string;
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            readonly created_at: string;
         };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
@@ -8177,6 +8266,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankAccount"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bank_reconciliations_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReconciliationList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bank_reconciliations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reconcile"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reconciliation"];
                 };
             };
             400: {

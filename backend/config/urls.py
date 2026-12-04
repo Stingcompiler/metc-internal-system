@@ -113,6 +113,11 @@ api_v1 = [
         treasury_api.BankStatementView.as_view(),
         name="bank-statement",
     ),
+    path(
+        "treasury/banks/<int:pk>/reconciliations/",
+        treasury_api.ReconciliationListCreateView.as_view(),
+        name="bank-reconciliations",
+    ),
     path("treasury/deposits/", treasury_api.DepositView.as_view(), name="deposits"),
     path("treasury/transfers/", treasury_api.TransferListView.as_view(), name="treasury-transfers"),
     path(

@@ -26,6 +26,7 @@ from apps.treasury.models import (
     RATE_PLACES,
     BankAccount,
     BankFee,
+    BankReconciliation,
     CashSession,
     Currency,
     ExchangeRate,
@@ -367,6 +368,9 @@ class BankAccountSerializer(serializers.ModelSerializer[BankAccount]):
         read_only=True,
         help_text="ما يتاح للتحويل منه اليوم: حركاته حتى اليوم، بلا ما يقيده البنك بعده.",
     )
+    reconciled_through = serializers.DateField(
+        read_only=True, allow_null=True, help_text="آخر يوم طوبق فيه الحساب بكشف البنك."
+    )
     opened_by = serializers.CharField(source="opened_by.full_name", read_only=True)
 
     class Meta:
@@ -380,6 +384,7 @@ class BankAccountSerializer(serializers.ModelSerializer[BankAccount]):
             "is_active",
             "balance",
             "available",
+            "reconciled_through",
             "opening_date",
             "opening_reference",
             "opened_by",
@@ -501,6 +506,80 @@ class BankStatementView(APIView):
         if statement is None:
             raise Http404
         return Response(BankStatementSerializer(statement).data)
+
+
+class ReconciliationSerializer(serializers.ModelSerializer[BankReconciliation]):
+    bank_account_id = serializers.IntegerField(read_only=True)
+    currency = serializers.CharField(source="bank_account.currency_id", read_only=True)
+    bank_balance = MoneyField(read_only=True)
+    ledger_balance = MoneyField(read_only=True)
+    difference = MoneyField(read_only=True, help_text="رصيد البنك ناقص رصيد حركات النظام.")
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = BankReconciliation
+        fields = (
+            "id",
+            "bank_account_id",
+            "statement_date",
+            "currency",
+            "bank_balance",
+            "ledger_balance",
+            "difference",
+            "reference",
+            "explanation",
+            "created_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class ReconcileSerializer(serializers.Serializer[Any]):
+    statement_date = serializers.DateField(help_text="آخر يوم في كشف البنك، قبل اليوم.")
+    bank_balance = MoneyField(help_text="رصيد الحساب في كشف البنك في آخر ذلك اليوم.")
+    reference = serializers.CharField(max_length=60, help_text="رقم كشف البنك أو تاريخه.")
+    explanation = serializers.CharField(
+        required=False, allow_blank=True, help_text="واجب إذا اختلف رصيد البنك عن رصيد النظام."
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا تُسجَّل المطابقة مرتين.",
+    )
+
+
+class ReconciliationListCreateView(generics.ListAPIView[BankReconciliation]):
+    """An account's reconciliations with the bank's statement, latest first; and a new one."""
+
+    serializer_class = ReconciliationSerializer
+
+    def get_queryset(self) -> QuerySet[BankReconciliation]:
+        return services.reconciliations_for(current_user(self.request), self.kwargs["pk"])
+
+    @extend_schema(
+        operation_id="bank_reconciliations_list",
+        responses={200: ReconciliationSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="bank_reconciliations_create",
+        request=ReconcileSerializer,
+        responses={201: ReconciliationSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ReconcileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        key = data.pop("attempt_key")
+        actor = current_user(request)
+        reconciliation = services.reconcile(
+            actor=actor,
+            new=services.NewReconciliation(bank_account_id=pk, **data),
+            attempt_key=key,
+        )
+        shown = services.reconciliations_for(actor, pk).get(pk=reconciliation.pk)
+        return Response(ReconciliationSerializer(shown).data, status=status.HTTP_201_CREATED)
 
 
 # Moving money between the college's own accounts.

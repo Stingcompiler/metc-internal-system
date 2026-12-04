@@ -472,6 +472,20 @@ class World:
         )
         return account
 
+    def older_account(self) -> BankAccount:
+        """An account opened a month ago with nothing in it, to reconcile a past day of."""
+        account, _ = BankAccount.objects.get_or_create(
+            bank_name="بنك النيل",
+            account_no="0011009988",
+            defaults={
+                "account_name": "حساب قديم",
+                "currency_id": "SDG",
+                "opening_date": timezone.localdate() - timedelta(days=30),
+                "opened_by": self.preparer,
+            },
+        )
+        return account
+
     def cash_in_box(self) -> CashSession:
         """Today's session with pounds in the box to deposit."""
         session = self.session()
@@ -1022,6 +1036,19 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("bank-statement", "GET"): lambda w, a, c, _: c.get(
         _url("bank-statement", pk=w.deposit().to_account_id)
+    ),
+    ("bank-reconciliations", "GET"): lambda w, a, c, _: c.get(
+        _url("bank-reconciliations", pk=w.older_account().pk)
+    ),
+    ("bank-reconciliations", "POST"): lambda w, a, c, _: c.post(
+        _url("bank-reconciliations", pk=w.older_account().pk),
+        {
+            "statement_date": (timezone.localdate() - timedelta(days=1)).isoformat(),
+            "bank_balance": "0.00",
+            "reference": "كشف للاختبار",
+            "attempt_key": "matrix-reconcile-key-0001",
+        },
+        format="json",
     ),
     ("treasury-transfers", "GET"): lambda w, a, c, _: c.get(_url("treasury-transfers")),
     ("treasury-transfers", "POST"): lambda w, a, c, _: c.post(
