@@ -183,15 +183,58 @@ class CertificateRegistrationSerializer(serializers.ModelSerializer[TermRegistra
         read_only_fields = fields
 
 
+class RequestFeeSerializer(serializers.Serializer[Any]):
+    """The certificate's fee as raised, and the latest permit issued for it."""
+
+    total = MoneyField(allow_null=True, help_text="فارغ لمن لا يطّلع على المبالغ.")
+    paid = MoneyField(allow_null=True)
+    currency = serializers.CharField(allow_null=True)
+    term = serializers.CharField(help_text="الفصل الذي رُفع عليه الرسم.")
+    permit_id = serializers.IntegerField(allow_null=True)
+    permit_number = serializers.IntegerField(
+        allow_null=True, help_text="فارغ إن سُدِّد من الرصيد بلا إذن."
+    )
+    permit_status = serializers.CharField(allow_null=True)
+    permit_status_label = serializers.CharField(allow_null=True)
+
+
 class CertificateRequestDetailSerializer(CertificateRequestSerializer):
     transitions = CertificateTransitionSerializer(many=True, read_only=True)
     registrations = serializers.SerializerMethodField(
         help_text="فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها."
     )
+    fee = serializers.SerializerMethodField(help_text="رسم الشهادة بعد إصدار إذنه. فارغ قبله.")
 
     class Meta(CertificateRequestSerializer.Meta):
-        fields = (*CertificateRequestSerializer.Meta.fields, "transitions", "registrations")
+        fields = (
+            *CertificateRequestSerializer.Meta.fields,
+            "transitions",
+            "registrations",
+            "fee",
+        )
         read_only_fields = fields
+
+    @extend_schema_field(RequestFeeSerializer(allow_null=True))
+    def get_fee(self, request: CertificateRequest) -> dict[str, Any] | None:
+        charge = request.fee_charge
+        if charge is None:
+            return None
+        permit = services.fee_permit(request)
+        money = self.context.get("money", False)
+        return dict(
+            RequestFeeSerializer(
+                {
+                    "total": charge.net if money else None,
+                    "paid": charge.paid if money else None,
+                    "currency": charge.currency_id if money else None,
+                    "term": str(charge.term),
+                    "permit_id": None if permit is None else permit.pk,
+                    "permit_number": None if permit is None else permit.number,
+                    "permit_status": None if permit is None else permit.status,
+                    "permit_status_label": None if permit is None else permit.get_status_display(),
+                }
+            ).data
+        )
 
     @extend_schema_field(CertificateRegistrationSerializer(many=True))
     def get_registrations(self, request: CertificateRequest) -> list[dict[str, Any]]:
@@ -252,6 +295,17 @@ class CertificateDecideSerializer(serializers.Serializer[Any]):
         trim_whitespace=False,
         help_text="المطلوب استكماله، أو سبب عدم الأهلية. اختياري للمؤهل.",
     )
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class CertificateFeePermitSerializer(serializers.Serializer[Any]):
+    term_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="الفصل الذي يُرفع عليه الرسم، في عام مفتوح. لا يُطلب عند إعادة إصدار إذن أُلغي.",
+    )
+    expires_on = serializers.DateField(help_text="آخر يوم للتحصيل.")
     attempt_key = serializers.CharField(max_length=80)
 
 
@@ -435,6 +489,38 @@ class CertificateRequestDecideView(APIView):
         written = services.decide_eligibility(
             actor=actor, request_id=pk, **serializer.validated_data
         )
+        return _shown(actor, written)
+
+
+class CertificateRequestFeePermitView(APIView):
+    """The registrar asks for the fee of an eligible request: a permit, or credit that covers it."""
+
+    @extend_schema(
+        operation_id="certificate_requests_issue_fee_permit",
+        request=CertificateFeePermitSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, _registry)
+        serializer = CertificateFeePermitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.issue_fee_permit(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestConfirmFeeView(APIView):
+    """Finance confirms the fee was paid in full, and the certificate is ready to print."""
+
+    @extend_schema(
+        operation_id="certificate_requests_confirm_fee",
+        request=CertificateReviewSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, policy.collection_scope)
+        serializer = CertificateReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.confirm_fee(actor=actor, request_id=pk, **serializer.validated_data)
         return _shown(actor, written)
 
 

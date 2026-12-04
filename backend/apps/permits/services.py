@@ -31,7 +31,7 @@ from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
 from apps.college import services as college
-from apps.college.models import AcademicYear, FeeType, Term
+from apps.college.models import AcademicYear, CertificateKind, FeeType, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, ChargeRelief, CreditEntry
 from apps.identity.models import User
@@ -43,6 +43,7 @@ from apps.students.models import Enrollment, StatusDecision, Student, TermRegist
 ISSUE = "permits.issue"
 ISSUE_EXAM = "permits.issue_exam"
 ISSUE_SETTLEMENT = "permits.issue_settlement"
+ISSUE_CERTIFICATE = "permits.issue_certificate"
 SPEND_CREDIT = "permits.credit"
 REPLACE = "permits.replace"
 DOCUMENT = "permit"
@@ -617,6 +618,113 @@ def issue_settlement_permit(
     return permit
 
 
+@dataclass(frozen=True)
+class CertificateFee:
+    """What a certificate's fee came to: its charge, and the permit for it or the credit paid."""
+
+    charge: Charge
+    permit: Permit | None
+    credit: list[CreditEntry]
+
+
+def issue_certificate_permit(
+    *,
+    actor: User,
+    enrollment_id: int,
+    kind: CertificateKind,
+    expires_on: date,
+    request_number: int,
+    term_id: int | None = None,
+    charge_id: int | None = None,
+) -> CertificateFee:
+    """The permit for a certificate's fee, for a request the certificates module holds.
+
+    The first time, the fee is raised on the term the registrar names, in an open
+    year; after a permit for it was cancelled, the same charge is asked for again.
+    The student's state does not matter: a graduate or one who left asks for a
+    certificate too. The fee is asked for in full: credit pays it only when it
+    covers all of it, and then no permit is written (system design §15, as for
+    the withdrawal fee). Called by the request's command inside its transaction,
+    with the request locked and the actor's departments checked.
+    """
+    if charge_id is None:
+        found = Term.objects.select_related("year").filter(pk=term_id) if term_id else None
+        term = None if found is None else found.first()
+        if term is None:
+            raise InvalidState("TERM_NOT_FOUND", "الفصل غير موجود.")
+    else:
+        term = Charge.objects.select_related("term__year").get(pk=charge_id).term
+    year = _open_year(term.year_id)
+    enrollment = (
+        Enrollment.objects.select_for_update(of=("self",))
+        .select_related("student")
+        .get(pk=enrollment_id)
+    )
+    _check_expiry(expires_on)
+    today = timezone.localdate()
+    _refuse_open_permit(enrollment, today)
+    if charge_id is None:
+        charge = fees.raise_certificate_charge(
+            actor=actor, enrollment=enrollment, term=term, kind=kind
+        )
+    else:
+        charge = Charge.objects.select_for_update(of=("self",)).get(pk=charge_id)
+    due = charge.remaining
+    if due <= 0:
+        raise InvalidState("NOTHING_DUE", "رسم الشهادة مسدَّد، ولا يصدر له إذن.")
+    student = enrollment.student
+    about = (
+        f"للطالب {student.name_ar} ({student.system_no}) عن «{kind.name}» "
+        f"بطلب الشهادة {request_number}"
+    )
+    if fees.credit_balance(enrollment) >= due:
+        spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=[charge])
+        record(
+            actor=actor,
+            action=ISSUE_CERTIFICATE,
+            summary=f"سدّد رسم الشهادة {due} {charge.currency_id} من الرصيد {about}، بلا إذن",
+            target=enrollment,
+            data={
+                "enrollment_id": enrollment.pk,
+                "request_number": request_number,
+                "currency": charge.currency_id,
+                "total": str(due),
+                "credit": _credit_data(spent),
+            },
+        )
+        return CertificateFee(charge=charge, permit=None, credit=spent)
+    permit, lines = _write(
+        actor=actor,
+        enrollment=enrollment,
+        year=year,
+        terms=[term],
+        amount=None,
+        expires_on=expires_on,
+        kind=Permit.Kind.CERTIFICATE,
+        charge_ids=[charge.pk],
+    )
+    record(
+        actor=actor,
+        action=ISSUE_CERTIFICATE,
+        summary=(
+            f"أصدر إذن رسم الشهادة {permit.number} {about} بمبلغ {permit.total} "
+            f"{permit.currency_id}"
+        ),
+        target=permit,
+        data={
+            "number": permit.number,
+            "enrollment_id": enrollment.pk,
+            "request_number": request_number,
+            "term_id": term.pk,
+            "currency": permit.currency_id,
+            "total": str(permit.total),
+            "expires_on": expires_on.isoformat(),
+            "lines": _lines_data(lines),
+        },
+    )
+    return CertificateFee(charge=charge, permit=permit, credit=[])
+
+
 @transaction.atomic
 def spend_credit(*, actor: User, enrollment_id: int, term_id: int, attempt_key: str) -> Enrollment:
     """Pay what a term owes from the student's credit, with no permit, when the credit covers it.
@@ -763,8 +871,13 @@ def replace_permit(
         raise InvalidInput(
             "SETTLEMENT_IN_FULL", "إذن التسوية بكامل ما على الطالب، ولا يُستبدل بمبلغ أقل."
         )
+    certificate = original.kind == Permit.Kind.CERTIFICATE
+    if certificate and amount is not None:
+        raise InvalidInput(
+            "CERTIFICATE_FEE_IN_FULL", "إذن رسم الشهادة بكامل الرسم، ولا يُستبدل بمبلغ أقل."
+        )
     of_request = original.decision_id is not None
-    if not settlement:
+    if not (settlement or certificate):
         _check_enrollment(enrollment, docs=not of_request, graduate=not of_request)
     _check_expiry(expires_on)
 
@@ -776,6 +889,7 @@ def replace_permit(
     own_charges = original.decision_id is not None or original.kind in (
         Permit.Kind.EXAM,
         Permit.Kind.SETTLEMENT,
+        Permit.Kind.CERTIFICATE,
     )
     charge_ids = list(original.lines.values_list("charge_id", flat=True)) if own_charges else None
     original.status = Permit.Status.REPLACED
@@ -785,9 +899,10 @@ def replace_permit(
     original.save(update_fields=["status", "cancel_reason", "cancelled_by", "cancelled_at"])
     # Replaced for what remains after the student's credit. A withdrawal's fee is
     # left as it was: credit spent on it is not given back if the request is cancelled.
+    # A certificate's fee is asked for in full: credit pays it only when it covers it all.
     if charge_ids is None:
         spent = _spend_credit(actor, enrollment, terms)
-    elif original.kind == Permit.Kind.WITHDRAWAL:
+    elif original.kind in (Permit.Kind.WITHDRAWAL, Permit.Kind.CERTIFICATE):
         spent = []
     else:
         spent = _spend_on(

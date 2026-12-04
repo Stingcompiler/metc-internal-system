@@ -347,6 +347,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates/requests/{id}/confirm-fee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Finance confirms the fee was paid in full, and the certificate is ready to print. */
+        post: operations["certificate_requests_confirm_fee"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/certificates/requests/{id}/decide/": {
         parameters: {
             query?: never;
@@ -358,6 +375,23 @@ export interface paths {
         put?: never;
         /** @description Academic affairs decides whether the student is eligible for this certificate. */
         post: operations["certificate_requests_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/fee-permit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The registrar asks for the fee of an eligible request: a permit, or credit that covers it. */
+        post: operations["certificate_requests_issue_fee_permit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2464,6 +2498,16 @@ export interface components {
             readonly name: string;
             readonly amounts: components["schemas"]["Amount"][];
         };
+        CertificateFeePermit: {
+            /** @description الفصل الذي يُرفع عليه الرسم، في عام مفتوح. لا يُطلب عند إعادة إصدار إذن أُلغي. */
+            term_id?: number | null;
+            /**
+             * Format: date
+             * @description آخر يوم للتحصيل.
+             */
+            expires_on: string;
+            attempt_key: string;
+        };
         CertificateFeeSet: {
             certificate_kind: number;
             /** @description قيمة بالجنيه وقيمة بالدولار. */
@@ -2603,6 +2647,8 @@ export interface components {
             readonly transitions: components["schemas"]["CertificateTransition"][];
             /** @description فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها. */
             readonly registrations: components["schemas"]["CertificateRegistration"][];
+            /** @description رسم الشهادة بعد إصدار إذنه. فارغ قبله. */
+            readonly fee: components["schemas"]["RequestFee"] | null;
         };
         /**
          * @description * `submitted` - قيد إعداد المسجل
@@ -3975,9 +4021,10 @@ export interface components {
          *     * `freeze` - تجميد
          *     * `exam` - امتحانات
          *     * `settlement` - تسوية
+         *     * `certificate` - رسم شهادة
          * @enum {string}
          */
-        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze" | "exam" | "settlement";
+        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze" | "exam" | "settlement" | "certificate";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -4338,6 +4385,24 @@ export interface components {
              */
             amount?: string | null;
             attempt_key: string;
+        };
+        /** @description The certificate's fee as raised, and the latest permit issued for it. */
+        RequestFee: {
+            /**
+             * Format: decimal
+             * @description فارغ لمن لا يطّلع على المبالغ.
+             */
+            total: string | null;
+            /** Format: decimal */
+            paid: string | null;
+            currency: string | null;
+            /** @description الفصل الذي رُفع عليه الرسم. */
+            term: string;
+            permit_id: number | null;
+            /** @description فارغ إن سُدِّد من الرصيد بلا إذن. */
+            permit_number: number | null;
+            permit_status: string | null;
+            permit_status_label: string | null;
         };
         ResetSecondFactor: {
             reason: string;
@@ -6032,6 +6097,71 @@ export interface operations {
             };
         };
     };
+    certificate_requests_confirm_fee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateReview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     certificate_requests_decide: {
         parameters: {
             query?: never;
@@ -6044,6 +6174,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CertificateDecide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_issue_fee_permit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateFeePermit"];
             };
         };
         responses: {

@@ -761,6 +761,20 @@ RULES: tuple[Rule, ...] = (
         reach="ما أُحيل إليها من كل الأقسام",
     ),
     Rule(
+        "certificate-request-fee-permit",
+        "POST",
+        "إذن رسم الشهادة للطلب المؤهل، أو سداده من رصيد يغطيه كله، أو إعادة إصدار إذن أُلغي",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود؛ الفصل في عام مفتوح",
+    ),
+    Rule(
+        "certificate-request-confirm-fee",
+        "POST",
+        "تأكيد سداد رسم الشهادة كاملاً، فيصير الطلب جاهزاً للطباعة",
+        COLLECTS,
+        reach="طلبات طلاب أقسامه التي تنتظر سداد رسمها",
+    ),
+    Rule(
         "certificate-request-cancel",
         "POST",
         "إلغاء طلب شهادة بسبب، قبل صدور إذن رسمها",

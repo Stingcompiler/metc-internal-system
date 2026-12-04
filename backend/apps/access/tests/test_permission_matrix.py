@@ -723,6 +723,49 @@ class World:
             self._step(request, "returned_to_registrar", "academic")
         return request
 
+    def eligible_request(self) -> CertificateRequest:
+        """A request academic affairs found eligible, its fee set for the year."""
+        request = self.academic_request()
+        if request.status == "academic_review":
+            self._step(request, "eligible", "academic")
+        for currency in ("SDG", "USD"):
+            FeeRate.objects.get_or_create(
+                fee_type=FeeType.CERTIFICATE,
+                certificate_kind=request.kind,
+                year=self.year(),
+                currency_id=currency,
+                effective_from="2026-01-01",
+                defaults={"amount": "40.00", "set_by": self.preparer},
+            )
+        return request
+
+    def paid_fee_request(self) -> CertificateRequest:
+        """A request whose fee was asked for and paid, waiting on finance to confirm it."""
+        request = self.eligible_request()
+        if request.status == "eligible":
+            enrollment = request.enrollment
+            charge = Charge.objects.create(
+                enrollment=enrollment,
+                term=self.first_term(),
+                fee_type=FeeType.CERTIFICATE,
+                currency_id=enrollment.currency_id,
+                original="40.00",
+                net="40.00",
+                paid="40.00",
+                created_by=self.preparer,
+            )
+            CertificateTransition.objects.create(
+                request=request,
+                from_status="eligible",
+                to_status="fee_due",
+                office="registry",
+                actor=self.preparer,
+            )
+            request.status = "fee_due"
+            request.fee_charge = charge
+            request.save(update_fields=["status", "fee_charge"])
+        return request
+
     def certificate_kind(self) -> CertificateKind:
         kind = CertificateKind.objects.first()
         if kind is not None:
@@ -1303,6 +1346,20 @@ CALLS: dict[tuple[str, str], Call] = {
     ("certificate-request-decide", "POST"): lambda w, a, c, _: c.post(
         _url("certificate-request-decide", pk=w.academic_request().pk),
         {"outcome": "eligible", "attempt_key": "matrix-certificate-decide-0001"},
+        format="json",
+    ),
+    ("certificate-request-fee-permit", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-fee-permit", pk=w.eligible_request().pk),
+        {
+            "term_id": w.first_term().pk,
+            "expires_on": str(timezone.localdate() + timedelta(days=7)),
+            "attempt_key": "matrix-certificate-fee-0001",
+        },
+        format="json",
+    ),
+    ("certificate-request-confirm-fee", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-confirm-fee", pk=w.paid_fee_request().pk),
+        {"attempt_key": "matrix-certificate-confirm-0001"},
         format="json",
     ),
     ("certificate-request-cancel", "POST"): lambda w, a, c, _: c.post(

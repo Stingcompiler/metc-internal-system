@@ -1034,6 +1034,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/certificates/requests/{id}/confirm-fee/:
+    post:
+      operationId: certificate_requests_confirm_fee
+      description: Finance confirms the fee was paid in full, and the certificate
+        is ready to print.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateReview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/certificates/requests/{id}/decide/:
     post:
       operationId: certificate_requests_decide
@@ -1052,6 +1110,64 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CertificateDecide'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/fee-permit/:
+    post:
+      operationId: certificate_requests_issue_fee_permit
+      description: 'The registrar asks for the fee of an eligible request: a permit,
+        or credit that covers it.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateFeePermit'
         required: true
       security:
       - jwtAuth: []
@@ -7583,6 +7699,24 @@ components:
       - amounts
       - certificate_kind
       - name
+    CertificateFeePermit:
+      type: object
+      properties:
+        term_id:
+          type: integer
+          nullable: true
+          description: الفصل الذي يُرفع عليه الرسم، في عام مفتوح. لا يُطلب عند إعادة
+            إصدار إذن أُلغي.
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم للتحصيل.
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - expires_on
     CertificateFeeSet:
       type: object
       properties:
@@ -7924,6 +8058,12 @@ components:
             $ref: '#/components/schemas/CertificateRegistration'
           readOnly: true
           description: فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها.
+        fee:
+          allOf:
+          - $ref: '#/components/schemas/RequestFee'
+          nullable: true
+          readOnly: true
+          description: رسم الشهادة بعد إصدار إذنه. فارغ قبله.
       required:
       - admin_status
       - admin_status_label
@@ -7933,6 +8073,7 @@ components:
       - department
       - dues
       - enrollment
+      - fee
       - id
       - kind
       - kind_name
@@ -10736,6 +10877,7 @@ components:
       - freeze
       - exam
       - settlement
+      - certificate
       type: string
       description: |-
         * `individual` - فردي
@@ -10745,6 +10887,7 @@ components:
         * `freeze` - تجميد
         * `exam` - امتحانات
         * `settlement` - تسوية
+        * `certificate` - رسم شهادة
     PermitLine:
       type: object
       properties:
@@ -11542,6 +11685,50 @@ components:
       - attempt_key
       - expires_on
       - reason
+    RequestFee:
+      type: object
+      description: The certificate's fee as raised, and the latest permit issued for
+        it.
+      properties:
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: فارغ لمن لا يطّلع على المبالغ.
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        term:
+          type: string
+          description: الفصل الذي رُفع عليه الرسم.
+        permit_id:
+          type: integer
+          nullable: true
+        permit_number:
+          type: integer
+          nullable: true
+          description: فارغ إن سُدِّد من الرصيد بلا إذن.
+        permit_status:
+          type: string
+          nullable: true
+        permit_status_label:
+          type: string
+          nullable: true
+      required:
+      - currency
+      - paid
+      - permit_id
+      - permit_number
+      - permit_status
+      - permit_status_label
+      - term
+      - total
     ResetSecondFactor:
       type: object
       properties:

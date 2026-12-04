@@ -316,6 +316,16 @@ api_v1 = [
         name="certificate-request-decide",
     ),
     path(
+        "certificates/requests/<int:pk>/fee-permit/",
+        certificates_api.CertificateRequestFeePermitView.as_view(),
+        name="certificate-request-fee-permit",
+    ),
+    path(
+        "certificates/requests/<int:pk>/confirm-fee/",
+        certificates_api.CertificateRequestConfirmFeeView.as_view(),
+        name="certificate-request-confirm-fee",
+    ),
+    path(
         "certificates/requests/<int:pk>/cancel/",
         certificates_api.CertificateRequestCancelView.as_view(),
         name="certificate-request-cancel",

@@ -12,6 +12,7 @@ requests of the same departments.
 """
 
 from dataclasses import asdict, dataclass
+from datetime import date
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -29,8 +30,11 @@ from apps.certificates.models import (
 )
 from apps.college.models import CertificateKind
 from apps.fees import services as fees
+from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.permits import services as permits
+from apps.permits.models import Permit
 from apps.students import services as students
 from apps.students.models import Enrollment
 
@@ -42,6 +46,8 @@ REFER_TO_FINANCE = "certificates.request.refer_to_finance"
 REVIEW_DUES = "certificates.request.review_dues"
 REFER_TO_ACADEMIC = "certificates.request.refer_to_academic"
 DECIDE = "certificates.request.decide"
+ISSUE_FEE_PERMIT = "certificates.request.issue_fee_permit"
+CONFIRM_FEE = "certificates.request.confirm_fee"
 CANCEL = "certificates.request.cancel"
 
 NAME_LENGTH = 150
@@ -119,7 +125,11 @@ def requests_for(user: User) -> QuerySet[CertificateRequest]:
     academic = policy.can_review_eligibility(user)
     requests = (
         CertificateRequest.objects.select_related(
-            "kind", "created_by", "enrollment__student", "enrollment__program__department"
+            "kind",
+            "created_by",
+            "enrollment__student",
+            "enrollment__program__department",
+            "fee_charge__term__year",
         )
         .prefetch_related("dues_reviews__reviewed_by")
         .order_by("-number")
@@ -134,6 +144,16 @@ def requests_for(user: User) -> QuerySet[CertificateRequest]:
     if academic:
         within |= Q(_referred_to_academic())
     return requests.filter(within)
+
+
+def fee_permit(request: CertificateRequest) -> Permit | None:
+    """The latest permit issued for a request's fee, in any status.
+
+    None before the fee is asked for, and when credit paid it with no permit.
+    """
+    if request.fee_charge_id is None:
+        return None
+    return Permit.objects.filter(lines__charge_id=request.fee_charge_id).order_by("-id").first()
 
 
 def _requests_to_write(actor: User) -> QuerySet[CertificateRequest]:
@@ -255,7 +275,7 @@ def _move(
         reason=reason,
     )
     request.status = to
-    request.save(update_fields=["status", "cancel_reason"])
+    request.save(update_fields=["status", "cancel_reason", "fee_charge"])
     record(
         actor=actor,
         action=action,
@@ -612,6 +632,110 @@ def review_dues(*, actor: User, request_id: int, attempt_key: str) -> Certificat
             else f"طلب الشهادة {request.number}: على الطالب {owed} {currency}"
         ),
         data={"outcome": outcome, "owed": str(owed), "currency": currency},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def issue_fee_permit(
+    *,
+    actor: User,
+    request_id: int,
+    expires_on: date,
+    attempt_key: str,
+    term_id: int | None = None,
+) -> CertificateRequest:
+    """The registrar asks for the certificate's fee once academic affairs found it eligible.
+
+    The fee is raised on the term the registrar names, in an open year, at that
+    year's fee for the kind, and the request waits on finance to confirm it was
+    paid. Credit that covers the whole fee pays it, with no permit. A permit for
+    it that was cancelled is issued again for the same charge, from the same state.
+    """
+    policy.student_files_scope(actor, write=True)
+    attempt = attempts.claim(
+        actor=actor,
+        command=ISSUE_FEE_PERMIT,
+        key=attempt_key,
+        payload={
+            "request_id": request_id,
+            "term_id": term_id,
+            "expires_on": expires_on.isoformat(),
+        },
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, (Status.ELIGIBLE, Status.FEE_DUE), "يصدر له إذن رسم")
+    first = request.status == Status.ELIGIBLE
+    if first and term_id is None:
+        raise InvalidInput("TERM_REQUIRED", "اختر الفصل الذي يُرفع عليه رسم الشهادة.")
+    fee = permits.issue_certificate_permit(
+        actor=actor,
+        enrollment_id=request.enrollment_id,
+        kind=request.kind,
+        expires_on=expires_on,
+        request_number=request.number,
+        term_id=term_id if first else None,
+        charge_id=None if first else request.fee_charge_id,
+    )
+    if first:
+        # The status and the charge are written together: the database holds them in step.
+        request.fee_charge = fee.charge
+        number = None if fee.permit is None else fee.permit.number
+        _move(
+            request,
+            actor=actor,
+            to=Status.FEE_DUE,
+            office=Office.REGISTRY,
+            action=ISSUE_FEE_PERMIT,
+            summary=(
+                f"سدّد رسم طلب الشهادة {request.number} من رصيد الطالب"
+                if number is None
+                else f"أصدر إذن رسم طلب الشهادة {request.number} برقم {number}"
+            ),
+            data={
+                "charge_id": fee.charge.pk,
+                "permit_number": number,
+                "total": str(fee.charge.net),
+                "currency": fee.charge.currency_id,
+            },
+        )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def confirm_fee(*, actor: User, request_id: int, attempt_key: str) -> CertificateRequest:
+    """Finance confirms the certificate's fee was paid in full, and it is ready to print."""
+    policy.collection_scope(actor)
+    attempt = attempts.claim(
+        actor=actor, command=CONFIRM_FEE, key=attempt_key, payload={"request_id": request_id}
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked_for_finance(actor, request_id)
+    _refuse_state(request, (Status.FEE_DUE,), "يُؤكَّد سداد رسمه")
+    # The database keeps a charge on every request whose fee is due.
+    charge = Charge.objects.select_for_update(of=("self",)).get(certificate_request=request)
+    if charge.remaining > 0:
+        raise InvalidState(
+            "FEE_NOT_PAID",
+            f"بقي من رسم طلب الشهادة {request.number} {charge.remaining} {charge.currency_id}.",
+            remaining=str(charge.remaining),
+            currency=charge.currency_id,
+        )
+    _move(
+        request,
+        actor=actor,
+        to=Status.READY_TO_PRINT,
+        office=Office.FINANCE,
+        action=CONFIRM_FEE,
+        summary=f"أكّد سداد رسم طلب الشهادة {request.number}، فهو جاهز للطباعة",
+        data={"charge_id": charge.pk, "total": str(charge.net), "currency": charge.currency_id},
     )
     attempt.complete(request)
     return request

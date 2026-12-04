@@ -20,7 +20,7 @@ from apps.access.models import DiscountDelegation, Role
 from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
-from apps.college.models import AcademicYear, FeeType, Term
+from apps.college.models import AcademicYear, CertificateKind, FeeType, Term
 from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
@@ -907,6 +907,35 @@ def raise_exam_charge(*, actor: User, enrollment: Enrollment, term: Term) -> Cha
         enrollment=enrollment,
         term=term,
         fee_type=FeeType.EXAM,
+        currency_id=enrollment.currency_id,
+        original=amount,
+        net=amount,
+        created_by=actor,
+    )
+
+
+def raise_certificate_charge(
+    *, actor: User, enrollment: Enrollment, term: Term, kind: CertificateKind
+) -> Charge:
+    """The fee of a kind of certificate, raised on the term the registrar names.
+
+    At the fee of the term's year in force today, in the student's currency, and
+    kept at that amount after. The request it pays for holds the charge, so it
+    is raised once for each request. Called by the certificate's fee permit,
+    inside its transaction, with the enrollment locked.
+    """
+    amount = college.certificate_fee(term.year, kind).get(enrollment.currency_id)
+    if amount is None:
+        raise InvalidState(
+            "CERTIFICATE_FEE_NOT_SET",
+            f"لم يُحدَّد رسم «{kind.name}» للعام {term.year.name} بعملة الطالب "
+            f"({enrollment.currency_id}). يحدده كبير المسجلين أولاً.",
+            currency=enrollment.currency_id,
+        )
+    return Charge.objects.create(
+        enrollment=enrollment,
+        term=term,
+        fee_type=FeeType.CERTIFICATE,
         currency_id=enrollment.currency_id,
         original=amount,
         net=amount,
