@@ -3,7 +3,13 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { usePagedList } from "../api/paging";
 import { SESSION_STATE, useCashSession } from "../api/treasury";
-import type { AccountTransfer, CashFigures, CashFlow, Movement } from "../api/treasury";
+import type {
+  AccountTransfer,
+  BankWithdrawal,
+  CashFigures,
+  CashFlow,
+  Movement,
+} from "../api/treasury";
 import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
@@ -92,6 +98,7 @@ const FLOWS: Partial<Record<string, MessageKey>> = {
   "payments.receipt in": "cash.flowReceipts",
   "payments.receipt out": "cash.flowChange",
   "treasury.transfer out": "cash.flowDeposits",
+  "treasury.bankwithdrawal in": "cash.flowWithdrawals",
   "payments.emergencyreceipt in": "cash.flowPaper",
   "expenses.expensevoucher out": "cash.flowExpenses",
 };
@@ -129,6 +136,7 @@ function Flows({ flows, currency }: { flows: CashFlow[]; currency: string }) {
 const DOCUMENTS: Partial<Record<string, MessageKey>> = {
   "payments.receipt": "ledger.receipt",
   "treasury.transfer": "ledger.transfer",
+  "treasury.bankwithdrawal": "ledger.withdrawal",
   "treasury.bankaccount": "ledger.opening",
   "expenses.expensevoucher": "ledger.expenseVoucher",
 };
@@ -178,6 +186,45 @@ function Deposits({ sessionId }: { sessionId: number }) {
   );
 }
 
+/** Cash drawn from the bank into this session, each with the bank's reference and its approval. */
+function Withdrawals({ sessionId }: { sessionId: number }) {
+  const withdrawals = usePagedList<BankWithdrawal>(
+    ["treasury", "withdrawals"],
+    "/treasury/withdrawals/",
+    { session: String(sessionId) },
+  );
+  if (withdrawals.error) {
+    return <Alert tone="danger">{withdrawals.error.message}</Alert>;
+  }
+  if (!withdrawals.data || withdrawals.data.count === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="cash-withdrawals" className={CARD}>
+      <h2 id="cash-withdrawals" className="m-0 text-lg font-semibold text-heading">
+        {t("cash.withdrawals")}
+      </h2>
+      <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("cash.withdrawals")}>
+        {withdrawals.data.results.map((withdrawal) => (
+          <li
+            key={withdrawal.id}
+            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-2"
+          >
+            <span>
+              {withdrawal.bank_account} · {withdrawal.reference}
+              <span className="block text-sm text-muted">
+                {t("cash.approvedBy")} {withdrawal.approval_reference} · {withdrawal.created_by}
+              </span>
+            </span>
+            <Money amount={withdrawal.amount} currency={withdrawal.currency} />
+          </li>
+        ))}
+      </ul>
+      <Pager page={withdrawals.page} pages={withdrawals.pages} onPage={withdrawals.goTo} />
+    </section>
+  );
+}
+
 /** What moved through the box in this session, the latest first. */
 function Ledger({ sessionId }: { sessionId: number }) {
   const movements = usePagedList<Movement>(["treasury", "movements"], "/treasury/movements/", {
@@ -217,7 +264,9 @@ function Ledger({ sessionId }: { sessionId: number }) {
 
 export function CashSessionPage() {
   const id = Number(useParams().id);
-  const { opened, closed, deposited } = useArrival<"opened" | "closed" | "deposited">();
+  const { opened, closed, deposited, withdrawn } = useArrival<
+    "opened" | "closed" | "deposited" | "withdrawn"
+  >();
   const { can } = usePermissions();
   const session = useCashSession(id);
 
@@ -249,6 +298,7 @@ export function CashSessionPage() {
       {opened && <Alert tone="success">{t("cash.openedDone")}</Alert>}
       {closed && <Alert tone="success">{t("cash.closedDone")}</Alert>}
       {deposited && <Alert tone="success">{t("cash.deposited")}</Alert>}
+      {withdrawn && <Alert tone="success">{t("cash.withdrawn")}</Alert>}
 
       <section aria-labelledby="cash-facts" className={CARD}>
         <h2 id="cash-facts" className="m-0 text-lg font-semibold text-heading">
@@ -277,6 +327,9 @@ export function CashSessionPage() {
           <Link to="/treasury/deposits/new" className={SECONDARY}>
             {t("cash.deposit")}
           </Link>
+          <Link to="/treasury/withdrawals/new" className={SECONDARY}>
+            {t("cash.withdraw")}
+          </Link>
           <Link to={`/treasury/sessions/${found.id}/close`} className={SECONDARY}>
             {t("cash.closeBox")}
           </Link>
@@ -284,6 +337,7 @@ export function CashSessionPage() {
       )}
 
       <Deposits sessionId={found.id} />
+      <Withdrawals sessionId={found.id} />
       <Ledger sessionId={found.id} />
 
       <Link to="/treasury" className="text-base text-link">

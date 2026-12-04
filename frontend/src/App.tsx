@@ -9,6 +9,7 @@ import { CashOpenPage } from "./pages/CashOpenPage";
 import { CashSessionPage } from "./pages/CashSessionPage";
 import { BankStatementPage } from "./pages/BankStatementPage";
 import { BankReconciliationPage } from "./pages/BankReconciliationPage";
+import { BankWithdrawalPage } from "./pages/BankWithdrawalPage";
 import { BankTransferPage } from "./pages/BankTransferPage";
 import { DepositPage } from "./pages/DepositPage";
 import { CollectPage } from "./pages/CollectPage";
@@ -244,6 +245,7 @@ export function App() {
           <Route path="/treasury/open" element={<CashOpenPage />} />
           <Route path="/treasury/sessions/:id/close" element={<CashClosePage />} />
           <Route path="/treasury/deposits/new" element={<DepositPage />} />
+          <Route path="/treasury/withdrawals/new" element={<BankWithdrawalPage />} />
           <Route path="/treasury/transfers/new" element={<BankTransferPage />} />
         </Route>
         <Route

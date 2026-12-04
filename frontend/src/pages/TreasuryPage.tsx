@@ -66,6 +66,14 @@ function Today() {
                 {t("cash.deposit")}
               </Link>
             )}
+            {can("treasury.keep") && (
+              <Link
+                to="/treasury/withdrawals/new"
+                className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
+              >
+                {t("cash.withdraw")}
+              </Link>
+            )}
           </div>
         </>
       ) : (

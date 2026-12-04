@@ -45,6 +45,8 @@ function LineName({ line }: { line: BankStatementLine }) {
       ) : (
         <>{`${t("bankStatement.receivedFrom")} ${line.counterpart}`}</>
       );
+    case "treasury.bankwithdrawal":
+      return <>{t("bankStatement.toBox")}</>;
     case "treasury.bankfee":
       return <>{t("bankStatement.fee")}</>;
     case "treasury.bankaccount":
