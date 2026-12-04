@@ -4,7 +4,8 @@ Opening and closing a session write no financial document, so they take no
 attempt key: sent twice, the second arrival is told the session is already
 open, or already closed, and nothing changes. Cash itself moves only through
 `take_cash`, which a collecting command calls inside its own transaction after
-locking the day's session with `lock_todays_session`.
+locking the day's session with `lock_todays_session`. A transfer comes into a
+bank account only through `take_into_bank`, after `lock_receiving_accounts`.
 """
 
 from collections.abc import Iterable, Mapping
@@ -661,3 +662,61 @@ def open_bank_account(*, actor: User, new: NewBankAccount, attempt_key: str) -> 
     )
     attempt.complete(account)
     return account
+
+
+def lock_receiving_accounts(account_ids: Iterable[int], currency: str) -> dict[int, BankAccount]:
+    """Lock the accounts a collection's transfers came into, refusing one that cannot take them.
+
+    Called by the collecting command inside its transaction, after it locks the
+    day's session. Locking the account makes collections into it wait their
+    turn, so a transfer's reference is found taken before it is taken twice.
+    Accounts are locked in the order of their ids, so two collections never
+    deadlock.
+    """
+    wanted = sorted(set(account_ids))
+    found = {
+        account.pk: account
+        for account in BankAccount.objects.select_for_update().filter(pk__in=wanted).order_by("pk")
+    }
+    for account_id in wanted:
+        account = found.get(account_id)
+        if account is None:
+            raise InvalidInput(
+                "BANK_ACCOUNT_UNKNOWN", "الحساب البنكي غير موجود.", bank_account_id=account_id
+            )
+        if not account.is_active:
+            raise InvalidState(
+                "BANK_ACCOUNT_INACTIVE",
+                f"الحساب {account.label} موقوف ولا يُحصَّل فيه.",
+                bank_account_id=account_id,
+            )
+        if account.currency_id != currency:
+            raise InvalidInput(
+                "BANK_ACCOUNT_CURRENCY",
+                f"الحساب {account.label} بعملة {account.currency_id}، والتحويل بعملة {currency}.",
+                bank_account_id=account_id,
+                currency=account.currency_id,
+            )
+    return found
+
+
+def take_into_bank(
+    *,
+    actor: User,
+    account: BankAccount,
+    document: models.Model,
+    amount: Decimal,
+    business_date: date,
+) -> MoneyMovement:
+    """Write one transfer into a locked account, against the document it belongs to."""
+    return MoneyMovement.objects.create(
+        document_type=document._meta.label_lower,
+        document_id=document.pk,
+        account_kind=MoneyMovement.Account.BANK,
+        bank_account=account,
+        currency_id=account.currency_id,
+        direction=MoneyMovement.Direction.IN,
+        amount=amount,
+        business_date=business_date,
+        created_by=actor,
+    )

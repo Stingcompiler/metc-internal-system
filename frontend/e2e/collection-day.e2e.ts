@@ -135,7 +135,7 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
   const cash = counter.getByRole("textbox", { name: new RegExp(text["collect.cash"]) });
   await cash.fill("250000");
   await counter.getByRole("button", { name: text["collect.submit"] }).click();
-  await expect(counter.getByText(text["collect.wholeOnly"])).toBeVisible();
+  await expect(counter.getByText(text["collect.short"])).toBeVisible();
   expect(await violations(counter)).toEqual([]);
   await cash.fill("٣٠٠٬٠٠٠");
   await counter.getByRole("button", { name: text["collect.submit"] }).click();
@@ -251,5 +251,73 @@ test("an answer lost on the way back is checked, and the receipt is not posted t
   // Nothing else changed for the registry: the permit is collected once.
   await page.goto(permit);
   await expect(page.getByText(text["permit.collected"], { exact: true })).toBeVisible();
+  await signOut(page);
+});
+
+test("a transfer pays a permit into its account, the rest is credit, and its reference is taken once", async ({
+  page,
+  browser,
+}) => {
+  // The finance manager adds the account the transfer comes into, empty.
+  const manager = await desk(browser, PEOPLE.finance);
+  const number = `E2E${Date.now()}`;
+  await manager.goto("/treasury/banks/new");
+  await manager.getByRole("textbox", { name: text["banks.bankName"] }).fill("بنك تجريبي");
+  await manager.getByRole("textbox", { name: new RegExp(`^${text["banks.accountName"]}`) }).fill(
+    "حساب رسوم الطلاب",
+  );
+  await manager.getByRole("textbox", { name: new RegExp(`^${text["banks.number"]}`) }).fill(number);
+  await manager
+    .getByRole("textbox", { name: new RegExp(`^${text["banks.openingBalance"]}`) })
+    .fill("0");
+  await manager.getByRole("button", { name: text["banks.add"] }).click();
+  await expect(manager.getByText(text["banks.added"])).toBeVisible();
+  await manager.context().close();
+
+  await signIn(page, PEOPLE.registrarBa);
+  const first = await permitFor(page, {
+    nameAr: "هالة عبد المنعم",
+    nameEn: "Hala Abdelmoneim",
+    idNo: "P0200004",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  const second = await permitFor(page, {
+    nameAr: "معتز عبد المنعم",
+    nameEn: "Moataz Abdelmoneim",
+    idNo: "P0200005",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+
+  const counter = await desk(browser, PEOPLE.accountant);
+  async function byTransfer(permit: string, amount: string) {
+    await counter.goto(permit);
+    await counter.getByRole("link", { name: text["permit.collect"] }).click();
+    await counter.getByRole("radio", { name: text["collect.by.bank"] }).check();
+    await counter
+      .getByRole("combobox", { name: text["collect.account"] })
+      .selectOption({ label: `بنك تجريبي · حساب رسوم الطلاب · ${number}` });
+    await counter
+      .getByRole("textbox", { name: new RegExp(text["collect.transfer"]) })
+      .fill(amount);
+    await counter.getByRole("textbox", { name: text["collect.reference"] }).fill("ft-e2e-0001");
+  }
+
+  // The student sent 350,000 for a permit of 300,000: 50,000 stays as credit.
+  await byTransfer(first, "350000");
+  await expect(counter.getByRole("status")).toContainText("٥٠٬٠٠٠ ج.س");
+  expect(await violations(counter)).toEqual([]);
+  await counter.getByRole("button", { name: text["collect.submit"] }).click();
+  await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
+  const parts = counter.getByRole("region", { name: text["receipt.parts"] });
+  await expect(parts).toContainText(`${text["receipt.reference"]} FT-E2E-0001`);
+  await expect(parts).toContainText(`${text["receipt.credited"]}: ٥٠٬٠٠٠ ج.س`);
+  const taken = new URL(counter.url()).pathname;
+
+  // The same transfer brought for another student is refused, and leads to its receipt.
+  await byTransfer(second, "300000");
+  await counter.getByRole("button", { name: text["collect.submit"] }).click();
+  await counter.getByRole("link", { name: text["collect.openReceipt"] }).click();
+  await expect(counter).toHaveURL(taken);
+  await counter.context().close();
   await signOut(page);
 });

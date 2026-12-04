@@ -990,17 +990,25 @@ def take_paid(charge: Charge, amount: Decimal) -> None:
     _mark_term(charge.enrollment_id, charge.term_id)
 
 
-def add_credit(*, actor: User, enrollment: Enrollment, amount: Decimal) -> CreditEntry:
-    """Credit an enrollment with paid money moved off a charge.
+def add_credit(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    amount: Decimal,
+    source: str = CreditEntry.Source.PAID_MOVE,
+) -> CreditEntry:
+    """Credit an enrollment with paid money no charge holds.
 
-    Called by the paid-move document, which names the row it returns; the
-    database refuses a row that no move names (payments, migration 0004).
+    Called by the document that brought it, which names the row it returns: a
+    paid move, or a receipt whose transfer paid more than its permit. The
+    database refuses a row that no such document names (payments, migrations
+    0004 and 0007).
     """
     return CreditEntry.objects.create(
         enrollment=enrollment,
         currency_id=enrollment.currency_id,
         amount=amount,
-        source=CreditEntry.Source.PAID_MOVE,
+        source=source,
         created_by=actor,
     )
 

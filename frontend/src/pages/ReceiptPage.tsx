@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useReceipt } from "../api/receipts";
-import { formatDate, formatDateTime } from "../design/format";
+import { formatDate, formatDateTime, sumAmounts } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
@@ -58,7 +58,8 @@ export function ReceiptPage() {
           </Fact>
           <Fact label={t("receipt.total")}>
             <span className="text-xl font-bold">
-              <Money amount={found.total} currency={found.currency} />
+              {/* What came in: the permit, and what a transfer brought over it. */}
+              <Money amount={sumAmounts([found.total, found.credited])} currency={found.currency} />
             </span>
           </Fact>
           <Fact label={t("receipt.permit")}>
@@ -92,11 +93,24 @@ export function ReceiptPage() {
               key={`${part.method}-${part.currency}`}
               className="flex flex-wrap justify-between gap-x-4"
             >
-              <span>{part.method_label}</span>
+              <span>
+                {part.method_label}
+                {part.bank_account && (
+                  <>
+                    {" "}
+                    · {part.bank_account} · {t("receipt.reference")} <Latin>{part.reference}</Latin>
+                  </>
+                )}
+              </span>
               <Money amount={part.amount} currency={part.currency} />
             </li>
           ))}
         </ul>
+        {found.credited !== "0.00" && (
+          <p className="m-0 border-t border-line pt-2">
+            {t("receipt.credited")}: <Money amount={found.credited} currency={found.currency} />
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="receipt-allocations" className={CARD}>

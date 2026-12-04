@@ -273,7 +273,7 @@ def test_nothing_is_collected_in_a_closed_year(
     ("parts", "code"),
     [
         ([], "PARTS_REQUIRED"),
-        ([services.Part("bank", "USD", Decimal("350.00"))], "METHOD_NOT_AVAILABLE"),
+        ([services.Part("cheque", "USD", Decimal("350.00"))], "METHOD_NOT_AVAILABLE"),
         ([services.Part("cash", "USD", Decimal("0.00"))], "PART_INVALID"),
         ([services.Part("cash", "USD", Decimal("350.001"))], "PART_INVALID"),
         (

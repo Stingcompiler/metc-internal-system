@@ -2237,9 +2237,10 @@ export interface components {
         };
         /**
          * @description * `cash` - نقد
+         *     * `bank` - تحويل بنكي
          * @enum {string}
          */
-        MethodEnum: "cash";
+        MethodEnum: "cash" | "bank";
         MfaConfirm: {
             code: string;
         };
@@ -2496,6 +2497,10 @@ export interface components {
             currency: string;
             /** Format: decimal */
             amount: string;
+            /** @description للتحويل: الحساب الذي وصل إليه. */
+            bank_account_id?: number | null;
+            /** @description للتحويل: مرجعه كما في إشعار البنك. */
+            reference?: string;
         };
         /**
          * @description * `unregistered` - غير مسجل
@@ -2715,6 +2720,11 @@ export interface components {
             /** Format: decimal */
             readonly total: string;
             /**
+             * Format: decimal
+             * @description ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب.
+             */
+            readonly credited: string;
+            /**
              * يوم العمل
              * Format: date
              */
@@ -2744,6 +2754,9 @@ export interface components {
             readonly currency: string;
             /** Format: decimal */
             readonly amount: string;
+            readonly bank_account_id: number | null;
+            readonly bank_account: string | null;
+            readonly reference: string;
         };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */

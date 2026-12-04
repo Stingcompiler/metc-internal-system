@@ -1,5 +1,6 @@
 """Collecting and receipts over HTTP: what is returned, to whom, and how they are found."""
 
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -15,6 +16,7 @@ from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit
+from apps.treasury import services as treasury
 from conftest import ClientFor
 
 pytestmark = pytest.mark.usefixtures("box")
@@ -70,8 +72,17 @@ def test_collecting_over_http_returns_the_receipt_and_what_remains(
     )
     assert body["student"]["name_ar"] == "منى خالد عبد الله"
     assert body["parts"] == [
-        {"method": "cash", "method_label": "نقد", "currency": "USD", "amount": "350.00"}
+        {
+            "method": "cash",
+            "method_label": "نقد",
+            "currency": "USD",
+            "amount": "350.00",
+            "bank_account_id": None,
+            "bank_account": None,
+            "reference": "",
+        }
     ]
+    assert body["credited"] == "0.00"
     assert [
         (row["fee_type"], row["amount"], row["term"]["half"]) for row in body["allocations"]
     ] == [
@@ -80,6 +91,71 @@ def test_collecting_over_http_returns_the_receipt_and_what_remains(
     ]
     # The second term's 350, raised with the first registration, is still owed.
     assert body["remaining_now"] == "350.00"
+
+
+@pytest.mark.django_db
+def test_a_transfer_over_http_names_its_account_reference_and_what_it_credited(
+    client_for: ClientFor, accountant: User, finance_manager: User, permit: Permit
+) -> None:
+    account = treasury.open_bank_account(
+        actor=finance_manager,
+        new=treasury.NewBankAccount(
+            bank_name="بنك الخرطوم",
+            account_name="حساب الدولار",
+            account_no="7001",
+            currency="USD",
+            opening_balance=Decimal("0"),
+            opening_date=date(2026, 11, 30),
+        ),
+        attempt_key="bank-account-key-usd1",
+    )
+    parts = [
+        {"method": "cash", "currency": "USD", "amount": "100.00"},
+        {
+            "method": "bank",
+            "currency": "USD",
+            "amount": "300.00",
+            "bank_account_id": account.pk,
+            "reference": "ft-2611-0001",
+        },
+    ]
+    response = client_for(accountant).post(RECEIPTS, request(permit, parts=parts), format="json")
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["total"], body["credited"]) == ("350.00", "50.00")
+    assert body["parts"] == [
+        {
+            "method": "cash",
+            "method_label": "نقد",
+            "currency": "USD",
+            "amount": "100.00",
+            "bank_account_id": None,
+            "bank_account": None,
+            "reference": "",
+        },
+        {
+            "method": "bank",
+            "method_label": "تحويل بنكي",
+            "currency": "USD",
+            "amount": "300.00",
+            "bank_account_id": account.pk,
+            "bank_account": "بنك الخرطوم · حساب الدولار (USD)",
+            "reference": "FT-2611-0001",
+        },
+    ]
+    assert client_for(accountant).get(receipt_url(body["id"])).json() == body
+
+
+@pytest.mark.django_db
+def test_a_transfer_without_its_account_answers_what_is_missing(
+    client_for: ClientFor, accountant: User, permit: Permit
+) -> None:
+    parts = [{"method": "bank", "currency": "USD", "amount": "350.00", "reference": "FT-1"}]
+    response = client_for(accountant).post(RECEIPTS, request(permit, parts=parts), format="json")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "BANK_ACCOUNT_REQUIRED"
 
 
 @pytest.mark.django_db

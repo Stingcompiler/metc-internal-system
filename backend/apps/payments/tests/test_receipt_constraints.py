@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.college.models import AcademicYear, Program, Term
 from apps.fees import services as fees
-from apps.fees.models import Charge
+from apps.fees.models import Charge, CreditEntry
 from apps.identity.models import User
 from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.payments.tests.conftest import collect
@@ -22,6 +22,7 @@ from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit, certificate
+from apps.treasury.models import BankAccount, MoneyMovement
 
 pytestmark = pytest.mark.usefixtures("box")
 
@@ -260,3 +261,235 @@ def test_a_posted_receipt_is_never_changed_or_removed(
 
     assert refused(lambda: change(receipt))
     assert Receipt.objects.get().total == Decimal("350.00")
+
+
+# Transfers, and what a transfer brought over the permit.
+
+
+def _account(actor: User, currency: str = "USD", number: str = "7001") -> BankAccount:
+    return BankAccount.objects.create(
+        bank_name="بنك الخرطوم",
+        account_name=f"حساب {currency}",
+        account_no=number,
+        currency_id=currency,
+        opening_date=timezone.localdate(),
+        opened_by=actor,
+    )
+
+
+def _into(account: BankAccount, receipt: Receipt, amount: str, actor: User) -> None:
+    MoneyMovement.objects.create(
+        document_type="payments.receipt",
+        document_id=receipt.pk,
+        account_kind="bank",
+        bank_account=account,
+        currency_id=account.currency_id,
+        direction="in",
+        amount=Decimal(amount),
+        business_date=timezone.localdate(),
+        created_by=actor,
+    )
+
+
+def by_transfer(
+    permit: Permit,
+    actor: User,
+    *,
+    amount: str = "400.00",
+    credited: str = "50.00",
+    credit: dict[str, Any] | None = None,
+    part: dict[str, Any] | None = None,
+    moved: list[str] | None = None,
+    account: BankAccount | None = None,
+    changes: dict[str, Any] | None = None,
+) -> Receipt:
+    """A receipt paid by one transfer of 400 that credited 50, as collecting writes it."""
+    account = account or _account(actor)
+    row = None
+    if Decimal(credited) > 0 or credit is not None:
+        row = CreditEntry.objects.create(
+            **{
+                "enrollment_id": permit.enrollment_id,
+                "currency_id": permit.currency_id,
+                "amount": Decimal(credited),
+                "source": "overpaid",
+                "created_by": actor,
+                **(credit or {}),
+            }
+        )
+    receipt = write(
+        permit,
+        actor,
+        receipt={"credited": Decimal(credited), "credit": row, **(changes or {})},
+        parts=[
+            {
+                "method": "bank",
+                "amount": Decimal(amount),
+                "bank_account": account,
+                "bank_reference": "FT-1",
+                **(part or {}),
+            }
+        ],
+    )
+    for each in moved if moved is not None else [amount]:
+        _into(account, receipt, each, actor)
+    return receipt
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "paid", [{}, {"amount": "350.00", "credited": "0.00"}], ids=["over the permit", "exactly"]
+)
+def test_a_sound_transfer_receipt_written_directly_is_accepted(
+    accountant: User, permit: Permit, paid: dict[str, Any]
+) -> None:
+    assert not refused(lambda: by_transfer(permit, accountant, **paid))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "faulty",
+    [
+        {"credited": "40.00"},
+        {"credit": {"amount": Decimal("40.00")}},
+        {"credit": {"source": "paid_move"}},
+        {"credit": {"currency_id": "SDG"}},
+    ],
+    ids=[
+        "parts beyond total and credit",
+        "credit row of another amount",
+        "row of a move",
+        "row in another currency",
+    ],
+)
+def test_what_a_receipt_credited_is_its_own_row_of_credit(
+    accountant: User, permit: Permit, faulty: dict[str, Any]
+) -> None:
+    assert refused(lambda: by_transfer(permit, accountant, **faulty))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "faulty",
+    [
+        # The credit row is written but the receipt does not name it.
+        {"changes": {"credit": None}},
+        # Nothing credited, yet a row of credit named.
+        {"amount": "350.00", "credited": "0.00", "credit": {"amount": Decimal("50.00")}},
+    ],
+    ids=["credited without naming its row", "a row named for nothing credited"],
+)
+def test_a_receipt_that_credited_names_its_row_and_one_that_did_not_names_none(
+    accountant: User, permit: Permit, faulty: dict[str, Any]
+) -> None:
+    assert refused(lambda: by_transfer(permit, accountant, **faulty))
+
+
+@pytest.mark.django_db
+def test_only_a_transfer_is_credited(accountant: User, permit: Permit) -> None:
+    def credited_cash() -> Receipt:
+        row = CreditEntry.objects.create(
+            enrollment_id=permit.enrollment_id,
+            currency_id=permit.currency_id,
+            amount=Decimal("50.00"),
+            source="overpaid",
+            created_by=accountant,
+        )
+        return write(
+            permit,
+            accountant,
+            receipt={"credited": Decimal("50.00"), "credit": row},
+            parts=[{"amount": Decimal("400.00")}],
+        )
+
+    assert refused(credited_cash)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "moved",
+    [[], ["350.00"], ["400.00", "400.00"]],
+    ids=["not in the ledger", "in the ledger for less", "in the ledger twice"],
+)
+def test_a_transfer_is_in_the_ledger_once_for_what_it_brought(
+    accountant: User, permit: Permit, moved: list[str]
+) -> None:
+    assert refused(lambda: by_transfer(permit, accountant, moved=moved))
+
+
+@pytest.mark.django_db
+def test_a_transfer_is_into_an_account_of_its_currency(accountant: User, permit: Permit) -> None:
+    # The pounds account holds the transfer in the ledger in its own currency, so only the
+    # part's currency is wrong.
+    def into_pounds() -> Receipt:
+        return by_transfer(permit, accountant, account=_account(accountant, "SDG", "7002"))
+
+    assert refused(into_pounds)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "faulty",
+    [
+        # The transfer is in the ledger as it was taken; only its reference is missing.
+        {"part": {"bank_reference": ""}},
+        # Cash for the permit exactly, naming an account and a reference.
+        {"part": {"method": "cash"}, "amount": "350.00", "credited": "0.00", "moved": []},
+    ],
+    ids=["no reference", "cash naming an account"],
+)
+def test_a_transfer_names_its_reference_and_cash_names_no_account(
+    accountant: User, permit: Permit, faulty: dict[str, Any]
+) -> None:
+    assert refused(lambda: by_transfer(permit, accountant, **faulty))
+
+
+@pytest.mark.django_db
+def test_a_receipt_has_no_bank_movement_beyond_its_transfers(
+    accountant: User, permit: Permit
+) -> None:
+    def with_more() -> Receipt:
+        receipt = by_transfer(permit, accountant)
+        _into(_account(accountant, number="7009"), receipt, "10.00", accountant)
+        return receipt
+
+    assert refused(with_more)
+
+
+@pytest.mark.django_db
+def test_a_reference_is_taken_once_in_an_account(
+    accountant: User, registrar: User, registered: Enrollment, first_term: Any
+) -> None:
+    first = issue(registrar, registered, first_term, amount=Decimal("50.00"))
+    taken = by_transfer(first, accountant, amount="50.00", credited="0.00")
+    account = taken.parts.get().bank_account
+    assert account is not None
+    rest = issue(registrar, registered, first_term, attempt_key="permit-attempt-key-0009")
+
+    def again(reference: str) -> Receipt:
+        return by_transfer(
+            rest,
+            accountant,
+            amount=str(rest.total),
+            credited="0.00",
+            account=account,
+            part={"bank_reference": reference},
+            changes={"number": 2},
+        )
+
+    assert refused(lambda: again("FT-1"))
+    assert not refused(lambda: again("FT-2"))
+
+
+@pytest.mark.django_db
+def test_credit_from_a_transfer_is_named_by_a_receipt(accountant: User, permit: Permit) -> None:
+    def stray() -> CreditEntry:
+        return CreditEntry.objects.create(
+            enrollment_id=permit.enrollment_id,
+            currency_id=permit.currency_id,
+            amount=Decimal("50.00"),
+            source="overpaid",
+            created_by=accountant,
+        )
+
+    assert refused(stray)
