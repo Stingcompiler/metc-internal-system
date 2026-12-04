@@ -321,3 +321,48 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
   await counter.context().close();
   await signOut(page);
 });
+
+test("dollars pay a permit in pounds at the approved rate, and the rest goes back in pounds", async ({
+  page,
+  browser,
+}) => {
+  // The finance manager approves the dollar at 2,500 pounds.
+  const manager = await desk(browser, PEOPLE.finance);
+  await manager.goto("/treasury/rates");
+  await manager
+    .getByRole("textbox", { name: new RegExp(text["rates.newRateFor"]) })
+    .fill("2500");
+  await manager.getByRole("button", { name: text["rates.set"] }).click();
+  const dialog = manager.getByRole("dialog");
+  await dialog.getByRole("button", { name: text["rates.set"] }).click();
+  await expect(dialog).toBeHidden();
+  await manager.context().close();
+
+  await signIn(page, PEOPLE.registrarBa);
+  const permit = await permitFor(page, {
+    nameAr: "سامية عبد الرحيم",
+    nameEn: "Samia Abdelrahim",
+    idNo: "P0200006",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+
+  const counter = await desk(browser, PEOPLE.accountant);
+  await counter.goto(permit);
+  await counter.getByRole("link", { name: text["permit.collect"] }).click();
+  await counter.getByRole("textbox", { name: new RegExp(text["collect.cashOther"]) }).fill("121");
+  // The permit's 300,000 pounds are 120 dollars: the 121st goes back as 2,500 pounds.
+  await expect(counter.getByRole("note", { name: text["collect.rate"] })).toContainText(
+    "١٢٠ دولار",
+  );
+  await expect(counter.getByRole("status")).toContainText(
+    `${text["collect.change"]}: ٢٬٥٠٠ ج.س`,
+  );
+  expect(await violations(counter)).toEqual([]);
+  await counter.getByRole("button", { name: text["collect.submit"] }).click();
+  await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
+  const parts = counter.getByRole("region", { name: text["receipt.parts"] });
+  await expect(parts).toContainText("١٢١ دولار");
+  await expect(parts).toContainText(`${text["receipt.change"]}: ٢٬٥٠٠ ج.س`);
+  await counter.context().close();
+  await signOut(page);
+});

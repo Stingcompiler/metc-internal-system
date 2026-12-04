@@ -22,6 +22,7 @@ export const RECEIPT = {
   // The second term is still owed in full.
   remaining_now: "350000.00",
   credited: "0.00",
+  change: null,
   parts: [
     {
       method: "cash",
@@ -31,6 +32,9 @@ export const RECEIPT = {
       bank_account_id: null,
       bank_account: null,
       reference: "",
+      rate_id: null,
+      rate: null,
+      equivalent: null,
     },
   ],
   allocations: PERMIT.lines.map((line) => ({

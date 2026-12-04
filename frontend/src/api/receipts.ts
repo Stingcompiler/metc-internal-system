@@ -5,6 +5,7 @@ import type { ApiError, Schemas } from "./client";
 import type { Listing } from "./paging";
 
 export type Receipt = Schemas["Receipt"];
+export type Quote = Schemas["Quote"];
 
 export const receiptKey = (id: number) => ["receipts", "one", id] as const;
 
@@ -12,6 +13,22 @@ export function useReceipt(id: number) {
   return useQuery({
     queryKey: receiptKey(id),
     queryFn: () => api<Receipt>(`/payments/receipts/${id}/`),
+  });
+}
+
+export const quoteKey = (permitId: number, currency: string) =>
+  ["payments", "quote", permitId, currency] as const;
+
+/**
+ * What pays a permit whole in another currency at the rate in force, and that rate. The
+ * clerk sends the rate back with the money, so one approved meanwhile is refused.
+ */
+export function usePermitQuote(permitId: number, currency: string, enabled: boolean) {
+  return useQuery({
+    queryKey: quoteKey(permitId, currency),
+    queryFn: () => api<Quote>(`/payments/permits/${permitId}/quote/?currency=${currency}`),
+    enabled,
+    retry: false,
   });
 }
 

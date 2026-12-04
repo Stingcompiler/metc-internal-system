@@ -7,6 +7,7 @@ import {
   parseAmount,
   parseRate,
   parseWhole,
+  convertAmount,
   subtractAmounts,
   sumAmounts,
 } from "./format";
@@ -127,5 +128,20 @@ describe("sumAmounts", () => {
     [["9007199254740993.01", "0.02"], "9007199254740993.03"],
   ])("adds %j to %s", (amounts, total) => {
     expect(sumAmounts(amounts)).toBe(total);
+  });
+});
+
+describe("convertAmount", () => {
+  it.each([
+    // Dollars into pounds, multiplied: 143.59 at 2,437.5 is 350,000.625, rounded half up.
+    ["143.59", "2437.500000", true, "350000.63"],
+    ["141.00", "2500.000000", true, "352500.00"],
+    // Pounds into dollars, divided: 625,000 at 2,500 is 250; 1,072 at 2,438 is 0.4397….
+    ["625000.00", "2500.000000", false, "250.00"],
+    ["1072.00", "2438.000000", false, "0.44"],
+    ["0.63", "2437.500000", false, "0.00"],
+    ["-50.00", "2500.000000", true, "-125000.00"],
+  ])("%s at %s (multiplied: %s) is %s", (amount, rate, multiply, expected) => {
+    expect(convertAmount(amount, rate, multiply)).toBe(expected);
   });
 });
