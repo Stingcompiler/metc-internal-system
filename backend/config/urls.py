@@ -2,6 +2,7 @@ from django.urls import include, path
 
 from apps.access import accounts_api
 from apps.access import api as access_api
+from apps.certificates import api as certificates_api
 from apps.college import api as college_api
 from apps.expenses import api as expenses_api
 from apps.fees import api as fees_api
@@ -278,6 +279,26 @@ api_v1 = [
         "payments/emergency-receipts/<int:pk>/",
         payments_api.EmergencyReceiptDetailView.as_view(),
         name="emergency-receipt",
+    ),
+    path(
+        "certificates/requests/",
+        certificates_api.CertificateRequestListCreateView.as_view(),
+        name="certificate-requests",
+    ),
+    path(
+        "certificates/requests/<int:pk>/",
+        certificates_api.CertificateRequestDetailView.as_view(),
+        name="certificate-request",
+    ),
+    path(
+        "certificates/requests/<int:pk>/refer-to-finance/",
+        certificates_api.CertificateRequestReferView.as_view(),
+        name="certificate-request-refer-to-finance",
+    ),
+    path(
+        "certificates/requests/<int:pk>/cancel/",
+        certificates_api.CertificateRequestCancelView.as_view(),
+        name="certificate-request-cancel",
     ),
     path("expenses/types/", expenses_api.ExpenseTypeListCreateView.as_view(), name="expense-types"),
     path(

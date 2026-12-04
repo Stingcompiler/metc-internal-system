@@ -780,6 +780,316 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/certificates/requests/:
+    get:
+      operationId: certificate_requests_list
+      description: Certificate requests of the user's departments, the latest first.
+      parameters:
+      - in: query
+        name: enrollment
+        schema:
+          type: integer
+        description: طلبات التحاق واحد
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - academic_review
+          - cancelled
+          - cleared
+          - closed_ineligible
+          - delivered
+          - eligible
+          - fee_due
+          - finance_review
+          - printed
+          - ready_to_print
+          - returned_to_registrar
+          - settlement
+          - submitted
+        description: حالة الطلب
+      tags:
+      - certificates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCertificateRequestList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: certificate_requests_submit
+      description: Certificate requests of the user's departments, the latest first.
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateSubmit'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/:
+    get:
+      operationId: certificate_requests_read
+      description: One request with its tracking. What will be printed is corrected
+        while it is prepared.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    patch:
+      operationId: certificate_requests_change
+      description: One request with its tracking. What will be printed is corrected
+        while it is prepared.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedCertificateChange'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/cancel/:
+    post:
+      operationId: certificate_requests_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateCancel'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/refer-to-finance/:
+    post:
+      operationId: certificate_requests_refer_to_finance
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateRefer'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/certificate-kinds/:
     get:
       operationId: certificate_kinds_list
@@ -6988,6 +7298,18 @@ components:
         * `voluntary` - انسحاب اختياري
         * `death` - وفاة
         * `dropout` - انقطاع
+    CertificateCancel:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 2000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - reason
     CertificateFee:
       type: object
       properties:
@@ -7057,6 +7379,369 @@ components:
       - is_active
       - name
       - needs_passport
+    CertificateRefer:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - version
+    CertificateRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: الرقم
+        enrollment:
+          type: integer
+          readOnly: true
+          title: الالتحاق
+        student_id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          readOnly: true
+        program:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          readOnly: true
+        kind:
+          type: integer
+          readOnly: true
+          title: نوع الشهادة
+        kind_name:
+          type: string
+          readOnly: true
+        needs_passport:
+          type: boolean
+          readOnly: true
+        name_ar:
+          type: string
+          readOnly: true
+          title: الاسم بالعربية
+        name_en:
+          type: string
+          readOnly: true
+          title: الاسم بالإنجليزية
+        specialisation:
+          type: string
+          readOnly: true
+          title: التخصص
+        passport_no:
+          type: string
+          readOnly: true
+          title: رقم الجواز
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CertificateRequestStatusEnum'
+          readOnly: true
+          default: submitted
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        waits_on:
+          type: string
+          readOnly: true
+          description: المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي.
+        waits_on_label:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+          title: النسخة
+        cancel_reason:
+          type: string
+          readOnly: true
+          title: سبب الإلغاء
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الإعداد
+      required:
+      - cancel_reason
+      - created_at
+      - created_by
+      - department
+      - enrollment
+      - id
+      - kind
+      - kind_name
+      - name_ar
+      - name_en
+      - needs_passport
+      - number
+      - passport_no
+      - program
+      - specialisation
+      - status
+      - status_label
+      - student_id
+      - system_no
+      - version
+      - waits_on
+      - waits_on_label
+    CertificateRequestDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: الرقم
+        enrollment:
+          type: integer
+          readOnly: true
+          title: الالتحاق
+        student_id:
+          type: integer
+          readOnly: true
+        system_no:
+          type: string
+          readOnly: true
+        program:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          readOnly: true
+        kind:
+          type: integer
+          readOnly: true
+          title: نوع الشهادة
+        kind_name:
+          type: string
+          readOnly: true
+        needs_passport:
+          type: boolean
+          readOnly: true
+        name_ar:
+          type: string
+          readOnly: true
+          title: الاسم بالعربية
+        name_en:
+          type: string
+          readOnly: true
+          title: الاسم بالإنجليزية
+        specialisation:
+          type: string
+          readOnly: true
+          title: التخصص
+        passport_no:
+          type: string
+          readOnly: true
+          title: رقم الجواز
+        status:
+          allOf:
+          - $ref: '#/components/schemas/CertificateRequestStatusEnum'
+          readOnly: true
+          default: submitted
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        waits_on:
+          type: string
+          readOnly: true
+          description: المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي.
+        waits_on_label:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+          title: النسخة
+        cancel_reason:
+          type: string
+          readOnly: true
+          title: سبب الإلغاء
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الإعداد
+        transitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateTransition'
+          readOnly: true
+      required:
+      - cancel_reason
+      - created_at
+      - created_by
+      - department
+      - enrollment
+      - id
+      - kind
+      - kind_name
+      - name_ar
+      - name_en
+      - needs_passport
+      - number
+      - passport_no
+      - program
+      - specialisation
+      - status
+      - status_label
+      - student_id
+      - system_no
+      - transitions
+      - version
+      - waits_on
+      - waits_on_label
+    CertificateRequestStatusEnum:
+      enum:
+      - submitted
+      - finance_review
+      - settlement
+      - cleared
+      - academic_review
+      - returned_to_registrar
+      - eligible
+      - fee_due
+      - ready_to_print
+      - printed
+      - delivered
+      - closed_ineligible
+      - cancelled
+      type: string
+      description: |-
+        * `submitted` - قيد إعداد المسجل
+        * `finance_review` - بانتظار خلو الطرف
+        * `settlement` - عليه مستحقات
+        * `cleared` - خالي الطرف
+        * `academic_review` - بانتظار الاعتماد العلمي
+        * `returned_to_registrar` - أُعيد للاستكمال
+        * `eligible` - مؤهل
+        * `fee_due` - بانتظار سداد الرسم
+        * `ready_to_print` - جاهز للطباعة
+        * `printed` - طُبعت
+        * `delivered` - سُلِّمت
+        * `closed_ineligible` - غير مؤهل
+        * `cancelled` - ملغى
+    CertificateSubmit:
+      type: object
+      properties:
+        name_ar:
+          type: string
+          maxLength: 400
+        name_en:
+          type: string
+          maxLength: 400
+        specialisation:
+          type: string
+          maxLength: 400
+        passport_no:
+          type: string
+          default: ''
+          maxLength: 100
+        attempt_key:
+          type: string
+          maxLength: 80
+        enrollment:
+          type: integer
+          minimum: 1
+        kind:
+          type: integer
+          minimum: 1
+      required:
+      - attempt_key
+      - enrollment
+      - kind
+      - name_ar
+      - name_en
+      - specialisation
+    CertificateTransition:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        from_status:
+          allOf:
+          - $ref: '#/components/schemas/CertificateRequestStatusEnum'
+          readOnly: true
+          title: من حالة
+          description: |-
+            فارغ في أول خطوة: إعداد الطلب.
+
+            * `submitted` - قيد إعداد المسجل
+            * `finance_review` - بانتظار خلو الطرف
+            * `settlement` - عليه مستحقات
+            * `cleared` - خالي الطرف
+            * `academic_review` - بانتظار الاعتماد العلمي
+            * `returned_to_registrar` - أُعيد للاستكمال
+            * `eligible` - مؤهل
+            * `fee_due` - بانتظار سداد الرسم
+            * `ready_to_print` - جاهز للطباعة
+            * `printed` - طُبعت
+            * `delivered` - سُلِّمت
+            * `closed_ineligible` - غير مؤهل
+            * `cancelled` - ملغى
+        from_label:
+          type: string
+          readOnly: true
+        to_status:
+          allOf:
+          - $ref: '#/components/schemas/CertificateRequestStatusEnum'
+          readOnly: true
+          title: إلى حالة
+        to_label:
+          type: string
+          readOnly: true
+        office:
+          allOf:
+          - $ref: '#/components/schemas/OfficeEnum'
+          readOnly: true
+          title: المكتب
+        office_label:
+          type: string
+          readOnly: true
+        actor:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+          title: السبب
+        at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: الوقت
+      required:
+      - actor
+      - at
+      - from_label
+      - from_status
+      - id
+      - office
+      - office_label
+      - reason
+      - to_label
+      - to_status
     CertificateType:
       type: object
       properties:
@@ -8819,6 +9504,16 @@ components:
       - document_type
       - id
       - session_id
+    OfficeEnum:
+      enum:
+      - registry
+      - finance
+      - academic
+      type: string
+      description: |-
+        * `registry` - التسجيل
+        * `finance` - المالية
+        * `academic` - الشؤون العلمية
     OpenBankAccount:
       type: object
       properties:
@@ -8995,6 +9690,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CashSession'
+    PaginatedCertificateRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateRequest'
     PaginatedDelegationList:
       type: object
       required:
@@ -9383,6 +10101,28 @@ components:
       - amount
       - currency
       - method
+    PatchedCertificateChange:
+      type: object
+      properties:
+        name_ar:
+          type: string
+          maxLength: 400
+        name_en:
+          type: string
+          maxLength: 400
+        specialisation:
+          type: string
+          maxLength: 400
+        passport_no:
+          type: string
+          default: ''
+          maxLength: 100
+        attempt_key:
+          type: string
+          maxLength: 80
+        version:
+          type: integer
+          minimum: 1
     PatchedChangeCertificateKind:
       type: object
       properties:

@@ -690,6 +690,49 @@ RULES: tuple[Rule, ...] = (
         COLLECTS,
         reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
     ),
+    # Certificates.
+    Rule(
+        "certificate-requests",
+        "GET",
+        "طلبات الشهادات، الأحدث أولاً، بتصفية الحالة والالتحاق",
+        READS_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "certificate-requests",
+        "POST",
+        "فتح طلب شهادة بما سيُطبع فيها",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه فقط؛ طلب جارٍ واحد لكل نوع وطالب",
+    ),
+    Rule(
+        "certificate-request",
+        "GET",
+        "قراءة طلب شهادة وسجل تتبعه",
+        READS_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "certificate-request",
+        "PATCH",
+        "تصحيح ما سيُطبع في الشهادة ما دام الطلب عند المسجل",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "certificate-request-refer-to-finance",
+        "POST",
+        "إحالة طلب الشهادة إلى المالية لخلو الطرف",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "certificate-request-cancel",
+        "POST",
+        "إلغاء طلب شهادة بسبب، قبل صدور إذن رسمها",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
     # Spending.
     Rule(
         "expense-types",

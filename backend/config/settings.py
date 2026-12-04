@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "apps.permits",
     "apps.payments",
     "apps.expenses",
+    "apps.certificates",
 ]
 
 MIDDLEWARE = [
@@ -166,6 +167,8 @@ SPECTACULAR_SETTINGS = {
         "DecisionStateEnum": "apps.students.models.StatusDecision.State",
         "SourceEnum": "apps.payments.models.Receipt.Source",
         "ExpenseSourceEnum": "apps.expenses.models.ExpenseRequest.Source",
+        "CertificateRequestStatusEnum": "apps.certificates.models.CertificateRequest.Status",
+        "OfficeEnum": "apps.certificates.models.Office",
     },
 }
 
