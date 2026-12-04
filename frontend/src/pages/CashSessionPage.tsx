@@ -135,6 +135,7 @@ function Flows({ flows, currency }: { flows: CashFlow[]; currency: string }) {
 /** The document a ledger row belongs to, as a clerk would name it. */
 const DOCUMENTS: Partial<Record<string, MessageKey>> = {
   "payments.receipt": "ledger.receipt",
+  "payments.emergencyreceipt": "ledger.paperReceipt",
   "treasury.transfer": "ledger.transfer",
   "treasury.bankwithdrawal": "ledger.withdrawal",
   "treasury.bankaccount": "ledger.opening",

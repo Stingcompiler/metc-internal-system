@@ -629,6 +629,7 @@
   "transfer.pending": "قيد المطابقة",
   "ledger.receipt": "إيصال",
   "ledger.transfer": "إيداع في البنك",
+  "ledger.paperReceipt": "إيصال ورقي",
   "ledger.withdrawal": "سحب من البنك",
   "ledger.opening": "رصيد افتتاحي",
   "ledger.expenseVoucher": "سند صرف",
