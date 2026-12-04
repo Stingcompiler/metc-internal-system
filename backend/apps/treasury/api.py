@@ -8,7 +8,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.http import Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
@@ -24,6 +24,7 @@ from apps.treasury.models import (
     RATE_DIGITS,
     RATE_PLACES,
     BankAccount,
+    BankFee,
     CashSession,
     Currency,
     ExchangeRate,
@@ -361,6 +362,10 @@ class BankAccountSerializer(serializers.ModelSerializer[BankAccount]):
     balance = MoneyField(
         read_only=True, help_text="رصيد حركات النظام: مجموع حركات الحساب في الدفتر."
     )
+    available = MoneyField(
+        read_only=True,
+        help_text="ما يتاح للتحويل منه اليوم: حركاته حتى اليوم، بلا ما يقيده البنك بعده.",
+    )
     opened_by = serializers.CharField(source="opened_by.full_name", read_only=True)
 
     class Meta:
@@ -373,6 +378,7 @@ class BankAccountSerializer(serializers.ModelSerializer[BankAccount]):
             "currency",
             "is_active",
             "balance",
+            "available",
             "opening_date",
             "opening_reference",
             "opened_by",
@@ -436,16 +442,46 @@ class BankAccountListCreateView(APIView):
 # Moving money between the college's own accounts.
 
 
+class BankFeeSerializer(serializers.ModelSerializer[BankFee]):
+    bank_account_id = serializers.IntegerField(read_only=True)
+    bank_account = serializers.CharField(source="bank_account.label", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+
+    class Meta:
+        model = BankFee
+        fields = ("id", "bank_account_id", "bank_account", "currency", "amount", "business_date")
+        read_only_fields = fields
+
+
 class AccountTransferSerializer(serializers.ModelSerializer[Transfer]):
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
     session_id = serializers.IntegerField(read_only=True, allow_null=True)
+    from_account_id = serializers.IntegerField(
+        read_only=True, allow_null=True, help_text="الحساب المحوِّل. لا يوجد في الإيداع من الخزينة."
+    )
+    from_account = serializers.CharField(
+        source="from_account.label", read_only=True, allow_null=True, default=None
+    )
     bank_account_id = serializers.IntegerField(source="to_account_id", read_only=True)
     bank_account = serializers.CharField(source="to_account.label", read_only=True)
-    currency = serializers.CharField(source="currency_id", read_only=True)
-    amount = MoneyField(read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True, help_text="عملة ما خرج.")
+    amount = MoneyField(read_only=True, help_text="ما خرج من الخزينة أو من الحساب المحوِّل.")
+    received_currency = serializers.CharField(source="to_account.currency_id", read_only=True)
+    received_amount = MoneyField(
+        source="received", read_only=True, help_text="ما دخل الحساب المستلم بعملته."
+    )
+    rate = RateField(
+        source="rate.rate",
+        read_only=True,
+        allow_null=True,
+        default=None,
+        help_text="السعر المعتمد النافذ وقت التحويل بين عملتين.",
+    )
+    fees = BankFeeSerializer(many=True, read_only=True)
     pending_reconciliation = serializers.BooleanField(
         read_only=True,
-        help_text="يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان لاحقاً.",
+        help_text="يقيده البنك في يوم غير يوم خروجه، فيُطابق الطرفان لاحقاً.",
     )
     created_by = serializers.CharField(source="created_by.full_name", read_only=True)
 
@@ -457,10 +493,16 @@ class AccountTransferSerializer(serializers.ModelSerializer[Transfer]):
             "kind_label",
             "session_id",
             "business_date",
+            "from_account_id",
+            "from_account",
             "bank_account_id",
             "bank_account",
             "currency",
             "amount",
+            "received_currency",
+            "received_amount",
+            "rate",
+            "fees",
             "reference",
             "bank_date",
             "pending_reconciliation",
@@ -505,8 +547,39 @@ class DepositView(APIView):
         return Response(AccountTransferSerializer(shown).data, status=status.HTTP_201_CREATED)
 
 
+class BetweenAccountsSerializer(serializers.Serializer[Any]):
+    from_account_id = serializers.IntegerField(help_text="الحساب الذي يخرج منه المبلغ.")
+    to_account_id = serializers.IntegerField(help_text="الحساب الذي يدخله، غير المحوِّل.")
+    amount = MoneyField(help_text="ما خرج، بعملة الحساب المحوِّل.")
+    received_amount = MoneyField(
+        required=False,
+        allow_null=True,
+        help_text="ما دخل، بعملة الحساب المستلم. واجب بين عملتين، ويُترك في العملة الواحدة.",
+    )
+    reference = serializers.CharField(max_length=60, help_text="رقم إشعار التحويل من البنك.")
+    bank_date = serializers.DateField(
+        required=False,
+        help_text="اليوم الذي يقيده فيه البنك في الحساب المستلم. اليوم إن لم يُذكر، "
+        f"وإلى {BANK_DATE_LAG_DAYS} يوماً بعده.",
+    )
+    fee_amount = MoneyField(
+        required=False, allow_null=True, help_text="عمولة البنك على التحويل، إن خصمها."
+    )
+    fee_side = serializers.ChoiceField(
+        choices=[("from", "الحساب المحوِّل"), ("to", "الحساب المستلم")],
+        required=False,
+        allow_blank=True,
+        help_text="الحساب الذي تحمّل العمولة.",
+    )
+    note = serializers.CharField(required=False, allow_blank=True)
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُحوَّل المبلغ مرتين.",
+    )
+
+
 class TransferListView(generics.ListAPIView[Transfer]):
-    """Transfers between the college's accounts, the latest first."""
+    """Transfers between the college's accounts, the latest first; and a new one between two."""
 
     serializer_class = AccountTransferSerializer
 
@@ -518,19 +591,37 @@ class TransferListView(generics.ListAPIView[Transfer]):
             transfers = transfers.filter(session_id=int(session))
         bank = params.get("bank_account", "")
         if bank.isascii() and bank.isdigit():
-            transfers = transfers.filter(to_account_id=int(bank))
+            account = int(bank)
+            transfers = transfers.filter(Q(to_account_id=account) | Q(from_account_id=account))
         return transfers
 
     @extend_schema(
         operation_id="transfers_list",
         parameters=[
             OpenApiParameter("session", int, description="تحويلات جلسة خزينة بعينها"),
-            OpenApiParameter("bank_account", int, description="تحويلات إلى حساب بنكي بعينه"),
+            OpenApiParameter("bank_account", int, description="تحويلات من حساب بنكي بعينه أو إليه"),
         ],
         responses={200: AccountTransferSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="transfers_create",
+        request=BetweenAccountsSerializer,
+        responses={201: AccountTransferSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = BetweenAccountsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        key = data.pop("attempt_key")
+        actor = current_user(request)
+        transfer = services.move_between_accounts(
+            actor=actor, new=services.NewAccountTransfer(**data), attempt_key=key
+        )
+        shown = services.transfers_for(actor).get(pk=transfer.pk)
+        return Response(AccountTransferSerializer(shown).data, status=status.HTTP_201_CREATED)
 
 
 class TransferDetailView(APIView):

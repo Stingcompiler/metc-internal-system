@@ -31,6 +31,7 @@ from apps.treasury.models import (
     RATE_DIGITS,
     RATE_PLACES,
     BankAccount,
+    BankFee,
     CashCount,
     CashSession,
     Currency,
@@ -568,21 +569,39 @@ def _signed() -> Case:
 
 
 def bank_accounts_for(user: User) -> models.QuerySet[BankAccount]:
-    """Every bank account with `balance`: the sum of its rows in the ledger.
+    """Every bank account with `balance`, the sum of its rows in the ledger, and `available`,
+    the sum of those dated today or before: what may leave it today.
 
     Read by whoever has a part in the cash box, since a clerk picks the account
     a transfer came into.
     """
     policy.require_treasury(user)
     money = DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    today = timezone.localdate()
     return BankAccount.objects.select_related("opened_by", "currency").annotate(
-        balance=Coalesce(Sum(_signed(), output_field=money), Value(ZERO), output_field=money)
+        balance=Coalesce(Sum(_signed(), output_field=money), Value(ZERO), output_field=money),
+        available=Coalesce(
+            Sum(
+                _signed(),
+                filter=models.Q(movements__business_date__lte=today),
+                output_field=money,
+            ),
+            Value(ZERO),
+            output_field=money,
+        ),
     )
 
 
-def bank_balance(account: BankAccount) -> Decimal:
-    """What the ledger says the account holds now."""
-    rows = MoneyMovement.objects.filter(bank_account=account).aggregate(
+def bank_balance(account: BankAccount, *, on: date | None = None) -> Decimal:
+    """What the ledger says the account holds: every row, or only those up to a day.
+
+    A deposit the bank enters on a later day is in the account from that day,
+    so what the account holds today leaves out rows dated after it.
+    """
+    moved = MoneyMovement.objects.filter(bank_account=account)
+    if on is not None:
+        moved = moved.filter(business_date__lte=on)
+    rows = moved.aggregate(
         held=Sum(
             Case(
                 When(direction=MoneyMovement.Direction.IN, then=F("amount")),
@@ -803,7 +822,9 @@ class NewDeposit:
 def transfers_for(user: User) -> models.QuerySet[Transfer]:
     """Transfers between the college's accounts, latest first, for whoever may read the cash box."""
     policy.require_treasury(user)
-    return Transfer.objects.select_related("session", "to_account", "created_by")
+    return Transfer.objects.select_related(
+        "session", "from_account", "to_account", "rate", "created_by"
+    ).prefetch_related("fees__bank_account")
 
 
 def _checked_deposit(new: NewDeposit, today: date) -> NewDeposit:
@@ -926,6 +947,281 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
             "reference": checked.reference,
             "business_date": session.business_date.isoformat(),
             "bank_date": bank_date.isoformat(),
+        },
+    )
+    attempt.complete(transfer)
+    return transfer
+
+
+BETWEEN = "treasury.transfer.between"
+
+
+@dataclass(frozen=True)
+class NewAccountTransfer:
+    """What the clerk writes to move money from one bank account of the college to another.
+
+    `received_amount` is what arrived, in the receiving account's currency; in one
+    currency it is what left and may be left out. A fee the bank charged names the
+    side that bore it: "from" for the sending account, "to" for the receiving one.
+    """
+
+    from_account_id: int
+    to_account_id: int
+    amount: Decimal
+    reference: str
+    received_amount: Decimal | None = None
+    bank_date: date | None = None
+    fee_amount: Decimal | None = None
+    fee_side: str = ""
+    note: str = ""
+
+
+FEE_SIDES = ("from", "to")
+
+
+def _is_money(amount: Decimal) -> bool:
+    return amount > 0 and amount == amount.quantize(_CENT)
+
+
+def _checked_between(new: NewAccountTransfer, today: date) -> NewAccountTransfer:
+    if not _is_money(new.amount):
+        raise InvalidInput(
+            "AMOUNT_INVALID", "المبلغ المحوَّل أكبر من صفر وبخانتين عشريتين على الأكثر."
+        )
+    if new.received_amount is not None and not _is_money(new.received_amount):
+        raise InvalidInput(
+            "RECEIVED_AMOUNT_INVALID",
+            "المبلغ المستلم أكبر من صفر وبخانتين عشريتين على الأكثر.",
+        )
+    if new.from_account_id == new.to_account_id:
+        raise InvalidInput("SAME_ACCOUNT", "الحساب المستلم غير الحساب المحوِّل.")
+    reference = " ".join(new.reference.split())
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب رقم إشعار التحويل من البنك.")
+    bank_date = new.bank_date or today
+    latest = today + timedelta(days=BANK_DATE_LAG_DAYS)
+    if not today <= bank_date <= latest:
+        raise InvalidInput(
+            "BANK_DATE_INVALID",
+            f"تاريخ القيد في الحساب المستلم من يوم التحويل {today.isoformat()} "
+            f"إلى {BANK_DATE_LAG_DAYS} يوماً بعده.",
+            earliest=today.isoformat(),
+            latest=latest.isoformat(),
+        )
+    fee = new.fee_amount
+    side = new.fee_side.strip()
+    if fee is not None and fee == 0:
+        fee = None
+    if fee is None and side:
+        side = ""
+    if fee is not None and (not _is_money(fee) or side not in FEE_SIDES):
+        raise InvalidInput(
+            "FEE_INVALID",
+            "العمولة مبلغ أكبر من صفر بخانتين عشريتين، ومعها الحساب الذي تحملها.",
+        )
+    return NewAccountTransfer(
+        from_account_id=new.from_account_id,
+        to_account_id=new.to_account_id,
+        amount=new.amount,
+        reference=reference,
+        received_amount=new.received_amount,
+        bank_date=bank_date,
+        fee_amount=fee,
+        fee_side=side,
+        note=new.note.strip(),
+    )
+
+
+def _lock_both(sending_id: int, receiving_id: int) -> tuple[BankAccount, BankAccount]:
+    """Lock the two accounts in the order of their ids, so two transfers never deadlock.
+
+    Money may leave an account that is no longer in use, to empty it; none enters one.
+    """
+    found = {
+        account.pk: account
+        for account in BankAccount.objects.select_for_update()
+        .filter(pk__in=[sending_id, receiving_id])
+        .order_by("pk")
+    }
+    for account_id in (sending_id, receiving_id):
+        if account_id not in found:
+            raise InvalidInput(
+                "BANK_ACCOUNT_UNKNOWN", "الحساب البنكي غير موجود.", bank_account_id=account_id
+            )
+    receiving = found[receiving_id]
+    if not receiving.is_active:
+        raise InvalidState(
+            "BANK_ACCOUNT_INACTIVE",
+            f"الحساب {receiving.label} موقوف ولا يدخله مال.",
+            bank_account_id=receiving_id,
+        )
+    return found[sending_id], receiving
+
+
+def take_out_of_bank(
+    *,
+    actor: User,
+    account: BankAccount,
+    document: models.Model,
+    amount: Decimal,
+    business_date: date,
+) -> MoneyMovement:
+    """Write one amount leaving a locked account, against the document it belongs to."""
+    return MoneyMovement.objects.create(
+        document_type=document._meta.label_lower,
+        document_id=document.pk,
+        account_kind=MoneyMovement.Account.BANK,
+        bank_account=account,
+        currency_id=account.currency_id,
+        direction=MoneyMovement.Direction.OUT,
+        amount=amount,
+        business_date=business_date,
+        created_by=actor,
+    )
+
+
+@transaction.atomic
+def move_between_accounts(*, actor: User, new: NewAccountTransfer, attempt_key: str) -> Transfer:
+    """Move money from one bank account of the college to another.
+
+    Neither collected nor spent. It leaves the sending account today and enters
+    the receiving one on the bank's day, pending reconciliation until the two
+    are matched. Across two currencies, what arrived is what the bank wrote, and
+    the rate in force is kept beside it. A fee the bank charged is a line of its
+    own out of the account that bore it, so the transfer itself is not changed.
+
+    The sending account cannot give more than it holds today, the fee included
+    when it bears it.
+    """
+    if not policy.can_keep_treasury(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "التحويل بين الحسابات للمدير المالي ومن له صلاحية الخزينة والبنوك.",
+            required_roles=list(policy.TREASURY_KEEPERS),
+        )
+    today = timezone.localdate()
+    checked = _checked_between(new, today)
+    bank_date = checked.bank_date or today
+    attempt = attempts.claim(
+        actor=actor,
+        command=BETWEEN,
+        key=attempt_key,
+        payload={
+            "from_account_id": checked.from_account_id,
+            "to_account_id": checked.to_account_id,
+            "amount": str(checked.amount),
+            "received_amount": (
+                None if checked.received_amount is None else str(checked.received_amount)
+            ),
+            "reference": checked.reference,
+            "bank_date": bank_date.isoformat(),
+            "fee_amount": None if checked.fee_amount is None else str(checked.fee_amount),
+            "fee_side": checked.fee_side,
+        },
+    )
+    if attempt.replayed:
+        replayed: Transfer = attempt.result()
+        return replayed
+
+    sending, receiving = _lock_both(checked.from_account_id, checked.to_account_id)
+    rate: ExchangeRate | None = None
+    if sending.currency_id == receiving.currency_id:
+        received = checked.received_amount or checked.amount
+        if received != checked.amount:
+            raise InvalidInput(
+                "RECEIVED_AMOUNT_MISMATCH",
+                "الحسابان بعملة واحدة، فما يدخل المستلم هو المحوَّل نفسه. ما خصمه البنك يُكتب عمولة.",
+            )
+    else:
+        if checked.received_amount is None:
+            raise InvalidInput(
+                "RECEIVED_AMOUNT_REQUIRED",
+                f"اكتب ما دخل الحساب {receiving.label} بعملة {receiving.currency_id} "
+                "كما في إشعار البنك.",
+            )
+        received = checked.received_amount
+        rate = rate_between(sending.currency_id, receiving.currency_id)
+
+    fee_account = {"from": sending, "to": receiving}.get(checked.fee_side)
+    leaving = checked.amount
+    if fee_account is sending and checked.fee_amount is not None:
+        leaving += checked.fee_amount
+    available = bank_balance(sending, on=today)
+    if leaving > available:
+        raise InvalidState(
+            "BANK_BALANCE_SHORT",
+            f"في الحساب {sending.label} اليوم {available} {sending.currency_id}، "
+            f"ولا يكفي لإخراج {leaving}.",
+            currency=sending.currency_id,
+            available=str(available),
+        )
+    taken = Transfer.objects.filter(to_account=receiving, reference=checked.reference).first()
+    if taken is not None:
+        raise Conflict(
+            "TRANSFER_REFERENCE_TAKEN",
+            f"الإشعار {checked.reference} مسجّل من قبل في الحساب {receiving.label}.",
+            transfer_id=taken.pk,
+        )
+
+    transfer = Transfer.objects.create(
+        kind=Transfer.Kind.BETWEEN,
+        business_date=today,
+        from_account=sending,
+        to_account=receiving,
+        currency_id=sending.currency_id,
+        amount=checked.amount,
+        received_amount=received,
+        rate=rate,
+        reference=checked.reference,
+        bank_date=bank_date,
+        note=checked.note,
+        created_by=actor,
+    )
+    take_out_of_bank(
+        actor=actor, account=sending, document=transfer, amount=checked.amount, business_date=today
+    )
+    take_into_bank(
+        actor=actor, account=receiving, document=transfer, amount=received, business_date=bank_date
+    )
+    if fee_account is not None and checked.fee_amount is not None:
+        charged_on = today if fee_account is sending else bank_date
+        fee = BankFee.objects.create(
+            transfer=transfer,
+            bank_account=fee_account,
+            currency_id=fee_account.currency_id,
+            amount=checked.fee_amount,
+            business_date=charged_on,
+            created_by=actor,
+        )
+        take_out_of_bank(
+            actor=actor,
+            account=fee_account,
+            document=fee,
+            amount=checked.fee_amount,
+            business_date=charged_on,
+        )
+    record(
+        actor=actor,
+        action=BETWEEN,
+        summary=(
+            f"حوّل {checked.amount} {sending.currency_id} من {sending.label} "
+            f"إلى {receiving.label} ({received} {receiving.currency_id}) "
+            f"بالإشعار {checked.reference}"
+        ),
+        target=transfer,
+        data={
+            "from_account_id": sending.pk,
+            "to_account_id": receiving.pk,
+            "amount": str(checked.amount),
+            "currency": sending.currency_id,
+            "received_amount": str(received),
+            "received_currency": receiving.currency_id,
+            "rate_id": None if rate is None else rate.pk,
+            "reference": checked.reference,
+            "business_date": today.isoformat(),
+            "bank_date": bank_date.isoformat(),
+            "fee_amount": None if checked.fee_amount is None else str(checked.fee_amount),
+            "fee_account_id": None if fee_account is None else fee_account.pk,
         },
     )
     attempt.complete(transfer)

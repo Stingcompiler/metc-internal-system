@@ -458,6 +458,20 @@ class World:
         )
         return account
 
+    def second_account(self) -> BankAccount:
+        """Another account in pounds, to move money into from the first."""
+        account, _ = BankAccount.objects.get_or_create(
+            bank_name="بنك النيل",
+            account_no="0055443322",
+            defaults={
+                "account_name": "حساب التشغيل",
+                "currency_id": "SDG",
+                "opening_date": timezone.localdate(),
+                "opened_by": self.preparer,
+            },
+        )
+        return account
+
     def cash_in_box(self) -> CashSession:
         """Today's session with pounds in the box to deposit."""
         session = self.session()
@@ -1007,6 +1021,18 @@ CALLS: dict[tuple[str, str], Call] = {
         format="json",
     ),
     ("treasury-transfers", "GET"): lambda w, a, c, _: c.get(_url("treasury-transfers")),
+    ("treasury-transfers", "POST"): lambda w, a, c, _: c.post(
+        _url("treasury-transfers"),
+        {
+            # The deposit leaves 400 in the first account to move.
+            "from_account_id": w.deposit().to_account_id,
+            "to_account_id": w.second_account().pk,
+            "amount": "100.00",
+            "reference": "تحويل للاختبار",
+            "attempt_key": "matrix-between-key-0001",
+        },
+        format="json",
+    ),
     ("treasury-transfer", "GET"): lambda w, a, c, _: c.get(
         _url("treasury-transfer", pk=w.deposit().pk)
     ),
