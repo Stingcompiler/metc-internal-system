@@ -43,3 +43,16 @@ export function useExpenseRequest(id: number) {
     queryFn: () => api<ExpenseRequest>(`/expenses/requests/${id}/`),
   });
 }
+
+/** What paid an approved request out of the day's box: written once, never changed. */
+export type ExpenseVoucher = Schemas["ExpenseVoucher"];
+
+export const expenseVouchersKey = ["expenses", "vouchers"] as const;
+export const expenseVoucherKey = (id: number) => [...expenseVouchersKey, id] as const;
+
+export function useExpenseVoucher(id: number) {
+  return useQuery({
+    queryKey: expenseVoucherKey(id),
+    queryFn: () => api<ExpenseVoucher>(`/expenses/vouchers/${id}/`),
+  });
+}

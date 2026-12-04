@@ -93,6 +93,7 @@ const FLOWS: Partial<Record<string, MessageKey>> = {
   "payments.receipt out": "cash.flowChange",
   "treasury.transfer out": "cash.flowDeposits",
   "payments.emergencyreceipt in": "cash.flowPaper",
+  "expenses.expensevoucher out": "cash.flowExpenses",
 };
 
 function flowName(flow: CashFlow): string {
@@ -129,6 +130,7 @@ const DOCUMENTS: Partial<Record<string, MessageKey>> = {
   "payments.receipt": "ledger.receipt",
   "treasury.transfer": "ledger.transfer",
   "treasury.bankaccount": "ledger.opening",
+  "expenses.expensevoucher": "ledger.expenseVoucher",
 };
 
 function documentName(type: string) {
