@@ -176,3 +176,65 @@ class ExpenseRequest(models.Model):
 
     def __str__(self) -> str:
         return f"طلب صرف {self.number}"
+
+
+class ExpenseVoucher(models.Model):
+    """The cash paid out of the box for one approved request: one voucher, one movement out.
+
+    It keeps what was paid as it was paid: the version of the request, the payee, the
+    amount and the approval reference it was paid against. It is never edited or removed;
+    the cash it took is a movement of the day's box that points back to it.
+    """
+
+    number = models.PositiveIntegerField("رقم السند", unique=True)
+    request = models.OneToOneField(
+        ExpenseRequest, verbose_name="الطلب", on_delete=models.PROTECT, related_name="voucher"
+    )
+    version = models.PositiveIntegerField("نسخة الطلب")
+    payee = models.CharField("المستفيد", max_length=160)
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    approval_reference = models.CharField("مرجع التصديق", max_length=120)
+    session = models.ForeignKey(
+        "treasury.CashSession",
+        verbose_name="جلسة الخزينة",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    business_date = models.DateField("يوم الصرف")
+    note = models.CharField("ملاحظة", max_length=500, blank=True)
+    paid_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="صرفه", on_delete=models.PROTECT, related_name="+"
+    )
+    paid_at = models.DateTimeField("صُرف في", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "سند صرف"
+        verbose_name_plural = "سندات الصرف"
+        ordering: ClassVar = ["-number"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="expenses_voucher_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(payee="") & Q(payee=Trim("payee")), name="expenses_voucher_payee"
+            ),
+            # Nothing is paid without the reference of its approval.
+            models.CheckConstraint(
+                condition=~Q(approval_reference="")
+                & Q(approval_reference=Trim("approval_reference")),
+                name="expenses_voucher_approved",
+            ),
+            models.CheckConstraint(
+                condition=Q(note=Trim("note")), name="expenses_voucher_note_trimmed"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"سند صرف {self.number}"
