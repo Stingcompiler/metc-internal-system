@@ -1241,6 +1241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/permits/settlement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A permit for everything a student still owes in the open years, in full. */
+        post: operations["permits_issue_settlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -3873,9 +3890,10 @@ export interface components {
          *     * `withdrawal` - انسحاب
          *     * `freeze` - تجميد
          *     * `exam` - امتحانات
+         *     * `settlement` - تسوية
          * @enum {string}
          */
-        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze" | "exam";
+        PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze" | "exam" | "settlement";
         PermitLine: {
             readonly charge_id: number;
             readonly fee_type: string;
@@ -4304,6 +4322,16 @@ export interface components {
              */
             rate: string;
             note?: string;
+        };
+        SettlementIssue: {
+            enrollment_id: number;
+            /**
+             * Format: date
+             * @description آخر يوم يُحصَّل فيه الإذن.
+             */
+            expires_on: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يصدر إذنان. */
+            attempt_key: string;
         };
         SetupCode: {
             /** @description يُعرض مرة واحدة ويُسلَّم للموظف. */
@@ -9461,6 +9489,69 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExamIssue"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Permit"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_issue_settlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementIssue"];
             };
         };
         responses: {

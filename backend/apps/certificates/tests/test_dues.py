@@ -25,7 +25,12 @@ from apps.fees.models import Charge
 from apps.fees.tests.conftest import fee, first_term  # noqa: F401 - fixtures shared
 from apps.identity.models import User
 from apps.kernel.errors import DomainError, InvalidState, NotAllowed
+from apps.payments.tests.conftest import box, collect  # noqa: F401 - fixtures shared
+from apps.permits import services as permits
+from apps.permits.tests.conftest import next_week
 from apps.students.models import Enrollment
+from apps.treasury.models import CashSession
+from apps.treasury.tests.conftest import keeper, open_today  # noqa: F401 - fixtures shared
 from conftest import Assign, ClientFor, MakeUser
 
 Status = CertificateRequest.Status
@@ -241,6 +246,29 @@ def test_finance_does_not_send_a_request_back_to_itself(
         services.refer_to_finance(
             actor=accountant, request_id=referred.pk, version=1, attempt_key=key()
         )
+
+
+@pytest.mark.django_db
+def test_the_whole_way_settled_with_a_permit_collected_then_cleared(
+    registrar: User,
+    accountant: User,
+    enrollment: Enrollment,
+    referred: CertificateRequest,
+    owing: Decimal,
+    box: CashSession,  # noqa: F811
+) -> None:
+    review(accountant, referred)
+    permit = permits.issue_settlement_permit(
+        actor=registrar, enrollment_id=enrollment.pk, expires_on=next_week(), attempt_key=key()
+    )
+    collect(accountant, permit, attempt_key=key())
+    services.refer_to_finance(actor=registrar, request_id=referred.pk, version=1, attempt_key=key())
+
+    cleared = review(accountant, referred)
+
+    assert permit.total == owing
+    assert cleared.status == Status.CLEARED
+    assert fees.owed(enrollment) == 0
 
 
 # The table refuses these even when a command is bypassed.

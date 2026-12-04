@@ -26,6 +26,7 @@ class Permit(models.Model):
         WITHDRAWAL = "withdrawal", "انسحاب"
         FREEZE = "freeze", "تجميد"
         EXAM = "exam", "امتحانات"
+        SETTLEMENT = "settlement", "تسوية"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"

@@ -1128,6 +1128,15 @@ CALLS: dict[tuple[str, str], Call] = {
         },
         format="json",
     ),
+    ("permit-settlement", "POST"): lambda w, a, c, _: c.post(
+        _url("permit-settlement"),
+        {
+            "enrollment_id": w.owing()[0].pk,
+            "expires_on": "2099-12-31",
+            "attempt_key": "matrix-attempt-key-0099",
+        },
+        format="json",
+    ),
     ("permit-credit", "POST"): lambda w, a, c, _: c.post(
         _url("permit-credit"),
         {
