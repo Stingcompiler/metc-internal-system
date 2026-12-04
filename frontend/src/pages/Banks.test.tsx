@@ -19,6 +19,7 @@ const FEES = {
   currency: "SDG",
   is_active: true,
   balance: "1500000.00",
+  available: "1500000.00",
   opening_date: "2026-11-30",
   opening_reference: "كشف 30 نوفمبر",
   opened_by: "سلمى عثمان",
@@ -31,13 +32,17 @@ const DOLLARS = {
   account_no: "99",
   currency: "USD",
   balance: "300.00",
+  available: "300.00",
   opening_reference: "",
   is_active: false,
 };
 
-function banks(server: FakeServer, accounts: unknown[] = [FEES, DOLLARS]) {
+function banks(server: FakeServer, accounts: unknown[] = [FEES, DOLLARS], transfers: unknown[] = []) {
   server.on("GET", "/treasury/banks/", () => json(accounts));
   server.on("GET", "/treasury/currencies/", () => json(CURRENCIES));
+  server.on("GET", "/treasury/transfers/?limit=20&offset=0", () =>
+    json({ count: transfers.length, next: null, previous: null, results: transfers }),
+  );
 }
 
 const field = (name: string) => screen.getByRole("textbox", { name: new RegExp(`^${name}`) });

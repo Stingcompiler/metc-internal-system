@@ -22,6 +22,7 @@ const FEES_ACCOUNT = {
   currency: "SDG",
   is_active: true,
   balance: "1500000.00",
+  available: "1500000.00",
   opening_date: "2026-11-30",
   opening_reference: "كشف 30 نوفمبر",
   opened_by: "سلمى عثمان",
