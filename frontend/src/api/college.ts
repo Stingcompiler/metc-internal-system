@@ -31,6 +31,20 @@ export function usePromotionPreview(yearId: number) {
   });
 }
 
+export type BetweenYears = Schemas["BetweenYears"];
+export type ArrivalRow = Schemas["ArrivalRow"];
+
+/**
+ * Last year's students as moving them into this year would meet them: who could move on,
+ * with the semester they would go to and the one they would repeat, and who stays and why.
+ */
+export function useBetweenYearsPreview(yearId: number) {
+  return useQuery({
+    queryKey: ["years", yearId, "between"],
+    queryFn: () => api<BetweenYears>(`/college/years/${yearId}/promotion-between/`),
+  });
+}
+
 /** What closing the year would meet: open permits stop it; the rest is shown. */
 export function useYearClosePreview(yearId: number, enabled = true) {
   return useQuery({
