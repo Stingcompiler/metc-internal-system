@@ -92,6 +92,7 @@ const FLOWS: Partial<Record<string, MessageKey>> = {
   "payments.receipt in": "cash.flowReceipts",
   "payments.receipt out": "cash.flowChange",
   "treasury.transfer out": "cash.flowDeposits",
+  "payments.emergencyreceipt in": "cash.flowPaper",
 };
 
 function flowName(flow: CashFlow): string {

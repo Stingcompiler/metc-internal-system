@@ -34,6 +34,8 @@ import { PermitsPage } from "./pages/PermitsPage";
 import { ProgramDetailPage } from "./pages/ProgramDetailPage";
 import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
+import { PaperReceiptNewPage } from "./pages/PaperReceiptNewPage";
+import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
@@ -254,6 +256,9 @@ export function App() {
           <Route path="/permits/:id/collect" element={<CollectPage />} />
           <Route path="/receipts" element={<ReceiptsPage />} />
           <Route path="/receipts/:id" element={<ReceiptPage />} />
+          <Route path="/receipts/paper" element={<PaperReceiptsPage />} />
+          <Route path="/receipts/paper/new" element={<PaperReceiptNewPage />} />
+          <Route path="/receipts/paper/:id" element={<PaperReceiptPage />} />
         </Route>
         <Route
           element={

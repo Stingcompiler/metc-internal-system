@@ -1,0 +1,41 @@
+import { useQuery } from "@tanstack/react-query";
+
+import type { StatusKey } from "../design/status";
+import type { MessageKey } from "../i18n";
+import { api } from "./client";
+import type { Schemas } from "./client";
+
+/** A receipt written on paper while the system was out of reach, and what posting made of it. */
+export type PaperReceipt = Schemas["EmergencyReceipt"];
+export type PaperOutcome = Schemas["EmergencyReceiptOutcomeEnum"];
+
+export const PAPER_STATE: Record<PaperOutcome, StatusKey> = {
+  allocated: "paper.allocated",
+  credited: "paper.credited",
+  held: "paper.held",
+};
+
+/** Why a paper did not collect the permit it names, as the server gives it. */
+export const PAPER_REASON: Record<string, MessageKey> = {
+  PERMIT_COLLECTED: "paper.reasonPermitCollected",
+  PERMIT_CANCELLED: "paper.reasonPermitCancelled",
+  PERMIT_REPLACED: "paper.reasonPermitReplaced",
+  PERMIT_EXPIRED: "paper.reasonPermitExpired",
+  PERMIT_NOT_ISSUED_YET: "paper.reasonPermitNotIssuedYet",
+  YEAR_CLOSED: "paper.reasonYearClosed",
+  AMOUNT_DIFFERS: "paper.reasonAmountDiffers",
+  CURRENCY_DIFFERS: "paper.reasonCurrencyDiffers",
+  PERMIT_NOT_FOUND: "paper.reasonPermitNotFound",
+  NO_PERMIT: "paper.reasonNoPermit",
+  STUDENT_MISMATCH: "paper.reasonStudentMismatch",
+  STUDENT_UNKNOWN: "paper.reasonStudentUnknown",
+};
+
+export const paperKey = (id: number) => ["receipts", "paper", id] as const;
+
+export function usePaperReceipt(id: number) {
+  return useQuery({
+    queryKey: paperKey(id),
+    queryFn: () => api<PaperReceipt>(`/payments/emergency-receipts/${id}/`),
+  });
+}

@@ -45,6 +45,9 @@ export const STATUS = {
   "cash.open": { label: "cash.open", tone: "success" },
   "cash.closed": { label: "cash.closed", tone: "neutral" },
   "transfer.pending": { label: "transfer.pending", tone: "warning" },
+  "paper.allocated": { label: "paper.allocated", tone: "success" },
+  "paper.credited": { label: "paper.credited", tone: "warning" },
+  "paper.held": { label: "paper.held", tone: "warning" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

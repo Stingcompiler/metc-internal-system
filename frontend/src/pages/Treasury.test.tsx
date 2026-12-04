@@ -246,11 +246,12 @@ describe("a session of the box", () => {
       figures: [
         {
           ...pounds,
-          cash_in: "362000.00",
+          cash_in: "369000.00",
           cash_out: "307000.00",
-          expected: "56500.00",
+          expected: "63500.00",
           flows: [
             flow("disbursements.bankwithdrawal", "in", 1, "10000.00"),
+            flow("payments.emergencyreceipt", "in", 2, "7000.00"),
             flow("payments.receipt", "in", 3, "352000.00"),
             flow("payments.receipt", "out", 2, "2000.00"),
             flow("disbursements.voucher", "out", 1, "5000.00"),
@@ -268,6 +269,7 @@ describe("a session of the box", () => {
     );
     expect(rows.map((row) => row.textContent)).toEqual([
       `${t("cash.flowOther")} · ${t("cash.in")}${t("cash.documents")} ١١٠٬٠٠٠ ج.س`,
+      `${t("cash.flowPaper")}${t("cash.documents")} ٢٧٬٠٠٠ ج.س`,
       `${t("cash.flowReceipts")}${t("cash.documents")} ٣٣٥٢٬٠٠٠ ج.س`,
       `${t("cash.flowChange")}${t("cash.documents")} ٢٢٬٠٠٠ ج.س`,
       `${t("cash.flowOther")} · ${t("cash.out")}${t("cash.documents")} ١٥٬٠٠٠ ج.س`,
