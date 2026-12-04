@@ -43,7 +43,7 @@ from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
 from apps.payments import services as payment_services
-from apps.payments.models import Allocation, PaidMove, Receipt, ReceiptPart
+from apps.payments.models import Allocation, EmergencyReceipt, PaidMove, Receipt, ReceiptPart
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
 from apps.students.models import (
@@ -559,6 +559,39 @@ class World:
         Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
         return receipt
 
+    def emergency(self, department: Department | None = None) -> EmergencyReceipt:
+        """A paper receipt of that enrollment, held: paid in the currency it is not charged in."""
+        enrollment, _ = self.owing(department)
+        existing = EmergencyReceipt.objects.filter(enrollment=enrollment).first()
+        if existing is not None:
+            return existing
+        session = self.session()
+        currency = "SDG" if enrollment.currency_id == "USD" else "USD"
+        posted = EmergencyReceipt.objects.create(
+            paper_number=f"M-{enrollment.pk}",
+            business_date=session.business_date,
+            session=session,
+            currency_id=currency,
+            amount="10.00",
+            written_name="للاختبار",
+            enrollment=enrollment,
+            outcome=EmergencyReceipt.Outcome.HELD,
+            reason="CURRENCY_DIFFERS",
+            posted_by=self.preparer,
+        )
+        MoneyMovement.objects.create(
+            document_type="payments.emergencyreceipt",
+            document_id=posted.pk,
+            account_kind="cash",
+            session=session,
+            currency_id=currency,
+            direction="in",
+            amount="10.00",
+            business_date=session.business_date,
+            created_by=self.preparer,
+        )
+        return posted
+
     def pending(self, role: str) -> RoleGrantRequest:
         return RoleGrantRequest.objects.create(
             target_user=self.staff,
@@ -978,6 +1011,25 @@ CALLS: dict[tuple[str, str], Call] = {
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
     ("receipts", "POST"): _collect,
+    ("emergency-receipts", "GET"): lambda w, a, c, _: c.get(_url("emergency-receipts")),
+    ("emergency-receipt", "GET"): lambda w, a, c, _: c.get(
+        _url("emergency-receipt", pk=w.emergency().pk)
+    ),
+    ("emergency-receipts", "POST"): lambda w, a, c, _: (
+        w.session(),
+        c.post(
+            _url("emergency-receipts"),
+            {
+                "paper_number": "M-0001",
+                "business_date": timezone.localdate().isoformat(),
+                "currency": "USD",
+                "amount": "10.00",
+                "written_name": "للاختبار",
+                "attempt_key": "matrix-attempt-key-0040",
+            },
+            format="json",
+        ),
+    )[1],
     ("registration-suspend", "POST"): lambda w, a, c, _: c.post(
         _url("registration-suspend", pk=w.moved_on().pk),
         {

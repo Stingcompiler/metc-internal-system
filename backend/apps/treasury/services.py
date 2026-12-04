@@ -365,6 +365,29 @@ def lock_todays_session() -> CashSession:
     return session
 
 
+def lock_session_on(day: date) -> CashSession:
+    """The session of one day, open and locked until the calling transaction ends.
+
+    For cash taken on paper while the system was out of reach: the box of that day
+    stays open until its paper receipts are posted, then it is counted and closed.
+    """
+    session = CashSession.objects.select_for_update().filter(business_date=day).first()
+    if session is None:
+        raise InvalidState(
+            "NO_SESSION_ON_DAY",
+            f"لم تُفتح الخزينة يوم {day.isoformat()}، فلا يُرحَّل إليه نقد.",
+            day=day.isoformat(),
+        )
+    if not session.is_open:
+        raise InvalidState(
+            "SESSION_CLOSED_ON_DAY",
+            f"أُقفلت خزينة يوم {day.isoformat()} قبل ترحيل إيصالاته الورقية.",
+            day=day.isoformat(),
+            session_id=session.pk,
+        )
+    return session
+
+
 def cash_on_hand(session: CashSession, currency: str) -> Decimal:
     """What should be in the box in one currency now. Call it with the session locked."""
     attach_figures([session])

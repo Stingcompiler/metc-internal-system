@@ -243,6 +243,16 @@ api_v1 = [
     ),
     path("payments/receipts/", payments_api.ReceiptListCreateView.as_view(), name="receipts"),
     path("payments/receipts/<int:pk>/", payments_api.ReceiptDetailView.as_view(), name="receipt"),
+    path(
+        "payments/emergency-receipts/",
+        payments_api.EmergencyReceiptListCreateView.as_view(),
+        name="emergency-receipts",
+    ),
+    path(
+        "payments/emergency-receipts/<int:pk>/",
+        payments_api.EmergencyReceiptDetailView.as_view(),
+        name="emergency-receipt",
+    ),
     path("payments/transfers/", payments_api.TransferView.as_view(), name="transfers"),
     path(
         "payments/registrations/<int:pk>/suspend/",

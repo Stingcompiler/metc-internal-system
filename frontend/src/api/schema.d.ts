@@ -664,6 +664,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/emergency-receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paper receipts of the caller's departments and of no known student, the latest first. */
+        get: operations["emergency_receipts_list"];
+        put?: never;
+        /** @description Paper receipts of the caller's departments and of no known student, the latest first. */
+        post: operations["emergency_receipts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/emergency-receipts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A paper receipt outside the caller's reach answers 404, as if it did not exist. */
+        get: operations["emergency_receipts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/permits/{id}/quote/": {
         parameters: {
             query?: never;
@@ -2259,6 +2294,53 @@ export interface components {
          * @enum {string}
          */
         DocsStatusEnum: "complete" | "pending";
+        EmergencyReceipt: {
+            readonly id: number;
+            /** رقم الإيصال الورقي */
+            readonly paper_number: string;
+            /**
+             * يوم القبض
+             * Format: date
+             */
+            readonly business_date: string;
+            readonly session_id: number;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** رقم الإذن في الورقة */
+            readonly written_permit: number | null;
+            /** رقم الطالب في الورقة */
+            readonly written_student_no: string;
+            /** اسم الطالب في الورقة */
+            readonly written_name: string;
+            /** النتيجة */
+            readonly outcome: components["schemas"]["EmergencyReceiptOutcomeEnum"];
+            readonly outcome_label: string;
+            /** @description لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة. فارغ لما خُصِّص. */
+            readonly reason: string;
+            readonly permit_id: number | null;
+            readonly permit_number: number | null;
+            readonly enrollment_id: number | null;
+            readonly student: components["schemas"]["PermitStudent"] | null;
+            readonly receipt_id: number | null;
+            readonly receipt_number: number | null;
+            readonly credit_id: number | null;
+            /** ملاحظة */
+            readonly note: string;
+            readonly posted_by: string;
+            /**
+             * وقت الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string;
+        };
+        /**
+         * @description * `allocated` - خُصص للإذن
+         *     * `credited` - رصيد للطالب قيد المراجعة
+         *     * `held` - قيد التعريف
+         * @enum {string}
+         */
+        EmergencyReceiptOutcomeEnum: "allocated" | "credited" | "held";
         Enrollment: {
             readonly id: number;
             readonly program: components["schemas"]["Program"];
@@ -2701,6 +2783,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Delegation"][];
         };
+        PaginatedEmergencyReceiptList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["EmergencyReceipt"][];
+        };
         PaginatedGrantRequestList: {
             /** @example 123 */
             count: number;
@@ -2833,6 +2930,27 @@ export interface components {
             readonly currency: string;
             /** Format: decimal */
             readonly paid: string;
+        };
+        Paper: {
+            /** @description رقم الإيصال الورقي كما في الدفتر. */
+            paper_number: string;
+            /**
+             * Format: date
+             * @description اليوم الذي قُبض فيه النقد.
+             */
+            business_date: string;
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /** @description رقم الإذن كما كُتب، إن كُتب. */
+            written_permit?: number | null;
+            /** @description رقم الطالب كما كُتب. */
+            written_student_no?: string;
+            /** @description اسم الدافع كما كُتب. */
+            written_name?: string;
+            note?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُقبض النقد مرتين. */
+            attempt_key: string;
         };
         Part: {
             method: components["schemas"]["MethodEnum"];
@@ -3360,9 +3478,10 @@ export interface components {
         };
         /**
          * @description * `direct` - مباشر
+         *     * `emergency` - إيصال طوارئ مرحَّل
          * @enum {string}
          */
-        SourceEnum: "direct";
+        SourceEnum: "direct" | "emergency";
         SpendCredit: {
             enrollment_id: number;
             /** @description فصل مقيَّد فيه الطالب، أو فصل من عام هو فيه ممتحن من الخارج. */
@@ -6117,6 +6236,140 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    emergency_receipts_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه */
+                outcome?: "allocated" | "credited" | "held" | "unsettled";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedEmergencyReceiptList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    emergency_receipts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Paper"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyReceipt"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    emergency_receipts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyReceipt"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,6 +26,7 @@ from apps.treasury.models import RATE_DIGITS, RATE_PLACES
 class Receipt(models.Model):
     class Source(models.TextChoices):
         DIRECT = "direct", "مباشر"
+        EMERGENCY = "emergency", "إيصال طوارئ مرحَّل"
 
     number = models.PositiveBigIntegerField("رقم الإيصال", unique=True)
     permit = models.OneToOneField(
@@ -377,3 +378,128 @@ class PaidMoveLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.move_id} · {self.amount}"
+
+
+class EmergencyReceipt(models.Model):
+    """Cash taken on a numbered paper receipt while the system was out of reach, posted later.
+
+    The money was received, so it is always taken into the box of the day it was
+    received, once. What it then settles depends on what is found when it is posted:
+    the permit it names, collected by a receipt of its own; the student's credit,
+    held for review, when that permit can no longer be collected; or nothing yet,
+    held until the student is known. A paper number is posted once.
+    """
+
+    class Outcome(models.TextChoices):
+        ALLOCATED = "allocated", "خُصص للإذن"
+        CREDITED = "credited", "رصيد للطالب قيد المراجعة"
+        HELD = "held", "قيد التعريف"
+
+    paper_number = models.CharField("رقم الإيصال الورقي", max_length=30, unique=True)
+    business_date = models.DateField("يوم القبض")
+    session = models.ForeignKey(
+        "treasury.CashSession",
+        verbose_name="جلسة الخزينة",
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="جلسة اليوم الذي قُبض فيه النقد.",
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    written_permit = models.PositiveBigIntegerField("رقم الإذن في الورقة", null=True, blank=True)
+    written_student_no = models.CharField("رقم الطالب في الورقة", max_length=20, blank=True)
+    written_name = models.CharField("اسم الطالب في الورقة", max_length=160, blank=True)
+    permit = models.ForeignKey(
+        "permits.Permit",
+        verbose_name="الإذن",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    enrollment = models.ForeignKey(
+        "students.Enrollment",
+        verbose_name="الالتحاق",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    outcome = models.CharField("النتيجة", max_length=10, choices=Outcome.choices)
+    reason = models.CharField(
+        "سبب عدم التخصيص", max_length=30, blank=True, help_text="رمز، مثل PERMIT_COLLECTED."
+    )
+    receipt = models.OneToOneField(
+        Receipt,
+        verbose_name="الإيصال",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="emergency",
+    )
+    credit = models.OneToOneField(
+        "fees.CreditEntry",
+        verbose_name="الرصيد",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    note = models.TextField("ملاحظة", blank=True)
+    posted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="رحّله",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    posted_at = models.DateTimeField("وقت الترحيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "إيصال طوارئ"
+        verbose_name_plural = "إيصالات الطوارئ"
+        ordering: ClassVar = ["-posted_at", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="payments_emergency_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(paper_number=""), name="payments_emergency_names_its_paper"
+            ),
+            # Allocated: a receipt of its own and nothing held. Credited: the student's
+            # credit, for a reason. Held: neither, for a reason.
+            models.CheckConstraint(
+                condition=Q(
+                    outcome="allocated",
+                    receipt__isnull=False,
+                    credit__isnull=True,
+                    permit__isnull=False,
+                    enrollment__isnull=False,
+                    reason="",
+                )
+                | Q(
+                    outcome="credited",
+                    receipt__isnull=True,
+                    credit__isnull=False,
+                    enrollment__isnull=False,
+                )
+                & ~Q(reason="")
+                | Q(outcome="held", receipt__isnull=True, credit__isnull=True) & ~Q(reason=""),
+                name="payments_emergency_outcome_holds",
+            ),
+            # Who paid is written on the paper, by permit, number or name.
+            models.CheckConstraint(
+                condition=Q(written_permit__isnull=False)
+                | ~Q(written_student_no="")
+                | ~Q(written_name=""),
+                name="payments_emergency_names_who_paid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.paper_number} · {self.amount} {self.currency_id}"

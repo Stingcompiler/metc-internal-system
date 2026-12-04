@@ -619,6 +619,28 @@ RULES: tuple[Rule, ...] = (
         COLLECTS,
         reach="أذونات طلاب أقسامه؛ النقد في خزينة اليوم المفتوحة",
     ),
+    # Paper receipts written while the system was out of reach, posted later.
+    Rule(
+        "emergency-receipts",
+        "GET",
+        "قائمة الإيصالات الورقية المرحَّلة، وما لم يُخصَّص منها لإذنه",
+        COLLECTS,
+        reach="إيصالات طلاب أقسامه، وما لم يُعرف طالبه",
+    ),
+    Rule(
+        "emergency-receipt",
+        "GET",
+        "قراءة إيصال ورقي مرحَّل وما انتهى إليه",
+        COLLECTS,
+        reach="إيصالات طلاب أقسامه وما لم يُعرف طالبه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "emergency-receipts",
+        "POST",
+        "ترحيل إيصال ورقي: نقده في خزينة يومه مرة واحدة، ثم يُحصِّل إذنه أو يصير رصيداً أو يُحتجز",
+        COLLECTS,
+        reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
+    ),
     # Moving a student to another program.
     Rule(
         "transfers",

@@ -17,7 +17,13 @@ from apps.fees.api import StatementTermSerializer
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.payments import services
-from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
+from apps.payments.models import (
+    Allocation,
+    EmergencyReceipt,
+    Receipt,
+    ReceiptChange,
+    ReceiptPart,
+)
 from apps.permits.api import PermitStudentSerializer
 from apps.students.api import StudentSerializer, student_file
 from apps.treasury.api import RateField
@@ -284,6 +290,159 @@ class ReceiptDetailView(generics.RetrieveAPIView[Receipt]):
     @extend_schema(
         operation_id="receipts_retrieve",
         responses={200: ReceiptSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+# Paper receipts posted later.
+
+
+class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
+    session_id = serializers.IntegerField(read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    reason = serializers.CharField(
+        read_only=True,
+        help_text="لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة. فارغ لما خُصِّص.",
+    )
+    permit_id = serializers.IntegerField(read_only=True, allow_null=True)
+    permit_number = serializers.IntegerField(
+        source="permit.number", read_only=True, allow_null=True
+    )
+    enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True, allow_null=True)
+    receipt_id = serializers.IntegerField(read_only=True, allow_null=True)
+    receipt_number = serializers.IntegerField(
+        source="receipt.number", read_only=True, allow_null=True
+    )
+    credit_id = serializers.IntegerField(read_only=True, allow_null=True)
+    posted_by = serializers.CharField(source="posted_by.full_name", read_only=True)
+
+    class Meta:
+        model = EmergencyReceipt
+        fields = (
+            "id",
+            "paper_number",
+            "business_date",
+            "session_id",
+            "currency",
+            "amount",
+            "written_permit",
+            "written_student_no",
+            "written_name",
+            "outcome",
+            "outcome_label",
+            "reason",
+            "permit_id",
+            "permit_number",
+            "enrollment_id",
+            "student",
+            "receipt_id",
+            "receipt_number",
+            "credit_id",
+            "note",
+            "posted_by",
+            "posted_at",
+        )
+        read_only_fields = fields
+
+
+class PaperSerializer(serializers.Serializer[Any]):
+    paper_number = serializers.CharField(
+        max_length=60, allow_blank=True, help_text="رقم الإيصال الورقي كما في الدفتر."
+    )
+    business_date = serializers.DateField(help_text="اليوم الذي قُبض فيه النقد.")
+    currency = serializers.CharField(max_length=3)
+    amount = MoneyField()
+    written_permit = serializers.IntegerField(
+        min_value=1, required=False, allow_null=True, help_text="رقم الإذن كما كُتب، إن كُتب."
+    )
+    written_student_no = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, help_text="رقم الطالب كما كُتب."
+    )
+    written_name = serializers.CharField(
+        max_length=160, required=False, allow_blank=True, help_text="اسم الدافع كما كُتب."
+    )
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُقبض النقد مرتين.",
+    )
+
+    def paper(self) -> services.Paper:
+        data = self.validated_data
+        return services.Paper(
+            paper_number=data["paper_number"],
+            business_date=data["business_date"],
+            currency=data["currency"],
+            amount=data["amount"],
+            written_permit=data.get("written_permit"),
+            written_student_no=data.get("written_student_no", ""),
+            written_name=data.get("written_name", ""),
+            note=data.get("note", ""),
+        )
+
+
+class EmergencyReceiptListCreateView(generics.ListAPIView[EmergencyReceipt]):
+    """Paper receipts of the caller's departments and of no known student, the latest first."""
+
+    serializer_class = EmergencyReceiptSerializer
+
+    def get_queryset(self) -> QuerySet[EmergencyReceipt]:
+        posted = services.emergency_receipts_for(current_user(self.request))
+        outcome = self.request.query_params.get("outcome", "")
+        if outcome == "unsettled":
+            posted = posted.exclude(outcome=EmergencyReceipt.Outcome.ALLOCATED)
+        elif outcome:
+            posted = posted.filter(outcome=outcome)
+        return posted.order_by("-posted_at", "-id")
+
+    @extend_schema(
+        operation_id="emergency_receipts_list",
+        parameters=[
+            OpenApiParameter(
+                "outcome",
+                str,
+                enum=["allocated", "credited", "held", "unsettled"],
+                description="ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه",
+            ),
+        ],
+        responses={200: EmergencyReceiptSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="emergency_receipts_post",
+        request=PaperSerializer,
+        responses={201: EmergencyReceiptSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = PaperSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        posted = services.post_emergency_receipt(
+            actor=actor,
+            paper=serializer.paper(),
+            attempt_key=serializer.validated_data["attempt_key"],
+        )
+        found = services.emergency_receipts_for(actor).get(pk=posted.pk)
+        return Response(EmergencyReceiptSerializer(found).data, status=status.HTTP_201_CREATED)
+
+
+class EmergencyReceiptDetailView(generics.RetrieveAPIView[EmergencyReceipt]):
+    """A paper receipt outside the caller's reach answers 404, as if it did not exist."""
+
+    serializer_class = EmergencyReceiptSerializer
+
+    def get_queryset(self) -> QuerySet[EmergencyReceipt]:
+        return services.emergency_receipts_for(current_user(self.request))
+
+    @extend_schema(
+        operation_id="emergency_receipts_retrieve",
+        responses={200: EmergencyReceiptSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

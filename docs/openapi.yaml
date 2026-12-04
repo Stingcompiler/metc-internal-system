@@ -2041,6 +2041,136 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/emergency-receipts/:
+    get:
+      operationId: emergency_receipts_list
+      description: Paper receipts of the caller's departments and of no known student,
+        the latest first.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: outcome
+        schema:
+          type: string
+          enum:
+          - allocated
+          - credited
+          - held
+          - unsettled
+        description: ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEmergencyReceiptList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: emergency_receipts_post
+      description: Paper receipts of the caller's departments and of no known student,
+        the latest first.
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Paper'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/emergency-receipts/{id}/:
+    get:
+      operationId: emergency_receipts_retrieve
+      description: A paper receipt outside the caller's reach answers 404, as if it
+        did not exist.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReceipt'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/permits/{id}/quote/:
     get:
       operationId: permits_quote
@@ -6456,6 +6586,131 @@ components:
       description: |-
         * `complete` - مستندات القبول مكتملة
         * `pending` - بانتظار مستند القبول
+    EmergencyReceipt:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        paper_number:
+          type: string
+          readOnly: true
+          title: رقم الإيصال الورقي
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم القبض
+        session_id:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        written_permit:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: رقم الإذن في الورقة
+        written_student_no:
+          type: string
+          readOnly: true
+          title: رقم الطالب في الورقة
+        written_name:
+          type: string
+          readOnly: true
+          title: اسم الطالب في الورقة
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/EmergencyReceiptOutcomeEnum'
+          readOnly: true
+          title: النتيجة
+        outcome_label:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+          description: لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة. فارغ لما خُصِّص.
+        permit_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        permit_number:
+          type: integer
+          readOnly: true
+          nullable: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+          nullable: true
+        receipt_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        receipt_number:
+          type: integer
+          readOnly: true
+          nullable: true
+        credit_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        note:
+          type: string
+          readOnly: true
+          title: ملاحظة
+        posted_by:
+          type: string
+          readOnly: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الترحيل
+      required:
+      - amount
+      - business_date
+      - credit_id
+      - currency
+      - enrollment_id
+      - id
+      - note
+      - outcome
+      - outcome_label
+      - paper_number
+      - permit_id
+      - permit_number
+      - posted_at
+      - posted_by
+      - reason
+      - receipt_id
+      - receipt_number
+      - session_id
+      - student
+      - written_name
+      - written_permit
+      - written_student_no
+    EmergencyReceiptOutcomeEnum:
+      enum:
+      - allocated
+      - credited
+      - held
+      type: string
+      description: |-
+        * `allocated` - خُصص للإذن
+        * `credited` - رصيد للطالب قيد المراجعة
+        * `held` - قيد التعريف
     Enrollment:
       type: object
       properties:
@@ -7335,6 +7590,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Delegation'
+    PaginatedEmergencyReceiptList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyReceipt'
     PaginatedGrantRequestList:
       type: object
       required:
@@ -7561,6 +7839,51 @@ components:
       - id
       - paid
       - student
+    Paper:
+      type: object
+      properties:
+        paper_number:
+          type: string
+          description: رقم الإيصال الورقي كما في الدفتر.
+          maxLength: 60
+        business_date:
+          type: string
+          format: date
+          description: اليوم الذي قُبض فيه النقد.
+        currency:
+          type: string
+          maxLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        written_permit:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: رقم الإذن كما كُتب، إن كُتب.
+        written_student_no:
+          type: string
+          description: رقم الطالب كما كُتب.
+          maxLength: 40
+        written_name:
+          type: string
+          description: اسم الدافع كما كُتب.
+          maxLength: 160
+        note:
+          type: string
+          maxLength: 500
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُقبض النقد مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - attempt_key
+      - business_date
+      - currency
+      - paper_number
     Part:
       type: object
       properties:
@@ -8713,8 +9036,11 @@ components:
     SourceEnum:
       enum:
       - direct
+      - emergency
       type: string
-      description: '* `direct` - مباشر'
+      description: |-
+        * `direct` - مباشر
+        * `emergency` - إيصال طوارئ مرحَّل
     SpendCredit:
       type: object
       properties:
