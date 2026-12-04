@@ -1921,6 +1921,8 @@ export interface components {
             readonly cash_in: string;
             /** Format: decimal */
             readonly cash_out: string;
+            /** @description الداخل ثم الخارج، كل منهما بنوع المستند. */
+            readonly flows: components["schemas"]["CashFlow"][];
             /**
              * Format: decimal
              * @description المعدود عند الفتح + الداخل − الخارج: ما يجب أن يكون الآن.
@@ -1931,6 +1933,15 @@ export interface components {
             /** Format: decimal */
             readonly closing_difference: string | null;
             readonly closing_explanation: string;
+        };
+        CashFlow: {
+            /** @description مثل payments.receipt. */
+            readonly document_type: string;
+            readonly direction: components["schemas"]["DirectionEnum"];
+            /** @description عدد المستندات لا الحركات. */
+            readonly documents: number;
+            /** Format: decimal */
+            readonly total: string;
         };
         CashSession: {
             readonly id: number;

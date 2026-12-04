@@ -215,9 +215,11 @@ describe("a session of the box", () => {
     renderApp("/treasury/sessions/8");
 
     const pounds = await screen.findByRole("region", { name: "ج.س" });
-    expect(pounds).toHaveTextContent("١٬٥٠٠ ج.س");
-    expect(pounds).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
-    expect(pounds).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
+    const fact = (label: string) => within(pounds).getByText(label).nextSibling;
+    expect(fact(t("cash.openingCounted"))).toHaveTextContent(/^١٬٥٠٠ ج\.س$/);
+    expect(fact(t("cash.in"))).toHaveTextContent(/^٣٥٠٬٠٠٠ ج\.س$/);
+    expect(fact(t("cash.out"))).toHaveTextContent(/^٠ ج\.س$/);
+    expect(fact(t("cash.expectedNow"))).toHaveTextContent(/^٣٥١٬٥٠٠ ج\.س$/);
     const dollars = screen.getByRole("region", { name: "دولار" });
     expect(dollars).toHaveTextContent(`${t("cash.difference")}: ٢٠ دولار · ورقة وُجدت في الدرج`);
     const ledger = screen.getByRole("list", { name: t("cash.ledger") });
@@ -228,6 +230,52 @@ describe("a session of the box", () => {
       "href",
       "/treasury/sessions/8/close",
     );
+  });
+
+  it("tells what moved by kind of document, with how many, to match against the receipts and deposits", async () => {
+    const server = serverFor(KEEPER);
+    const [pounds, dollars] = OPEN_SESSION.figures;
+    const flow = (document_type: string, direction: string, documents: number, total: string) => ({
+      document_type,
+      direction,
+      documents,
+      total,
+    });
+    session(server, {
+      ...OPEN_SESSION,
+      figures: [
+        {
+          ...pounds,
+          cash_in: "362000.00",
+          cash_out: "307000.00",
+          expected: "56500.00",
+          flows: [
+            flow("disbursements.bankwithdrawal", "in", 1, "10000.00"),
+            flow("payments.receipt", "in", 3, "352000.00"),
+            flow("payments.receipt", "out", 2, "2000.00"),
+            flow("disbursements.voucher", "out", 1, "5000.00"),
+            flow("treasury.transfer", "out", 1, "300000.00"),
+          ],
+        },
+        dollars,
+      ],
+    });
+    renderApp("/treasury/sessions/8");
+
+    const region = await screen.findByRole("region", { name: "ج.س" });
+    const rows = within(within(region).getByRole("list", { name: t("cash.flows") })).getAllByRole(
+      "listitem",
+    );
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `${t("cash.flowOther")} · ${t("cash.in")}${t("cash.documents")} ١١٠٬٠٠٠ ج.س`,
+      `${t("cash.flowReceipts")}${t("cash.documents")} ٣٣٥٢٬٠٠٠ ج.س`,
+      `${t("cash.flowChange")}${t("cash.documents")} ٢٢٬٠٠٠ ج.س`,
+      `${t("cash.flowOther")} · ${t("cash.out")}${t("cash.documents")} ١٥٬٠٠٠ ج.س`,
+      `${t("cash.flowDeposits")}${t("cash.documents")} ١٣٠٠٬٠٠٠ ج.س`,
+    ]);
+    // Nothing moved in dollars, so there is nothing to tell.
+    const none = screen.getByRole("region", { name: "دولار" });
+    expect(within(none).queryByRole("list", { name: t("cash.flows") })).toBeNull();
   });
 
   it("is read by an accountant, who does not close it", async () => {

@@ -5744,6 +5744,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        flows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashFlow'
+          readOnly: true
+          description: الداخل ثم الخارج، كل منهما بنوع المستند.
         expected:
           type: string
           format: decimal
@@ -5773,10 +5779,36 @@ components:
       - closing_explanation
       - currency
       - expected
+      - flows
       - opening_counted
       - opening_difference
       - opening_expected
       - opening_explanation
+    CashFlow:
+      type: object
+      properties:
+        document_type:
+          type: string
+          readOnly: true
+          description: مثل payments.receipt.
+        direction:
+          allOf:
+          - $ref: '#/components/schemas/DirectionEnum'
+          readOnly: true
+        documents:
+          type: integer
+          readOnly: true
+          description: عدد المستندات لا الحركات.
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+      required:
+      - direction
+      - document_type
+      - documents
+      - total
     CashSession:
       type: object
       properties:

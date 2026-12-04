@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { usePagedList } from "../api/paging";
 import { SESSION_STATE, useCashSession } from "../api/treasury";
-import type { AccountTransfer, CashFigures, Movement } from "../api/treasury";
-import { formatDate, formatDateTime } from "../design/format";
+import type { AccountTransfer, CashFigures, CashFlow, Movement } from "../api/treasury";
+import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
@@ -82,7 +82,44 @@ function CurrencyFigures({ row }: { row: CashFigures }) {
           </Fact>
         )}
       </Facts>
+      <Flows flows={row.flows} currency={row.currency} />
     </section>
+  );
+}
+
+/** What moved through the box, by the kind of document a clerk would match it against. */
+const FLOWS: Partial<Record<string, MessageKey>> = {
+  "payments.receipt in": "cash.flowReceipts",
+  "payments.receipt out": "cash.flowChange",
+  "treasury.transfer out": "cash.flowDeposits",
+};
+
+function flowName(flow: CashFlow): string {
+  const key = FLOWS[`${flow.document_type} ${flow.direction}`];
+  return key ? t(key) : `${t("cash.flowOther")} · ${t(flow.direction === "in" ? "cash.in" : "cash.out")}`;
+}
+
+function Flows({ flows, currency }: { flows: CashFlow[]; currency: string }) {
+  if (flows.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("cash.flows")}>
+      {flows.map((flow) => (
+        <li
+          key={`${flow.document_type} ${flow.direction}`}
+          className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line pt-2"
+        >
+          <span>
+            {flowName(flow)}
+            <span className="block text-sm text-muted">
+              {t("cash.documents")} {formatCount(flow.documents)}
+            </span>
+          </span>
+          <Money amount={flow.total} currency={currency} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

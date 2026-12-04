@@ -14,6 +14,7 @@ function figures(currency: string, overrides: Record<string, unknown> = {}) {
     opening_explanation: "",
     cash_in: "0.00",
     cash_out: "0.00",
+    flows: [] as unknown[],
     expected: "0.00",
     closing_counted: null,
     closing_difference: null,
@@ -59,6 +60,7 @@ export const OPEN_SESSION = {
       opening_expected: "1500.00",
       opening_counted: "1500.00",
       cash_in: "350000.00",
+      flows: [{ document_type: "payments.receipt", direction: "in", documents: 1, total: "350000.00" }],
       expected: "351500.00",
     }),
     figures("USD", {

@@ -64,6 +64,13 @@ class CurrencyListView(generics.ListAPIView[Currency]):
 # The cash box.
 
 
+class CashFlowSerializer(serializers.Serializer[Any]):
+    document_type = serializers.CharField(read_only=True, help_text="مثل payments.receipt.")
+    direction = serializers.ChoiceField(MoneyMovement.Direction.choices, read_only=True)
+    documents = serializers.IntegerField(read_only=True, help_text="عدد المستندات لا الحركات.")
+    total = MoneyField(read_only=True)
+
+
 class CashFiguresSerializer(serializers.Serializer[Any]):
     currency = serializers.CharField(read_only=True)
     opening_expected = MoneyField(read_only=True, help_text="ما أُقفلت عليه الجلسة السابقة.")
@@ -72,6 +79,9 @@ class CashFiguresSerializer(serializers.Serializer[Any]):
     opening_explanation = serializers.CharField(read_only=True)
     cash_in = MoneyField(read_only=True)
     cash_out = MoneyField(read_only=True)
+    flows = CashFlowSerializer(
+        many=True, read_only=True, help_text="الداخل ثم الخارج، كل منهما بنوع المستند."
+    )
     expected = MoneyField(
         read_only=True, help_text="المعدود عند الفتح + الداخل − الخارج: ما يجب أن يكون الآن."
     )
