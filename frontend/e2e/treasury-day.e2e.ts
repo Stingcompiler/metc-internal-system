@@ -78,6 +78,7 @@ function bringsIn(name: string): boolean {
   return (
     name === text["cash.flowReceipts"] ||
     name === text["cash.flowPaper"] ||
+    name === text["cash.flowWithdrawals"] ||
     name.endsWith(text["cash.in"])
   );
 }
