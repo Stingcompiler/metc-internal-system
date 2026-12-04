@@ -9,6 +9,7 @@ before the second factor) match their rows.
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -39,7 +40,7 @@ from apps.college.models import (
     ProgramTariff,
     Term,
 )
-from apps.expenses.models import ExpenseType
+from apps.expenses.models import ExpenseRequest, ExpenseType
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
@@ -560,6 +561,24 @@ class World:
         Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
         return receipt
 
+    def expense_request(self) -> ExpenseRequest:
+        """A request waiting for the dean's approval on paper."""
+        existing = ExpenseRequest.objects.first()
+        if existing is not None:
+            return existing
+        return ExpenseRequest.objects.create(
+            number=next_number("expenses.request.submit"),
+            type=self.expense_type(),
+            payee="شركة الصيانة",
+            purpose="صيانة المكيفات",
+            expense_date=timezone.localdate(),
+            currency_id="SDG",
+            amount=Decimal("150000.00"),
+            source=ExpenseRequest.Source.CASH,
+            status=ExpenseRequest.Status.AWAITING_APPROVAL,
+            created_by=self.preparer,
+        )
+
     def expense_type(self) -> ExpenseType:
         kind = ExpenseType.objects.first()
         if kind is not None:
@@ -1074,6 +1093,52 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("expense-type", "PATCH"): lambda w, a, c, _: c.patch(
         _url("expense-type", pk=w.expense_type().pk), {"is_active": False}, format="json"
+    ),
+    ("expense-requests", "GET"): lambda w, a, c, _: c.get(_url("expense-requests")),
+    ("expense-requests", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-requests"),
+        {
+            "type": w.expense_type().pk,
+            "payee": "مكتبة الجامعة",
+            "purpose": "أوراق امتحانات",
+            "expense_date": timezone.localdate().isoformat(),
+            "currency": "SDG",
+            "amount": "25000.00",
+            "attempt_key": "matrix-expense-request-0001",
+        },
+        format="json",
+    ),
+    ("expense-request", "GET"): lambda w, a, c, _: c.get(
+        _url("expense-request", pk=w.expense_request().pk)
+    ),
+    ("expense-request", "PATCH"): lambda w, a, c, _: c.patch(
+        _url("expense-request", pk=w.expense_request().pk),
+        {
+            "version": 1,
+            "type": w.expense_type().pk,
+            "payee": "شركة الصيانة",
+            "purpose": "صيانة المكيفات والمولد",
+            "expense_date": timezone.localdate().isoformat(),
+            "currency": "SDG",
+            "amount": "150000.00",
+            "attempt_key": "matrix-expense-change-0001",
+        },
+        format="json",
+    ),
+    ("expense-request-approval", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-request-approval", pk=w.expense_request().pk),
+        {
+            "version": 1,
+            "reference": "ع/٢٠٢٦/١٤",
+            "approved_on": timezone.localdate().isoformat(),
+            "attempt_key": "matrix-expense-approval-0001",
+        },
+        format="json",
+    ),
+    ("expense-request-cancel", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-request-cancel", pk=w.expense_request().pk),
+        {"reason": "أُلغيت الصيانة", "attempt_key": "matrix-expense-cancel-0001"},
+        format="json",
     ),
     ("bank-accounts", "GET"): lambda w, a, c, _: c.get(_url("bank-accounts")),
     ("bank-accounts", "POST"): lambda w, a, c, _: c.post(

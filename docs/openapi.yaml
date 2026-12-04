@@ -1637,6 +1637,323 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/expenses/requests/:
+    get:
+      operationId: expense_requests_list
+      description: Requests to pay, the latest first.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - awaiting_approval
+          - cancelled
+          - paid
+          - rejected
+          - returned
+        description: حالة الطلب
+      tags:
+      - expenses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedExpenseRequestList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: expense_requests_submit
+      description: Requests to pay, the latest first.
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseRequestBody'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/expenses/requests/{id}/:
+    get:
+      operationId: expense_requests_retrieve
+      description: One request. Changed while not yet paid, which voids its approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    patch:
+      operationId: expense_requests_change
+      description: One request. Changed while not yet paid, which voids its approval.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedChangeExpenseRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/expenses/requests/{id}/approval/:
+    post:
+      operationId: expense_requests_record_approval
+      description: The dean's approval on paper, written for the version it was given
+        to.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseApproval'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/expenses/requests/{id}/cancel/:
+    post:
+      operationId: expense_requests_cancel
+      description: A request that will not be paid, closed with why.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCancel'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/expenses/types/:
     get:
       operationId: expense_types_list
@@ -7110,6 +7427,221 @@ components:
       - note
       - rate
       - set_by
+    ExpenseApproval:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة الطلب التي صُدِّقت.
+        reference:
+          type: string
+          description: مرجع التصديق كما على الورقة.
+          maxLength: 300
+        approved_on:
+          type: string
+          format: date
+          description: يوم التصديق على الورقة.
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - approved_on
+      - attempt_key
+      - reference
+      - version
+    ExpenseCancel:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - reason
+    ExpenseRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم الطلب
+        type:
+          type: integer
+          readOnly: true
+          title: نوع المصروف
+        type_name:
+          type: string
+          readOnly: true
+        payee:
+          type: string
+          readOnly: true
+          title: المستفيد
+        purpose:
+          type: string
+          readOnly: true
+          title: البيان
+        expense_date:
+          type: string
+          format: date
+          readOnly: true
+          title: تاريخ المصروف
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        source:
+          allOf:
+          - $ref: '#/components/schemas/ExpenseSourceEnum'
+          readOnly: true
+          title: مصدر الدفع
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ExpenseRequestStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+          title: النسخة
+        approval_reference:
+          type: string
+          readOnly: true
+          title: مرجع التصديق الورقي
+        approval_date:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: تاريخ التصديق
+        approval_recorded_by:
+          type: string
+          readOnly: true
+          nullable: true
+        approval_recorded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: سُجّل التصديق في
+        cancel_reason:
+          type: string
+          readOnly: true
+          title: سبب الإلغاء
+        cancelled_by:
+          type: string
+          readOnly: true
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: أُلغي في
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: أُعدّ في
+      required:
+      - amount
+      - approval_date
+      - approval_recorded_at
+      - approval_recorded_by
+      - approval_reference
+      - cancel_reason
+      - cancelled_at
+      - cancelled_by
+      - created_at
+      - created_by
+      - currency
+      - expense_date
+      - id
+      - number
+      - payee
+      - purpose
+      - source
+      - status
+      - status_label
+      - type
+      - type_name
+      - version
+    ExpenseRequestBody:
+      type: object
+      properties:
+        type:
+          type: integer
+          description: نوع المصروف، من الأنواع قيد الاستعمال.
+        payee:
+          type: string
+          maxLength: 300
+        purpose:
+          type: string
+          maxLength: 1000
+        expense_date:
+          type: string
+          format: date
+        currency:
+          type: string
+          maxLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        source:
+          allOf:
+          - $ref: '#/components/schemas/ExpenseSourceEnum'
+          default: cash
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُكتب مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - attempt_key
+      - currency
+      - expense_date
+      - payee
+      - purpose
+      - type
+    ExpenseRequestStatusEnum:
+      enum:
+      - awaiting_approval
+      - approved
+      - paid
+      - cancelled
+      - returned
+      - rejected
+      type: string
+      description: |-
+        * `awaiting_approval` - بانتظار التصديق
+        * `approved` - مصدّق وبانتظار الصرف
+        * `paid` - مدفوع
+        * `cancelled` - ملغى
+        * `returned` - مُعاد
+        * `rejected` - مرفوض
+    ExpenseSourceEnum:
+      enum:
+      - cash
+      type: string
+      description: '* `cash` - الخزينة'
     ExpenseType:
       type: object
       properties:
@@ -7790,6 +8322,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EmergencyReceipt'
+    PaginatedExpenseRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpenseRequest'
     PaginatedGrantRequestList:
       type: object
       required:
@@ -8086,6 +8641,41 @@ components:
       - amount
       - currency
       - method
+    PatchedChangeExpenseRequest:
+      type: object
+      properties:
+        type:
+          type: integer
+          description: نوع المصروف، من الأنواع قيد الاستعمال.
+        payee:
+          type: string
+          maxLength: 300
+        purpose:
+          type: string
+          maxLength: 1000
+        expense_date:
+          type: string
+          format: date
+        currency:
+          type: string
+          maxLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        source:
+          allOf:
+          - $ref: '#/components/schemas/ExpenseSourceEnum'
+          default: cash
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُكتب مرتين.
+          maxLength: 80
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة الطلب التي عُدِّلت. نسخة غير الحالية تُرفض.
     PatchedChangeExpenseType:
       type: object
       properties:
