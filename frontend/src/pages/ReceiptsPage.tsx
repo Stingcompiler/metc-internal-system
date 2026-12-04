@@ -29,6 +29,9 @@ export function ReceiptsPage() {
       <h1 ref={receipts.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
         {t("receipts.title")}
       </h1>
+      <Link to="/receipts/paper" className="text-base text-link">
+        {t("receipts.paper")}
+      </Link>
       <div className="grid gap-1">
         <form role="search" onSubmit={search} className="flex flex-wrap items-end gap-2">
           <Field
