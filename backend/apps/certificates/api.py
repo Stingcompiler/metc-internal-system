@@ -1,0 +1,278 @@
+"""HTTP for certificate requests.
+
+Views translate a request into one command and its result into JSON. They hold no
+rules: the role is checked in the command, the scope in the queryset.
+"""
+
+from typing import Any
+
+from django.db.models import QuerySet
+from django.http import Http404
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.certificates import services
+from apps.certificates.models import CertificateRequest, CertificateTransition, Office
+from apps.identity.api import current_user
+from apps.kernel.api import ErrorSerializer
+
+ERRORS = {
+    400: ErrorSerializer,
+    401: ErrorSerializer,
+    403: ErrorSerializer,
+    404: ErrorSerializer,
+    409: ErrorSerializer,
+}
+
+
+class CertificateTransitionSerializer(serializers.ModelSerializer[CertificateTransition]):
+    from_label = serializers.SerializerMethodField()
+    to_label = serializers.CharField(source="get_to_status_display", read_only=True)
+    office_label = serializers.CharField(source="get_office_display", read_only=True)
+    actor = serializers.CharField(source="actor.full_name", read_only=True)
+
+    class Meta:
+        model = CertificateTransition
+        fields = (
+            "id",
+            "from_status",
+            "from_label",
+            "to_status",
+            "to_label",
+            "office",
+            "office_label",
+            "actor",
+            "reason",
+            "at",
+        )
+        read_only_fields = fields
+
+    def get_from_label(self, step: CertificateTransition) -> str:
+        return step.get_from_status_display() if step.from_status else ""
+
+
+class CertificateRequestSerializer(serializers.ModelSerializer[CertificateRequest]):
+    kind_name = serializers.CharField(source="kind.name", read_only=True)
+    needs_passport = serializers.BooleanField(source="kind.needs_passport", read_only=True)
+    student_id = serializers.IntegerField(source="enrollment.student_id", read_only=True)
+    system_no = serializers.CharField(source="enrollment.student.system_no", read_only=True)
+    program = serializers.CharField(source="enrollment.program.name", read_only=True)
+    department = serializers.CharField(source="enrollment.program.department.name", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    waits_on = serializers.SerializerMethodField(
+        help_text="المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي."
+    )
+    waits_on_label = serializers.SerializerMethodField()
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = CertificateRequest
+        fields: tuple[str, ...] = (
+            "id",
+            "number",
+            "enrollment",
+            "student_id",
+            "system_no",
+            "program",
+            "department",
+            "kind",
+            "kind_name",
+            "needs_passport",
+            "name_ar",
+            "name_en",
+            "specialisation",
+            "passport_no",
+            "status",
+            "status_label",
+            "waits_on",
+            "waits_on_label",
+            "version",
+            "cancel_reason",
+            "created_by",
+            "created_at",
+        )
+        read_only_fields: tuple[str, ...] = fields
+
+    def get_waits_on(self, request: CertificateRequest) -> str:
+        return services.WAITS_ON[request.status] or ""
+
+    def get_waits_on_label(self, request: CertificateRequest) -> str:
+        office = services.WAITS_ON[request.status]
+        return Office(office).label if office else ""
+
+
+class CertificateRequestDetailSerializer(CertificateRequestSerializer):
+    transitions = CertificateTransitionSerializer(many=True, read_only=True)
+
+    class Meta(CertificateRequestSerializer.Meta):
+        fields = (*CertificateRequestSerializer.Meta.fields, "transitions")
+        read_only_fields = fields
+
+
+class CertificateWordingSerializer(serializers.Serializer[Any]):
+    name_ar = serializers.CharField(max_length=400, trim_whitespace=False)
+    name_en = serializers.CharField(max_length=400, trim_whitespace=False)
+    specialisation = serializers.CharField(max_length=400, trim_whitespace=False)
+    passport_no = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default="", trim_whitespace=False
+    )
+    attempt_key = serializers.CharField(max_length=80)
+
+    def wording(self) -> services.Wording:
+        data = self.validated_data
+        return services.Wording(
+            name_ar=data["name_ar"],
+            name_en=data["name_en"],
+            specialisation=data["specialisation"],
+            passport_no=data["passport_no"],
+        )
+
+
+class CertificateSubmitSerializer(CertificateWordingSerializer):
+    enrollment = serializers.IntegerField(min_value=1)
+    kind = serializers.IntegerField(min_value=1)
+
+
+class CertificateChangeSerializer(CertificateWordingSerializer):
+    version = serializers.IntegerField(min_value=1)
+
+
+class CertificateReferSerializer(serializers.Serializer[Any]):
+    version = serializers.IntegerField(min_value=1)
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class CertificateCancelSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=2000, trim_whitespace=False)
+    attempt_key = serializers.CharField(max_length=80)
+
+
+def _shown(user: Any, request: CertificateRequest) -> Response:
+    found = services.requests_for(user).prefetch_related("transitions__actor").get(pk=request.pk)
+    return Response(CertificateRequestDetailSerializer(found).data)
+
+
+def _visible(request: Request, pk: int) -> Any:
+    actor = current_user(request)
+    if not services.requests_for(actor).filter(pk=pk).exists():
+        raise Http404
+    return actor
+
+
+class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest]):
+    """Certificate requests of the user's departments, the latest first."""
+
+    serializer_class = CertificateRequestSerializer
+
+    def get_queryset(self) -> QuerySet[CertificateRequest]:
+        requests = services.requests_for(current_user(self.request))
+        wanted = self.request.query_params.get("status", "")
+        if wanted:
+            requests = requests.filter(status=wanted)
+        enrollment = self.request.query_params.get("enrollment", "")
+        if enrollment.isdigit():
+            requests = requests.filter(enrollment_id=int(enrollment))
+        return requests
+
+    @extend_schema(
+        operation_id="certificate_requests_list",
+        parameters=[
+            OpenApiParameter(
+                "status",
+                str,
+                enum=list(CertificateRequest.Status.values),
+                description="حالة الطلب",
+            ),
+            OpenApiParameter("enrollment", int, description="طلبات التحاق واحد"),
+        ],
+        responses={200: CertificateRequestSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="certificate_requests_submit",
+        request=CertificateSubmitSerializer,
+        responses={201: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = CertificateSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        data = serializer.validated_data
+        written = services.submit_request(
+            actor=actor,
+            enrollment_id=data["enrollment"],
+            kind_id=data["kind"],
+            wording=serializer.wording(),
+            attempt_key=data["attempt_key"],
+        )
+        response = _shown(actor, written)
+        response.status_code = status.HTTP_201_CREATED
+        return response
+
+
+class CertificateRequestDetailView(APIView):
+    """One request with its tracking. What will be printed is corrected while it is prepared."""
+
+    @extend_schema(
+        operation_id="certificate_requests_read",
+        responses={
+            200: CertificateRequestDetailSerializer,
+            403: ErrorSerializer,
+            404: ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk)
+        return _shown(actor, CertificateRequest(pk=pk))
+
+    @extend_schema(
+        operation_id="certificate_requests_change",
+        request=CertificateChangeSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def patch(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk)
+        serializer = CertificateChangeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        written = services.change_request(
+            actor=actor,
+            request_id=pk,
+            version=data["version"],
+            wording=serializer.wording(),
+            attempt_key=data["attempt_key"],
+        )
+        return _shown(actor, written)
+
+
+class CertificateRequestReferView(APIView):
+    @extend_schema(
+        operation_id="certificate_requests_refer_to_finance",
+        request=CertificateReferSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk)
+        serializer = CertificateReferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.refer_to_finance(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestCancelView(APIView):
+    @extend_schema(
+        operation_id="certificate_requests_cancel",
+        request=CertificateCancelSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk)
+        serializer = CertificateCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.cancel_request(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)

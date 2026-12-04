@@ -1,0 +1,409 @@
+"""Commands and readings on certificate requests.
+
+A request moves between states only through `_move`, which locks it, checks where
+it stands, writes the step in its tracking with the office that took it, and
+records an audit row, in the command's transaction. Each command takes an attempt
+key: sent twice with the same key, the second arrival gets what the first did.
+
+The registry writes requests within its departments: the registrar within theirs,
+the chief registrar in every one. Whoever reads student files reads the requests
+of the same departments.
+"""
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
+
+from apps.access import policy
+from apps.audit import attempts
+from apps.audit.numbering import next_number
+from apps.audit.services import record
+from apps.certificates.models import CertificateRequest, CertificateTransition, Office
+from apps.college.models import CertificateKind
+from apps.identity.models import User
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.students import services as students
+from apps.students.models import Enrollment
+
+Status = CertificateRequest.Status
+
+SUBMIT = "certificates.request.submit"
+CHANGE = "certificates.request.change"
+REFER_TO_FINANCE = "certificates.request.refer_to_finance"
+CANCEL = "certificates.request.cancel"
+
+NAME_LENGTH = 150
+SPECIALISATION_LENGTH = 200
+PASSPORT_LENGTH = 40
+REASON_LENGTH = 500
+
+# Where the registrar may still correct what will be printed.
+EDITABLE = (Status.SUBMITTED, Status.RETURNED_TO_REGISTRAR)
+# What may still be cancelled: anything running, before a permit asks for its fee.
+CANCELLABLE = (
+    Status.SUBMITTED,
+    Status.FINANCE_REVIEW,
+    Status.SETTLEMENT,
+    Status.CLEARED,
+    Status.ACADEMIC_REVIEW,
+    Status.RETURNED_TO_REGISTRAR,
+    Status.ELIGIBLE,
+)
+
+# Who the next step waits on, for each status. Finished requests wait on no one.
+WAITS_ON: dict[str, str | None] = {
+    Status.SUBMITTED: Office.REGISTRY,
+    Status.FINANCE_REVIEW: Office.FINANCE,
+    Status.SETTLEMENT: Office.REGISTRY,
+    Status.CLEARED: Office.REGISTRY,
+    Status.ACADEMIC_REVIEW: Office.ACADEMIC,
+    Status.RETURNED_TO_REGISTRAR: Office.REGISTRY,
+    Status.ELIGIBLE: Office.REGISTRY,
+    Status.FEE_DUE: Office.FINANCE,
+    Status.READY_TO_PRINT: Office.REGISTRY,
+    Status.PRINTED: Office.REGISTRY,
+    Status.DELIVERED: None,
+    Status.CLOSED_INELIGIBLE: None,
+    Status.CANCELLED: None,
+}
+
+
+@dataclass(frozen=True)
+class Wording:
+    """What will be printed on the certificate, as the registrar reviewed it."""
+
+    name_ar: str
+    name_en: str
+    specialisation: str
+    passport_no: str = ""
+
+
+# Reading within scope.
+
+
+def requests_for(user: User) -> QuerySet[CertificateRequest]:
+    """Requests of the departments whose student files the user reads, the latest first."""
+    scope = policy.student_files_scope(user)
+    requests = CertificateRequest.objects.select_related(
+        "kind", "created_by", "enrollment__student", "enrollment__program__department"
+    )
+    if scope is not None:
+        requests = requests.filter(enrollment__program__department_id__in=scope)
+    return requests.order_by("-number")
+
+
+def _requests_to_write(actor: User) -> QuerySet[CertificateRequest]:
+    scope = policy.student_files_scope(actor, write=True)
+    requests = CertificateRequest.objects.all()
+    if scope is not None:
+        requests = requests.filter(enrollment__program__department_id__in=scope)
+    return requests
+
+
+def _locked(actor: User, request_id: int) -> CertificateRequest:
+    request = (
+        _requests_to_write(actor)
+        .select_for_update(of=("self",))
+        .select_related("kind")
+        .filter(pk=request_id)
+        .first()
+    )
+    if request is None:
+        raise InvalidState("CERTIFICATE_REQUEST_NOT_FOUND", "طلب الشهادة غير موجود أو خارج أقسامك.")
+    return request
+
+
+# Checking what will be printed.
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _checked(wording: Wording, kind: CertificateKind) -> Wording:
+    name_ar = _one_line(wording.name_ar)
+    name_en = _one_line(wording.name_en)
+    specialisation = _one_line(wording.specialisation)
+    passport_no = "".join(wording.passport_no.split()).upper()
+    for value, code, label, limit in (
+        (name_ar, "NAME_AR", "الاسم بالعربية", NAME_LENGTH),
+        (name_en, "NAME_EN", "الاسم بالإنجليزية", NAME_LENGTH),
+        (specialisation, "SPECIALISATION", "التخصص", SPECIALISATION_LENGTH),
+    ):
+        if not value:
+            raise InvalidInput(f"{code}_REQUIRED", f"اكتب {label} كما سيُطبع في الشهادة.")
+        if len(value) > limit:
+            raise InvalidInput(f"{code}_TOO_LONG", f"{label} {limit} حرفاً على الأكثر.", limit=limit)
+    if kind.needs_passport:
+        if not passport_no:
+            raise InvalidInput(
+                "PASSPORT_REQUIRED", f"«{kind.name}» تحتاج رقم الجواز كما سيُطبع فيها."
+            )
+        if len(passport_no) > PASSPORT_LENGTH:
+            raise InvalidInput(
+                "PASSPORT_TOO_LONG",
+                f"رقم الجواز {PASSPORT_LENGTH} حرفاً على الأكثر.",
+                limit=PASSPORT_LENGTH,
+            )
+    else:
+        # A kind that prints no passport keeps none, so nothing unseen is stored.
+        passport_no = ""
+    return Wording(name_ar, name_en, specialisation, passport_no)
+
+
+def _wording(request: CertificateRequest) -> dict[str, str]:
+    return {
+        "name_ar": request.name_ar,
+        "name_en": request.name_en,
+        "specialisation": request.specialisation,
+        "passport_no": request.passport_no,
+    }
+
+
+def _usable_kind(kind_id: int) -> CertificateKind:
+    kind = CertificateKind.objects.filter(pk=kind_id).first()
+    if kind is None:
+        raise InvalidState("CERTIFICATE_KIND_NOT_FOUND", "نوع الشهادة غير موجود.")
+    if not kind.is_active:
+        raise InvalidState(
+            "CERTIFICATE_KIND_INACTIVE", f"نوع الشهادة «{kind.name}» موقوف الاستعمال."
+        )
+    return kind
+
+
+def _refuse_running_twin(enrollment: Enrollment, kind: CertificateKind) -> None:
+    twin = (
+        CertificateRequest.objects.filter(enrollment=enrollment, kind=kind)
+        .exclude(status__in=CertificateRequest.FINISHED)
+        .first()
+    )
+    if twin is not None:
+        raise Conflict(
+            "CERTIFICATE_REQUEST_RUNNING",
+            f"للطالب طلب «{kind.name}» جارٍ برقم {twin.number}.",
+            request_id=twin.pk,
+            number=twin.number,
+        )
+
+
+# Moving between states.
+
+
+def _move(
+    request: CertificateRequest,
+    *,
+    actor: User,
+    to: str,
+    office: str,
+    reason: str = "",
+    action: str,
+    summary: str,
+    data: dict[str, Any] | None = None,
+) -> None:
+    """The one place a request changes status: the step, the status and the audit together."""
+    before = request.status
+    CertificateTransition.objects.create(
+        request=request,
+        from_status=before,
+        to_status=to,
+        office=office,
+        actor=actor,
+        reason=reason,
+    )
+    request.status = to
+    request.save(update_fields=["status", "cancel_reason"])
+    record(
+        actor=actor,
+        action=action,
+        summary=summary,
+        target=request,
+        data={"from": before, "to": to, **(data or {})},
+    )
+
+
+def _refuse_state(request: CertificateRequest, allowed: tuple[str, ...], what: str) -> None:
+    if request.status not in allowed:
+        raise InvalidState(
+            "CERTIFICATE_REQUEST_STATE",
+            f"طلب الشهادة {request.number} {request.get_status_display()}، فلا {what}.",
+            status=request.status,
+        )
+
+
+def _refuse_other_version(request: CertificateRequest, version: int) -> None:
+    if request.version != version:
+        raise Conflict(
+            "CERTIFICATE_REQUEST_CHANGED",
+            f"تغيّر طلب الشهادة {request.number} بعد أن فتحته: هو الآن في نسخته "
+            f"{request.version}. راجعه من جديد.",
+            version=request.version,
+            status=request.status,
+        )
+
+
+# Commands.
+
+
+@transaction.atomic
+def submit_request(
+    *, actor: User, enrollment_id: int, kind_id: int, wording: Wording, attempt_key: str
+) -> CertificateRequest:
+    """Open a request for a kind of certificate, with what will be printed on it."""
+    scope = policy.student_files_scope(actor, write=True)
+    attempt = attempts.claim(
+        actor=actor,
+        command=SUBMIT,
+        key=attempt_key,
+        payload={"enrollment_id": enrollment_id, "kind_id": kind_id, **asdict(wording)},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    enrollment = (
+        students.enrollments_within(scope)
+        .select_for_update(of=("self",))
+        .filter(pk=enrollment_id)
+        .first()
+    )
+    if enrollment is None:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+    kind = _usable_kind(kind_id)
+    checked = _checked(wording, kind)
+    _refuse_running_twin(enrollment, kind)
+    try:
+        with transaction.atomic():
+            request = CertificateRequest.objects.create(
+                number=next_number(SUBMIT),
+                enrollment=enrollment,
+                kind=kind,
+                created_by=actor,
+                **asdict(checked),
+            )
+            CertificateTransition.objects.create(
+                request=request,
+                to_status=Status.SUBMITTED,
+                office=Office.REGISTRY,
+                actor=actor,
+            )
+    except IntegrityError:
+        _refuse_running_twin(enrollment, kind)
+        raise
+    record(
+        actor=actor,
+        action=SUBMIT,
+        summary=f"فتح طلب الشهادة {request.number}: «{kind.name}» للطالب {checked.name_ar}",
+        target=request,
+        data={"enrollment_id": enrollment.pk, "kind_id": kind.pk, **_wording(request)},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def change_request(
+    *, actor: User, request_id: int, version: int, wording: Wording, attempt_key: str
+) -> CertificateRequest:
+    """Correct what will be printed, while the request is with the registrar to prepare."""
+    policy.student_files_scope(actor, write=True)
+    attempt = attempts.claim(
+        actor=actor,
+        command=CHANGE,
+        key=attempt_key,
+        payload={"request_id": request_id, "version": version, **asdict(wording)},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, EDITABLE, "يُعدَّل ما سيُطبع فيه")
+    _refuse_other_version(request, version)
+    checked = _checked(wording, request.kind)
+    before = _wording(request)
+    for field, value in asdict(checked).items():
+        setattr(request, field, value)
+    after = _wording(request)
+    if after == before:
+        raise InvalidInput("NOTHING_TO_CHANGE", "لم يتغير شيء فيما سيُطبع.")
+    request.version += 1
+    request.save(update_fields=[*after, "version"])
+    record(
+        actor=actor,
+        action=CHANGE,
+        summary=f"عدّل ما سيُطبع في طلب الشهادة {request.number}",
+        target=request,
+        data={"version": request.version, "before": before, "after": after},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def refer_to_finance(
+    *, actor: User, request_id: int, version: int, attempt_key: str
+) -> CertificateRequest:
+    """Send the request to finance to check the student's dues, as it now reads."""
+    policy.student_files_scope(actor, write=True)
+    attempt = attempts.claim(
+        actor=actor,
+        command=REFER_TO_FINANCE,
+        key=attempt_key,
+        payload={"request_id": request_id, "version": version},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, (Status.SUBMITTED,), "يُحال إلى المالية")
+    _refuse_other_version(request, version)
+    _move(
+        request,
+        actor=actor,
+        to=Status.FINANCE_REVIEW,
+        office=Office.REGISTRY,
+        action=REFER_TO_FINANCE,
+        summary=f"أحال طلب الشهادة {request.number} إلى المالية لخلو الطرف",
+        data={"version": request.version},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def cancel_request(
+    *, actor: User, request_id: int, reason: str, attempt_key: str
+) -> CertificateRequest:
+    """Close a request that will not go on, with why. Not once its fee is due or paid."""
+    policy.student_files_scope(actor, write=True)
+    reason = _one_line(reason)
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إلغاء الطلب.")
+    if len(reason) > REASON_LENGTH:
+        raise InvalidInput(
+            "REASON_TOO_LONG", f"السبب {REASON_LENGTH} حرف على الأكثر.", limit=REASON_LENGTH
+        )
+    attempt = attempts.claim(
+        actor=actor,
+        command=CANCEL,
+        key=attempt_key,
+        payload={"request_id": request_id, "reason": reason},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, CANCELLABLE, "يُلغى")
+    request.cancel_reason = reason
+    _move(
+        request,
+        actor=actor,
+        to=Status.CANCELLED,
+        office=Office.REGISTRY,
+        reason=reason,
+        action=CANCEL,
+        summary=f"ألغى طلب الشهادة {request.number}: {reason}",
+        data={"reason": reason},
+    )
+    attempt.complete(request)
+    return request

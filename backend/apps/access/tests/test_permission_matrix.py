@@ -31,6 +31,7 @@ from apps.access.models import (
     RoleGrantRequest,
 )
 from apps.audit.numbering import next_number
+from apps.certificates.models import CertificateRequest, CertificateTransition
 from apps.college.models import (
     AcademicYear,
     CertificateKind,
@@ -662,6 +663,25 @@ class World:
         ExpenseRequest.objects.filter(pk=request.pk).update(status=ExpenseRequest.Status.PAID)
         return voucher
 
+    def certificate_request(self) -> CertificateRequest:
+        """A request at the IT registrar's desk, still being prepared."""
+        existing = CertificateRequest.objects.first()
+        if existing is not None:
+            return existing
+        request = CertificateRequest.objects.create(
+            number=next_number("certificates.request.submit"),
+            enrollment=self.enrollment(),
+            kind=self.certificate_kind(),
+            name_ar="أحمد إبراهيم",
+            name_en="Ahmed Ibrahim",
+            specialisation="تقانة المعلومات",
+            created_by=self.preparer,
+        )
+        CertificateTransition.objects.create(
+            request=request, to_status="submitted", office="registry", actor=self.preparer
+        )
+        return request
+
     def certificate_kind(self) -> CertificateKind:
         kind = CertificateKind.objects.first()
         if kind is not None:
@@ -1188,6 +1208,43 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("money-movements", "GET"): lambda w, a, c, _: c.get(_url("money-movements")),
     ("exchange-rates", "GET"): lambda w, a, c, _: c.get(_url("exchange-rates")),
+    ("certificate-requests", "GET"): lambda w, a, c, _: c.get(_url("certificate-requests")),
+    ("certificate-requests", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-requests"),
+        {
+            "enrollment": w.enrollment().pk,
+            "kind": w.certificate_kind().pk,
+            "name_ar": "أحمد إبراهيم",
+            "name_en": "Ahmed Ibrahim",
+            "specialisation": "تقانة المعلومات",
+            "attempt_key": "matrix-certificate-submit-0001",
+        },
+        format="json",
+    ),
+    ("certificate-request", "GET"): lambda w, a, c, _: c.get(
+        _url("certificate-request", pk=w.certificate_request().pk)
+    ),
+    ("certificate-request", "PATCH"): lambda w, a, c, _: c.patch(
+        _url("certificate-request", pk=w.certificate_request().pk),
+        {
+            "version": 1,
+            "name_ar": "أحمد إبراهيم مصطفى",
+            "name_en": "Ahmed Ibrahim",
+            "specialisation": "تقانة المعلومات",
+            "attempt_key": "matrix-certificate-change-0001",
+        },
+        format="json",
+    ),
+    ("certificate-request-refer-to-finance", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-refer-to-finance", pk=w.certificate_request().pk),
+        {"version": 1, "attempt_key": "matrix-certificate-refer-0001"},
+        format="json",
+    ),
+    ("certificate-request-cancel", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-cancel", pk=w.certificate_request().pk),
+        {"reason": "طلب الطالب", "attempt_key": "matrix-certificate-cancel-0001"},
+        format="json",
+    ),
     ("expense-types", "GET"): lambda w, a, c, _: c.get(_url("expense-types")),
     ("expense-types", "POST"): lambda w, a, c, _: c.post(
         _url("expense-types"), {"name": "إيجار المبنى"}, format="json"

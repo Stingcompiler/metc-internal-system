@@ -295,6 +295,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates/requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Certificate requests of the user's departments, the latest first. */
+        get: operations["certificate_requests_list"];
+        put?: never;
+        /** @description Certificate requests of the user's departments, the latest first. */
+        post: operations["certificate_requests_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One request with its tracking. What will be printed is corrected while it is prepared. */
+        get: operations["certificate_requests_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description One request with its tracking. What will be printed is corrected while it is prepared. */
+        patch: operations["certificate_requests_change"];
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["certificate_requests_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/refer-to-finance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["certificate_requests_refer_to_finance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/certificate-kinds/": {
         parameters: {
             query?: never;
@@ -2298,6 +2366,10 @@ export interface components {
          * @enum {string}
          */
         CauseEnum: "voluntary" | "death" | "dropout";
+        CertificateCancel: {
+            reason: string;
+            attempt_key: string;
+        };
         CertificateFee: {
             readonly certificate_kind: number;
             readonly name: string;
@@ -2324,6 +2396,159 @@ export interface components {
              * Format: date-time
              */
             readonly created_at: string;
+        };
+        CertificateRefer: {
+            version: number;
+            attempt_key: string;
+        };
+        CertificateRequest: {
+            readonly id: number;
+            /** الرقم */
+            readonly number: number;
+            /** الالتحاق */
+            readonly enrollment: number;
+            readonly student_id: number;
+            readonly system_no: string;
+            readonly program: string;
+            readonly department: string;
+            /** نوع الشهادة */
+            readonly kind: number;
+            readonly kind_name: string;
+            readonly needs_passport: boolean;
+            /** الاسم بالعربية */
+            readonly name_ar: string;
+            /** الاسم بالإنجليزية */
+            readonly name_en: string;
+            /** التخصص */
+            readonly specialisation: string;
+            /** رقم الجواز */
+            readonly passport_no: string;
+            /**
+             * الحالة
+             * @default submitted
+             */
+            readonly status: components["schemas"]["CertificateRequestStatusEnum"];
+            readonly status_label: string;
+            /** @description المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي. */
+            readonly waits_on: string;
+            readonly waits_on_label: string;
+            /** النسخة */
+            readonly version: number;
+            /** سبب الإلغاء */
+            readonly cancel_reason: string;
+            readonly created_by: string;
+            /**
+             * وقت الإعداد
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        CertificateRequestDetail: {
+            readonly id: number;
+            /** الرقم */
+            readonly number: number;
+            /** الالتحاق */
+            readonly enrollment: number;
+            readonly student_id: number;
+            readonly system_no: string;
+            readonly program: string;
+            readonly department: string;
+            /** نوع الشهادة */
+            readonly kind: number;
+            readonly kind_name: string;
+            readonly needs_passport: boolean;
+            /** الاسم بالعربية */
+            readonly name_ar: string;
+            /** الاسم بالإنجليزية */
+            readonly name_en: string;
+            /** التخصص */
+            readonly specialisation: string;
+            /** رقم الجواز */
+            readonly passport_no: string;
+            /**
+             * الحالة
+             * @default submitted
+             */
+            readonly status: components["schemas"]["CertificateRequestStatusEnum"];
+            readonly status_label: string;
+            /** @description المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي. */
+            readonly waits_on: string;
+            readonly waits_on_label: string;
+            /** النسخة */
+            readonly version: number;
+            /** سبب الإلغاء */
+            readonly cancel_reason: string;
+            readonly created_by: string;
+            /**
+             * وقت الإعداد
+             * Format: date-time
+             */
+            readonly created_at: string;
+            readonly transitions: components["schemas"]["CertificateTransition"][];
+        };
+        /**
+         * @description * `submitted` - قيد إعداد المسجل
+         *     * `finance_review` - بانتظار خلو الطرف
+         *     * `settlement` - عليه مستحقات
+         *     * `cleared` - خالي الطرف
+         *     * `academic_review` - بانتظار الاعتماد العلمي
+         *     * `returned_to_registrar` - أُعيد للاستكمال
+         *     * `eligible` - مؤهل
+         *     * `fee_due` - بانتظار سداد الرسم
+         *     * `ready_to_print` - جاهز للطباعة
+         *     * `printed` - طُبعت
+         *     * `delivered` - سُلِّمت
+         *     * `closed_ineligible` - غير مؤهل
+         *     * `cancelled` - ملغى
+         * @enum {string}
+         */
+        CertificateRequestStatusEnum: "submitted" | "finance_review" | "settlement" | "cleared" | "academic_review" | "returned_to_registrar" | "eligible" | "fee_due" | "ready_to_print" | "printed" | "delivered" | "closed_ineligible" | "cancelled";
+        CertificateSubmit: {
+            name_ar: string;
+            name_en: string;
+            specialisation: string;
+            /** @default  */
+            passport_no: string;
+            attempt_key: string;
+            enrollment: number;
+            kind: number;
+        };
+        CertificateTransition: {
+            readonly id: number;
+            /**
+             * من حالة
+             * @description فارغ في أول خطوة: إعداد الطلب.
+             *
+             *     * `submitted` - قيد إعداد المسجل
+             *     * `finance_review` - بانتظار خلو الطرف
+             *     * `settlement` - عليه مستحقات
+             *     * `cleared` - خالي الطرف
+             *     * `academic_review` - بانتظار الاعتماد العلمي
+             *     * `returned_to_registrar` - أُعيد للاستكمال
+             *     * `eligible` - مؤهل
+             *     * `fee_due` - بانتظار سداد الرسم
+             *     * `ready_to_print` - جاهز للطباعة
+             *     * `printed` - طُبعت
+             *     * `delivered` - سُلِّمت
+             *     * `closed_ineligible` - غير مؤهل
+             *     * `cancelled` - ملغى
+             */
+            readonly from_status: components["schemas"]["CertificateRequestStatusEnum"];
+            readonly from_label: string;
+            /** إلى حالة */
+            readonly to_status: components["schemas"]["CertificateRequestStatusEnum"];
+            readonly to_label: string;
+            /** المكتب */
+            readonly office: components["schemas"]["OfficeEnum"];
+            readonly office_label: string;
+            readonly actor: string;
+            /** السبب */
+            readonly reason: string;
+            /**
+             * الوقت
+             * Format: date-time
+             */
+            readonly at: string;
         };
         CertificateType: {
             readonly id: number;
@@ -3150,6 +3375,13 @@ export interface components {
              */
             created_at?: string;
         };
+        /**
+         * @description * `registry` - التسجيل
+         *     * `finance` - المالية
+         *     * `academic` - الشؤون العلمية
+         * @enum {string}
+         */
+        OfficeEnum: "registry" | "finance" | "academic";
         OpenBankAccount: {
             bank_name: string;
             account_name: string;
@@ -3246,6 +3478,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["CashSession"][];
+        };
+        PaginatedCertificateRequestList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CertificateRequest"][];
         };
         PaginatedDelegationList: {
             /** @example 123 */
@@ -3470,6 +3717,15 @@ export interface components {
             bank_account_id?: number | null;
             /** @description للتحويل: مرجعه كما في إشعار البنك. */
             reference?: string;
+        };
+        PatchedCertificateChange: {
+            name_ar?: string;
+            name_en?: string;
+            specialisation?: string;
+            /** @default  */
+            passport_no: string;
+            attempt_key?: string;
+            version?: number;
         };
         PatchedChangeCertificateKind: {
             name?: string;
@@ -5346,6 +5602,337 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_list: {
+        parameters: {
+            query?: {
+                /** @description طلبات التحاق واحد */
+                enrollment?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description حالة الطلب */
+                status?: "academic_review" | "cancelled" | "cleared" | "closed_ineligible" | "delivered" | "eligible" | "fee_due" | "finance_review" | "printed" | "ready_to_print" | "returned_to_registrar" | "settlement" | "submitted";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCertificateRequestList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateSubmit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCertificateChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateCancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_refer_to_finance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateRefer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
