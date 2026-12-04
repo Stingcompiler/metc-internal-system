@@ -105,11 +105,15 @@ jobs:
         run: |
           cd backend && uv sync --locked
           cd ../frontend && pnpm install --frozen-lockfile
-      # Its system packages come from the Ubuntu mirror, which has taken up to
-      # 11 minutes and once hung. Stop it before the job's limit, then rerun.
+      # The browser alone, from Playwright's own download. The runner already
+      # holds the libraries Chromium needs, since it ships Google Chrome. Asking
+      # for its system packages too (--with-deps) went to the Ubuntu mirror for
+      # fonts of other scripts and minor library updates, and the mirror stalled
+      # three runs in a row. A missing library fails at once, when the browser
+      # starts, with its name in the error.
       - name: Install the test browser
-        timeout-minutes: 15
-        run: cd frontend && pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 5
+        run: cd frontend && pnpm exec playwright install chromium
       - name: End-to-end tests
         run: make e2e
       - name: Keep the report when a test fails
