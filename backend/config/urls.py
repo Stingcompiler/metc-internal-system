@@ -219,6 +219,11 @@ api_v1 = [
     path(
         "permits/<int:pk>/replace/", permits_api.PermitReplaceView.as_view(), name="permit-replace"
     ),
+    path(
+        "payments/permits/<int:pk>/quote/",
+        payments_api.PermitQuoteView.as_view(),
+        name="permit-quote",
+    ),
     path("payments/receipts/", payments_api.ReceiptListCreateView.as_view(), name="receipts"),
     path("payments/receipts/<int:pk>/", payments_api.ReceiptDetailView.as_view(), name="receipt"),
     path("payments/transfers/", payments_api.TransferView.as_view(), name="transfers"),

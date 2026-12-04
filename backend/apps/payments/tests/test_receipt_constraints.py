@@ -5,6 +5,7 @@ would, to show the database keeps the rule without the application's help.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -16,13 +17,13 @@ from apps.college.models import AcademicYear, Program, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, CreditEntry
 from apps.identity.models import User
-from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
 from apps.payments.tests.conftest import collect
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit, certificate
-from apps.treasury.models import BankAccount, MoneyMovement
+from apps.treasury.models import BankAccount, CashSession, ExchangeRate, MoneyMovement
 
 pytestmark = pytest.mark.usefixtures("box")
 
@@ -493,3 +494,307 @@ def test_credit_from_a_transfer_is_named_by_a_receipt(accountant: User, permit: 
         )
 
     assert refused(stray)
+
+
+# Money in the other currency, at the rate in force, and change handed back from the box.
+
+
+def _rate(actor: User, value: str = "2500", *, ago: timedelta = timedelta(hours=1)) -> ExchangeRate:
+    return ExchangeRate.objects.create(
+        currency_id="USD",
+        rate=Decimal(value),
+        set_by=actor,
+        effective_at=timezone.now() - ago,
+    )
+
+
+def in_pounds(
+    permit: Permit,
+    actor: User,
+    rate: ExchangeRate,
+    *,
+    part: dict[str, Any] | None = None,
+    dollars: dict[str, Any] | None = None,
+) -> Receipt:
+    """The 350 dollar permit paid 100 dollars and 625,000 pounds at 2,500, as collected."""
+    return write(
+        permit,
+        actor,
+        parts=[
+            {"amount": Decimal("100.00"), **(dollars or {})},
+            {
+                "currency_id": "SDG",
+                "amount": Decimal("625000.00"),
+                "rate": rate,
+                "rate_value": rate.rate,
+                "equivalent": Decimal("250.00"),
+                **(part or {}),
+            },
+        ],
+    )
+
+
+def _out(receipt: Receipt, currency: str, amount: str, actor: User, box: CashSession) -> None:
+    MoneyMovement.objects.create(
+        document_type="payments.receipt",
+        document_id=receipt.pk,
+        account_kind="cash",
+        session=box,
+        currency_id=currency,
+        direction="out",
+        amount=Decimal(amount),
+        business_date=timezone.localdate(),
+        created_by=actor,
+    )
+
+
+def with_change(
+    permit: Permit,
+    actor: User,
+    rate: ExchangeRate,
+    box: CashSession,
+    *,
+    change: dict[str, Any] | None = None,
+    out: list[tuple[str, str]] | None = None,
+    parts: list[dict[str, Any]] | None = None,
+) -> Receipt:
+    """The 350 dollar permit paid 400 in cash, with 125,000 pounds handed back at 2,500."""
+    receipt = write(permit, actor, parts=parts or [{"amount": Decimal("400.00")}])
+    values: dict[str, Any] = {
+        "receipt": receipt,
+        "currency_id": "SDG",
+        "amount": Decimal("125000.00"),
+        "rate": rate,
+        "rate_value": rate.rate,
+        "equivalent": Decimal("50.00"),
+        **(change or {}),
+    }
+    ReceiptChange.objects.create(**values)
+    for currency, amount in (
+        out if out is not None else [(values["currency_id"], str(values["amount"]))]
+    ):
+        _out(receipt, currency, amount, actor, box)
+    return receipt
+
+
+DOLLARS_BACK: dict[str, Any] = {
+    "currency_id": "USD",
+    "amount": Decimal("50.00"),
+    "rate": None,
+    "rate_value": None,
+    "equivalent": Decimal("50.00"),
+}
+
+
+CHANGE_FAULTS: list[dict[str, Any]] = [
+    {"change": {"rate_value": Decimal("2400")}},
+    {"change": {**DOLLARS_BACK, "rate_value": Decimal("2500"), "rate": "same"}},
+    {"change": {**DOLLARS_BACK, "amount": Decimal("49.00")}, "out": [("USD", "49.00")]},
+    {"change": {"equivalent": Decimal("49.99")}},
+]
+
+
+@pytest.mark.django_db
+def test_a_sound_receipt_in_two_currencies_written_directly_is_accepted(
+    accountant: User, permit: Permit
+) -> None:
+    rate = _rate(accountant)
+    assert not refused(lambda: in_pounds(permit, accountant, rate))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "change", [{}, DOLLARS_BACK], ids=["in pounds at the rate", "in the receipt's currency"]
+)
+def test_a_sound_receipt_with_change_written_directly_is_accepted(
+    accountant: User, permit: Permit, box: CashSession, change: dict[str, Any]
+) -> None:
+    rate = _rate(accountant)
+    assert not refused(lambda: with_change(permit, accountant, rate, box, change=change))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("part", "dollars"),
+    [
+        # Worth what 2,400 says, and the dollars less so the parts still add up.
+        (
+            {"rate_value": Decimal("2400"), "equivalent": Decimal("260.42")},
+            {"amount": Decimal("89.58")},
+        ),
+        ({"equivalent": Decimal("250.01")}, {"amount": Decimal("99.99")}),
+        ({}, {"rate": "same", "rate_value": Decimal("2500"), "equivalent": Decimal("100.00")}),
+    ],
+    ids=["a value not the rate's", "worth a cent more", "a rate on the receipt's own currency"],
+)
+def test_a_part_is_worth_what_its_rate_says(
+    accountant: User, permit: Permit, part: dict[str, Any], dollars: dict[str, Any]
+) -> None:
+    rate = _rate(accountant)
+    if dollars.get("rate") == "same":
+        dollars = {**dollars, "rate": rate}
+    assert refused(lambda: in_pounds(permit, accountant, rate, part=part, dollars=dollars))
+
+
+@pytest.mark.django_db
+def test_a_part_is_valued_at_the_rate_in_force_when_posted(
+    accountant: User, permit: Permit
+) -> None:
+    # The same value, approved again since: only which rate was in force is wrong.
+    old = _rate(accountant, ago=timedelta(hours=2))
+    _rate(accountant)
+    early = _rate(accountant, ago=-timedelta(days=1))
+
+    assert refused(lambda: in_pounds(permit, accountant, old))
+    assert refused(lambda: in_pounds(permit, accountant, early))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "faulty",
+    CHANGE_FAULTS,
+    ids=[
+        "a value not the rate's",
+        "a rate on the receipt's own currency",
+        "own currency worth other than itself",
+        "worth other than what was over",
+    ],
+)
+def test_change_is_worth_what_was_over_at_its_rate(
+    accountant: User, permit: Permit, box: CashSession, faulty: dict[str, Any]
+) -> None:
+    rate = _rate(accountant)
+    change = faulty["change"]
+    if change.get("rate") == "same":
+        faulty = {**faulty, "change": {**change, "rate": rate}}
+    assert refused(lambda: with_change(permit, accountant, rate, box, **faulty))
+
+
+@pytest.mark.django_db
+def test_change_is_handed_back_at_the_rate_in_force(
+    accountant: User, permit: Permit, box: CashSession
+) -> None:
+    old = _rate(accountant, ago=timedelta(hours=2))
+    _rate(accountant)
+
+    assert refused(lambda: with_change(permit, accountant, old, box))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "out",
+    [[], [("SDG", "120000.00")], [("USD", "50.00")], [("SDG", "125000.00")] * 2],
+    ids=["not out of the box", "out for less", "out in another currency", "out twice"],
+)
+def test_change_is_out_of_the_box_once_as_it_was_handed_back(
+    accountant: User, permit: Permit, box: CashSession, out: list[tuple[str, str]]
+) -> None:
+    rate = _rate(accountant)
+    assert refused(lambda: with_change(permit, accountant, rate, box, out=out))
+
+
+@pytest.mark.django_db
+def test_nothing_goes_out_of_the_box_for_a_receipt_without_change(
+    accountant: User, permit: Permit, box: CashSession
+) -> None:
+    def paid_out() -> Receipt:
+        receipt = write(permit, accountant)
+        _out(receipt, "USD", "10.00", accountant, box)
+        return receipt
+
+    assert refused(paid_out)
+
+
+@pytest.mark.django_db
+def test_no_change_is_handed_back_beside_a_transfer(
+    accountant: User, permit: Permit, box: CashSession
+) -> None:
+    # 400 by transfer, in the ledger, and 50 of it handed back instead of credited.
+    account = _account(accountant)
+
+    def beside() -> Receipt:
+        receipt = with_change(
+            permit,
+            accountant,
+            _rate(accountant),
+            box,
+            parts=[
+                {
+                    "method": "bank",
+                    "amount": Decimal("400.00"),
+                    "bank_account": account,
+                    "bank_reference": "FT-1",
+                }
+            ],
+        )
+        _into(account, receipt, "400.00", accountant)
+        return receipt
+
+    assert refused(beside)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"amount": Decimal("0.00")},
+        {"rate": None},
+        {"rate_value": None},
+    ],
+    ids=["nothing handed back", "a value without its rate", "a rate without its value"],
+)
+def test_change_is_a_real_amount_with_its_rate_and_value_together(
+    accountant: User, permit: Permit, box: CashSession, change: dict[str, Any]
+) -> None:
+    rate = _rate(accountant)
+    assert refused(lambda: with_change(permit, accountant, rate, box, change=change))
+
+
+@pytest.mark.django_db
+def test_a_part_in_another_currency_carries_its_rate_value_and_worth_together(
+    accountant: User, permit: Permit
+) -> None:
+    rate = _rate(accountant)
+    assert refused(lambda: in_pounds(permit, accountant, rate, part={"equivalent": None}))
+    assert refused(lambda: in_pounds(permit, accountant, rate, part={"rate": None}))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda receipt: ReceiptChange.objects.filter(receipt=receipt).update(
+            amount=Decimal("1.00")
+        ),
+        lambda receipt: ReceiptChange.objects.filter(receipt=receipt).delete(),
+    ],
+    ids=["changed", "removed"],
+)
+def test_change_handed_back_is_never_changed_or_removed(
+    accountant: User, permit: Permit, box: CashSession, change: Callable[[Receipt], Any]
+) -> None:
+    receipt = with_change(permit, accountant, _rate(accountant), box)
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+    assert refused(lambda: change(receipt))
+    assert ReceiptChange.objects.get().amount == Decimal("125000.00")
+
+
+@pytest.mark.django_db
+def test_no_change_is_added_to_a_posted_receipt(
+    accountant: User, permit: Permit, box: CashSession
+) -> None:
+    receipt = write(permit, accountant)
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+    def handed_back() -> None:
+        ReceiptChange.objects.create(
+            receipt=receipt, currency_id="USD", amount=Decimal("10.00"), equivalent=Decimal("10.00")
+        )
+        _out(receipt, "USD", "10.00", accountant, box)
+
+    assert refused(handed_back)

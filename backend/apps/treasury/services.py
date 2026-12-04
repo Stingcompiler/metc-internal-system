@@ -11,9 +11,9 @@ bank account only through `take_into_bank`, after `lock_receiving_accounts`.
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
-from django.db import IntegrityError, models, transaction
+from django.db import IntegrityError, connection, models, transaction
 from django.db.models import Case, DecimalField, F, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -381,6 +381,61 @@ def take_cash(
 
 # The approved rate of each currency in the base currency.
 
+
+def rate_between(one: str, other: str) -> ExchangeRate | None:
+    """The rate in force that turns one currency into the other, or None for the same one.
+
+    Rates are approved against the base currency, so a pair is the base and one
+    other currency, whose rate it is. Inside a transaction, the priced currency
+    is held so no rate is approved for it until the transaction ends: a receipt
+    valued at a rate is posted while that rate is still the one in force.
+    """
+    if one == other:
+        return None
+    base = Currency.objects.get(is_base=True).code
+    if base not in (one, other):
+        raise InvalidInput(
+            "CURRENCY_PAIR_UNSUPPORTED",
+            f"لا سعر معتمد بين {one} و{other}: الأسعار تُعتمد مقابل {base}.",
+        )
+    priced = other if one == base else one
+    if connection.in_atomic_block:
+        # FOR SHARE: collections at one rate do not wait on each other, only `set_rate` does.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM treasury_currency WHERE code = %s FOR SHARE", [priced])
+    rate = current_rate(priced)
+    if rate is None:
+        raise InvalidState(
+            "RATE_NOT_SET",
+            f"لا سعر معتمد لعملة {priced} بعد، فلا يُقبض بها ولا يُرد.",
+            currency=priced,
+        )
+    return rate
+
+
+def worth(amount: Decimal, currency: str, into: str, rate: ExchangeRate | None) -> Decimal:
+    """What an amount is worth in another currency at a rate, rounded to the cent half up."""
+    if currency == into:
+        return amount
+    if rate is None:
+        raise ValueError(f"no rate between {currency} and {into}")
+    exact = amount * rate.rate if rate.currency_id == currency else amount / rate.rate
+    return exact.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def paying(amount: Decimal, into: str, currency: str, rate: ExchangeRate | None) -> Decimal:
+    """An amount in another currency, rounded up to the cent, worth at least the amount given."""
+    if currency == into:
+        return amount
+    if rate is None:
+        raise ValueError(f"no rate between {into} and {currency}")
+    exact = amount * rate.rate if rate.currency_id == into else amount / rate.rate
+    least = exact.quantize(_CENT, rounding=ROUND_DOWN)
+    while worth(least, currency, into, rate) < amount:
+        least += _CENT
+    return least
+
+
 SET_RATE = "treasury.rate.set"
 RATE_HISTORY = 10
 _RATE_STEP = Decimal(1).scaleb(-RATE_PLACES)
@@ -664,8 +719,10 @@ def open_bank_account(*, actor: User, new: NewBankAccount, attempt_key: str) -> 
     return account
 
 
-def lock_receiving_accounts(account_ids: Iterable[int], currency: str) -> dict[int, BankAccount]:
+def lock_receiving_accounts(currencies: Mapping[int, str]) -> dict[int, BankAccount]:
     """Lock the accounts a collection's transfers came into, refusing one that cannot take them.
+
+    `currencies` names each account by its id with the currency of its transfer.
 
     Called by the collecting command inside its transaction, after it locks the
     day's session. Locking the account makes collections into it wait their
@@ -673,7 +730,7 @@ def lock_receiving_accounts(account_ids: Iterable[int], currency: str) -> dict[i
     Accounts are locked in the order of their ids, so two collections never
     deadlock.
     """
-    wanted = sorted(set(account_ids))
+    wanted = sorted(currencies)
     found = {
         account.pk: account
         for account in BankAccount.objects.select_for_update().filter(pk__in=wanted).order_by("pk")
@@ -690,10 +747,11 @@ def lock_receiving_accounts(account_ids: Iterable[int], currency: str) -> dict[i
                 f"الحساب {account.label} موقوف ولا يُحصَّل فيه.",
                 bank_account_id=account_id,
             )
-        if account.currency_id != currency:
+        if account.currency_id != currencies[account_id]:
             raise InvalidInput(
                 "BANK_ACCOUNT_CURRENCY",
-                f"الحساب {account.label} بعملة {account.currency_id}، والتحويل بعملة {currency}.",
+                f"الحساب {account.label} بعملة {account.currency_id}، "
+                f"والتحويل بعملة {currencies[account_id]}.",
                 bank_account_id=account_id,
                 currency=account.currency_id,
             )

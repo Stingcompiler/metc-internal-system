@@ -230,26 +230,13 @@ def test_the_credit_a_transfer_left_is_spent_once_by_the_next_permit(
     assert (tuition.paid, tuition.remaining) == (D("300.00"), D("0.00"))
 
 
-@pytest.mark.parametrize(
-    "parts",
-    [
-        [cash("350.01")],
-        [cash("360.00"), transfer(None, "5.00")],
-    ],
-    ids=["cash alone", "cash over what the transfer brings"],
-)
 @pytest.mark.django_db
-def test_cash_is_taken_to_the_permit_and_only_a_transfer_brings_more(
-    accountant: User, permit: Permit, dollars: BankAccount, parts: list[services.Part]
+def test_beside_a_transfer_cash_is_taken_to_the_permit_and_only_the_transfer_brings_more(
+    accountant: User, permit: Permit, dollars: BankAccount
 ) -> None:
-    parts = [
-        services.Part(p.method, p.currency, p.amount, dollars.pk, p.reference)
-        if p.method == "bank"
-        else p
-        for p in parts
-    ]
+    # Cash alone over the permit is handed back as change; beside a transfer it is not.
     with pytest.raises(InvalidInput) as refusal:
-        collect(accountant, permit, parts=parts)
+        collect(accountant, permit, parts=[cash("360.00"), transfer(dollars, "5.00")])
 
     assert refusal.value.code == "TOTAL_MISMATCH"
     assert "بالتحويل وحده" in refusal.value.message

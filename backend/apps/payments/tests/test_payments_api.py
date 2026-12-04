@@ -80,9 +80,12 @@ def test_collecting_over_http_returns_the_receipt_and_what_remains(
             "bank_account_id": None,
             "bank_account": None,
             "reference": "",
+            "rate_id": None,
+            "rate": None,
+            "equivalent": None,
         }
     ]
-    assert body["credited"] == "0.00"
+    assert (body["credited"], body["change"]) == ("0.00", None)
     assert [
         (row["fee_type"], row["amount"], row["term"]["half"]) for row in body["allocations"]
     ] == [
@@ -133,6 +136,9 @@ def test_a_transfer_over_http_names_its_account_reference_and_what_it_credited(
             "bank_account_id": None,
             "bank_account": None,
             "reference": "",
+            "rate_id": None,
+            "rate": None,
+            "equivalent": None,
         },
         {
             "method": "bank",
@@ -142,9 +148,100 @@ def test_a_transfer_over_http_names_its_account_reference_and_what_it_credited(
             "bank_account_id": account.pk,
             "bank_account": "بنك الخرطوم · حساب الدولار (USD)",
             "reference": "FT-2611-0001",
+            "rate_id": None,
+            "rate": None,
+            "equivalent": None,
         },
     ]
     assert client_for(accountant).get(receipt_url(body["id"])).json() == body
+
+
+@pytest.mark.django_db
+def test_pounds_taken_on_a_dollar_permit_over_http_carry_their_rate_and_the_change(
+    client_for: ClientFor, accountant: User, finance_manager: User, keeper: User, permit: Permit
+) -> None:
+    rate = treasury.set_rate(actor=finance_manager, currency="USD", rate=Decimal("2500"))
+    quoted = client_for(accountant).get(f"/api/v1/payments/permits/{permit.pk}/quote/?currency=sdg")
+    assert quoted.status_code == 200
+    assert quoted.json() == {
+        "permit_id": permit.pk,
+        "permit_currency": "USD",
+        "permit_total": "350.00",
+        "currency": "SDG",
+        "amount": "875000.00",
+        "rate_id": rate.pk,
+        "rate": "2500.000000",
+        "rate_currency": "USD",
+        "effective_at": quoted.json()["effective_at"],
+    }
+
+    # 900,000 pounds are 360 dollars: 10 over, handed back in dollars from the box.
+    treasury.take_cash(
+        actor=keeper,
+        session=treasury.lock_todays_session(),
+        document=permit,
+        currency="USD",
+        amount=Decimal("20.00"),
+    )
+    parts = [{"method": "cash", "currency": "SDG", "amount": "900000.00"}]
+    response = client_for(accountant).post(
+        RECEIPTS,
+        request(permit, parts=parts, rate_id=rate.pk, change_currency="USD"),
+        format="json",
+    )
+
+    assert response.status_code == 201, response.content
+    body = response.json()
+    assert body["parts"][0] | {"method_label": None} == {
+        "method": "cash",
+        "method_label": None,
+        "currency": "SDG",
+        "amount": "900000.00",
+        "bank_account_id": None,
+        "bank_account": None,
+        "reference": "",
+        "rate_id": rate.pk,
+        "rate": "2500.000000",
+        "equivalent": "360.00",
+    }
+    assert body["change"] == {
+        "currency": "USD",
+        "amount": "10.00",
+        "rate_id": None,
+        "rate": None,
+        "equivalent": "10.00",
+    }
+    assert client_for(accountant).get(receipt_url(body["id"])).json() == body
+
+
+@pytest.mark.django_db
+def test_a_stale_rate_over_http_answers_409_with_the_one_in_force(
+    client_for: ClientFor, accountant: User, finance_manager: User, permit: Permit
+) -> None:
+    old = treasury.set_rate(actor=finance_manager, currency="USD", rate=Decimal("2500"))
+    newer = treasury.set_rate(actor=finance_manager, currency="USD", rate=Decimal("2600"))
+    parts = [{"method": "cash", "currency": "SDG", "amount": "875000.00"}]
+
+    response = client_for(accountant).post(
+        RECEIPTS, request(permit, parts=parts, rate_id=old.pk), format="json"
+    )
+
+    assert response.status_code == 409, response.content
+    assert response.json()["code"] == "RATE_CHANGED"
+    assert response.json()["current_state"]["rate_id"] == newer.pk
+
+
+@pytest.mark.django_db
+def test_a_quote_outside_the_callers_departments_finds_no_permit(
+    client_for: ClientFor, accountant: User, ba_permit: Permit
+) -> None:
+    response = client_for(accountant).get(
+        f"/api/v1/payments/permits/{ba_permit.pk}/quote/?currency=SDG"
+    )
+
+    # As collecting it answers: the permit is not found, with no word of what it holds.
+    assert response.status_code == 409
+    assert response.json()["code"] == "PERMIT_NOT_FOUND"
 
 
 @pytest.mark.django_db

@@ -40,13 +40,20 @@ from apps.fees.models import Charge, ChargeRelief, CreditEntry
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
-from apps.payments.models import Allocation, PaidMove, PaidMoveLine, Receipt, ReceiptPart
+from apps.payments.models import (
+    Allocation,
+    PaidMove,
+    PaidMoveLine,
+    Receipt,
+    ReceiptChange,
+    ReceiptPart,
+)
 from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 from apps.treasury import services as treasury
-from apps.treasury.models import BankAccount
+from apps.treasury.models import BankAccount, Currency, ExchangeRate, MoneyMovement
 
 COLLECT = "payments.collect"
 DOCUMENT = "receipt"
@@ -92,7 +99,11 @@ def receipts_for(user: User) -> QuerySet[Receipt]:
     return (
         Receipt.objects.filter(enrollment__in=within)
         .select_related(
-            "permit", "enrollment__student", "enrollment__program__department", "received_by"
+            "permit",
+            "enrollment__student",
+            "enrollment__program__department",
+            "received_by",
+            "change",
         )
         .prefetch_related("parts__bank_account", "allocations__charge__term__year")
         .annotate(remaining_now=Coalesce(_owed_now(), Value(ZERO)))
@@ -199,29 +210,100 @@ def _refuse_closed(permit: Permit) -> None:
         )
 
 
-def _refuse_mismatch(permit: Permit, parts: list[Part]) -> Decimal:
-    """Refuse parts that do not pay the permit whole; answer what a transfer paid over it.
+@dataclass(frozen=True)
+class Change:
+    """Cash handed back from the box, and what it is worth in the receipt's currency."""
 
-    The money is the permit's or more. Cash is taken to the permit's amount, so
-    only a transfer may bring more, and what it brings over becomes credit.
+    currency: str
+    amount: Decimal
+    equivalent: Decimal
+    rate: ExchangeRate | None
+
+
+@dataclass(frozen=True)
+class Valued:
+    """What each part is worth in the permit's currency, and where the money over it goes."""
+
+    equivalents: list[Decimal | None]
+    rates: list[ExchangeRate | None]
+    credited: Decimal
+    change: Change | None
+
+
+def _known(currencies: set[str]) -> None:
+    active = set(
+        Currency.objects.filter(code__in=currencies, is_active=True).values_list("code", flat=True)
+    )
+    for code in sorted(currencies - active):
+        raise InvalidInput("CURRENCY_UNKNOWN", f"لا عملة نشطة بالرمز {code}.", currency=code)
+
+
+def _confirmed(used: list[ExchangeRate], rate_id: int | None) -> None:
+    """The money is valued at one rate, the one in force, which the clerk saw and sent."""
+    rates = {rate.pk: rate for rate in used}
+    if len(rates) > 1:
+        raise InvalidInput(
+            "CURRENCY_PAIR_UNSUPPORTED",
+            "يُحصَّل الإذن بعملته وعملة أخرى واحدة على الأكثر، بسعرها المعتمد.",
+        )
+    if not rates:
+        return
+    rate = next(iter(rates.values()))
+    shown = f"{rate.rate.normalize():f}"
+    state = {"rate_id": rate.pk, "currency": rate.currency_id, "rate": shown}
+    if rate_id is None:
+        raise InvalidInput(
+            "RATE_REQUIRED",
+            f"أكّد السعر المعتمد لعملة {rate.currency_id}: {shown}، ثم أرسل.",
+            **state,
+        )
+    if rate_id != rate.pk:
+        raise Conflict(
+            "RATE_CHANGED",
+            f"تغيّر السعر المعتمد لعملة {rate.currency_id}، والنافذ الآن {shown}. "
+            "راجع المبلغ به ثم أرسل.",
+            **state,
+        )
+
+
+def _value(
+    permit: Permit, parts: list[Part], rate_id: int | None, change_currency: str | None
+) -> Valued:
+    """Value the parts in the permit's currency, and refuse what does not pay it whole.
+
+    Each part in another currency is worth its amount at the approved rate,
+    rounded to the cent half up. The money is the permit's or more. Cash is
+    taken to the permit's amount and the rest handed back as change, in the base
+    currency unless another is asked for; but where a transfer came in, only the
+    transfer may bring more, and what it brings over becomes credit.
     """
-    for part in parts:
-        if part.currency != permit.currency_id:
-            raise InvalidInput(
-                "PART_CURRENCY_MISMATCH",
-                f"الإذن بعملة {permit.currency_id} ويُحصَّل بها. "
-                "التحصيل بعملة أخرى يأتي مع السعر المعتمد.",
-                currency=permit.currency_id,
-            )
-    given = sum((part.amount for part in parts), ZERO)
+    into = permit.currency_id
+    _known({part.currency for part in parts} | ({change_currency} if change_currency else set()))
+    rates = [treasury.rate_between(part.currency, into) for part in parts]
+    # A rate the clerk did not see is named before anything is counted at it.
+    _confirmed([rate for rate in rates if rate is not None], rate_id)
+    equivalents = [
+        None if rate is None else treasury.worth(part.amount, part.currency, into, rate)
+        for part, rate in zip(parts, rates, strict=True)
+    ]
+    worths = [
+        part.amount if equivalent is None else equivalent
+        for part, equivalent in zip(parts, equivalents, strict=True)
+    ]
+    given = sum(worths, ZERO)
     transferred = sum(
-        (part.amount for part in parts if part.method == ReceiptPart.Method.BANK), ZERO
+        (
+            value
+            for part, value in zip(parts, worths, strict=True)
+            if part.method == ReceiptPart.Method.BANK
+        ),
+        ZERO,
     )
     over = given - permit.total
-    if over < 0 or over > transferred:
+    if over < 0 or (transferred > 0 and over > transferred):
         raise InvalidInput(
             "TOTAL_MISMATCH",
-            f"الإذن بمبلغ {permit.total} {permit.currency_id}، والمقبوض {given}. "
+            f"الإذن بمبلغ {permit.total} {into}، والمقبوض يساوي {given}. "
             + (
                 "الإذن يُحصَّل كاملاً."
                 if over < 0
@@ -230,7 +312,74 @@ def _refuse_mismatch(permit: Permit, parts: list[Part]) -> Decimal:
             expected=str(permit.total),
             given=str(given),
         )
-    return over
+    change = None
+    if over > 0 and transferred == 0:
+        change = _change(permit, parts, over, change_currency)
+    if change is not None and change.rate is not None:
+        _confirmed([rate for rate in [*rates, change.rate] if rate is not None], rate_id)
+    return Valued(
+        equivalents=equivalents,
+        rates=rates,
+        credited=over if transferred > 0 else ZERO,
+        change=change,
+    )
+
+
+def _change(permit: Permit, parts: list[Part], over: Decimal, asked: str | None) -> Change:
+    """What is handed back for cash over the permit, worth exactly what was over.
+
+    Paid all in the change's currency, the change is what was given less what
+    the permit asks in that currency, so the student gets back to the cent what
+    they handed over too much.
+    """
+    into = permit.currency_id
+    currency = asked or Currency.objects.get(is_base=True).code
+    rate = treasury.rate_between(currency, into)
+    if currency == into:
+        amount = over
+    elif all(part.currency == currency for part in parts):
+        given = sum((part.amount for part in parts), ZERO)
+        amount = given - treasury.paying(permit.total, into, currency, rate)
+    else:
+        amount = treasury.worth(over, into, currency, rate)
+    if amount <= 0:
+        raise InvalidInput(
+            "CHANGE_TOO_SMALL",
+            f"الزائد {over} {into} لا يبلغ سنتاً بعملة {currency}. اقبض المبلغ المطلوب بالضبط.",
+        )
+    return Change(currency=currency, amount=amount, equivalent=over, rate=rate)
+
+
+@dataclass(frozen=True)
+class Quote:
+    """What pays a permit whole in a currency, and the rate that says so."""
+
+    permit: Permit
+    currency: str
+    amount: Decimal
+    rate: ExchangeRate | None
+
+
+def quote(*, actor: User, permit_id: int, currency: str) -> Quote:
+    """The least amount in a currency that is worth the permit at the rate in force.
+
+    The clerk reads it before taking money in that currency, and sends back the
+    rate it names: if another is approved meanwhile, the collection is refused
+    with `RATE_CHANGED` and the clerk quotes again. It writes nothing.
+    """
+    within = students.enrollments_within(policy.collection_scope(actor))
+    permit = Permit.objects.filter(pk=permit_id, enrollment__in=within).first()
+    if permit is None:
+        raise InvalidState("PERMIT_NOT_FOUND", "الإذن غير موجود أو خارج أقسامك.")
+    code = currency.strip().upper()
+    _known({code})
+    rate = treasury.rate_between(code, permit.currency_id)
+    return Quote(
+        permit=permit,
+        currency=code,
+        amount=treasury.paying(permit.total, permit.currency_id, code, rate),
+        rate=rate,
+    )
 
 
 def _refuse_taken(parts: list[Part], accounts: dict[int, BankAccount]) -> None:
@@ -259,16 +408,27 @@ def _refuse_taken(parts: list[Part], accounts: dict[int, BankAccount]) -> None:
 
 
 @transaction.atomic
-def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str) -> Receipt:
+def collect(
+    *,
+    actor: User,
+    permit_id: int,
+    parts: list[Part],
+    attempt_key: str,
+    rate_id: int | None = None,
+    change_currency: str | None = None,
+) -> Receipt:
     """Collect a permit whole and post its receipt.
 
     The receipt settles the charges the permit names, in its lines' order: the
     registration share, then tuition. Cash goes into today's open session, and
-    each transfer into the bank account it came to. What a transfer brought
-    over the permit becomes the student's credit, which the receipt names.
+    each transfer into the bank account it came to. Money in another currency
+    is valued at the approved rate the clerk confirmed (`rate_id`). Cash over
+    the permit is handed back from the box as change, on the receipt; what a
+    transfer brought over it becomes the student's credit, which the receipt names.
     """
     within = students.enrollments_within(policy.collection_scope(actor))
     checked = _checked(parts)
+    change_currency = change_currency.strip().upper() if change_currency else None
     attempt = attempts.claim(
         actor=actor,
         command=COLLECT,
@@ -286,6 +446,8 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
                 ]
                 for part in checked
             ),
+            "rate_id": rate_id,
+            "change_currency": change_currency,
         },
     )
     if attempt.replayed:
@@ -305,7 +467,8 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     )
     permit = Permit.objects.select_for_update(of=("self",)).select_related("year").get(pk=found.pk)
     _refuse_closed(permit)
-    over = _refuse_mismatch(permit, checked)
+    valued = _value(permit, checked, rate_id, change_currency)
+    over = valued.credited
 
     lines = list(permit.lines.order_by("id"))
     fees.settle([(line.charge_id, line.amount) for line in lines])
@@ -313,8 +476,7 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
     transfers = [part for part in checked if part.method == ReceiptPart.Method.BANK]
     session = treasury.lock_todays_session() if cash else None
     accounts = treasury.lock_receiving_accounts(
-        [part.bank_account_id for part in transfers if part.bank_account_id is not None],
-        permit.currency_id,
+        {part.bank_account_id: part.currency for part in transfers if part.bank_account_id}
     )
     _refuse_taken(transfers, accounts)
 
@@ -345,9 +507,22 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
             amount=part.amount,
             bank_account_id=part.bank_account_id,
             bank_reference=part.reference,
+            rate=rate,
+            rate_value=rate.rate if rate else None,
+            equivalent=equivalent,
         )
-        for part in checked
+        for part, rate, equivalent in zip(checked, valued.rates, valued.equivalents, strict=True)
     )
+    change = valued.change
+    if change is not None:
+        ReceiptChange.objects.create(
+            receipt=receipt,
+            currency_id=change.currency,
+            amount=change.amount,
+            rate=change.rate,
+            rate_value=change.rate.rate if change.rate else None,
+            equivalent=change.equivalent,
+        )
     Allocation.objects.bulk_create(
         Allocation(receipt=receipt, charge_id=line.charge_id, amount=line.amount) for line in lines
     )
@@ -360,6 +535,15 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
                 document=receipt,
                 currency=part.currency,
                 amount=part.amount,
+            )
+        if change is not None:
+            treasury.take_cash(
+                actor=actor,
+                session=session,
+                document=receipt,
+                currency=change.currency,
+                amount=change.amount,
+                direction=MoneyMovement.Direction.OUT,
             )
     for part in transfers:
         treasury.take_into_bank(
@@ -396,10 +580,25 @@ def collect(*, actor: User, permit_id: int, parts: list[Part], attempt_key: str)
                         if part.method == ReceiptPart.Method.BANK
                         else {}
                     ),
+                    **(
+                        {"rate": str(rate.rate), "equivalent": str(equivalent)}
+                        if rate is not None
+                        else {}
+                    ),
                 }
-                for part in checked
+                for part, rate, equivalent in zip(
+                    checked, valued.rates, valued.equivalents, strict=True
+                )
             ],
             "credited": str(over),
+            "change": None
+            if change is None
+            else {
+                "currency": change.currency,
+                "amount": str(change.amount),
+                "equivalent": str(change.equivalent),
+                **({"rate": str(change.rate.rate)} if change.rate else {}),
+            },
             "allocations": [
                 {"charge_id": line.charge_id, "amount": str(line.amount)} for line in lines
             ],

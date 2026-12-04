@@ -664,6 +664,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/permits/{id}/quote/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What pays a permit in a currency at the rate in force. It writes nothing. */
+        get: operations["permits_quote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/receipts/": {
         parameters: {
             query?: never;
@@ -1759,6 +1776,10 @@ export interface components {
             parts: components["schemas"]["Part"][];
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُرحَّل إيصالان. */
             attempt_key: string;
+            /** @description السعر المعتمد الذي رآه الموظف، إن قُبض أو رُدّ بغير عملة الإذن. */
+            rate_id?: number | null;
+            /** @description عملة الباقي المردود من النقد الزائد. عملة الأساس إن لم تُذكر. */
+            change_currency?: string | null;
         };
         Contact: {
             phone: string;
@@ -2693,6 +2714,24 @@ export interface components {
             /** الاسم بالعربية */
             name_ar: string;
         };
+        Quote: {
+            readonly permit_id: number;
+            readonly permit_currency: string;
+            /** Format: decimal */
+            readonly permit_total: string;
+            readonly currency: string;
+            /**
+             * Format: decimal
+             * @description أقل مبلغ بهذه العملة يساوي الإذن كاملاً.
+             */
+            readonly amount: string;
+            readonly rate_id: number | null;
+            /** Format: decimal */
+            readonly rate: string | null;
+            readonly rate_currency: string | null;
+            /** Format: date-time */
+            readonly effective_at: string | null;
+        };
         RateBoard: {
             readonly base: components["schemas"]["Currency"];
             readonly currencies: components["schemas"]["RateBoardRow"][];
@@ -2724,6 +2763,8 @@ export interface components {
              * @description ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب.
              */
             readonly credited: string;
+            /** @description النقد المردود من الخزينة لما زاد على الإذن، إن وُجد. */
+            readonly change: components["schemas"]["ReceiptChange"] | null;
             /**
              * يوم العمل
              * Format: date
@@ -2747,6 +2788,19 @@ export interface components {
             readonly parts: components["schemas"]["ReceiptPart"][];
             readonly allocations: components["schemas"]["Allocation"][];
         };
+        ReceiptChange: {
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            readonly rate_id: number | null;
+            /** Format: decimal */
+            readonly rate: string | null;
+            /**
+             * Format: decimal
+             * @description ما يساويه الباقي بعملة الإيصال.
+             */
+            readonly equivalent: string;
+        };
         ReceiptPart: {
             /** الطريقة */
             method: components["schemas"]["MethodEnum"];
@@ -2757,6 +2811,17 @@ export interface components {
             readonly bank_account_id: number | null;
             readonly bank_account: string | null;
             readonly reference: string;
+            readonly rate_id: number | null;
+            /**
+             * Format: decimal
+             * @description سعر العملة غير عملة الإيصال بعملة الأساس، كما كان نافذاً.
+             */
+            readonly rate: string | null;
+            /**
+             * Format: decimal
+             * @description ما يساويه الجزء بعملة الإيصال بذلك السعر.
+             */
+            readonly equivalent: string | null;
         };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
@@ -5672,6 +5737,70 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    permits_quote: {
+        parameters: {
+            query: {
+                /** @description العملة التي سيُقبض بها */
+                currency: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

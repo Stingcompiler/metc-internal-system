@@ -2041,6 +2041,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/permits/{id}/quote/:
+    get:
+      operationId: permits_quote
+      description: What pays a permit in a currency at the rate in force. It writes
+        nothing.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة التي سيُقبض بها
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/receipts/:
     get:
       operationId: receipts_list
@@ -5277,6 +5335,16 @@ components:
           description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
             يُرحَّل إيصالان.
           maxLength: 80
+        rate_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: السعر المعتمد الذي رآه الموظف، إن قُبض أو رُدّ بغير عملة الإذن.
+        change_currency:
+          type: string
+          nullable: true
+          description: عملة الباقي المردود من النقد الزائد. عملة الأساس إن لم تُذكر.
+          maxLength: 3
       required:
       - attempt_key
       - parts
@@ -7152,6 +7220,58 @@ components:
       - id
       - name_ar
       - system_no
+    Quote:
+      type: object
+      properties:
+        permit_id:
+          type: integer
+          readOnly: true
+        permit_currency:
+          type: string
+          readOnly: true
+        permit_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: أقل مبلغ بهذه العملة يساوي الإذن كاملاً.
+        rate_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          readOnly: true
+          nullable: true
+        rate_currency:
+          type: string
+          readOnly: true
+          nullable: true
+        effective_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - amount
+      - currency
+      - effective_at
+      - permit_currency
+      - permit_id
+      - permit_total
+      - rate
+      - rate_currency
+      - rate_id
     RateBoard:
       type: object
       properties:
@@ -7234,6 +7354,12 @@ components:
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
           description: ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب.
+        change:
+          allOf:
+          - $ref: '#/components/schemas/ReceiptChange'
+          readOnly: true
+          nullable: true
+          description: النقد المردود من الخزينة لما زاد على الإذن، إن وُجد.
         business_date:
           type: string
           format: date
@@ -7275,6 +7401,7 @@ components:
       required:
       - allocations
       - business_date
+      - change
       - credited
       - currency
       - department_name
@@ -7291,6 +7418,39 @@ components:
       - source_label
       - student
       - total
+    ReceiptChange:
+      type: object
+      properties:
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        rate_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          readOnly: true
+          nullable: true
+        equivalent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما يساويه الباقي بعملة الإيصال.
+      required:
+      - amount
+      - currency
+      - equivalent
+      - rate
+      - rate_id
     ReceiptPart:
       type: object
       properties:
@@ -7320,13 +7480,34 @@ components:
         reference:
           type: string
           readOnly: true
+        rate_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          readOnly: true
+          nullable: true
+          description: سعر العملة غير عملة الإيصال بعملة الأساس، كما كان نافذاً.
+        equivalent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          description: ما يساويه الجزء بعملة الإيصال بذلك السعر.
       required:
       - amount
       - bank_account
       - bank_account_id
       - currency
+      - equivalent
       - method
       - method_label
+      - rate
+      - rate_id
       - reference
     RecoveryCodes:
       type: object
