@@ -375,13 +375,16 @@ function Report({ report, issuedNow }: { report: BatchReport; issuedNow: boolean
         {issued.map((row) => (
           <Row key={row.registration.id}>
             <Who registration={row.registration} />
+            {/* The link stands on its own line: links here are told by colour alone. */}
             {row.permit && (
-              <span className="text-sm">
-                <Link to={`/permits/${row.permit.id}`} className="text-link">
+              <>
+                <Link to={`/permits/${row.permit.id}`} className="text-base text-link">
                   {t("permit.title")} <Latin>{row.permit.number}</Latin>
-                </Link>{" "}
-                · <Money amount={row.permit.total} currency={row.permit.currency} />
-              </span>
+                </Link>
+                <span className="text-sm">
+                  <Money amount={row.permit.total} currency={row.permit.currency} />
+                </span>
+              </>
             )}
           </Row>
         ))}
