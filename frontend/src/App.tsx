@@ -41,6 +41,7 @@ import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
+import { BankNewPage, BanksPage } from "./pages/BankPages";
 import { RatesPage } from "./pages/RatesPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import { YearClosePage } from "./pages/YearClosePage";
@@ -214,6 +215,7 @@ export function App() {
           <Route path="/treasury" element={<TreasuryPage />} />
           <Route path="/treasury/sessions/:id" element={<CashSessionPage />} />
           <Route path="/treasury/rates" element={<RatesPage />} />
+          <Route path="/treasury/banks" element={<BanksPage />} />
         </Route>
         <Route
           element={
@@ -224,6 +226,15 @@ export function App() {
         >
           <Route path="/treasury/open" element={<CashOpenPage />} />
           <Route path="/treasury/sessions/:id/close" element={<CashClosePage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["banks.open"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/treasury/banks/new" element={<BankNewPage />} />
         </Route>
         <Route
           element={

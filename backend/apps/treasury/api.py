@@ -22,6 +22,7 @@ from apps.treasury import services
 from apps.treasury.models import (
     RATE_DIGITS,
     RATE_PLACES,
+    BankAccount,
     CashSession,
     Currency,
     ExchangeRate,
@@ -200,6 +201,10 @@ class MovementSerializer(serializers.ModelSerializer[MoneyMovement]):
     currency = serializers.CharField(source="currency_id", read_only=True)
     amount = MoneyField(read_only=True)
     session_id = serializers.IntegerField(read_only=True, allow_null=True)
+    bank_account_id = serializers.IntegerField(read_only=True, allow_null=True)
+    bank_account = serializers.CharField(
+        source="bank_account.label", read_only=True, allow_null=True
+    )
     created_by = serializers.CharField(source="created_by.full_name", read_only=True)
 
     class Meta:
@@ -216,6 +221,8 @@ class MovementSerializer(serializers.ModelSerializer[MoneyMovement]):
             "amount",
             "business_date",
             "session_id",
+            "bank_account_id",
+            "bank_account",
             "created_by",
             "created_at",
         )
@@ -235,6 +242,9 @@ class MovementListView(generics.ListAPIView[MoneyMovement]):
         currency = params.get("currency", "").strip().upper()
         if currency:
             movements = movements.filter(currency_id=currency)
+        bank = params.get("bank_account", "")
+        if bank.isascii() and bank.isdigit():
+            movements = movements.filter(bank_account_id=int(bank))
         return movements
 
     @extend_schema(
@@ -242,6 +252,7 @@ class MovementListView(generics.ListAPIView[MoneyMovement]):
         parameters=[
             OpenApiParameter("session", int, description="حركات جلسة خزينة بعينها"),
             OpenApiParameter("currency", str, description="حركات عملة بعينها"),
+            OpenApiParameter("bank_account", int, description="حركات حساب بنكي بعينه"),
         ],
         responses={200: MovementSerializer(many=True), 403: ErrorSerializer},
     )
@@ -338,3 +349,83 @@ class RateBoardView(APIView):
             note=data.get("note", ""),
         )
         return Response(ExchangeRateSerializer(approved).data, status=status.HTTP_201_CREATED)
+
+
+# Bank accounts.
+
+
+class BankAccountSerializer(serializers.ModelSerializer[BankAccount]):
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    balance = MoneyField(
+        read_only=True, help_text="رصيد حركات النظام: مجموع حركات الحساب في الدفتر."
+    )
+    opened_by = serializers.CharField(source="opened_by.full_name", read_only=True)
+
+    class Meta:
+        model = BankAccount
+        fields = (
+            "id",
+            "bank_name",
+            "account_name",
+            "account_no",
+            "currency",
+            "is_active",
+            "balance",
+            "opening_date",
+            "opening_reference",
+            "opened_by",
+            "opened_at",
+        )
+        read_only_fields = fields
+
+
+class OpenBankAccountSerializer(serializers.Serializer[Any]):
+    bank_name = serializers.CharField(max_length=120)
+    account_name = serializers.CharField(max_length=160)
+    account_no = serializers.CharField(max_length=40)
+    currency = serializers.CharField(max_length=3)
+    opening_balance = MoneyField(help_text="رصيد الحساب في تاريخ الرصيد الافتتاحي.")
+    opening_date = serializers.DateField()
+    opening_reference = serializers.CharField(
+        max_length=120,
+        required=False,
+        allow_blank=True,
+        help_text="إلزامي إذا كان الرصيد أكبر من صفر: كشف البنك أو المستند الذي أُخذ منه.",
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُضاف الحساب مرتين.",
+    )
+
+
+class BankAccountListCreateView(APIView):
+    """The college's bank accounts, each with what the ledger says it holds."""
+
+    @extend_schema(
+        operation_id="bank_accounts_list",
+        responses={
+            200: BankAccountSerializer(many=True),
+            401: ErrorSerializer,
+            403: ErrorSerializer,
+        },
+    )
+    def get(self, request: Request) -> Response:
+        accounts = services.bank_accounts_for(current_user(request))
+        return Response(BankAccountSerializer(accounts, many=True).data)
+
+    @extend_schema(
+        operation_id="bank_accounts_open",
+        request=OpenBankAccountSerializer,
+        responses={201: BankAccountSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = OpenBankAccountSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        key = data.pop("attempt_key")
+        actor = current_user(request)
+        account = services.open_bank_account(
+            actor=actor, new=services.NewBankAccount(**data), attempt_key=key
+        )
+        shown = services.bank_accounts_for(actor).get(pk=account.pk)
+        return Response(BankAccountSerializer(shown).data, status=status.HTTP_201_CREATED)

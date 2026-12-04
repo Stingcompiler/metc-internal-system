@@ -3838,6 +3838,87 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/banks/:
+    get:
+      operationId: bank_accounts_list
+      description: The college's bank accounts, each with what the ledger says it
+        holds.
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BankAccount'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: bank_accounts_open
+      description: The college's bank accounts, each with what the ledger says it
+        holds.
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenBankAccount'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankAccount'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/currencies/:
     get:
       operationId: currencies_list
@@ -3861,6 +3942,11 @@ paths:
       operationId: money_movements_list
       description: The ledger, the latest movement first.
       parameters:
+      - in: query
+        name: bank_account
+        schema:
+          type: integer
+        description: حركات حساب بنكي بعينه
       - in: query
         name: currency
         schema:
@@ -4213,8 +4299,11 @@ components:
     AccountKindEnum:
       enum:
       - cash
+      - bank
       type: string
-      description: '* `cash` - الخزينة'
+      description: |-
+        * `cash` - الخزينة
+        * `bank` - بنك
     AdminStatusEnum:
       enum:
       - active
@@ -4471,6 +4560,67 @@ components:
       - role
       - role_label
       - user
+    BankAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bank_name:
+          type: string
+          readOnly: true
+          title: البنك
+        account_name:
+          type: string
+          readOnly: true
+          title: اسم الحساب
+        account_no:
+          type: string
+          readOnly: true
+          title: رقم الحساب
+        currency:
+          type: string
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+          title: نشط
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'رصيد حركات النظام: مجموع حركات الحساب في الدفتر.'
+        opening_date:
+          type: string
+          format: date
+          readOnly: true
+          title: تاريخ الرصيد الافتتاحي
+        opening_reference:
+          type: string
+          readOnly: true
+          title: مستند الرصيد الافتتاحي
+          description: كشف البنك أو المستند الذي أُخذ منه الرصيد الافتتاحي.
+        opened_by:
+          type: string
+          readOnly: true
+        opened_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الإضافة
+      required:
+      - account_name
+      - account_no
+      - balance
+      - bank_name
+      - currency
+      - id
+      - is_active
+      - opened_at
+      - opened_by
+      - opening_date
+      - opening_reference
     Batch:
       type: object
       description: A batch with its counts. `waiting` is what a run cut off left to
@@ -6166,6 +6316,14 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        bank_account_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        bank_account:
+          type: string
+          readOnly: true
+          nullable: true
         created_by:
           type: string
           readOnly: true
@@ -6177,6 +6335,8 @@ components:
       - account_kind
       - account_label
       - amount
+      - bank_account
+      - bank_account_id
       - business_date
       - created_by
       - currency
@@ -6186,6 +6346,47 @@ components:
       - document_type
       - id
       - session_id
+    OpenBankAccount:
+      type: object
+      properties:
+        bank_name:
+          type: string
+          maxLength: 120
+        account_name:
+          type: string
+          maxLength: 160
+        account_no:
+          type: string
+          maxLength: 40
+        currency:
+          type: string
+          maxLength: 3
+        opening_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: رصيد الحساب في تاريخ الرصيد الافتتاحي.
+        opening_date:
+          type: string
+          format: date
+        opening_reference:
+          type: string
+          description: 'إلزامي إذا كان الرصيد أكبر من صفر: كشف البنك أو المستند الذي
+            أُخذ منه.'
+          maxLength: 120
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُضاف الحساب مرتين.
+          maxLength: 80
+      required:
+      - account_name
+      - account_no
+      - attempt_key
+      - bank_name
+      - currency
+      - opening_balance
+      - opening_date
     OpenPermit:
       type: object
       properties:

@@ -107,6 +107,7 @@ api_v1 = [
     ),
     path("treasury/movements/", treasury_api.MovementListView.as_view(), name="money-movements"),
     path("treasury/rates/", treasury_api.RateBoardView.as_view(), name="exchange-rates"),
+    path("treasury/banks/", treasury_api.BankAccountListCreateView.as_view(), name="bank-accounts"),
     path(
         "students/certificate-types/",
         students_api.CertificateTypeListView.as_view(),

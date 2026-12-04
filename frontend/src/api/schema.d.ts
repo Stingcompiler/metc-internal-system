@@ -1191,6 +1191,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/banks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The college's bank accounts, each with what the ledger says it holds. */
+        get: operations["bank_accounts_list"];
+        put?: never;
+        /** @description The college's bank accounts, each with what the ledger says it holds. */
+        post: operations["bank_accounts_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/currencies/": {
         parameters: {
             query?: never;
@@ -1325,9 +1343,10 @@ export interface components {
         };
         /**
          * @description * `cash` - الخزينة
+         *     * `bank` - بنك
          * @enum {string}
          */
-        AccountKindEnum: "cash";
+        AccountKindEnum: "cash" | "bank";
         /**
          * @description * `active` - نشط
          *     * `frozen` - مجمَّد
@@ -1431,6 +1450,39 @@ export interface components {
             readonly revoked_by: components["schemas"]["UserBrief"] | null;
             /** سبب الإنهاء */
             revoke_reason?: string;
+        };
+        BankAccount: {
+            readonly id: number;
+            /** البنك */
+            readonly bank_name: string;
+            /** اسم الحساب */
+            readonly account_name: string;
+            /** رقم الحساب */
+            readonly account_no: string;
+            readonly currency: string;
+            /** نشط */
+            readonly is_active: boolean;
+            /**
+             * Format: decimal
+             * @description رصيد حركات النظام: مجموع حركات الحساب في الدفتر.
+             */
+            readonly balance: string;
+            /**
+             * تاريخ الرصيد الافتتاحي
+             * Format: date
+             */
+            readonly opening_date: string;
+            /**
+             * مستند الرصيد الافتتاحي
+             * @description كشف البنك أو المستند الذي أُخذ منه الرصيد الافتتاحي.
+             */
+            readonly opening_reference: string;
+            readonly opened_by: string;
+            /**
+             * وقت الإضافة
+             * Format: date-time
+             */
+            readonly opened_at: string;
         };
         /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
         Batch: {
@@ -2230,12 +2282,31 @@ export interface components {
              */
             business_date: string;
             readonly session_id: number | null;
+            readonly bank_account_id: number | null;
+            readonly bank_account: string | null;
             readonly created_by: string;
             /**
              * وقت التسجيل
              * Format: date-time
              */
             created_at?: string;
+        };
+        OpenBankAccount: {
+            bank_name: string;
+            account_name: string;
+            account_no: string;
+            currency: string;
+            /**
+             * Format: decimal
+             * @description رصيد الحساب في تاريخ الرصيد الافتتاحي.
+             */
+            opening_balance: string;
+            /** Format: date */
+            opening_date: string;
+            /** @description إلزامي إذا كان الرصيد أكبر من صفر: كشف البنك أو المستند الذي أُخذ منه. */
+            opening_reference?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُضاف الحساب مرتين. */
+            attempt_key: string;
         };
         OpenPermit: {
             readonly id: number;
@@ -7638,6 +7709,104 @@ export interface operations {
             };
         };
     };
+    bank_accounts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccount"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bank_accounts_open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenBankAccount"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccount"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     currencies_list: {
         parameters: {
             query?: never;
@@ -7660,6 +7829,8 @@ export interface operations {
     money_movements_list: {
         parameters: {
             query?: {
+                /** @description حركات حساب بنكي بعينه */
+                bank_account?: number;
                 /** @description حركات عملة بعينها */
                 currency?: string;
                 /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */

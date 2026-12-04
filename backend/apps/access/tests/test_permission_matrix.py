@@ -915,6 +915,20 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("money-movements", "GET"): lambda w, a, c, _: c.get(_url("money-movements")),
     ("exchange-rates", "GET"): lambda w, a, c, _: c.get(_url("exchange-rates")),
+    ("bank-accounts", "GET"): lambda w, a, c, _: c.get(_url("bank-accounts")),
+    ("bank-accounts", "POST"): lambda w, a, c, _: c.post(
+        _url("bank-accounts"),
+        {
+            "bank_name": "بنك الخرطوم",
+            "account_name": "حساب الرسوم",
+            "account_no": "0011223344",
+            "currency": "SDG",
+            "opening_balance": "0.00",
+            "opening_date": "2026-01-01",
+            "attempt_key": "matrix-bank-account-0001",
+        },
+        format="json",
+    ),
     ("exchange-rates", "POST"): lambda w, a, c, _: c.post(
         _url("exchange-rates"), {"currency": "USD", "rate": "2500"}, format="json"
     ),
