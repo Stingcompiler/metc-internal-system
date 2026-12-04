@@ -306,6 +306,16 @@ api_v1 = [
         name="certificate-request-review-dues",
     ),
     path(
+        "certificates/requests/<int:pk>/refer-to-academic/",
+        certificates_api.CertificateRequestReferToAcademicView.as_view(),
+        name="certificate-request-refer-to-academic",
+    ),
+    path(
+        "certificates/requests/<int:pk>/decide/",
+        certificates_api.CertificateRequestDecideView.as_view(),
+        name="certificate-request-decide",
+    ),
+    path(
         "certificates/requests/<int:pk>/cancel/",
         certificates_api.CertificateRequestCancelView.as_view(),
         name="certificate-request-cancel",

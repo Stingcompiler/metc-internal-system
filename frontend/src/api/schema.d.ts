@@ -347,6 +347,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates/requests/{id}/decide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Academic affairs decides whether the student is eligible for this certificate. */
+        post: operations["certificate_requests_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/refer-to-academic/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["certificate_requests_refer_to_academic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/certificates/requests/{id}/refer-to-finance/": {
         parameters: {
             query?: never;
@@ -2403,6 +2436,29 @@ export interface components {
             reason: string;
             attempt_key: string;
         };
+        CertificateDecide: {
+            /**
+             * @description مؤهل، أو يحتاج استكمالاً، أو غير مؤهل.
+             *
+             *     * `eligible` - eligible
+             *     * `incomplete` - incomplete
+             *     * `ineligible` - ineligible
+             */
+            outcome: components["schemas"]["CertificateDecideOutcomeEnum"];
+            /**
+             * @description المطلوب استكماله، أو سبب عدم الأهلية. اختياري للمؤهل.
+             * @default
+             */
+            reason: string;
+            attempt_key: string;
+        };
+        /**
+         * @description * `eligible` - eligible
+         *     * `incomplete` - incomplete
+         *     * `ineligible` - ineligible
+         * @enum {string}
+         */
+        CertificateDecideOutcomeEnum: "eligible" | "incomplete" | "ineligible";
         CertificateFee: {
             readonly certificate_kind: number;
             readonly name: string;
@@ -2434,6 +2490,25 @@ export interface components {
             version: number;
             attempt_key: string;
         };
+        /** @description A term the student was registered in: what academic affairs reads to decide. */
+        CertificateRegistration: {
+            readonly year: string;
+            readonly half: number;
+            readonly half_label: string;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            readonly semester_no: number;
+            /** المستوى */
+            readonly level_no: number;
+            /** نوع القيد */
+            readonly kind: components["schemas"]["RegistrationKindEnum"];
+            readonly kind_label: string;
+            /** القرار الأكاديمي */
+            readonly academic_decision: components["schemas"]["AcademicDecisionEnum"];
+            readonly academic_decision_label: string;
+        };
         CertificateRequest: {
             readonly id: number;
             /** الرقم */
@@ -2444,6 +2519,8 @@ export interface components {
             readonly system_no: string;
             readonly program: string;
             readonly department: string;
+            readonly admin_status: string;
+            readonly admin_status_label: string;
             /** نوع الشهادة */
             readonly kind: number;
             readonly kind_name: string;
@@ -2488,6 +2565,8 @@ export interface components {
             readonly system_no: string;
             readonly program: string;
             readonly department: string;
+            readonly admin_status: string;
+            readonly admin_status_label: string;
             /** نوع الشهادة */
             readonly kind: number;
             readonly kind_name: string;
@@ -2522,6 +2601,8 @@ export interface components {
              */
             readonly created_at: string;
             readonly transitions: components["schemas"]["CertificateTransition"][];
+            /** @description فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها. */
+            readonly registrations: components["schemas"]["CertificateRegistration"][];
         };
         /**
          * @description * `submitted` - قيد إعداد المسجل
@@ -2582,7 +2663,7 @@ export interface components {
             readonly office: components["schemas"]["OfficeEnum"];
             readonly office_label: string;
             readonly actor: string;
-            /** السبب */
+            /** @description سبب الخطوة. خطوات المالية فارغة لمن لا يطّلع على ملفات الطلاب. */
             readonly reason: string;
             /**
              * الوقت
@@ -2871,9 +2952,12 @@ export interface components {
             /** النتيجة */
             readonly outcome: components["schemas"]["DuesReviewOutcomeEnum"];
             readonly outcome_label: string;
-            /** Format: decimal */
-            readonly owed: string;
-            readonly currency: string;
+            /**
+             * Format: decimal
+             * @description فارغ لمن لا يطّلع على ملفات الطلاب.
+             */
+            readonly owed: string | null;
+            readonly currency: string | null;
             readonly reviewed_by: string;
             /**
              * وقت المراجعة
@@ -5895,6 +5979,136 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CertificateCancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateDecide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_refer_to_academic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateRefer"];
             };
         };
         responses: {

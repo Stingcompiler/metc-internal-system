@@ -1034,6 +1034,120 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/certificates/requests/{id}/decide/:
+    post:
+      operationId: certificate_requests_decide
+      description: Academic affairs decides whether the student is eligible for this
+        certificate.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateDecide'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/refer-to-academic/:
+    post:
+      operationId: certificate_requests_refer_to_academic
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateRefer'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/certificates/requests/{id}/refer-to-finance/:
     post:
       operationId: certificate_requests_refer_to_finance
@@ -7418,6 +7532,39 @@ components:
       required:
       - attempt_key
       - reason
+    CertificateDecide:
+      type: object
+      properties:
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/CertificateDecideOutcomeEnum'
+          description: |-
+            مؤهل، أو يحتاج استكمالاً، أو غير مؤهل.
+
+            * `eligible` - eligible
+            * `incomplete` - incomplete
+            * `ineligible` - ineligible
+        reason:
+          type: string
+          default: ''
+          description: المطلوب استكماله، أو سبب عدم الأهلية. اختياري للمؤهل.
+          maxLength: 2000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - outcome
+    CertificateDecideOutcomeEnum:
+      enum:
+      - eligible
+      - incomplete
+      - ineligible
+      type: string
+      description: |-
+        * `eligible` - eligible
+        * `incomplete` - incomplete
+        * `ineligible` - ineligible
     CertificateFee:
       type: object
       properties:
@@ -7499,6 +7646,55 @@ components:
       required:
       - attempt_key
       - version
+    CertificateRegistration:
+      type: object
+      description: 'A term the student was registered in: what academic affairs reads
+        to decide.'
+      properties:
+        year:
+          type: string
+          readOnly: true
+        half:
+          type: integer
+          readOnly: true
+        half_label:
+          type: string
+          readOnly: true
+        semester_no:
+          type: integer
+          readOnly: true
+          title: الفصل الدراسي في البرنامج
+          description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+        level_no:
+          type: integer
+          readOnly: true
+          title: المستوى
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RegistrationKindEnum'
+          readOnly: true
+          title: نوع القيد
+        kind_label:
+          type: string
+          readOnly: true
+        academic_decision:
+          allOf:
+          - $ref: '#/components/schemas/AcademicDecisionEnum'
+          readOnly: true
+          title: القرار الأكاديمي
+        academic_decision_label:
+          type: string
+          readOnly: true
+      required:
+      - academic_decision
+      - academic_decision_label
+      - half
+      - half_label
+      - kind
+      - kind_label
+      - level_no
+      - semester_no
+      - year
     CertificateRequest:
       type: object
       properties:
@@ -7523,6 +7719,12 @@ components:
           type: string
           readOnly: true
         department:
+          type: string
+          readOnly: true
+        admin_status:
+          type: string
+          readOnly: true
+        admin_status_label:
           type: string
           readOnly: true
         kind:
@@ -7590,6 +7792,8 @@ components:
           readOnly: true
           title: وقت الإعداد
       required:
+      - admin_status
+      - admin_status_label
       - cancel_reason
       - created_at
       - created_by
@@ -7637,6 +7841,12 @@ components:
           type: string
           readOnly: true
         department:
+          type: string
+          readOnly: true
+        admin_status:
+          type: string
+          readOnly: true
+        admin_status_label:
           type: string
           readOnly: true
         kind:
@@ -7708,7 +7918,15 @@ components:
           items:
             $ref: '#/components/schemas/CertificateTransition'
           readOnly: true
+        registrations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateRegistration'
+          readOnly: true
+          description: فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها.
       required:
+      - admin_status
+      - admin_status_label
       - cancel_reason
       - created_at
       - created_by
@@ -7724,6 +7942,7 @@ components:
       - number
       - passport_no
       - program
+      - registrations
       - specialisation
       - status
       - status_label
@@ -7855,7 +8074,7 @@ components:
         reason:
           type: string
           readOnly: true
-          title: السبب
+          description: سبب الخطوة. خطوات المالية فارغة لمن لا يطّلع على ملفات الطلاب.
         at:
           type: string
           format: date-time
@@ -8470,9 +8689,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+          nullable: true
+          description: فارغ لمن لا يطّلع على ملفات الطلاب.
         currency:
           type: string
           readOnly: true
+          nullable: true
         reviewed_by:
           type: string
           readOnly: true
