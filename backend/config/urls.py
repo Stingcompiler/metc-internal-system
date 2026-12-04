@@ -296,6 +296,11 @@ api_v1 = [
         name="certificate-request-refer-to-finance",
     ),
     path(
+        "certificates/requests/<int:pk>/review-dues/",
+        certificates_api.CertificateRequestReviewDuesView.as_view(),
+        name="certificate-request-review-dues",
+    ),
+    path(
         "certificates/requests/<int:pk>/cancel/",
         certificates_api.CertificateRequestCancelView.as_view(),
         name="certificate-request-cancel",

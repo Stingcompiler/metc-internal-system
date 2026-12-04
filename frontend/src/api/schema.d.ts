@@ -363,6 +363,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates/requests/{id}/review-dues/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["certificate_requests_review_dues"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/college/certificate-kinds/": {
         parameters: {
             query?: never;
@@ -2434,6 +2450,8 @@ export interface components {
             readonly waits_on_label: string;
             /** النسخة */
             readonly version: number;
+            /** @description آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة. */
+            readonly dues: components["schemas"]["DuesReview"] | null;
             /** سبب الإلغاء */
             readonly cancel_reason: string;
             readonly created_by: string;
@@ -2476,6 +2494,8 @@ export interface components {
             readonly waits_on_label: string;
             /** النسخة */
             readonly version: number;
+            /** @description آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة. */
+            readonly dues: components["schemas"]["DuesReview"] | null;
             /** سبب الإلغاء */
             readonly cancel_reason: string;
             readonly created_by: string;
@@ -2503,6 +2523,9 @@ export interface components {
          * @enum {string}
          */
         CertificateRequestStatusEnum: "submitted" | "finance_review" | "settlement" | "cleared" | "academic_review" | "returned_to_registrar" | "eligible" | "fee_due" | "ready_to_print" | "printed" | "delivered" | "closed_ineligible" | "cancelled";
+        CertificateReview: {
+            attempt_key: string;
+        };
         CertificateSubmit: {
             name_ar: string;
             name_en: string;
@@ -2827,6 +2850,26 @@ export interface components {
          * @enum {string}
          */
         DocsStatusEnum: "complete" | "pending";
+        DuesReview: {
+            /** النتيجة */
+            readonly outcome: components["schemas"]["DuesReviewOutcomeEnum"];
+            readonly outcome_label: string;
+            /** Format: decimal */
+            readonly owed: string;
+            readonly currency: string;
+            readonly reviewed_by: string;
+            /**
+             * وقت المراجعة
+             * Format: date-time
+             */
+            readonly reviewed_at: string;
+        };
+        /**
+         * @description * `cleared` - خالي الطرف
+         *     * `settlement` - عليه مستحقات
+         * @enum {string}
+         */
+        DuesReviewOutcomeEnum: "cleared" | "settlement";
         EmergencyReceipt: {
             readonly id: number;
             /** رقم الإيصال الورقي */
@@ -5889,6 +5932,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CertificateRefer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_review_dues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateReview"];
             };
         };
         responses: {

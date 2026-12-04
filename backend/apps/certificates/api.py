@@ -8,16 +8,21 @@ from typing import Any
 
 from django.db.models import QuerySet
 from django.http import Http404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.certificates import services
-from apps.certificates.models import CertificateRequest, CertificateTransition, Office
+from apps.certificates.models import (
+    CertificateRequest,
+    CertificateTransition,
+    DuesReview,
+    Office,
+)
 from apps.identity.api import current_user
-from apps.kernel.api import ErrorSerializer
+from apps.kernel.api import ErrorSerializer, MoneyField
 
 ERRORS = {
     400: ErrorSerializer,
@@ -54,6 +59,18 @@ class CertificateTransitionSerializer(serializers.ModelSerializer[CertificateTra
         return step.get_from_status_display() if step.from_status else ""
 
 
+class DuesReviewSerializer(serializers.ModelSerializer[DuesReview]):
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    owed = MoneyField(read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    reviewed_by = serializers.CharField(source="reviewed_by.full_name", read_only=True)
+
+    class Meta:
+        model = DuesReview
+        fields = ("outcome", "outcome_label", "owed", "currency", "reviewed_by", "reviewed_at")
+        read_only_fields = fields
+
+
 class CertificateRequestSerializer(serializers.ModelSerializer[CertificateRequest]):
     kind_name = serializers.CharField(source="kind.name", read_only=True)
     needs_passport = serializers.BooleanField(source="kind.needs_passport", read_only=True)
@@ -66,6 +83,9 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
         help_text="المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي."
     )
     waits_on_label = serializers.SerializerMethodField()
+    dues = serializers.SerializerMethodField(
+        help_text="آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة."
+    )
     created_by = serializers.CharField(source="created_by.full_name", read_only=True)
 
     class Meta:
@@ -90,6 +110,7 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
             "waits_on",
             "waits_on_label",
             "version",
+            "dues",
             "cancel_reason",
             "created_by",
             "created_at",
@@ -98,6 +119,14 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
 
     def get_waits_on(self, request: CertificateRequest) -> str:
         return services.WAITS_ON[request.status] or ""
+
+    @extend_schema_field(DuesReviewSerializer(allow_null=True))
+    def get_dues(self, request: CertificateRequest) -> dict[str, Any] | None:
+        reviews = list(request.dues_reviews.all())
+        if not reviews:
+            return None
+        latest = max(reviews, key=lambda review: review.pk)
+        return DuesReviewSerializer(latest).data
 
     def get_waits_on_label(self, request: CertificateRequest) -> str:
         office = services.WAITS_ON[request.status]
@@ -142,6 +171,10 @@ class CertificateChangeSerializer(CertificateWordingSerializer):
 
 class CertificateReferSerializer(serializers.Serializer[Any]):
     version = serializers.IntegerField(min_value=1)
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class CertificateReviewSerializer(serializers.Serializer[Any]):
     attempt_key = serializers.CharField(max_length=80)
 
 
@@ -261,6 +294,20 @@ class CertificateRequestReferView(APIView):
         serializer = CertificateReferSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         written = services.refer_to_finance(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestReviewDuesView(APIView):
+    @extend_schema(
+        operation_id="certificate_requests_review_dues",
+        request=CertificateReviewSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk)
+        serializer = CertificateReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.review_dues(actor=actor, request_id=pk, **serializer.validated_data)
         return _shown(actor, written)
 
 

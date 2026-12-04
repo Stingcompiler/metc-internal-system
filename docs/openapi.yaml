@@ -1090,6 +1090,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/certificates/requests/{id}/review-dues/:
+    post:
+      operationId: certificate_requests_review_dues
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateReview'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/certificate-kinds/:
     get:
       operationId: certificate_kinds_list
@@ -7463,6 +7519,12 @@ components:
           type: integer
           readOnly: true
           title: النسخة
+        dues:
+          allOf:
+          - $ref: '#/components/schemas/DuesReview'
+          nullable: true
+          readOnly: true
+          description: آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة.
         cancel_reason:
           type: string
           readOnly: true
@@ -7480,6 +7542,7 @@ components:
       - created_at
       - created_by
       - department
+      - dues
       - enrollment
       - id
       - kind
@@ -7570,6 +7633,12 @@ components:
           type: integer
           readOnly: true
           title: النسخة
+        dues:
+          allOf:
+          - $ref: '#/components/schemas/DuesReview'
+          nullable: true
+          readOnly: true
+          description: آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة.
         cancel_reason:
           type: string
           readOnly: true
@@ -7592,6 +7661,7 @@ components:
       - created_at
       - created_by
       - department
+      - dues
       - enrollment
       - id
       - kind
@@ -7641,6 +7711,14 @@ components:
         * `delivered` - سُلِّمت
         * `closed_ineligible` - غير مؤهل
         * `cancelled` - ملغى
+    CertificateReview:
+      type: object
+      properties:
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
     CertificateSubmit:
       type: object
       properties:
@@ -8324,6 +8402,48 @@ components:
       description: |-
         * `complete` - مستندات القبول مكتملة
         * `pending` - بانتظار مستند القبول
+    DuesReview:
+      type: object
+      properties:
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/DuesReviewOutcomeEnum'
+          readOnly: true
+          title: النتيجة
+        outcome_label:
+          type: string
+          readOnly: true
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        reviewed_by:
+          type: string
+          readOnly: true
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت المراجعة
+      required:
+      - currency
+      - outcome
+      - outcome_label
+      - owed
+      - reviewed_at
+      - reviewed_by
+    DuesReviewOutcomeEnum:
+      enum:
+      - cleared
+      - settlement
+      type: string
+      description: |-
+        * `cleared` - خالي الطرف
+        * `settlement` - عليه مستحقات
     EmergencyReceipt:
       type: object
       properties:

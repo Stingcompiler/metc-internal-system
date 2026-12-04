@@ -8,6 +8,8 @@ from django.db.models import Q
 from django.db.models.functions import Trim
 from django.utils import timezone
 
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
+
 
 class Office(models.TextChoices):
     """The office that takes a step, or that the next step waits on."""
@@ -174,3 +176,51 @@ class CertificateTransition(models.Model):
 
     def __str__(self) -> str:
         return f"{self.request} · {self.from_status or '—'} ← {self.to_status}"
+
+
+class DuesReview(models.Model):
+    """What finance found the student owed when it reviewed a request: nothing, or how much.
+
+    Nothing owed clears the request; anything owed sends it back to settle in full.
+    There is no waiver and no partial clearance. A review is never changed or removed.
+    """
+
+    class Outcome(models.TextChoices):
+        CLEARED = "cleared", "خالي الطرف"
+        SETTLEMENT = "settlement", "عليه مستحقات"
+
+    request = models.ForeignKey(
+        CertificateRequest,
+        verbose_name="الطلب",
+        on_delete=models.PROTECT,
+        related_name="dues_reviews",
+    )
+    outcome = models.CharField("النتيجة", max_length=16, choices=Outcome.choices)
+    owed = models.DecimalField("المستحق", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="راجعه", on_delete=models.PROTECT, related_name="+"
+    )
+    reviewed_at = models.DateTimeField("وقت المراجعة", default=timezone.now)
+
+    class Meta:
+        verbose_name = "مراجعة مستحقات"
+        verbose_name_plural = "مراجعات المستحقات"
+        ordering: ClassVar = ["request", "id"]
+        constraints: ClassVar = [
+            # Cleared only with nothing owed; sent to settle only with something owed.
+            models.CheckConstraint(
+                condition=(Q(outcome="cleared") & Q(owed=0))
+                | (Q(outcome="settlement") & Q(owed__gt=0)),
+                name="certificates_dues_outcome_follows_owed",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.request} · {self.get_outcome_display()} · {self.owed} {self.currency_id}"
