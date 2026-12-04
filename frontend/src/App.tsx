@@ -46,6 +46,7 @@ import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
+import { PermitBatchesPage, PermitBatchPage } from "./pages/PermitBatchPages";
 import { YearPromotionPage } from "./pages/YearPromotionPage";
 import { YearWithdrawalFeePage } from "./pages/YearWithdrawalFeePage";
 import { YearsPage } from "./pages/YearsPage";
@@ -251,6 +252,11 @@ export function App() {
           <Route path="/college/years/:id/terms/:half" element={<TermDatesPage />} />
           <Route path="/college/years/:id/promotion" element={<YearPromotionPage />} />
           <Route path="/college/years/:id/close" element={<YearClosePage />} />
+          <Route path="/college/years/:id/permit-batches" element={<PermitBatchesPage />} />
+          <Route
+            path="/college/years/:id/permit-batches/:batchId"
+            element={<PermitBatchPage />}
+          />
           <Route path="/college/programs" element={<ProgramsPage />} />
           <Route path="/college/programs/new" element={<ProgramNewPage />} />
           <Route path="/college/programs/:id" element={<ProgramDetailPage />} />
