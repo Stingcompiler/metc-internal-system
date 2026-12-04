@@ -17,6 +17,7 @@ export type Permission =
   | "treasury.keep"
   | "rates.set"
   | "banks.open"
+  | "banks.reconcile"
   | "payments.collect";
 
 /** Roles and permissions of the signed-in user. What it allows is still checked by the server. */
