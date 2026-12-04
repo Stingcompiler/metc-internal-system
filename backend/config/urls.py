@@ -127,6 +127,16 @@ api_v1 = [
         name="treasury-transfer",
     ),
     path(
+        "treasury/withdrawals/",
+        treasury_api.WithdrawalListView.as_view(),
+        name="treasury-withdrawals",
+    ),
+    path(
+        "treasury/withdrawals/<int:pk>/",
+        treasury_api.WithdrawalDetailView.as_view(),
+        name="treasury-withdrawal",
+    ),
+    path(
         "students/certificate-types/",
         students_api.CertificateTypeListView.as_view(),
         name="certificate-types",

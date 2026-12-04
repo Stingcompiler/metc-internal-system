@@ -33,6 +33,7 @@ from apps.treasury.models import (
     BankAccount,
     BankFee,
     BankReconciliation,
+    BankWithdrawal,
     CashCount,
     CashSession,
     Currency,
@@ -1293,6 +1294,170 @@ def move_between_accounts(*, actor: User, new: NewAccountTransfer, attempt_key: 
     return transfer
 
 
+WITHDRAW = "treasury.withdraw"
+WITHDRAWAL_REFERENCE_LENGTH = 60
+WITHDRAWAL_APPROVAL_LENGTH = 120
+WITHDRAWAL_NOTE_LENGTH = 500
+
+
+@dataclass(frozen=True)
+class NewWithdrawal:
+    """What the clerk writes when cash drawn from the bank reaches the box."""
+
+    bank_account_id: int
+    amount: Decimal
+    reference: str
+    approval_reference: str
+    note: str = ""
+
+
+def withdrawals_for(user: User) -> models.QuerySet[BankWithdrawal]:
+    """Cash drawn from the bank into the box, latest first, for whoever may read the box."""
+    policy.require_treasury(user)
+    return BankWithdrawal.objects.select_related("from_account", "session", "created_by")
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _checked_withdrawal(new: NewWithdrawal) -> NewWithdrawal:
+    if not _is_money(new.amount):
+        raise InvalidInput(
+            "AMOUNT_INVALID", "المبلغ المسحوب أكبر من صفر وبخانتين عشريتين على الأكثر."
+        )
+    reference = _one_line(new.reference)
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب رقم الشيك أو إشعار السحب من البنك.")
+    if len(reference) > WITHDRAWAL_REFERENCE_LENGTH:
+        raise InvalidInput(
+            "REFERENCE_TOO_LONG", f"مرجع البنك {WITHDRAWAL_REFERENCE_LENGTH} حرفاً على الأكثر."
+        )
+    approval = _one_line(new.approval_reference)
+    if not approval:
+        raise InvalidInput(
+            "APPROVAL_REQUIRED",
+            "لا يُسجَّل سحب من البنك بلا مرجع تصديق. اكتب مرجع التصديق الورقي.",
+        )
+    if len(approval) > WITHDRAWAL_APPROVAL_LENGTH:
+        raise InvalidInput(
+            "APPROVAL_REFERENCE_TOO_LONG",
+            f"مرجع التصديق {WITHDRAWAL_APPROVAL_LENGTH} حرفاً على الأكثر.",
+        )
+    note = _one_line(new.note)
+    if len(note) > WITHDRAWAL_NOTE_LENGTH:
+        raise InvalidInput("NOTE_TOO_LONG", f"الملاحظة {WITHDRAWAL_NOTE_LENGTH} حرف على الأكثر.")
+    return replace(new, reference=reference, approval_reference=approval, note=note)
+
+
+@transaction.atomic
+def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdrawal:
+    """Write cash drawn from a bank account into today's box, when it is received.
+
+    Neither collected nor spent: the account gives what the box takes, in the
+    account's currency, both on the box's day. The bank's reference is taken
+    once in an account; the dean's paper approval is named, or nothing is written.
+    Money may leave an account no longer in use, to empty it.
+
+    The day's session is locked first, as a deposit locks it, then the account,
+    so its balance and its references are read with no other movement beside this.
+    """
+    if not policy.can_keep_treasury(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "السحب من البنك إلى الخزينة للمدير المالي ومن له صلاحية الخزينة.",
+            required_roles=list(policy.TREASURY_KEEPERS),
+        )
+    checked = _checked_withdrawal(new)
+    attempt = attempts.claim(
+        actor=actor,
+        command=WITHDRAW,
+        key=attempt_key,
+        payload={
+            "bank_account_id": checked.bank_account_id,
+            "amount": str(checked.amount),
+            "reference": checked.reference,
+            "approval_reference": checked.approval_reference,
+            "note": checked.note,
+        },
+    )
+    if attempt.replayed:
+        replayed: BankWithdrawal = attempt.result()
+        return replayed
+
+    session = lock_todays_session()
+    account = BankAccount.objects.select_for_update().filter(pk=checked.bank_account_id).first()
+    if account is None:
+        raise InvalidInput(
+            "BANK_ACCOUNT_UNKNOWN",
+            "الحساب البنكي غير موجود.",
+            bank_account_id=checked.bank_account_id,
+        )
+    available = bank_balance(account, on=session.business_date)
+    if checked.amount > available:
+        raise InvalidState(
+            "BANK_BALANCE_SHORT",
+            f"في الحساب {account.label} اليوم {available} {account.currency_id}، "
+            f"ولا يكفي لسحب {checked.amount}.",
+            currency=account.currency_id,
+            available=str(available),
+        )
+    taken = BankWithdrawal.objects.filter(from_account=account, reference=checked.reference).first()
+    if taken is not None:
+        raise Conflict(
+            "WITHDRAWAL_REFERENCE_TAKEN",
+            f"المرجع {checked.reference} مسجّل من قبل لسحب من الحساب {account.label}.",
+            withdrawal_id=taken.pk,
+        )
+
+    withdrawal = BankWithdrawal.objects.create(
+        from_account=account,
+        session=session,
+        business_date=session.business_date,
+        currency_id=account.currency_id,
+        amount=checked.amount,
+        reference=checked.reference,
+        approval_reference=checked.approval_reference,
+        note=checked.note,
+        created_by=actor,
+    )
+    take_out_of_bank(
+        actor=actor,
+        account=account,
+        document=withdrawal,
+        amount=checked.amount,
+        business_date=session.business_date,
+    )
+    take_cash(
+        actor=actor,
+        session=session,
+        document=withdrawal,
+        currency=account.currency_id,
+        amount=checked.amount,
+        direction=MoneyMovement.Direction.IN,
+    )
+    record(
+        actor=actor,
+        action=WITHDRAW,
+        summary=(
+            f"سحب {checked.amount} {account.currency_id} من الحساب {account.label} "
+            f"إلى خزينة {session.business_date} بالمرجع {checked.reference}"
+        ),
+        target=withdrawal,
+        data={
+            "bank_account_id": account.pk,
+            "currency": account.currency_id,
+            "amount": str(checked.amount),
+            "reference": checked.reference,
+            "approval_reference": checked.approval_reference,
+            "business_date": session.business_date.isoformat(),
+            "note": checked.note,
+        },
+    )
+    attempt.complete(withdrawal)
+    return withdrawal
+
+
 # The statement of a bank account: what the ledger says moved in it over a period.
 
 STATEMENT_DAYS = 366
@@ -1372,7 +1537,13 @@ def _openings_described(account: BankAccount, ids: list[int]) -> dict[int, Descr
     return {account.pk: Described(reference=account.opening_reference)} if account.pk in ids else {}
 
 
+def _withdrawals_described(account: BankAccount, ids: list[int]) -> dict[int, Described]:
+    found = BankWithdrawal.objects.filter(pk__in=ids)
+    return {withdrawal.pk: Described(reference=withdrawal.reference) for withdrawal in found}
+
+
 describe_bank_rows(Transfer._meta.label_lower, _transfers_described)
+describe_bank_rows(BankWithdrawal._meta.label_lower, _withdrawals_described)
 describe_bank_rows(BankFee._meta.label_lower, _fees_described)
 describe_bank_rows(BankAccount._meta.label_lower, _openings_described)
 

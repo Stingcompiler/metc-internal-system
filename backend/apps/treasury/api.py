@@ -27,6 +27,7 @@ from apps.treasury.models import (
     BankAccount,
     BankFee,
     BankReconciliation,
+    BankWithdrawal,
     CashSession,
     Currency,
     ExchangeRate,
@@ -787,3 +788,103 @@ class TransferDetailView(APIView):
         if found is None:
             raise Http404
         return Response(AccountTransferSerializer(found).data)
+
+
+class BankWithdrawalSerializer(serializers.ModelSerializer[BankWithdrawal]):
+    bank_account_id = serializers.IntegerField(source="from_account_id", read_only=True)
+    bank_account = serializers.CharField(source="from_account.label", read_only=True)
+    session_id = serializers.IntegerField(read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = BankWithdrawal
+        fields = (
+            "id",
+            "bank_account_id",
+            "bank_account",
+            "session_id",
+            "business_date",
+            "currency",
+            "amount",
+            "reference",
+            "approval_reference",
+            "note",
+            "created_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class WithdrawSerializer(serializers.Serializer[Any]):
+    bank_account_id = serializers.IntegerField(help_text="الحساب الذي سُحب منه النقد، بعملته.")
+    amount = MoneyField(help_text="ما استلمته الخزينة، بعملة الحساب.")
+    reference = serializers.CharField(
+        allow_blank=True, help_text="رقم الشيك أو إشعار السحب من البنك."
+    )
+    approval_reference = serializers.CharField(
+        allow_blank=True, help_text="مرجع التصديق الورقي على السحب. لا يُسجَّل سحب بدونه."
+    )
+    note = serializers.CharField(required=False, allow_blank=True)
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُسجَّل السحب مرتين.",
+    )
+
+
+class WithdrawalListView(generics.ListAPIView[BankWithdrawal]):
+    """Cash drawn from the bank into the box, the latest first; and a new one."""
+
+    serializer_class = BankWithdrawalSerializer
+
+    def get_queryset(self) -> QuerySet[BankWithdrawal]:
+        withdrawals = services.withdrawals_for(current_user(self.request))
+        params = self.request.query_params
+        session = params.get("session", "")
+        if session.isascii() and session.isdigit():
+            withdrawals = withdrawals.filter(session_id=int(session))
+        bank = params.get("bank_account", "")
+        if bank.isascii() and bank.isdigit():
+            withdrawals = withdrawals.filter(from_account_id=int(bank))
+        return withdrawals
+
+    @extend_schema(
+        operation_id="withdrawals_list",
+        parameters=[
+            OpenApiParameter("session", int, description="سحوبات جلسة خزينة بعينها"),
+            OpenApiParameter("bank_account", int, description="سحوبات من حساب بنكي بعينه"),
+        ],
+        responses={200: BankWithdrawalSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="withdrawals_create",
+        request=WithdrawSerializer,
+        responses={201: BankWithdrawalSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = WithdrawSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        key = data.pop("attempt_key")
+        actor = current_user(request)
+        withdrawal = services.withdraw(
+            actor=actor, new=services.NewWithdrawal(**data), attempt_key=key
+        )
+        shown = services.withdrawals_for(actor).get(pk=withdrawal.pk)
+        return Response(BankWithdrawalSerializer(shown).data, status=status.HTTP_201_CREATED)
+
+
+class WithdrawalDetailView(APIView):
+    @extend_schema(
+        operation_id="withdrawals_retrieve",
+        responses={200: BankWithdrawalSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        found = services.withdrawals_for(current_user(request)).filter(pk=pk).first()
+        if found is None:
+            raise Http404
+        return Response(BankWithdrawalSerializer(found).data)
