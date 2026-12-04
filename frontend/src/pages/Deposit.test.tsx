@@ -339,6 +339,19 @@ describe("depositing cash in the bank", () => {
 });
 
 describe("the day's box", () => {
+  it("names a paper receipt's row as a paper receipt", async () => {
+    const server = box();
+    afterwards(server, [], [
+      { ...MOVEMENT, id: 71, document_type: "payments.emergencyreceipt", document_id: 3 },
+    ]);
+    renderApp("/treasury/sessions/8");
+
+    const ledger = await screen.findByRole("list", { name: t("cash.ledger") });
+    expect(await within(ledger).findByRole("listitem")).toHaveTextContent(
+      `${t("ledger.paperReceipt")} · داخل · موظف الحسابات التجريبي`,
+    );
+  });
+
   it("names each ledger row by its document", async () => {
     const server = box();
     afterwards(server, [], [MOVEMENT]);
