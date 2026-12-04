@@ -1,0 +1,361 @@
+/**
+ * Phase 5's acceptance in the browser: finance matches the start and end of a trial day
+ * in each currency against its receipts and transfers, and a paper receipt is posted
+ * without its cash taken twice.
+ *
+ * The box opens once a day and the tests share one database: the day's box is the one
+ * the collection day opened, and what it held then is read here, not assumed. Its last
+ * test closes the box, so it runs after every other test that uses it.
+ *
+ * | Step | Pounds | Dollars |
+ * |---|---|---|
+ * | a permit collected in cash | +300,000 receipt | |
+ * | a permit paid in dollars at 2,500 | | +120 receipt |
+ * | a paper receipt for a third permit, entered twice | +300,000 receipt, once | |
+ * | a deposit into the bank | −200,000 deposit | |
+ */
+import { expect, test } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
+
+import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { admit } from "./support/students";
+import type { Applicant } from "./support/students";
+
+test.describe.configure({ mode: "serial", timeout: 90_000 });
+
+const PROGRAM = "إدارة الأعمال (بكالوريوس)";
+const FIRST_TERM = "الفصل الأول 2026-2027";
+const BANK = "بنك القبول";
+const ACCOUNT = "حساب إيداع اليوم التجريبي";
+const PAPER = `PB-${Date.now() % 1_000_000}`;
+
+interface Flow {
+  documents: number;
+  total: number;
+}
+interface Figures {
+  opening: number;
+  in: number;
+  out: number;
+  expected: number;
+  flows: Map<string, Flow>;
+}
+
+/** What the day's box held when this file began, in each currency, and where it is. */
+let session = "";
+const start: Partial<Record<"SDG" | "USD", Figures>> = {};
+/** The permit the paper receipt names, by its number. */
+let paperPermit = "";
+let paperPermitNumber = "";
+
+/** The first number as the screens write it, Arabic digits and separators, read back. */
+function read(shown: string): number {
+  const latin = shown
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[٬,]/g, "")
+    .replace(/٫/g, ".");
+  const found = /\d+(\.\d+)?/.exec(latin);
+  if (!found) {
+    throw new Error(`no number in «${shown}»`);
+  }
+  return Number(found[0]);
+}
+
+function value(card: Locator, label: string): Locator {
+  return card
+    .locator("dt", { hasText: new RegExp(`^${label}$`) })
+    .locator("xpath=following-sibling::dd[1]");
+}
+
+/** A fact's amount: its first line, before any difference written under it. */
+async function fact(card: Locator, label: string): Promise<number> {
+  const [first = ""] = (await value(card, label).innerText()).split("\n");
+  return read(first);
+}
+
+/** The kinds of document that bring cash into the box; every other kind takes it out. */
+function bringsIn(name: string): boolean {
+  return (
+    name === text["cash.flowReceipts"] ||
+    name === text["cash.flowPaper"] ||
+    name.endsWith(text["cash.in"])
+  );
+}
+
+function sum(figures: Figures, inward: boolean): number {
+  return [...figures.flows.entries()]
+    .filter(([name]) => bringsIn(name) === inward)
+    .reduce((total, [, row]) => total + row.total, 0);
+}
+
+/** A card adds up: what came in and went out are its documents, and what is expected is
+ *  what was counted at opening, plus what came in, less what went out. */
+function addsUp(figures: Figures | undefined) {
+  expect(figures).toBeDefined();
+  if (!figures) {
+    return;
+  }
+  expect(figures.in).toBe(sum(figures, true));
+  expect(figures.out).toBe(sum(figures, false));
+  expect(figures.expected).toBe(figures.opening + figures.in - figures.out);
+}
+
+/** One currency's card on the session page: its figures and what moved by kind. */
+async function figures(page: Page, currency: "SDG" | "USD"): Promise<Figures> {
+  const card = page.getByRole("region", { name: text[`currency.${currency}`] });
+  // The list is read as it stands, so the page must have arrived first.
+  await expect(card).toBeVisible();
+  const flows = new Map<string, Flow>();
+  const rows = card.getByRole("list", { name: text["cash.flows"] }).getByRole("listitem");
+  for (const row of await rows.all()) {
+    const [name = "", count = "", total = ""] = (await row.innerText()).split("\n").map((part) => part.trim());
+    flows.set(name, { documents: read(count), total: read(total) });
+  }
+  return {
+    opening: await fact(card, text["cash.openingCounted"]),
+    in: await fact(card, text["cash.in"]),
+    out: await fact(card, text["cash.out"]),
+    expected: await fact(card, text["cash.expectedNow"]),
+    flows,
+  };
+}
+
+function flow(figures: Figures | undefined, name: string): Flow {
+  return figures?.flows.get(name) ?? { documents: 0, total: 0 };
+}
+
+/** A second person at another desk: their own browser, signed in as themselves. */
+async function desk(browser: Browser, person: (typeof PEOPLE)[keyof typeof PEOPLE]) {
+  const { baseURL, locale, timezoneId, viewport, userAgent, isMobile, hasTouch } =
+    test.info().project.use;
+  const options: BrowserContextOptions = {
+    baseURL,
+    locale,
+    timezoneId,
+    viewport,
+    userAgent,
+    isMobile,
+    hasTouch,
+  };
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await signIn(page, person);
+  return page;
+}
+
+/** The registrar admits a student, registers the first term and issues a permit for all of
+ *  it: 300,000 pounds. The permit's address is returned. */
+async function permitFor(page: Page, who: Applicant): Promise<string> {
+  await admit(page, { ...who, program: PROGRAM });
+  const enrollment = page.getByRole("region", {
+    name: `${text["enrollment.title"]}: إدارة الأعمال`,
+  });
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page.getByLabel(text["register.term"], { exact: true }).selectOption({ label: FIRST_TERM });
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  await enrollment.getByRole("link", { name: text["enrollment.issuePermit"] }).click();
+  await page.getByRole("button", { name: text["issue.submit"] }).click();
+  await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
+async function collect(counter: Page, permit: string, field: string, amount: string) {
+  await counter.goto(permit);
+  await counter.getByRole("link", { name: text["permit.collect"] }).click();
+  await counter.getByRole("textbox", { name: new RegExp(field) }).fill(amount);
+  await counter.getByRole("button", { name: text["collect.submit"] }).click();
+  await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
+}
+
+async function postPaper(page: Page, number: string) {
+  await page.goto("/receipts/paper/new");
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.number"]}`) }).fill(number);
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.amount"]}`) }).fill("300000");
+  await page.getByRole("textbox", { name: text["paper.writtenPermit"] }).fill(paperPermitNumber);
+  await page.getByRole("textbox", { name: text["paper.writtenName"] }).fill("رنا الصادق");
+  await page.getByRole("button", { name: text["paper.send"] }).click();
+}
+
+test("finance reads what the day's box holds in each currency before the day's work", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/treasury");
+  const today = page.getByRole("region", { name: text["cash.box"] });
+  await today.getByRole("link", { name: text["cash.openSession"] }).click();
+  await expect(page).toHaveURL(/\/treasury\/sessions\/\d+$/);
+  session = new URL(page.url()).pathname;
+  start.SDG = await figures(page, "SDG");
+  start.USD = await figures(page, "USD");
+  // Each card adds up before anything is done here.
+  addsUp(start.SDG);
+  addsUp(start.USD);
+
+  // The dollar stands at 2,500 pounds, as the collection day approved it, for the payment
+  // in dollars below.
+  await page.goto("/treasury/rates");
+  await expect(page.getByText("١ دولار = ٢٬٥٠٠ ج.س").first()).toBeVisible();
+
+  // The account the day's cash is deposited into, empty.
+  await page.goto("/treasury/banks/new");
+  await page.getByRole("textbox", { name: text["banks.bankName"] }).fill(BANK);
+  await page.getByRole("textbox", { name: new RegExp(`^${text["banks.accountName"]}`) }).fill(ACCOUNT);
+  await page
+    .getByRole("textbox", { name: new RegExp(`^${text["banks.number"]}`) })
+    .fill(`D${Date.now()}`);
+  await page.getByRole("textbox", { name: new RegExp(`^${text["banks.openingBalance"]}`) }).fill("0");
+  await page.getByRole("button", { name: text["banks.add"] }).click();
+  await expect(page.getByText(text["banks.added"])).toBeVisible();
+  await signOut(page);
+});
+
+test("two permits are collected at the counter, one in pounds and one in dollars", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  const inPounds = await permitFor(page, {
+    nameAr: "وداد حسن الطيب",
+    nameEn: "Widad Hassan Altayeb",
+    idNo: "P0500001",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  const inDollars = await permitFor(page, {
+    nameAr: "ياسر عمر النعيم",
+    nameEn: "Yasir Omar Alnaeem",
+    idNo: "P0500002",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  paperPermit = await permitFor(page, {
+    nameAr: "رنا الصادق محمد",
+    nameEn: "Rana Alsadig Mohamed",
+    idNo: "P0500003",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  const heading = await page.getByRole("heading", { level: 1 }).innerText();
+  paperPermitNumber = heading.replace(/[^0-9]/g, "");
+  expect(paperPermitNumber).not.toBe("");
+  await signOut(page);
+
+  const counter = await desk(browser, PEOPLE.accountant);
+  await collect(counter, inPounds, text["collect.cash"], "300000");
+  // 300,000 pounds are 120 dollars at the approved rate.
+  await collect(counter, inDollars, text["collect.cashOther"], "120");
+  await counter.context().close();
+});
+
+test("a paper receipt collects its permit, and entered again it takes no more cash", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.accountant);
+  await postPaper(page, PAPER);
+  await expect(page.getByText(text["paper.postedAllocated"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(PAPER);
+  await expect(page.getByText(text["paper.allocated"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  const posted = new URL(page.url()).pathname;
+
+  // The same paper, typed again at another time: refused, and it leads to the first.
+  await postPaper(page, PAPER.toLowerCase());
+  await expect(page.getByText(/رُحّل من قبل/)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("link", { name: text["paper.openPosted"] }).click();
+  await expect(page).toHaveURL(posted);
+
+  // The permit it named is collected, by the receipt the paper became.
+  await page.goto(paperPermit);
+  await expect(page.getByText(text["permit.collected"], { exact: true })).toBeVisible();
+  await signOut(page);
+});
+
+test("cash goes from the box to the bank, and the bank's statement shows it", async ({ page }) => {
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/treasury/deposits/new");
+  await page
+    .getByRole("combobox", { name: text["deposit.account"] })
+    .selectOption({ label: `${BANK} · ${ACCOUNT} · ج.س` });
+  await page.getByRole("textbox", { name: new RegExp(`^${text["deposit.amount"]}`) }).fill("200000");
+  await page.getByRole("textbox", { name: text["deposit.reference"] }).fill("DEP-DAY-0001");
+  await page.getByRole("button", { name: text["deposit.send"] }).click();
+  await expect(page).toHaveURL(session);
+
+  await page.goto("/treasury/banks");
+  const account = page.getByRole("region", { name: `${BANK} · ${ACCOUNT}` });
+  expect(await fact(account, text["banks.balance"])).toBe(200000);
+  await account.getByRole("link", { name: text["banks.statement"] }).click();
+  const lines = page.getByRole("list", { name: text["bankStatement.lines"] }).getByRole("listitem");
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toContainText("DEP-DAY-0001");
+  await expect(lines.first()).toContainText("٢٠٠٬٠٠٠ ج.س");
+  await signOut(page);
+});
+
+test("the day's end matches its start, receipts and deposits in each currency, and it closes even", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.finance);
+  await page.goto(session);
+  const pounds = await figures(page, "SDG");
+  const dollars = await figures(page, "USD");
+  const before = { SDG: start.SDG, USD: start.USD };
+
+  // Pounds: two receipts of 300,000 (the counter's and the paper's), one deposit of 200,000.
+  const receipts = text["cash.flowReceipts"];
+  const deposits = text["cash.flowDeposits"];
+  expect(flow(pounds, receipts)).toEqual({
+    documents: flow(before.SDG, receipts).documents + 2,
+    total: flow(before.SDG, receipts).total + 600000,
+  });
+  expect(flow(pounds, deposits)).toEqual({
+    documents: flow(before.SDG, deposits).documents + 1,
+    total: flow(before.SDG, deposits).total + 200000,
+  });
+  // The paper became a receipt: none of its cash is counted apart from it.
+  expect(flow(pounds, text["cash.flowPaper"])).toEqual(flow(before.SDG, text["cash.flowPaper"]));
+  expect(pounds.expected).toBe((before.SDG?.expected ?? 0) + 300000 + 300000 - 200000);
+  // Dollars: one receipt of 120.
+  expect(flow(dollars, receipts)).toEqual({
+    documents: flow(before.USD, receipts).documents + 1,
+    total: flow(before.USD, receipts).total + 120,
+  });
+  expect(dollars.expected).toBe((before.USD?.expected ?? 0) + 120);
+  // Each card still adds up, from the same opening count.
+  addsUp(pounds);
+  addsUp(dollars);
+  expect(pounds.opening).toBe(before.SDG?.opening);
+  expect(dollars.opening).toBe(before.USD?.opening);
+
+  // The box is counted at what the ledger expects in each currency, and closes even.
+  await page.getByRole("link", { name: text["cash.closeBox"] }).click();
+  for (const [currency, held] of [
+    ["ج.س", pounds],
+    ["دولار", dollars],
+  ] as const) {
+    const group = page.getByRole("group", { name: currency });
+    await group
+      .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+      .fill(String(held.expected));
+    await expect(group).toContainText(`${text["cash.difference"]}: ٠ ${currency}`);
+  }
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["cash.closeBox"] }).click();
+  await expect(page.getByText(text["cash.closedDone"])).toBeVisible();
+  for (const [currency, held] of [
+    ["SDG", pounds],
+    ["USD", dollars],
+  ] as const) {
+    const card = page.getByRole("region", { name: text[`currency.${currency}`] });
+    expect(await fact(card, text["cash.closingCounted"])).toBe(held.expected);
+    await expect(value(card, text["cash.closingCounted"])).not.toContainText(
+      text["cash.difference"],
+    );
+  }
+
+  // A closed day takes no paper: its box was counted without it.
+  await signOut(page);
+  await signIn(page, PEOPLE.accountant);
+  await postPaper(page, `${PAPER}-B`);
+  await expect(page.getByText(/أُقفلت خزينة يوم/)).toBeVisible();
+  await signOut(page);
+});
