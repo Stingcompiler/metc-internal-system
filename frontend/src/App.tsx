@@ -20,6 +20,7 @@ import {
   ExpenseRequestsPage,
 } from "./pages/ExpenseRequestPages";
 import { ExpenseTypesPage } from "./pages/ExpenseTypesPage";
+import { ExpenseVoucherPage, ExpenseVouchersPage } from "./pages/ExpenseVoucherPages";
 import {
   FreezePage,
   GraduationPage,
@@ -281,6 +282,8 @@ export function App() {
           <Route path="/expenses/requests/new" element={<ExpenseRequestNewPage />} />
           <Route path="/expenses/requests/:id" element={<ExpenseRequestPage />} />
           <Route path="/expenses/requests/:id/edit" element={<ExpenseRequestEditPage />} />
+          <Route path="/expenses/vouchers" element={<ExpenseVouchersPage />} />
+          <Route path="/expenses/vouchers/:id" element={<ExpenseVoucherPage />} />
         </Route>
         <Route
           element={

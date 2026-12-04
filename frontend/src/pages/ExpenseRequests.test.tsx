@@ -53,6 +53,8 @@ function request(overrides: Partial<Row> = {}): Row {
     cancelled_at: null,
     created_by: "أمين الخزينة",
     created_at: `${TODAY}T08:00:00Z`,
+    voucher_id: null,
+    voucher_number: null,
     ...overrides,
   };
 }

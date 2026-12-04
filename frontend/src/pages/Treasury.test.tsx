@@ -254,7 +254,7 @@ describe("a session of the box", () => {
             flow("payments.emergencyreceipt", "in", 2, "7000.00"),
             flow("payments.receipt", "in", 3, "352000.00"),
             flow("payments.receipt", "out", 2, "2000.00"),
-            flow("disbursements.voucher", "out", 1, "5000.00"),
+            flow("expenses.expensevoucher", "out", 1, "5000.00"),
             flow("treasury.transfer", "out", 1, "300000.00"),
           ],
         },
@@ -272,7 +272,7 @@ describe("a session of the box", () => {
       `${t("cash.flowPaper")}${t("cash.documents")} ٢٧٬٠٠٠ ج.س`,
       `${t("cash.flowReceipts")}${t("cash.documents")} ٣٣٥٢٬٠٠٠ ج.س`,
       `${t("cash.flowChange")}${t("cash.documents")} ٢٢٬٠٠٠ ج.س`,
-      `${t("cash.flowOther")} · ${t("cash.out")}${t("cash.documents")} ١٥٬٠٠٠ ج.س`,
+      `${t("cash.flowExpenses")}${t("cash.documents")} ١٥٬٠٠٠ ج.س`,
       `${t("cash.flowDeposits")}${t("cash.documents")} ١٣٠٠٬٠٠٠ ج.س`,
     ]);
     // Nothing moved in dollars, so there is nothing to tell.

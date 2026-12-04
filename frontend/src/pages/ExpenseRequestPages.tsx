@@ -1,23 +1,32 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
 import {
   EXPENSE_STATE,
   expenseRequestKey,
   expenseRequestsKey,
+  expenseVoucherKey,
+  expenseVouchersKey,
   isOpen,
   useExpenseRequest,
   useExpenseTypes,
 } from "../api/expenses";
-import type { ExpenseRequest, ExpenseType } from "../api/expenses";
+import type { ExpenseRequest, ExpenseType, ExpenseVoucher } from "../api/expenses";
 import { usePagedList } from "../api/paging";
 import { useAttemptKey } from "../api/permits";
 import { answerLost } from "../api/receipts";
-import { useCurrencies } from "../api/treasury";
-import { dayAfter, formatCount, formatDate, formatDateTime } from "../design/format";
+import { useCurrencies, useLatestSession } from "../api/treasury";
+import type { CashSession } from "../api/treasury";
+import {
+  dayAfter,
+  formatCount,
+  formatDate,
+  formatDateTime,
+  subtractAmounts,
+} from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
@@ -219,6 +228,17 @@ function Refused({ failure, request }: { failure: ApiError | null; request: Expe
   if (!failure || answerLost(failure) || Object.keys(failure.fieldErrors).length > 0) {
     return null;
   }
+  const voucher = failure.currentState.voucher_id;
+  if (failure.code === "EXPENSE_REQUEST_PAID" && typeof voucher === "number") {
+    return (
+      <Alert tone="warning">
+        {failure.message}{" "}
+        <Link to={`/expenses/vouchers/${voucher}`} className="text-link">
+          {t("expenseVouchers.see")}
+        </Link>
+      </Alert>
+    );
+  }
   if (failure.code === "EXPENSE_REQUEST_CHANGED") {
     return (
       <Alert tone="warning">
@@ -392,6 +412,114 @@ function CancelForm({ request }: { request: ExpenseRequest }) {
   );
 }
 
+/** What today's box holds in one currency, as it was last read. */
+function onHand(session: CashSession, currency: string): string {
+  return session.figures.find((row) => row.currency === currency)?.expected ?? "0.00";
+}
+
+function PayForm({ request, session }: { request: ExpenseRequest; session: CashSession }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const attemptKey = useAttemptKey();
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState<string | undefined>();
+  const [sent, setSent] = useState<Record<string, string | number> | null>(null);
+  const pay = useMutation({
+    mutationFn: (body: Record<string, string | number>) =>
+      api<ExpenseVoucher>(`/expenses/requests/${request.id}/pay/`, { method: "POST", body }),
+    onSuccess: (voucher) => {
+      queryClient.setQueryData(expenseVoucherKey(voucher.id), voucher);
+      void navigate(`/expenses/vouchers/${voucher.id}`, { state: { paid: true } });
+      // The request is paid, a voucher is listed and the box holds less: each is read
+      // again where it is next shown.
+      void queryClient.invalidateQueries({ queryKey: expenseRequestsKey });
+      void queryClient.invalidateQueries({ queryKey: [...expenseVouchersKey, "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["treasury"] });
+    },
+  });
+  const failure = pay.error instanceof ApiError ? pay.error : null;
+  const lost = answerLost(failure);
+  const available = onHand(session, request.currency);
+  const short = subtractAmounts(available, request.amount).startsWith("-");
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    const tidied = tidy(note);
+    const found = tidied.length > PURPOSE_LENGTH ? t("expenseRequests.noteTooLong") : undefined;
+    setProblem(found);
+    if (found) {
+      return;
+    }
+    const body = { version: request.version, note: tidied, attempt_key: attemptKey };
+    setSent(body);
+    pay.mutate(body);
+  }
+
+  return (
+    <form noValidate onSubmit={send} className={CARD} aria-labelledby="request-pay">
+      <h2 id="request-pay" className="m-0 text-lg font-semibold text-heading">
+        {t("expenseRequests.pay")}
+      </h2>
+      <p className="m-0 text-sm text-muted">{t("expenseRequests.payIntro")}</p>
+      <p role="note" aria-label={t("expenseRequests.available")} className="m-0 text-sm">
+        {t("expenseRequests.available")}: <Money amount={available} currency={request.currency} />
+      </p>
+      {/* The amount is the request's and is not changed here: when the box cannot
+          cover it, there is nothing to write or send. */}
+      {short ? (
+        <Alert tone="warning">{t("expenseRequests.payShort")}</Alert>
+      ) : (
+        <>
+          <fieldset
+            disabled={sent !== null && (lost || pay.isPending)}
+            className="m-0 grid gap-3 border-0 p-0"
+          >
+            <TextAreaField
+              id="pay-note"
+              label={t("expenseRequests.note")}
+              hint={t("expenseRequests.noteHint")}
+              rows={2}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              error={problem ?? failure?.fieldErrors.note?.[0]}
+            />
+          </fieldset>
+          <Refused failure={failure} request={request} />
+          {lost && sent !== null ? (
+            <PendingAttempt checking={pay.isPending} onCheck={() => pay.mutate(sent)} />
+          ) : (
+            <Button type="submit" busy={pay.isPending} className="justify-self-start">
+              {t("expenseRequests.paySubmit")}
+            </Button>
+          )}
+        </>
+      )}
+    </form>
+  );
+}
+
+/** Paying waits for today's box: the cash leaves it, in the request's currency. */
+function Payment({ request }: { request: ExpenseRequest }) {
+  const open = useLatestSession("open");
+  if (open.isPending) {
+    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  }
+  if (open.error) {
+    return <Alert tone="danger">{open.error.message}</Alert>;
+  }
+  if (!open.data || open.data.business_date !== dayAfter(0)) {
+    return (
+      <Alert tone="warning">
+        {t("expenseRequests.payNoBox")}{" "}
+        <Link to="/treasury" className="text-link">
+          {t("cash.title")}
+        </Link>
+      </Alert>
+    );
+  }
+  return <PayForm request={request} session={open.data} />;
+}
+
 const ARRIVED: Record<"written" | "changed", MessageKey> = {
   written: "expenseRequests.written",
   changed: "expenseRequests.changed",
@@ -481,8 +609,22 @@ export function ExpenseRequestPage() {
         </section>
       )}
 
+      {found.voucher_id !== null && found.voucher_number !== null && (
+        <section aria-labelledby="request-paid" className={CARD}>
+          <h2 id="request-paid" className="m-0 text-lg font-semibold text-heading">
+            {t("expenseRequest.paid")}
+          </h2>
+          <Link to={`/expenses/vouchers/${found.voucher_id}`} className="text-base text-link">
+            {t("expenseVouchers.one")} {formatCount(found.voucher_number)}
+          </Link>
+        </section>
+      )}
+
       {found.status === "approved" && (
-        <p className="m-0 text-muted">{t("expenseRequests.waitsForPayment")}</p>
+        <>
+          <p className="m-0 text-muted">{t("expenseRequests.waitsForPayment")}</p>
+          <Payment key={found.version} request={found} />
+        </>
       )}
       {found.status === "awaiting_approval" && !can("expenses.approve") && (
         <p className="m-0 text-muted">{t("expenseRequests.approvalByManager")}</p>

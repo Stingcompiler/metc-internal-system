@@ -23,6 +23,9 @@ export function ExpensesPage() {
         <Link to="/expenses/requests/new" className="text-base text-link">
           {t("expenseRequests.new")}
         </Link>
+        <Link to="/expenses/vouchers" className="text-base text-link">
+          {t("expenseVouchers.title")}
+        </Link>
       </section>
       <section aria-labelledby="expenses-setup" className={CARD}>
         <h2 id="expenses-setup" className="m-0 text-lg font-semibold text-heading">
