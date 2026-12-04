@@ -1243,6 +1243,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/deposits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deposits_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/treasury/movements/": {
         parameters: {
             query?: never;
@@ -1328,6 +1344,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/transfers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Transfers between the college's accounts, the latest first. */
+        get: operations["transfers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/transfers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transfers_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1364,6 +1413,49 @@ export interface components {
          * @enum {string}
          */
         AccountKindEnum: "cash" | "bank";
+        AccountTransfer: {
+            readonly id: number;
+            /** النوع */
+            readonly kind: components["schemas"]["AccountTransferKindEnum"];
+            readonly kind_label: string;
+            readonly session_id: number | null;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            readonly business_date: string;
+            readonly bank_account_id: number;
+            readonly bank_account: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /**
+             * المرجع
+             * @description رقم إشعار الإيداع من البنك.
+             */
+            readonly reference: string;
+            /**
+             * تاريخ القيد البنكي
+             * Format: date
+             * @description اليوم الذي يقيد فيه البنك المبلغ في الحساب.
+             */
+            readonly bank_date: string;
+            /** @description يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان لاحقاً. */
+            readonly pending_reconciliation: boolean;
+            /** ملاحظة */
+            readonly note: string;
+            readonly created_by: string;
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        /**
+         * @description * `deposit` - إيداع في البنك
+         * @enum {string}
+         */
+        AccountTransferKindEnum: "deposit";
         /**
          * @description * `active` - نشط
          *     * `frozen` - مجمَّد
@@ -1932,6 +2024,24 @@ export interface components {
             /** الاسم */
             name: string;
         };
+        Deposit: {
+            /** @description الحساب المستلم، بعملة الإيداع. */
+            bank_account_id: number;
+            /** @description عملة النقد المودع. */
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /** @description رقم إشعار الإيداع من البنك. */
+            reference: string;
+            /**
+             * Format: date
+             * @description اليوم الذي يقيد فيه البنك المبلغ. اليوم إن لم يُذكر، وإلى 14 يوماً بعده.
+             */
+            bank_date?: string;
+            note?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُودع المبلغ مرتين. */
+            attempt_key: string;
+        };
         /**
          * @description * `in` - دخول
          *     * `out` - خروج
@@ -2349,6 +2459,21 @@ export interface components {
             expires_on: string;
             /** @description issued أو expired. */
             readonly state: string;
+        };
+        PaginatedAccountTransferList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["AccountTransfer"][];
         };
         PaginatedAssignmentList: {
             /** @example 123 */
@@ -7968,6 +8093,69 @@ export interface operations {
             };
         };
     };
+    deposits_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Deposit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountTransfer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     money_movements_list: {
         parameters: {
             query?: {
@@ -8294,6 +8482,79 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    transfers_list: {
+        parameters: {
+            query?: {
+                /** @description تحويلات إلى حساب بنكي بعينه */
+                bank_account?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description تحويلات جلسة خزينة بعينها */
+                session?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAccountTransferList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    transfers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountTransfer"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

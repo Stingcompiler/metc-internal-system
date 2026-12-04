@@ -3995,6 +3995,56 @@ paths:
                 items:
                   $ref: '#/components/schemas/Currency'
           description: ''
+  /api/v1/treasury/deposits/:
+    post:
+      operationId: deposits_create
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Deposit'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountTransfer'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/movements/:
     get:
       operationId: money_movements_list
@@ -4303,6 +4353,82 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/transfers/:
+    get:
+      operationId: transfers_list
+      description: Transfers between the college's accounts, the latest first.
+      parameters:
+      - in: query
+        name: bank_account
+        schema:
+          type: integer
+        description: تحويلات إلى حساب بنكي بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: session
+        schema:
+          type: integer
+        description: تحويلات جلسة خزينة بعينها
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAccountTransferList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/treasury/transfers/{id}/:
+    get:
+      operationId: transfers_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountTransfer'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
 components:
   schemas:
     AcademicDecisionEnum:
@@ -4362,6 +4488,92 @@ components:
       description: |-
         * `cash` - الخزينة
         * `bank` - بنك
+    AccountTransfer:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/AccountTransferKindEnum'
+          readOnly: true
+          title: النوع
+        kind_label:
+          type: string
+          readOnly: true
+        session_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم العمل
+        bank_account_id:
+          type: integer
+          readOnly: true
+        bank_account:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+          title: المرجع
+          description: رقم إشعار الإيداع من البنك.
+        bank_date:
+          type: string
+          format: date
+          readOnly: true
+          title: تاريخ القيد البنكي
+          description: اليوم الذي يقيد فيه البنك المبلغ في الحساب.
+        pending_reconciliation:
+          type: boolean
+          readOnly: true
+          description: يقيده البنك في يوم غير يوم خروجه من الخزينة، فيُطابق الطرفان
+            لاحقاً.
+        note:
+          type: string
+          readOnly: true
+          title: ملاحظة
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت التسجيل
+      required:
+      - amount
+      - bank_account
+      - bank_account_id
+      - bank_date
+      - business_date
+      - created_at
+      - created_by
+      - currency
+      - id
+      - kind
+      - kind_label
+      - note
+      - pending_reconciliation
+      - reference
+      - session_id
+    AccountTransferKindEnum:
+      enum:
+      - deposit
+      type: string
+      description: '* `deposit` - إيداع في البنك'
     AdminStatusEnum:
       enum:
       - active
@@ -5641,6 +5853,42 @@ components:
       - code
       - id
       - name
+    Deposit:
+      type: object
+      properties:
+        bank_account_id:
+          type: integer
+          description: الحساب المستلم، بعملة الإيداع.
+        currency:
+          type: string
+          description: عملة النقد المودع.
+          maxLength: 3
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        reference:
+          type: string
+          description: رقم إشعار الإيداع من البنك.
+          maxLength: 60
+        bank_date:
+          type: string
+          format: date
+          description: اليوم الذي يقيد فيه البنك المبلغ. اليوم إن لم يُذكر، وإلى 14
+            يوماً بعده.
+        note:
+          type: string
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُودع المبلغ مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - attempt_key
+      - bank_account_id
+      - currency
+      - reference
     DirectionEnum:
       enum:
       - in
@@ -6501,6 +6749,29 @@ components:
       - state
       - student
       - total
+    PaginatedAccountTransferList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTransfer'
     PaginatedAssignmentList:
       type: object
       required:

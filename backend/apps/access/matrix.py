@@ -242,6 +242,27 @@ RULES: tuple[Rule, ...] = (
         reach="مشتركة للكلية",
     ),
     Rule(
+        "deposits",
+        "POST",
+        "إيداع نقد من خزينة اليوم في حساب بنكي بعملته",
+        KEEPS_TREASURY,
+        reach="خزينة الكلية الواحدة وحساباتها",
+    ),
+    Rule(
+        "treasury-transfers",
+        "GET",
+        "التحويلات بين حسابات الكلية، ومنها الإيداع في البنك",
+        READS_TREASURY,
+        reach="كل التحويلات",
+    ),
+    Rule(
+        "treasury-transfer",
+        "GET",
+        "قراءة تحويل بين حسابات الكلية",
+        READS_TREASURY,
+        reach="كل التحويلات",
+    ),
+    Rule(
         "exchange-rates",
         "POST",
         "اعتماد سعر عملة من الآن",

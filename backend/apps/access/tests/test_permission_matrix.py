@@ -54,7 +54,7 @@ from apps.students.models import (
     StatusDecision,
     TermRegistration,
 )
-from apps.treasury.models import CashCount, CashSession
+from apps.treasury.models import BankAccount, CashCount, CashSession, MoneyMovement, Transfer
 from config.urls import api_v1
 from conftest import (
     Assign,
@@ -443,6 +443,69 @@ class World:
                     difference="0.00",
                 )
         return session
+
+    def bank_account(self) -> BankAccount:
+        """An account in pounds, with nothing in it yet."""
+        account, _ = BankAccount.objects.get_or_create(
+            bank_name="بنك الخرطوم",
+            account_no="0099887766",
+            defaults={
+                "account_name": "حساب الإيداع",
+                "currency_id": "SDG",
+                "opening_date": timezone.localdate(),
+                "opened_by": self.preparer,
+            },
+        )
+        return account
+
+    def cash_in_box(self) -> CashSession:
+        """Today's session with pounds in the box to deposit."""
+        session = self.session()
+        if not MoneyMovement.objects.filter(session=session, direction="in").exists():
+            MoneyMovement.objects.create(
+                document_type="treasury.cashsession",
+                document_id=session.pk,
+                account_kind="cash",
+                currency_id="SDG",
+                direction="in",
+                amount="1000.00",
+                business_date=session.business_date,
+                session=session,
+                created_by=self.preparer,
+            )
+        return session
+
+    def deposit(self) -> Transfer:
+        """Pounds taken from that box into that account, written straight to the tables."""
+        existing = Transfer.objects.first()
+        if existing is not None:
+            return existing
+        session, account = self.cash_in_box(), self.bank_account()
+        transfer = Transfer.objects.create(
+            kind="deposit",
+            session=session,
+            business_date=session.business_date,
+            to_account=account,
+            currency_id="SDG",
+            amount="400.00",
+            reference="إشعار للاختبار",
+            bank_date=session.business_date,
+            created_by=self.preparer,
+        )
+        for kind, direction in (("cash", "out"), ("bank", "in")):
+            MoneyMovement.objects.create(
+                document_type="treasury.transfer",
+                document_id=transfer.pk,
+                account_kind=kind,
+                currency_id="SDG",
+                direction=direction,
+                amount="400.00",
+                business_date=session.business_date,
+                session=session if kind == "cash" else None,
+                bank_account=account if kind == "bank" else None,
+                created_by=self.preparer,
+            )
+        return transfer
 
     def receipt(self, department: Department | None = None) -> Receipt:
         """That permit, collected in cash in today's session."""
@@ -931,6 +994,21 @@ CALLS: dict[tuple[str, str], Call] = {
             "attempt_key": "matrix-bank-account-0001",
         },
         format="json",
+    ),
+    ("deposits", "POST"): lambda w, a, c, _: c.post(
+        _url("deposits"),
+        {
+            "bank_account_id": w.bank_account().pk,
+            "currency": "SDG",
+            "amount": "100.00",
+            "reference": f"إشعار {w.cash_in_box().pk}",
+            "attempt_key": "matrix-deposit-key-0001",
+        },
+        format="json",
+    ),
+    ("treasury-transfers", "GET"): lambda w, a, c, _: c.get(_url("treasury-transfers")),
+    ("treasury-transfer", "GET"): lambda w, a, c, _: c.get(
+        _url("treasury-transfer", pk=w.deposit().pk)
     ),
     ("exchange-rates", "POST"): lambda w, a, c, _: c.post(
         _url("exchange-rates"), {"currency": "USD", "rate": "2500"}, format="json"

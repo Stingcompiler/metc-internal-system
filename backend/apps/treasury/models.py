@@ -6,6 +6,7 @@ the ledger says should be there. Every amount that enters or leaves is a row
 in the ledger, and a row is never changed.
 """
 
+from datetime import timedelta
 from typing import Any, ClassVar
 
 from django.conf import settings
@@ -329,3 +330,88 @@ class ExchangeRate(models.Model):
 
     def __str__(self) -> str:
         return f"{self.currency_id} = {self.rate} من {self.effective_at:%Y-%m-%d %H:%M}"
+
+
+# How many days after the deposit the bank may enter it. A deposit made at the end
+# of the day is entered the next working day; a holiday or a weekend adds a few.
+BANK_DATE_LAG_DAYS = 14
+
+
+class Transfer(models.Model):
+    """Money moved between two accounts of the college: neither collected nor spent.
+
+    Its two rows in the ledger, out of one account and into the other, name it
+    and are written in the same transaction. Built so far: a deposit of cash
+    from the box into a bank account of the same currency, out of the day's
+    session and into the account on the day the bank enters it.
+    """
+
+    class Kind(models.TextChoices):
+        DEPOSIT = "deposit", "إيداع في البنك"
+
+    kind = models.CharField("النوع", max_length=10, choices=Kind.choices)
+    session = models.ForeignKey(
+        CashSession,
+        verbose_name="جلسة الخزينة",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="transfers",
+    )
+    business_date = models.DateField("يوم العمل")
+    to_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب المستلم",
+        on_delete=models.PROTECT,
+        related_name="transfers_in",
+    )
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    reference = models.CharField("المرجع", max_length=60, help_text="رقم إشعار الإيداع من البنك.")
+    bank_date = models.DateField(
+        "تاريخ القيد البنكي", help_text="اليوم الذي يقيد فيه البنك المبلغ في الحساب."
+    )
+    note = models.TextField("ملاحظة", blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّله", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "تحويل بين حسابات الكلية"
+        verbose_name_plural = "التحويلات بين حسابات الكلية"
+        ordering: ClassVar = ["-created_at", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(kind__in=["deposit"]), name="treasury_transfer_kind_known"
+            ),
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="treasury_transfer_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reference=""), name="treasury_transfer_names_its_reference"
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind="deposit") | Q(session__isnull=False),
+                name="treasury_deposit_leaves_a_session",
+            ),
+            models.CheckConstraint(
+                condition=Q(bank_date__gte=F("business_date"))
+                & Q(bank_date__lte=F("business_date") + timedelta(days=BANK_DATE_LAG_DAYS)),
+                name="treasury_transfer_bank_date_near",
+            ),
+            models.UniqueConstraint(
+                fields=["to_account", "reference"],
+                name="treasury_transfer_reference_once_per_account",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} {self.amount} {self.currency_id} · {self.reference}"
+
+    @property
+    def pending_reconciliation(self) -> bool:
+        """The bank enters it on another day than it left the box, so the two are matched later."""
+        return self.bank_date != self.business_date
