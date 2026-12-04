@@ -13,17 +13,21 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from django.db import IntegrityError, models, transaction
-from django.db.models import Sum
+from django.db.models import Case, DecimalField, F, Sum, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.access import policy
 from apps.access.models import Role
+from apps.audit import attempts
 from apps.audit.services import record
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.treasury.models import (
     RATE_DIGITS,
     RATE_PLACES,
+    BankAccount,
     CashCount,
     CashSession,
     Currency,
@@ -123,7 +127,7 @@ def attach_figures(sessions: Iterable[CashSession]) -> None:
 def movements_for(user: User) -> models.QuerySet[MoneyMovement]:
     """The ledger, latest first, for whoever may read the cash box."""
     policy.require_treasury(user)
-    return MoneyMovement.objects.select_related("session", "created_by")
+    return MoneyMovement.objects.select_related("session", "bank_account", "created_by")
 
 
 def _last_closing() -> dict[str, Decimal]:
@@ -477,3 +481,183 @@ def set_rate(*, actor: User, currency: str, rate: Decimal, note: str = "") -> Ex
         },
     )
     return approved
+
+
+# Bank accounts. Their balance is the sum of their rows in the ledger.
+
+OPEN_BANK_ACCOUNT = "treasury.bank.open"
+
+
+@dataclass(frozen=True)
+class NewBankAccount:
+    """What the finance manager writes to add an account, with its balance on a day."""
+
+    bank_name: str
+    account_name: str
+    account_no: str
+    currency: str
+    opening_balance: Decimal
+    opening_date: date
+    opening_reference: str = ""
+
+
+def _signed() -> Case:
+    return Case(
+        When(movements__direction=MoneyMovement.Direction.IN, then=F("movements__amount")),
+        default=-F("movements__amount"),
+    )
+
+
+def bank_accounts_for(user: User) -> models.QuerySet[BankAccount]:
+    """Every bank account with `balance`: the sum of its rows in the ledger.
+
+    Read by whoever has a part in the cash box, since a clerk picks the account
+    a transfer came into.
+    """
+    policy.require_treasury(user)
+    money = DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    return BankAccount.objects.select_related("opened_by", "currency").annotate(
+        balance=Coalesce(Sum(_signed(), output_field=money), Value(ZERO), output_field=money)
+    )
+
+
+def bank_balance(account: BankAccount) -> Decimal:
+    """What the ledger says the account holds now."""
+    rows = MoneyMovement.objects.filter(bank_account=account).aggregate(
+        held=Sum(
+            Case(
+                When(direction=MoneyMovement.Direction.IN, then=F("amount")),
+                default=-F("amount"),
+            )
+        )
+    )
+    return Decimal(rows["held"] or ZERO)
+
+
+def _checked_account(new: NewBankAccount) -> NewBankAccount:
+    named = NewBankAccount(
+        bank_name=" ".join(new.bank_name.split()),
+        account_name=" ".join(new.account_name.split()),
+        account_no="".join(new.account_no.split()),
+        currency=new.currency.strip().upper(),
+        opening_balance=new.opening_balance,
+        opening_date=new.opening_date,
+        opening_reference=new.opening_reference.strip(),
+    )
+    missing = [
+        field
+        for field, value in (
+            ("bank_name", named.bank_name),
+            ("account_name", named.account_name),
+            ("account_no", named.account_no),
+        )
+        if not value
+    ]
+    if missing:
+        raise InvalidInput(
+            "BANK_ACCOUNT_INCOMPLETE", "اكتب اسم البنك واسم الحساب ورقمه.", missing=missing
+        )
+    balance = named.opening_balance
+    if balance < 0 or balance != balance.quantize(_CENT):
+        raise InvalidInput(
+            "OPENING_BALANCE_INVALID",
+            "الرصيد الافتتاحي مبلغ لا يقل عن صفر وبخانتين عشريتين على الأكثر.",
+        )
+    if named.opening_date > timezone.localdate():
+        raise InvalidInput("OPENING_DATE_AHEAD", "تاريخ الرصيد الافتتاحي لا يكون بعد اليوم.")
+    if balance > 0 and not named.opening_reference:
+        raise InvalidInput(
+            "OPENING_REFERENCE_REQUIRED",
+            "اكتب المستند الذي أُخذ منه الرصيد الافتتاحي، مثل كشف البنك بتاريخه.",
+        )
+    return named
+
+
+@transaction.atomic
+def open_bank_account(*, actor: User, new: NewBankAccount, attempt_key: str) -> BankAccount:
+    """Add a bank account of the college, with its balance on a day as its first ledger row.
+
+    The opening balance is money the college already held, not money collected,
+    so it is a movement of its own kind: the account is its document.
+    """
+    policy.require_role(actor, Role.FINANCE_MANAGER)
+    named = _checked_account(new)
+    attempt = attempts.claim(
+        actor=actor,
+        command=OPEN_BANK_ACCOUNT,
+        key=attempt_key,
+        payload={
+            "bank_name": named.bank_name,
+            "account_no": named.account_no,
+            "currency": named.currency,
+            "opening_balance": str(named.opening_balance.quantize(_CENT)),
+            "opening_date": named.opening_date.isoformat(),
+        },
+    )
+    if attempt.replayed:
+        account: BankAccount = attempt.result()
+        return account
+
+    currency = Currency.objects.filter(code=named.currency, is_active=True).first()
+    if currency is None:
+        raise InvalidInput(
+            "CURRENCY_UNKNOWN", f"لا عملة نشطة بالرمز {named.currency}.", currency=named.currency
+        )
+    held = BankAccount.objects.filter(
+        bank_name=named.bank_name, account_no=named.account_no
+    ).first()
+    if held is not None:
+        raise Conflict(
+            "BANK_ACCOUNT_EXISTS",
+            f"الحساب {named.account_no} في {named.bank_name} مضاف من قبل باسم {held.account_name}.",
+            bank_account_id=held.pk,
+        )
+    try:
+        with transaction.atomic():
+            account = BankAccount.objects.create(
+                bank_name=named.bank_name,
+                account_name=named.account_name,
+                account_no=named.account_no,
+                currency=currency,
+                opening_date=named.opening_date,
+                opening_reference=named.opening_reference,
+                opened_by=actor,
+            )
+    except IntegrityError:
+        # Another clerk added the same account between the check above and this write.
+        raise Conflict(
+            "BANK_ACCOUNT_EXISTS",
+            f"الحساب {named.account_no} في {named.bank_name} مضاف من قبل.",
+        ) from None
+    if named.opening_balance > 0:
+        MoneyMovement.objects.create(
+            document_type=account._meta.label_lower,
+            document_id=account.pk,
+            account_kind=MoneyMovement.Account.BANK,
+            bank_account=account,
+            currency=currency,
+            direction=MoneyMovement.Direction.IN,
+            amount=named.opening_balance,
+            business_date=named.opening_date,
+            created_by=actor,
+        )
+    record(
+        actor=actor,
+        action=OPEN_BANK_ACCOUNT,
+        summary=(
+            f"أضاف الحساب {account.account_no} في {account.bank_name} "
+            f"برصيد افتتاحي {named.opening_balance} {currency.code} في {named.opening_date}"
+        ),
+        target=account,
+        data={
+            "bank_name": account.bank_name,
+            "account_name": account.account_name,
+            "account_no": account.account_no,
+            "currency": currency.code,
+            "opening_balance": str(named.opening_balance),
+            "opening_date": named.opening_date.isoformat(),
+            "opening_reference": account.opening_reference,
+        },
+    )
+    attempt.complete(account)
+    return account

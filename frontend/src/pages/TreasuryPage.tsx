@@ -81,9 +81,14 @@ export function TreasuryPage() {
         {t("cash.title")}
       </h1>
       <Today />
-      <Link to="/treasury/rates" className="justify-self-start text-base text-link">
-        {t("cash.rates")}
-      </Link>
+      <nav aria-label={t("cash.more")} className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link to="/treasury/rates" className="text-base text-link">
+          {t("cash.rates")}
+        </Link>
+        <Link to="/treasury/banks" className="text-base text-link">
+          {t("cash.banks")}
+        </Link>
+      </nav>
 
       <h2 className="m-0 text-lg font-semibold text-heading">{t("cash.sessions")}</h2>
       {sessions.error && <Alert tone="danger">{sessions.error.message}</Alert>}

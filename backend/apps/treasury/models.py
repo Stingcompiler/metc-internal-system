@@ -151,14 +151,66 @@ class CashCount(models.Model):
         return f"{self.session} · {self.get_kind_display()} · {self.counted} {self.currency_id}"
 
 
+class BankAccount(models.Model):
+    """An account of the college at a bank, in one currency.
+
+    Its balance is the sum of its rows in the ledger, the opening balance among
+    them, and is shown as «رصيد حركات النظام»: salaries are paid outside the
+    system, so the bank's own balance may differ.
+    """
+
+    bank_name = models.CharField("البنك", max_length=120)
+    account_name = models.CharField("اسم الحساب", max_length=160)
+    account_no = models.CharField("رقم الحساب", max_length=40)
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    is_active = models.BooleanField("نشط", default=True)
+    opening_date = models.DateField("تاريخ الرصيد الافتتاحي")
+    opening_reference = models.CharField(
+        "مستند الرصيد الافتتاحي",
+        max_length=120,
+        blank=True,
+        help_text="كشف البنك أو المستند الذي أُخذ منه الرصيد الافتتاحي.",
+    )
+    opened_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="أضافه", on_delete=models.PROTECT, related_name="+"
+    )
+    opened_at = models.DateTimeField("وقت الإضافة", default=timezone.now)
+
+    class Meta:
+        verbose_name = "حساب بنكي"
+        verbose_name_plural = "الحسابات البنكية"
+        ordering: ClassVar = ["bank_name", "account_name", "id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["bank_name", "account_no"], name="treasury_bank_account_once_per_bank"
+            ),
+            models.CheckConstraint(
+                condition=~Q(bank_name="") & ~Q(account_name="") & ~Q(account_no=""),
+                name="treasury_bank_account_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.bank_name} · {self.account_name} ({self.currency_id})"
+
+    @property
+    def label(self) -> str:
+        """How the account is named wherever money is shown moving in or out of it."""
+        return str(self)
+
+
 class MoneyMovement(models.Model):
     """One amount entering or leaving an account of the college. The ledger: added to, never edited.
 
-    The balance of an account is the sum of its rows. No balance is stored anywhere.
+    An account is the cash box or one bank account. The balance of an account is the sum
+    of its rows. No balance is stored anywhere.
     """
 
     class Account(models.TextChoices):
         CASH = "cash", "الخزينة"
+        BANK = "bank", "بنك"
 
     class Direction(models.TextChoices):
         IN = "in", "دخول"
@@ -176,6 +228,14 @@ class MoneyMovement(models.Model):
     )
     direction = models.CharField("الاتجاه", max_length=3, choices=Direction.choices)
     amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    bank_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب البنكي",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="movements",
+    )
     business_date = models.DateField("يوم العمل")
     session = models.ForeignKey(
         CashSession,
@@ -205,6 +265,12 @@ class MoneyMovement(models.Model):
             models.CheckConstraint(
                 condition=~Q(account_kind="cash") | Q(session__isnull=False),
                 name="treasury_movement_cash_has_a_session",
+            ),
+            # A bank movement names its account and has no cash session; cash names no account.
+            models.CheckConstraint(
+                condition=Q(account_kind="cash", bank_account__isnull=True)
+                | Q(account_kind="bank", bank_account__isnull=False, session__isnull=True),
+                name="treasury_movement_bank_names_its_account",
             ),
             models.CheckConstraint(
                 condition=~Q(document_type=""), name="treasury_movement_names_its_document"

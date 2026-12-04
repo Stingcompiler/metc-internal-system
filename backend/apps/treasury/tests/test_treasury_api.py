@@ -185,6 +185,8 @@ def test_the_ledger_lists_each_movement_and_narrows_to_a_session_and_currency(
         "amount": "2000.00",
         "business_date": session.business_date.isoformat(),
         "session_id": session.pk,
+        "bank_account_id": None,
+        "bank_account": None,
         "created_by": keeper.full_name,
         "created_at": rows[0]["created_at"],
     }

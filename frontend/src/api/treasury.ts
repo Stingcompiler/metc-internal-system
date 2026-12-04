@@ -68,3 +68,15 @@ export function useRateBoard() {
     queryFn: () => api<RateBoard>("/treasury/rates/"),
   });
 }
+
+export type BankAccount = Schemas["BankAccount"];
+
+export const bankAccountsKey = ["treasury", "banks"] as const;
+
+/** The college's bank accounts, each with what the ledger says it holds. */
+export function useBankAccounts() {
+  return useQuery({
+    queryKey: bankAccountsKey,
+    queryFn: () => api<BankAccount[]>("/treasury/banks/"),
+  });
+}

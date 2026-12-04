@@ -228,6 +228,20 @@ RULES: tuple[Rule, ...] = (
         reach="مشتركة للكلية",
     ),
     Rule(
+        "bank-accounts",
+        "GET",
+        "الحسابات البنكية برصيد حركات النظام",
+        READS_TREASURY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "bank-accounts",
+        "POST",
+        "إضافة حساب بنكي برصيده الافتتاحي",
+        FINANCE_MANAGER_ONLY,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
         "exchange-rates",
         "POST",
         "اعتماد سعر عملة من الآن",
