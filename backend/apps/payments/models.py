@@ -3,8 +3,11 @@
 A receipt is posted once and never edited or removed. It is made of parts (how
 the money came in) and allocations (which charges it settled). The allocations
 add up to the receipt's total, which is the permit's total: a permit is
-collected whole. The parts add up to the total and what the receipt credited:
-a bank transfer larger than the permit leaves the rest as the student's credit.
+collected whole. A part in another currency is worth its equivalent in the
+receipt's currency at the approved rate. What the parts are worth, less the
+change handed back and what the receipt credited, is the total: cash over the
+permit is handed back as change, and a bank transfer larger than the permit
+leaves the rest as the student's credit.
 A mistake is put right later by a document that points at the receipt.
 """
 
@@ -17,6 +20,7 @@ from django.utils import timezone
 
 from apps.college.models import CHARGING_CURRENCIES
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
+from apps.treasury.models import RATE_DIGITS, RATE_PLACES
 
 
 class Receipt(models.Model):
@@ -140,6 +144,26 @@ class ReceiptPart(models.Model):
     bank_reference = models.CharField(
         "مرجع التحويل", max_length=80, blank=True, default="", help_text="كما في إشعار البنك."
     )
+    rate = models.ForeignKey(
+        "treasury.ExchangeRate",
+        verbose_name="السعر المعتمد",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="لجزء بغير عملة الإيصال: السعر النافذ وقت التحصيل.",
+    )
+    rate_value = models.DecimalField(
+        "قيمة السعر", max_digits=RATE_DIGITS, decimal_places=RATE_PLACES, null=True, blank=True
+    )
+    equivalent = models.DecimalField(
+        "المقابل",
+        max_digits=MONEY_DIGITS,
+        decimal_places=MONEY_PLACES,
+        null=True,
+        blank=True,
+        help_text="ما يساويه الجزء بعملة الإيصال، لجزء بغيرها.",
+    )
 
     class Meta:
         verbose_name = "جزء إيصال"
@@ -161,10 +185,69 @@ class ReceiptPart(models.Model):
                 condition=Q(method="bank"),
                 name="payments_transfer_taken_once",
             ),
+            # A part in another currency carries its rate and what it is worth; one in the
+            # receipt's currency carries neither (the database checks which, migration 0009).
+            models.CheckConstraint(
+                condition=Q(rate__isnull=True, rate_value__isnull=True, equivalent__isnull=True)
+                | Q(rate__isnull=False, rate_value__gt=0, equivalent__gt=0),
+                name="payments_part_converted_at_a_rate",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.receipt_id} · {self.method} · {self.amount} {self.currency_id}"
+
+
+class ReceiptChange(models.Model):
+    """Cash handed back to the student from today's box, on the receipt that took too much.
+
+    It is in the receipt's currency, or in another at the approved rate, and is
+    worth its equivalent in the receipt's currency.
+    """
+
+    receipt = models.OneToOneField(
+        Receipt, verbose_name="الإيصال", on_delete=models.PROTECT, related_name="change"
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    rate = models.ForeignKey(
+        "treasury.ExchangeRate",
+        verbose_name="السعر المعتمد",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    rate_value = models.DecimalField(
+        "قيمة السعر", max_digits=RATE_DIGITS, decimal_places=RATE_PLACES, null=True, blank=True
+    )
+    equivalent = models.DecimalField(
+        "المقابل", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+
+    class Meta:
+        verbose_name = "باقي التحصيل"
+        verbose_name_plural = "باقي التحصيل"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0, equivalent__gt=0), name="payments_change_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(rate__isnull=True, rate_value__isnull=True)
+                | Q(rate__isnull=False, rate_value__gt=0),
+                name="payments_change_rate_with_its_value",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"باقي {self.receipt_id} · {self.amount} {self.currency_id}"
 
 
 class Allocation(models.Model):

@@ -881,6 +881,9 @@ CALLS: dict[tuple[str, str], Call] = {
     ("permit-batch-resume", "POST"): lambda w, a, c, _: c.post(
         _url("permit-batch-resume", pk=w.batch().pk)
     ),
+    ("permit-quote", "GET"): lambda w, a, c, _: c.get(
+        _url("permit-quote", pk=w.permit().pk), {"currency": w.permit().currency_id}
+    ),
     ("receipts", "GET"): lambda w, a, c, _: c.get(_url("receipts")),
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
     ("receipts", "POST"): _collect,

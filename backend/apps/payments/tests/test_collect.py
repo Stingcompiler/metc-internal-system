@@ -283,12 +283,10 @@ def test_nothing_is_collected_in_a_closed_year(
             ],
             "PART_REPEATED",
         ),
-        ([services.Part("cash", "SDG", Decimal("350.00"))], "PART_CURRENCY_MISMATCH"),
         ([services.Part("cash", "USD", Decimal("349.99"))], "TOTAL_MISMATCH"),
-        ([services.Part("cash", "USD", Decimal("350.01"))], "TOTAL_MISMATCH"),
     ],
 )
-def test_what_was_taken_must_be_the_permit_whole_in_its_currency_and_in_cash(
+def test_what_was_taken_must_pay_the_permit_whole_in_cash(
     accountant: User, permit: Permit, parts: list[services.Part], code: str
 ) -> None:
     with pytest.raises(InvalidInput) as refusal:

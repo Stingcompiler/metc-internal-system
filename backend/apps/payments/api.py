@@ -17,9 +17,10 @@ from apps.fees.api import StatementTermSerializer
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.payments import services
-from apps.payments.models import Allocation, Receipt, ReceiptPart
+from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
 from apps.permits.api import PermitStudentSerializer
 from apps.students.api import StudentSerializer, student_file
+from apps.treasury.api import RateField
 
 ERRORS = {
     400: ErrorSerializer,
@@ -39,6 +40,16 @@ class ReceiptPartSerializer(serializers.ModelSerializer[ReceiptPart]):
         source="bank_account.label", read_only=True, allow_null=True, default=None
     )
     reference = serializers.CharField(source="bank_reference", read_only=True)
+    rate_id = serializers.IntegerField(read_only=True, allow_null=True)
+    rate = RateField(
+        source="rate_value",
+        read_only=True,
+        allow_null=True,
+        help_text="سعر العملة غير عملة الإيصال بعملة الأساس، كما كان نافذاً.",
+    )
+    equivalent = MoneyField(
+        read_only=True, allow_null=True, help_text="ما يساويه الجزء بعملة الإيصال بذلك السعر."
+    )
 
     class Meta:
         model = ReceiptPart
@@ -50,7 +61,22 @@ class ReceiptPartSerializer(serializers.ModelSerializer[ReceiptPart]):
             "bank_account_id",
             "bank_account",
             "reference",
+            "rate_id",
+            "rate",
+            "equivalent",
         )
+
+
+class ReceiptChangeSerializer(serializers.ModelSerializer[ReceiptChange]):
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    rate_id = serializers.IntegerField(read_only=True, allow_null=True)
+    rate = RateField(source="rate_value", read_only=True, allow_null=True)
+    equivalent = MoneyField(read_only=True, help_text="ما يساويه الباقي بعملة الإيصال.")
+
+    class Meta:
+        model = ReceiptChange
+        fields = ("currency", "amount", "rate_id", "rate", "equivalent")
 
 
 class AllocationSerializer(serializers.ModelSerializer[Allocation]):
@@ -79,6 +105,11 @@ class ReceiptSerializer(serializers.ModelSerializer[Receipt]):
     credited = MoneyField(
         read_only=True, help_text="ما زاد به التحويل البنكي على الإذن، وصار رصيداً للطالب."
     )
+    change = ReceiptChangeSerializer(
+        read_only=True,
+        allow_null=True,
+        help_text="النقد المردود من الخزينة لما زاد على الإذن، إن وُجد.",
+    )
     source_label = serializers.CharField(source="get_source_display", read_only=True)
     session_id = serializers.IntegerField(read_only=True, allow_null=True)
     received_by = serializers.CharField(source="received_by.full_name", read_only=True)
@@ -102,6 +133,7 @@ class ReceiptSerializer(serializers.ModelSerializer[Receipt]):
             "currency",
             "total",
             "credited",
+            "change",
             "business_date",
             "posted_at",
             "source",
@@ -136,6 +168,19 @@ class CollectSerializer(serializers.Serializer[Any]):
         max_length=80,
         help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُرحَّل إيصالان.",
     )
+    rate_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        help_text="السعر المعتمد الذي رآه الموظف، إن قُبض أو رُدّ بغير عملة الإذن.",
+    )
+    change_currency = serializers.CharField(
+        max_length=3,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text="عملة الباقي المردود من النقد الزائد. عملة الأساس إن لم تُذكر.",
+    )
 
     def collected(self) -> dict[str, Any]:
         data = self.validated_data
@@ -143,7 +188,44 @@ class CollectSerializer(serializers.Serializer[Any]):
             "permit_id": data["permit_id"],
             "attempt_key": data["attempt_key"],
             "parts": [services.Part(**part) for part in data["parts"]],
+            "rate_id": data.get("rate_id"),
+            "change_currency": data.get("change_currency") or None,
         }
+
+
+class QuoteSerializer(serializers.Serializer[Any]):
+    permit_id = serializers.IntegerField(source="permit.pk", read_only=True)
+    permit_currency = serializers.CharField(source="permit.currency_id", read_only=True)
+    permit_total = MoneyField(source="permit.total", read_only=True)
+    currency = serializers.CharField(read_only=True)
+    amount = MoneyField(read_only=True, help_text="أقل مبلغ بهذه العملة يساوي الإذن كاملاً.")
+    rate_id = serializers.IntegerField(source="rate.pk", read_only=True, allow_null=True)
+    rate = RateField(source="rate.rate", read_only=True, allow_null=True)
+    rate_currency = serializers.CharField(
+        source="rate.currency_id", read_only=True, allow_null=True
+    )
+    effective_at = serializers.DateTimeField(
+        source="rate.effective_at", read_only=True, allow_null=True
+    )
+
+
+class PermitQuoteView(APIView):
+    """What pays a permit in a currency at the rate in force. It writes nothing."""
+
+    @extend_schema(
+        operation_id="permits_quote",
+        parameters=[
+            OpenApiParameter("currency", str, required=True, description="العملة التي سيُقبض بها"),
+        ],
+        responses={200: QuoteSerializer, **ERRORS},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        found = services.quote(
+            actor=current_user(request),
+            permit_id=pk,
+            currency=request.query_params.get("currency", ""),
+        )
+        return Response(QuoteSerializer(found).data)
 
 
 def _receipt(request: Request, pk: int) -> dict[str, Any]:
