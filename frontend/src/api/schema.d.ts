@@ -1604,6 +1604,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/treasury/withdrawals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Cash drawn from the bank into the box, the latest first; and a new one. */
+        get: operations["withdrawals_list"];
+        put?: never;
+        /** @description Cash drawn from the bank into the box, the latest first; and a new one. */
+        post: operations["withdrawals_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/treasury/withdrawals/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["withdrawals_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1912,6 +1946,38 @@ export interface components {
             balance: string;
             /** @description دخل في يوم غير يوم خروجه، فيُطابق لاحقاً. */
             pending_reconciliation: boolean;
+        };
+        BankWithdrawal: {
+            readonly id: number;
+            readonly bank_account_id: number;
+            readonly bank_account: string;
+            readonly session_id: number;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            readonly business_date: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /**
+             * مرجع البنك
+             * @description رقم الشيك أو إشعار السحب من البنك.
+             */
+            readonly reference: string;
+            /**
+             * مرجع التصديق
+             * @description كما على ورقة التصديق التي وقّعها العميد.
+             */
+            readonly approval_reference: string;
+            /** ملاحظة */
+            readonly note: string;
+            readonly created_by: string;
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            readonly created_at: string;
         };
         /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
         Batch: {
@@ -3068,6 +3134,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Assignment"][];
         };
+        PaginatedBankWithdrawalList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["BankWithdrawal"][];
+        };
         PaginatedCashSessionList: {
             /** @example 123 */
             count: number;
@@ -4143,6 +4224,22 @@ export interface components {
             readonly id: number;
             /** الاسم الكامل */
             full_name: string;
+        };
+        Withdraw: {
+            /** @description الحساب الذي سُحب منه النقد، بعملته. */
+            bank_account_id: number;
+            /**
+             * Format: decimal
+             * @description ما استلمته الخزينة، بعملة الحساب.
+             */
+            amount: string;
+            /** @description رقم الشيك أو إشعار السحب من البنك. */
+            reference: string;
+            /** @description مرجع التصديق الورقي على السحب. لا يُسجَّل سحب بدونه. */
+            approval_reference: string;
+            note?: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُسجَّل السحب مرتين. */
+            attempt_key: string;
         };
         Withdrawal: {
             /**
@@ -10304,6 +10401,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountTransfer"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawals_list: {
+        parameters: {
+            query?: {
+                /** @description سحوبات من حساب بنكي بعينه */
+                bank_account?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description سحوبات جلسة خزينة بعينها */
+                session?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedBankWithdrawalList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withdraw"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankWithdrawal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdrawals_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankWithdrawal"];
                 };
             };
             403: {

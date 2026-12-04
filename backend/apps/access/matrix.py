@@ -294,6 +294,27 @@ RULES: tuple[Rule, ...] = (
         reach="كل التحويلات",
     ),
     Rule(
+        "treasury-withdrawals",
+        "GET",
+        "النقد المسحوب من البنك إلى الخزينة",
+        READS_TREASURY,
+        reach="كل السحوبات",
+    ),
+    Rule(
+        "treasury-withdrawals",
+        "POST",
+        "تسجيل نقد سُحب من حساب بنكي ووصل خزينة اليوم، بمرجع البنك ومرجع التصديق",
+        KEEPS_TREASURY,
+        reach="خزينة الكلية الواحدة وحساباتها",
+    ),
+    Rule(
+        "treasury-withdrawal",
+        "GET",
+        "قراءة سحب من البنك إلى الخزينة",
+        READS_TREASURY,
+        reach="كل السحوبات",
+    ),
+    Rule(
         "exchange-rates",
         "POST",
         "اعتماد سعر عملة من الآن",

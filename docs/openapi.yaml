@@ -5360,6 +5360,134 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/withdrawals/:
+    get:
+      operationId: withdrawals_list
+      description: Cash drawn from the bank into the box, the latest first; and a
+        new one.
+      parameters:
+      - in: query
+        name: bank_account
+        schema:
+          type: integer
+        description: سحوبات من حساب بنكي بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: session
+        schema:
+          type: integer
+        description: سحوبات جلسة خزينة بعينها
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBankWithdrawalList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: withdrawals_create
+      description: Cash drawn from the bank into the box, the latest first; and a
+        new one.
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Withdraw'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankWithdrawal'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/treasury/withdrawals/{id}/:
+    get:
+      operationId: withdrawals_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankWithdrawal'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
 components:
   schemas:
     AcademicDecisionEnum:
@@ -6013,6 +6141,69 @@ components:
       - number
       - pending_reconciliation
       - reference
+    BankWithdrawal:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        bank_account_id:
+          type: integer
+          readOnly: true
+        bank_account:
+          type: string
+          readOnly: true
+        session_id:
+          type: integer
+          readOnly: true
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم العمل
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+          title: مرجع البنك
+          description: رقم الشيك أو إشعار السحب من البنك.
+        approval_reference:
+          type: string
+          readOnly: true
+          title: مرجع التصديق
+          description: كما على ورقة التصديق التي وقّعها العميد.
+        note:
+          type: string
+          readOnly: true
+          title: ملاحظة
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت التسجيل
+      required:
+      - amount
+      - approval_reference
+      - bank_account
+      - bank_account_id
+      - business_date
+      - created_at
+      - created_by
+      - currency
+      - id
+      - note
+      - reference
+      - session_id
     Batch:
       type: object
       description: A batch with its counts. `waiting` is what a run cut off left to
@@ -8492,6 +8683,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Assignment'
+    PaginatedBankWithdrawalList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BankWithdrawal'
     PaginatedCashSessionList:
       type: object
       required:
@@ -10751,6 +10965,36 @@ components:
       required:
       - full_name
       - id
+    Withdraw:
+      type: object
+      properties:
+        bank_account_id:
+          type: integer
+          description: الحساب الذي سُحب منه النقد، بعملته.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما استلمته الخزينة، بعملة الحساب.
+        reference:
+          type: string
+          description: رقم الشيك أو إشعار السحب من البنك.
+        approval_reference:
+          type: string
+          description: مرجع التصديق الورقي على السحب. لا يُسجَّل سحب بدونه.
+        note:
+          type: string
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُسجَّل السحب مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - approval_reference
+      - attempt_key
+      - bank_account_id
+      - reference
     Withdrawal:
       type: object
       properties:

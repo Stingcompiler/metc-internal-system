@@ -56,7 +56,14 @@ from apps.students.models import (
     StatusDecision,
     TermRegistration,
 )
-from apps.treasury.models import BankAccount, CashCount, CashSession, MoneyMovement, Transfer
+from apps.treasury.models import (
+    BankAccount,
+    BankWithdrawal,
+    CashCount,
+    CashSession,
+    MoneyMovement,
+    Transfer,
+)
 from config.urls import api_v1
 from conftest import (
     Assign,
@@ -536,6 +543,38 @@ class World:
                 created_by=self.preparer,
             )
         return transfer
+
+    def withdrawal(self) -> BankWithdrawal:
+        """Pounds drawn from that account into that box, written straight to the tables."""
+        existing = BankWithdrawal.objects.first()
+        if existing is not None:
+            return existing
+        session, account = self.deposit().session, self.bank_account()
+        assert session is not None
+        withdrawal = BankWithdrawal.objects.create(
+            from_account=account,
+            session=session,
+            business_date=session.business_date,
+            currency_id="SDG",
+            amount="150.00",
+            reference="شيك للاختبار",
+            approval_reference="ع/للاختبار",
+            created_by=self.preparer,
+        )
+        for kind, direction in (("bank", "out"), ("cash", "in")):
+            MoneyMovement.objects.create(
+                document_type="treasury.bankwithdrawal",
+                document_id=withdrawal.pk,
+                account_kind=kind,
+                currency_id="SDG",
+                direction=direction,
+                amount="150.00",
+                business_date=session.business_date,
+                session=session if kind == "cash" else None,
+                bank_account=account if kind == "bank" else None,
+                created_by=self.preparer,
+            )
+        return withdrawal
 
     def receipt(self, department: Department | None = None) -> Receipt:
         """That permit, collected in cash in today's session."""
@@ -1232,6 +1271,22 @@ CALLS: dict[tuple[str, str], Call] = {
             "attempt_key": "matrix-reconcile-key-0001",
         },
         format="json",
+    ),
+    ("treasury-withdrawals", "GET"): lambda w, a, c, _: c.get(_url("treasury-withdrawals")),
+    ("treasury-withdrawals", "POST"): lambda w, a, c, _: c.post(
+        _url("treasury-withdrawals"),
+        {
+            # The deposit leaves 400 in the account to draw from.
+            "bank_account_id": w.deposit().to_account_id,
+            "amount": "100.00",
+            "reference": "شيك 5501",
+            "approval_reference": "ع/٢٠٢٦/٤٠",
+            "attempt_key": "matrix-withdraw-key-0001",
+        },
+        format="json",
+    ),
+    ("treasury-withdrawal", "GET"): lambda w, a, c, _: c.get(
+        _url("treasury-withdrawal", pk=w.withdrawal().pk)
     ),
     ("treasury-transfers", "GET"): lambda w, a, c, _: c.get(_url("treasury-transfers")),
     ("treasury-transfers", "POST"): lambda w, a, c, _: c.post(

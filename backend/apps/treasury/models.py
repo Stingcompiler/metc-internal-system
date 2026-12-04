@@ -13,7 +13,7 @@ from typing import Any, ClassVar
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import Upper
+from django.db.models.functions import Trim, Upper
 from django.utils import timezone
 
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
@@ -598,3 +598,71 @@ class BankReconciliation(models.Model):
 
     def __str__(self) -> str:
         return f"مطابقة {self.bank_account} · {self.statement_date}"
+
+
+class BankWithdrawal(models.Model):
+    """Cash drawn from a bank account of the college into the day's box.
+
+    Neither collected nor spent: what leaves the account is what enters the box,
+    in the account's currency. It is written when the cash is received, so both
+    rows fall on the box's day. It names the bank's reference for the withdrawal
+    and the reference of the dean's paper approval for it. Never changed or removed.
+    """
+
+    from_account = models.ForeignKey(
+        BankAccount,
+        verbose_name="الحساب المسحوب منه",
+        on_delete=models.PROTECT,
+        related_name="withdrawals",
+    )
+    session = models.ForeignKey(
+        CashSession,
+        verbose_name="جلسة الخزينة",
+        on_delete=models.PROTECT,
+        related_name="withdrawals",
+    )
+    business_date = models.DateField("يوم العمل")
+    currency = models.ForeignKey(
+        Currency, verbose_name="العملة", to_field="code", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    reference = models.CharField(
+        "مرجع البنك", max_length=60, help_text="رقم الشيك أو إشعار السحب من البنك."
+    )
+    approval_reference = models.CharField(
+        "مرجع التصديق", max_length=120, help_text="كما على ورقة التصديق التي وقّعها العميد."
+    )
+    note = models.CharField("ملاحظة", max_length=500, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="سجّله", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "سحب من البنك إلى الخزينة"
+        verbose_name_plural = "السحوبات من البنك إلى الخزينة"
+        ordering: ClassVar = ["-created_at", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="treasury_withdrawal_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reference="") & Q(reference=Trim("reference")),
+                name="treasury_withdrawal_names_its_reference",
+            ),
+            models.CheckConstraint(
+                condition=~Q(approval_reference="")
+                & Q(approval_reference=Trim("approval_reference")),
+                name="treasury_withdrawal_approved",
+            ),
+            models.CheckConstraint(
+                condition=Q(note=Trim("note")), name="treasury_withdrawal_note_trimmed"
+            ),
+            models.UniqueConstraint(
+                fields=["from_account", "reference"],
+                name="treasury_withdrawal_reference_once_per_account",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"سحب {self.amount} {self.currency_id} · {self.reference}"
