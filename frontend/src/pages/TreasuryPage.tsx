@@ -54,9 +54,19 @@ function Today() {
             {t("cash.openSince")} {formatDate(session.business_date)} · {session.opened_by}
           </p>
           <NowHeld session={session} />
-          <Link to={`/treasury/sessions/${session.id}`} className={ACTION}>
-            {t("cash.openSession")}
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link to={`/treasury/sessions/${session.id}`} className={ACTION}>
+              {t("cash.openSession")}
+            </Link>
+            {can("treasury.keep") && (
+              <Link
+                to="/treasury/deposits/new"
+                className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
+              >
+                {t("cash.deposit")}
+              </Link>
+            )}
+          </div>
         </>
       ) : (
         <>

@@ -3,9 +3,10 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { usePagedList } from "../api/paging";
 import { SESSION_STATE, useCashSession } from "../api/treasury";
-import type { CashFigures, Movement } from "../api/treasury";
+import type { AccountTransfer, CashFigures, Movement } from "../api/treasury";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Fact, Facts } from "../ui/Facts";
@@ -15,6 +16,8 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const SECONDARY =
+  "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
 
 /** A difference is shown with what explains it; none is shown as none. */
 function Counted({
@@ -83,6 +86,58 @@ function CurrencyFigures({ row }: { row: CashFigures }) {
   );
 }
 
+/** The document a ledger row belongs to, as a clerk would name it. */
+const DOCUMENTS: Partial<Record<string, MessageKey>> = {
+  "payments.receipt": "ledger.receipt",
+  "treasury.transfer": "ledger.transfer",
+  "treasury.bankaccount": "ledger.opening",
+};
+
+function documentName(type: string) {
+  const key = DOCUMENTS[type];
+  return key ? `${t(key)} · ` : "";
+}
+
+/** Cash taken from this session to the bank, each with the day the bank enters it. */
+function Deposits({ sessionId }: { sessionId: number }) {
+  const transfers = usePagedList<AccountTransfer>(["treasury", "transfers"], "/treasury/transfers/", {
+    session: String(sessionId),
+  });
+  if (transfers.error) {
+    return <Alert tone="danger">{transfers.error.message}</Alert>;
+  }
+  if (!transfers.data || transfers.data.count === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="cash-deposits" className={CARD}>
+      <h2 id="cash-deposits" className="m-0 text-lg font-semibold text-heading">
+        {t("cash.deposits")}
+      </h2>
+      <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("cash.deposits")}>
+        {transfers.data.results.map((transfer) => (
+          <li
+            key={transfer.id}
+            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-2"
+          >
+            <span>
+              {transfer.bank_account} · {transfer.reference}
+              <span className="block text-sm text-muted">
+                {t("cash.bankDate")} {formatDate(transfer.bank_date)} · {transfer.created_by}
+              </span>
+            </span>
+            <span className="flex flex-wrap items-center gap-2">
+              {transfer.pending_reconciliation && <StatusBadge status="transfer.pending" />}
+              <Money amount={transfer.amount} currency={transfer.currency} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Pager page={transfers.page} pages={transfers.pages} onPage={transfers.goTo} />
+    </section>
+  );
+}
+
 /** What moved through the box in this session, the latest first. */
 function Ledger({ sessionId }: { sessionId: number }) {
   const movements = usePagedList<Movement>(["treasury", "movements"], "/treasury/movements/", {
@@ -103,6 +158,7 @@ function Ledger({ sessionId }: { sessionId: number }) {
             className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line pt-2"
           >
             <span>
+              {documentName(movement.document_type)}
               {movement.direction_label} · {movement.created_by}
               {movement.created_at && (
                 <span className="block text-sm text-muted">
@@ -121,7 +177,7 @@ function Ledger({ sessionId }: { sessionId: number }) {
 
 export function CashSessionPage() {
   const id = Number(useParams().id);
-  const { opened, closed } = useArrival<"opened" | "closed">();
+  const { opened, closed, deposited } = useArrival<"opened" | "closed" | "deposited">();
   const { can } = usePermissions();
   const session = useCashSession(id);
 
@@ -152,6 +208,7 @@ export function CashSessionPage() {
       </div>
       {opened && <Alert tone="success">{t("cash.openedDone")}</Alert>}
       {closed && <Alert tone="success">{t("cash.closedDone")}</Alert>}
+      {deposited && <Alert tone="success">{t("cash.deposited")}</Alert>}
 
       <section aria-labelledby="cash-facts" className={CARD}>
         <h2 id="cash-facts" className="m-0 text-lg font-semibold text-heading">
@@ -176,14 +233,17 @@ export function CashSessionPage() {
       ))}
 
       {isOpen && can("treasury.keep") && (
-        <Link
-          to={`/treasury/sessions/${found.id}/close`}
-          className="inline-flex min-h-11 items-center justify-self-start rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
-        >
-          {t("cash.closeBox")}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/treasury/deposits/new" className={SECONDARY}>
+            {t("cash.deposit")}
+          </Link>
+          <Link to={`/treasury/sessions/${found.id}/close`} className={SECONDARY}>
+            {t("cash.closeBox")}
+          </Link>
+        </div>
       )}
 
+      <Deposits sessionId={found.id} />
       <Ledger sessionId={found.id} />
 
       <Link to="/treasury" className="text-base text-link">

@@ -80,3 +80,5 @@ export function useBankAccounts() {
     queryFn: () => api<BankAccount[]>("/treasury/banks/"),
   });
 }
+
+export type AccountTransfer = Schemas["AccountTransfer"];
