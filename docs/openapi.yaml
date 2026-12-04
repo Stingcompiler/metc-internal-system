@@ -3900,6 +3900,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/rates/:
+    get:
+      operationId: exchange_rates_board
+      description: The rate that holds now for each currency, with the ones before
+        it.
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateBoard'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: exchange_rates_set
+      description: The rate that holds now for each currency, with the ones before
+        it.
+      tags:
+      - treasury
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExchangeRate'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/sessions/:
     get:
       operationId: cash_sessions_list
@@ -5641,6 +5720,40 @@ components:
       - reason
       - reference
       - year_id
+    ExchangeRate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          readOnly: true
+          description: قيمة وحدة واحدة من العملة بعملة الأساس.
+        effective_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: نافذ من
+        set_by:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+          title: ملاحظة
+      required:
+      - currency
+      - effective_at
+      - id
+      - note
+      - rate
+      - set_by
     ExternalExaminee:
       type: object
       description: |-
@@ -6826,6 +6939,43 @@ components:
       - id
       - name_ar
       - system_no
+    RateBoard:
+      type: object
+      properties:
+        base:
+          allOf:
+          - $ref: '#/components/schemas/Currency'
+          readOnly: true
+        currencies:
+          type: array
+          items:
+            $ref: '#/components/schemas/RateBoardRow'
+          readOnly: true
+      required:
+      - base
+      - currencies
+    RateBoardRow:
+      type: object
+      properties:
+        currency:
+          allOf:
+          - $ref: '#/components/schemas/Currency'
+          readOnly: true
+        current:
+          allOf:
+          - $ref: '#/components/schemas/ExchangeRate'
+          readOnly: true
+          nullable: true
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExchangeRate'
+          readOnly: true
+          description: ما قبل النافذ، الأحدث أولاً.
+      required:
+      - currency
+      - current
+      - history
     Receipt:
       type: object
       properties:
@@ -7237,6 +7387,23 @@ components:
       - code
       - email
       - password
+    SetRate:
+      type: object
+      properties:
+        currency:
+          type: string
+          maxLength: 3
+        rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,6})?$
+          description: قيمة وحدة واحدة من العملة بعملة الأساس.
+        note:
+          type: string
+          maxLength: 500
+      required:
+      - currency
+      - rate
     SetupCode:
       type: object
       properties:

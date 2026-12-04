@@ -914,6 +914,10 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("cash-session-close", pk=w.session().pk), {"counts": NOTHING_COUNTED}, format="json"
     ),
     ("money-movements", "GET"): lambda w, a, c, _: c.get(_url("money-movements")),
+    ("exchange-rates", "GET"): lambda w, a, c, _: c.get(_url("exchange-rates")),
+    ("exchange-rates", "POST"): lambda w, a, c, _: c.post(
+        _url("exchange-rates"), {"currency": "USD", "rate": "2500"}, format="json"
+    ),
     ("roles", "GET"): lambda w, a, c, _: c.get(_url("roles")),
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
     ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),

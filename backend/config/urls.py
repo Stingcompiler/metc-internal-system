@@ -106,6 +106,7 @@ api_v1 = [
         name="cash-session-close",
     ),
     path("treasury/movements/", treasury_api.MovementListView.as_view(), name="money-movements"),
+    path("treasury/rates/", treasury_api.RateBoardView.as_view(), name="exchange-rates"),
     path(
         "students/certificate-types/",
         students_api.CertificateTypeListView.as_view(),

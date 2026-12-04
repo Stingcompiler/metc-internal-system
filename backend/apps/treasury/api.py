@@ -4,6 +4,8 @@ Views translate a request into one command and its result into JSON. They hold
 no rules: the role is checked in the command and in the reading.
 """
 
+import re
+from decimal import Decimal
 from typing import Any
 
 from django.db.models import QuerySet
@@ -17,7 +19,14 @@ from rest_framework.views import APIView
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.treasury import services
-from apps.treasury.models import CashSession, Currency, MoneyMovement
+from apps.treasury.models import (
+    RATE_DIGITS,
+    RATE_PLACES,
+    CashSession,
+    Currency,
+    ExchangeRate,
+    MoneyMovement,
+)
 
 ERRORS = {
     400: ErrorSerializer,
@@ -238,3 +247,94 @@ class MovementListView(generics.ListAPIView[MoneyMovement]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+# The approved rate of each currency.
+
+
+_PLAIN_RATE = re.compile(rf"[0-9]{{1,{RATE_DIGITS - RATE_PLACES}}}(\.[0-9]{{1,{RATE_PLACES}}})?")
+
+
+class RateField(serializers.DecimalField):
+    """A rate, as text both ways like an amount, so no float ever carries it."""
+
+    default_error_messages = {  # noqa: RUF012 - the name and shape are DRF's
+        "not_text": 'اكتب السعر نصاً بين علامتي تنصيص، مثل "2500".',
+        "not_plain": "اكتب السعر بأرقام وست خانات عشرية على الأكثر، مثل 2500.50.",
+    }
+
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("max_digits", RATE_DIGITS)
+        kwargs.setdefault("decimal_places", RATE_PLACES)
+        super().__init__(coerce_to_string=True, **kwargs)
+
+    def to_internal_value(self, data: Any) -> Decimal:
+        if not isinstance(data, str):
+            self.fail("not_text")
+        if not _PLAIN_RATE.fullmatch(data.strip()):
+            self.fail("not_plain")
+        value: Decimal = super().to_internal_value(data.strip())
+        return value
+
+
+class ExchangeRateSerializer(serializers.ModelSerializer[ExchangeRate]):
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    rate = RateField(read_only=True, help_text="قيمة وحدة واحدة من العملة بعملة الأساس.")
+    set_by = serializers.CharField(source="set_by.full_name", read_only=True)
+
+    class Meta:
+        model = ExchangeRate
+        fields = ("id", "currency", "rate", "effective_at", "set_by", "note")
+        read_only_fields = fields
+
+
+class RateBoardRowSerializer(serializers.Serializer[Any]):
+    currency = CurrencySerializer(read_only=True)
+    current = ExchangeRateSerializer(read_only=True, allow_null=True)
+    history = ExchangeRateSerializer(
+        many=True, read_only=True, help_text="ما قبل النافذ، الأحدث أولاً."
+    )
+
+
+class RateBoardSerializer(serializers.Serializer[Any]):
+    base = CurrencySerializer(read_only=True)
+    currencies = RateBoardRowSerializer(many=True, read_only=True)
+
+
+class SetRateSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField(max_length=3)
+    rate = RateField(help_text="قيمة وحدة واحدة من العملة بعملة الأساس.")
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+def _board(request: Request) -> dict[str, Any]:
+    base, boards = services.rate_boards(current_user(request))
+    return dict(RateBoardSerializer({"base": base, "currencies": boards}).data)
+
+
+class RateBoardView(APIView):
+    """The rate that holds now for each currency, with the ones before it."""
+
+    @extend_schema(
+        operation_id="exchange_rates_board",
+        responses={200: RateBoardSerializer, 401: ErrorSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(_board(request))
+
+    @extend_schema(
+        operation_id="exchange_rates_set",
+        request=SetRateSerializer,
+        responses={201: ExchangeRateSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = SetRateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        approved = services.set_rate(
+            actor=current_user(request),
+            currency=data["currency"],
+            rate=data["rate"],
+            note=data.get("note", ""),
+        )
+        return Response(ExchangeRateSerializer(approved).data, status=status.HTTP_201_CREATED)

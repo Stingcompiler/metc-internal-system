@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   formatAmount,
   formatDate,
+  formatRate,
   parseAmount,
+  parseRate,
   parseWhole,
   subtractAmounts,
   sumAmounts,
@@ -46,6 +48,37 @@ describe("parseAmount", () => {
     "refuses %s",
     (typed) => {
       expect(parseAmount(typed)).toBeNull();
+    },
+  );
+});
+
+describe("formatRate", () => {
+  it.each([
+    ["2500.000000", "٢٬٥٠٠"],
+    ["2500.250000", "٢٬٥٠٠٫٢٥"],
+    ["0.000400", "٠٫٠٠٠٤"],
+    ["1", "١"],
+    ["999999999999.999999", "٩٩٩٬٩٩٩٬٩٩٩٬٩٩٩٫٩٩٩٩٩٩"],
+  ])("writes %s as %s", (rate, shown) => {
+    expect(formatRate(rate)).toBe(shown);
+  });
+});
+
+describe("parseRate", () => {
+  it.each([
+    ["2500", "2500.000000"],
+    ["٢٬٥٠٠٫٢٥", "2500.250000"],
+    ["2,650.5", "2650.500000"],
+    [" 0.0004 ", "0.000400"],
+    ["999999999999.999999", "999999999999.999999"],
+  ])("reads %s as %s", (typed, sent) => {
+    expect(parseRate(typed)).toBe(sent);
+  });
+
+  it.each(["", "0", "0.000000", "-5", "2500.1234567", "1e5", "1234567890123", "abc"])(
+    "refuses %s",
+    (typed) => {
+      expect(parseRate(typed)).toBeNull();
     },
   );
 });

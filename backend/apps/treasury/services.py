@@ -9,7 +9,7 @@ locking the day's session with `lock_todays_session`.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from django.db import IntegrityError, models, transaction
@@ -17,10 +17,19 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.access import policy
+from apps.access.models import Role
 from apps.audit.services import record
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
-from apps.treasury.models import CashCount, CashSession, Currency, MoneyMovement
+from apps.treasury.models import (
+    RATE_DIGITS,
+    RATE_PLACES,
+    CashCount,
+    CashSession,
+    Currency,
+    ExchangeRate,
+    MoneyMovement,
+)
 
 ZERO = Decimal("0.00")
 _CENT = Decimal("0.01")
@@ -363,3 +372,108 @@ def take_cash(
         session=session,
         created_by=actor,
     )
+
+
+# The approved rate of each currency in the base currency.
+
+SET_RATE = "treasury.rate.set"
+RATE_HISTORY = 10
+_RATE_STEP = Decimal(1).scaleb(-RATE_PLACES)
+
+
+@dataclass(frozen=True)
+class RateBoard:
+    """A currency with the rate that holds now, and the ones before it, latest first."""
+
+    currency: Currency
+    current: ExchangeRate | None
+    history: list[ExchangeRate]
+
+
+def current_rate(currency: str, at: datetime | None = None) -> ExchangeRate | None:
+    """The rate approved last for a currency, up to a moment (now by default)."""
+    return (
+        ExchangeRate.objects.filter(currency_id=currency, effective_at__lte=at or timezone.now())
+        .select_related("set_by")
+        .order_by("-effective_at", "-id")
+        .first()
+    )
+
+
+def rate_boards(user: User) -> tuple[Currency, list[RateBoard]]:
+    """The base currency, and every other active currency with its rate now and before.
+
+    Read by whoever has a part in the cash box, since a clerk confirms the rate
+    before taking money in another currency.
+    """
+    policy.require_treasury(user)
+    base = Currency.objects.get(is_base=True)
+    boards: list[RateBoard] = []
+    for currency in Currency.objects.filter(is_active=True, is_base=False):
+        history = list(
+            ExchangeRate.objects.filter(currency=currency, effective_at__lte=timezone.now())
+            .select_related("set_by")
+            .order_by("-effective_at", "-id")[: RATE_HISTORY + 1]
+        )
+        boards.append(RateBoard(currency, history[0] if history else None, history[1:]))
+    return base, boards
+
+
+def _checked_rate(rate: Decimal) -> Decimal:
+    whole = RATE_DIGITS - RATE_PLACES
+    if rate <= 0 or rate != rate.quantize(_RATE_STEP) or rate >= Decimal(10) ** whole:
+        raise InvalidInput(
+            "RATE_INVALID",
+            f"السعر أكبر من صفر، وبست خانات عشرية على الأكثر، وأقل من {whole} خانة صحيحة.",
+        )
+    return rate.quantize(_RATE_STEP)
+
+
+@transaction.atomic
+def set_rate(*, actor: User, currency: str, rate: Decimal, note: str = "") -> ExchangeRate:
+    """Approve the rate of a currency from now on. The ones before it are kept as they were.
+
+    It writes no financial document, so it takes no attempt key: sent twice, the
+    second finds the same rate holding and is refused, and nothing changes.
+    """
+    policy.require_role(actor, Role.FINANCE_MANAGER)
+    code = currency.strip().upper()
+    rate = _checked_rate(rate)
+    # Locked so two approvals of one currency come one after the other.
+    found = Currency.objects.select_for_update().filter(code=code, is_active=True).first()
+    if found is None:
+        raise InvalidInput("CURRENCY_UNKNOWN", f"لا عملة نشطة بالرمز {code}.", currency=code)
+    if found.is_base:
+        raise InvalidInput(
+            "RATE_FOR_BASE",
+            f"{found.name} عملة الأساس، وبها تُقوَّم العملات الأخرى فلا سعر لها.",
+            currency=code,
+        )
+    holding = current_rate(code)
+    if holding is not None and holding.rate == rate:
+        raise Conflict(
+            "RATE_UNCHANGED",
+            f"السعر {holding.rate.normalize():f} هو النافذ لعملة {found.name} من قبل، "
+            "فلا يُعتمد ثانية.",
+            rate_id=holding.pk,
+            rate=str(holding.rate),
+        )
+    approved = ExchangeRate.objects.create(
+        currency=found, rate=rate, set_by=actor, note=note.strip()
+    )
+    record(
+        actor=actor,
+        action=SET_RATE,
+        summary=(
+            f"اعتمد سعر {found.name}: {rate}"
+            + (f" بدل {holding.rate}" if holding is not None else "")
+        ),
+        target=approved,
+        data={
+            "currency": code,
+            "rate": str(rate),
+            "previous": None if holding is None else str(holding.rate),
+            "effective_at": approved.effective_at.isoformat(),
+        },
+    )
+    return approved

@@ -79,6 +79,33 @@ export function parseAmount(input: string): string | null {
   return `${whole.replace(/^0+(?=[0-9])/, "")}.${fraction.padEnd(2, "0")}`;
 }
 
+/**
+ * A rate as the API sends it ("2500.250000") in Arabic-Indic digits with a thousands
+ * separator, without the trailing zeros of its six places. Never turned into a number.
+ */
+export function formatRate(rate: string): string {
+  const [whole = "0", fraction = ""] = rate.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+  const kept = fraction.replace(/0+$/, "");
+  return arabicDigits(kept ? `${grouped}${DECIMAL}${kept}` : grouped);
+}
+
+/**
+ * A rate typed by the finance manager, as the API wants it: plain digits, up to twelve
+ * whole and six decimal. Either kind of digit and either separator is accepted. Returns
+ * null when it is not a rate above zero.
+ */
+export function parseRate(input: string): string | null {
+  const plain = latinDigits(input.trim())
+    .replace(new RegExp(`[${THOUSANDS},\\s]`, "g"), "")
+    .replace(DECIMAL, ".");
+  if (!/^[0-9]{1,12}(\.[0-9]{1,6})?$/.test(plain) || !/[1-9]/.test(plain)) {
+    return null;
+  }
+  const [whole = "0", fraction = ""] = plain.split(".");
+  return `${whole.replace(/^0+(?=[0-9])/, "")}.${fraction.padEnd(6, "0")}`;
+}
+
 /** A whole number typed in either kind of digit, such as a year. Null when it is not one. */
 export function parseWhole(input: string): number | null {
   const plain = latinDigits(input.trim());
