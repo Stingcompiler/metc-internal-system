@@ -199,6 +199,12 @@ def test_the_table_refuses_a_blank_padded_or_twin_name(chief: User) -> None:
     assert db_refuses(lambda: make("TRANSCRIPT"))
 
 
+@pytest.mark.django_db
+def test_a_kind_of_certificate_is_never_removed(transcript: CertificateKind) -> None:
+    assert db_refuses(CertificateKind.objects.filter(pk=transcript.pk).delete)
+    assert CertificateKind.objects.filter(pk=transcript.pk).exists()
+
+
 # The fee of a kind.
 
 
