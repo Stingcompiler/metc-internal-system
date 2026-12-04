@@ -187,6 +187,9 @@ export function YearDetailPage() {
           <Link to={`/college/years/${year.id}/promotion`} className="text-base text-link">
             {t("promotion.title")}
           </Link>
+          <Link to={`/college/years/${year.id}/promotion-between`} className="text-base text-link">
+            {t("between.title")}
+          </Link>
           <Link to={`/college/years/${year.id}/permit-batches`} className="text-base text-link">
             {t("batch.title")}
           </Link>
