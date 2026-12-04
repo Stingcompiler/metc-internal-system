@@ -132,6 +132,26 @@ export function sumAmounts(amounts: readonly string[]): string {
   return fromCents(amounts.reduce((total, amount) => total + cents(amount), 0n));
 }
 
+function micros(rate: string): bigint {
+  const [whole = "0", fraction = ""] = rate.split(".");
+  return BigInt(whole || "0") * 1_000_000n + BigInt(fraction.padEnd(6, "0").slice(0, 6));
+}
+
+/**
+ * An amount at a rate, multiplied by it or divided by it, rounded to the cent half up as
+ * the server values a part in another currency. Worked in whole units, never a float.
+ */
+export function convertAmount(amount: string, rate: string, multiply: boolean): string {
+  const value = cents(amount);
+  const per = micros(rate);
+  const sign = value < 0n ? -1n : 1n;
+  const size = value * sign;
+  const result = multiply
+    ? (size * per + 500_000n) / 1_000_000n
+    : (size * 2_000_000n + per) / (2n * per);
+  return fromCents(result * sign);
+}
+
 function fromCents(value: bigint): string {
   const size = value < 0n ? -value : value;
   const fraction = String(size % 100n).padStart(2, "0");

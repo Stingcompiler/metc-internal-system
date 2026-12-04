@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useReceipt } from "../api/receipts";
-import { formatDate, formatDateTime, sumAmounts } from "../design/format";
+import { formatDate, formatDateTime, formatRate, sumAmounts } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
@@ -58,8 +58,11 @@ export function ReceiptPage() {
           </Fact>
           <Fact label={t("receipt.total")}>
             <span className="text-xl font-bold">
-              {/* What came in: the permit, and what a transfer brought over it. */}
-              <Money amount={sumAmounts([found.total, found.credited])} currency={found.currency} />
+              {/* What came in: the permit, what a transfer brought over it, and the change. */}
+              <Money
+                amount={sumAmounts([found.total, found.credited, found.change?.equivalent ?? "0.00"])}
+                currency={found.currency}
+              />
             </span>
           </Fact>
           <Fact label={t("receipt.permit")}>
@@ -101,11 +104,31 @@ export function ReceiptPage() {
                     · {part.bank_account} · {t("receipt.reference")} <Latin>{part.reference}</Latin>
                   </>
                 )}
+                {part.rate && part.equivalent && (
+                  <>
+                    {" "}
+                    · {t("receipt.atRate")} {formatRate(part.rate)} · {t("receipt.worth")}{" "}
+                    <Money amount={part.equivalent} currency={found.currency} />
+                  </>
+                )}
               </span>
               <Money amount={part.amount} currency={part.currency} />
             </li>
           ))}
         </ul>
+        {found.change && (
+          <p className="m-0 border-t border-line pt-2">
+            {t("receipt.change")}:{" "}
+            <Money amount={found.change.amount} currency={found.change.currency} />
+            {found.change.rate && (
+              <>
+                {" "}
+                · {t("receipt.atRate")} {formatRate(found.change.rate)} · {t("receipt.worth")}{" "}
+                <Money amount={found.change.equivalent} currency={found.currency} />
+              </>
+            )}
+          </p>
+        )}
         {found.credited !== "0.00" && (
           <p className="m-0 border-t border-line pt-2">
             {t("receipt.credited")}: <Money amount={found.credited} currency={found.currency} />

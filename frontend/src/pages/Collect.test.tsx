@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -8,7 +8,7 @@ import { CANCELLED, PERMIT, REPLACED } from "../test/permits";
 import { RECEIPT } from "../test/receipts";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
-import { OPEN_SESSION } from "../test/treasury";
+import { CURRENCIES, OPEN_SESSION } from "../test/treasury";
 
 const ACCOUNTANT = ["students.read", "treasury.read", "payments.collect"];
 const FINANCE = ["students.read", "treasury.read", "treasury.keep", "payments.collect"];
@@ -46,9 +46,29 @@ const BY_TRANSFER = {
       bank_account_id: 3,
       bank_account: "بنك الخرطوم · حساب الرسوم (SDG)",
       reference: "FT-2611-0001",
+      rate_id: null,
+      rate: null,
+      equivalent: null,
     },
   ],
 };
+
+/** What the server says pays the permit in dollars at 2,500: 140. */
+const IN_DOLLARS = {
+  permit_id: 21,
+  permit_currency: "SDG",
+  permit_total: "350000.00",
+  currency: "USD",
+  amount: "140.00",
+  rate_id: 9,
+  rate: "2500.000000",
+  rate_currency: "USD",
+  effective_at: "2026-12-04T06:00:00Z",
+};
+const QUOTE_URL = "/payments/permits/21/quote/?currency=USD";
+
+/** The plan's example for a student in dollars: a permit of 350. */
+const DOLLAR_PERMIT = { ...PERMIT, currency: "USD", total: "350.00" };
 
 /** An accountant at the counter: the permit to collect, today's box, and the bank accounts. */
 function counter(
@@ -63,6 +83,7 @@ function counter(
     json(page(open ? [open] : [])),
   );
   server.on("GET", "/treasury/banks/", () => json(accounts));
+  server.on("GET", "/treasury/currencies/", () => json(CURRENCIES));
   server.on("GET", "/payments/receipts/51/", () => json(RECEIPT));
   server.on("GET", "/payments/receipts/52/", () => json(BY_TRANSFER));
   return server;
@@ -75,6 +96,10 @@ function collecting(server: FakeServer) {
 }
 
 const cash = () => screen.getByRole("textbox", { name: new RegExp(t("collect.cash")) });
+const inDollars = () => screen.getByRole("textbox", { name: new RegExp(t("collect.cashOther")) });
+const inDollarsField = () =>
+  screen.findByRole("textbox", { name: new RegExp(t("collect.cashOther")) });
+const changeIn = () => screen.getByRole("combobox", { name: t("collect.changeCurrency") });
 const transferred = () =>
   screen.getByRole("textbox", { name: new RegExp(t("collect.transfer")) });
 const reference = () => screen.getByRole("textbox", { name: t("collect.reference") });
@@ -121,7 +146,7 @@ describe("collecting a permit", () => {
     expect(screen.queryByRole("link", { name: t("permit.collect") })).toBeNull();
   });
 
-  it("takes neither part of the permit nor more, and says by how much", async () => {
+  it("takes no part of the permit, and says by how much", async () => {
     const server = counter();
     const user = userEvent.setup();
     renderApp("/permits/21/collect");
@@ -135,11 +160,6 @@ describe("collecting a permit", () => {
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(await screen.findByText(t("collect.short"))).toBeInTheDocument();
-    await user.clear(cash());
-    await user.type(cash(), "350000.50");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: ٠٫٥٠ ج.س`);
-    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
-    expect(await screen.findByText(t("collect.cashOver"))).toBeInTheDocument();
     expect(collecting(server)).toHaveLength(0);
   });
 
@@ -207,8 +227,8 @@ describe("collecting a permit", () => {
     expect(screen.getByRole("button", { name: t("collect.submit") })).toBeInTheDocument();
   });
 
-  it("takes nothing while the box is closed and no account takes the permit's currency", async () => {
-    counter(ACCOUNTANT, PERMIT, null, [RETIRED, DOLLARS]);
+  it("takes nothing while the box is closed and no account is active", async () => {
+    counter(ACCOUNTANT, PERMIT, null, [RETIRED]);
     renderApp("/permits/21/collect");
 
     expect(await screen.findByText(t("collect.boxClosed"))).toBeInTheDocument();
@@ -218,8 +238,8 @@ describe("collecting a permit", () => {
     expect(screen.queryByRole("button", { name: t("collect.submit") })).toBeNull();
   });
 
-  it("offers cash alone while no account takes the permit's currency", async () => {
-    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [DOLLARS]);
+  it("offers cash alone while no account is active", async () => {
+    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [RETIRED]);
     renderApp("/permits/21/collect");
 
     expect(await screen.findByText(t("collect.noAccount"))).toBeInTheDocument();
@@ -236,11 +256,12 @@ describe("collecting a permit", () => {
 
     await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
     expect(screen.queryByRole("textbox", { name: new RegExp(t("collect.cash")) })).toBeNull();
-    // Only the active accounts in the permit's currency are offered.
+    // Only the active accounts are offered, one in the other currency named by it.
     expect(within(account()).getAllByRole("option").map((option) => option.textContent)).toEqual([
       t("collect.chooseAccount"),
       "بنك الخرطوم · حساب الرسوم · 0011223344",
       "بنك الخرطوم · حساب المنح · 55",
+      "بنك الخرطوم · حساب الدولار · 0011223344 · دولار",
     ]);
     await user.selectOptions(account(), "3");
     await user.type(transferred(), "٤٠٠٬٠٠٠");
@@ -363,13 +384,242 @@ describe("collecting a permit", () => {
     expect(reference()).toHaveValue("FT-1");
   });
 
-  it("chooses the only account that takes the permit's currency", async () => {
-    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [FEES_ACCOUNT, DOLLARS]);
+  it("chooses the only active account", async () => {
+    counter(ACCOUNTANT, PERMIT, OPEN_SESSION, [FEES_ACCOUNT, RETIRED]);
     const user = userEvent.setup();
     renderApp("/permits/21/collect");
 
     await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
     expect(account()).toHaveValue("3");
+  });
+
+  it("hands back cash over the permit as change in its own currency", async () => {
+    const server = counter();
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "360000");
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ١٠٬٠٠٠ ج.س`);
+    // Handed back in pounds, the permit's currency: no rate is read for it.
+    expect(changeIn()).toHaveValue("SDG");
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]).toMatchObject({
+      parts: [{ method: "cash", currency: "SDG", amount: "360000.00" }],
+      change_currency: "SDG",
+    });
+    expect(collecting(server)[0]).not.toHaveProperty("rate_id");
+    expect(server.callsTo("GET", QUOTE_URL)).toHaveLength(0);
+  });
+
+  it("takes dollars at the approved rate and hands back the rest in pounds", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () => json(IN_DOLLARS));
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "١٤١");
+    // The rate and what the permit is worth in dollars are read before anything is sent.
+    const line = await screen.findByRole("note", { name: t("collect.rate") });
+    expect(line).toHaveTextContent("١ دولار = ٢٬٥٠٠ ج.س");
+    expect(line).toHaveTextContent(`${t("collect.permitIn")}: ١٤٠ دولار`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ٢٬٥٠٠ ج.س`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]).toMatchObject({
+      parts: [{ method: "cash", currency: "USD", amount: "141.00" }],
+      rate_id: 9,
+      change_currency: "SDG",
+    });
+  });
+
+  it("hands back in dollars what was given too much in them when asked", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () => json(IN_DOLLARS));
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "141");
+    await user.selectOptions(await screen.findByRole("combobox", { name: t("collect.changeCurrency") }), "USD");
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ١ دولار`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]).toMatchObject({ rate_id: 9, change_currency: "USD" });
+  });
+
+  it("hands back to the cent what was given too much in dollars, as the server counts it", async () => {
+    // 350,000 at 2,438 asks 143.57 dollars. Of 144, 0.43 goes back; valued, the 1,072
+    // pounds over would be 0.44.
+    const server = counter();
+    server.on("GET", QUOTE_URL, () =>
+      json({ ...IN_DOLLARS, rate: "2438.000000", amount: "143.57" }),
+    );
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "144");
+    await user.selectOptions(await screen.findByRole("combobox", { name: t("collect.changeCurrency") }), "USD");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      `${t("collect.change")}: ٠٫٤٣ دولار`,
+    );
+  });
+
+  it("takes pounds and dollars together as two parts of one receipt", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () => json(IN_DOLLARS));
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "100000");
+    await user.type(inDollars(), "100");
+    await screen.findByRole("note", { name: t("collect.rate") });
+    // 100 dollars are 250,000 pounds: the permit exactly, so nothing over or short.
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    const [sent] = collecting(server);
+    expect(sent?.parts).toEqual([
+      { method: "cash", currency: "SDG", amount: "100000.00" },
+      { method: "cash", currency: "USD", amount: "100.00" },
+    ]);
+    expect(sent).toMatchObject({ rate_id: 9 });
+    expect(sent).not.toHaveProperty("change_currency");
+  });
+
+  it("takes no fewer dollars than the permit is worth", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () => json(IN_DOLLARS));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "139.99");
+    await screen.findByRole("note", { name: t("collect.rate") });
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: -٢٥ ج.س`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(inDollars()).toHaveAccessibleDescription(expect.stringContaining(t("collect.short")));
+    expect(collecting(server)).toHaveLength(0);
+  });
+
+  it("shows the new rate when another was approved meanwhile, and sends it the second time", async () => {
+    const server = counter();
+    let rate = IN_DOLLARS;
+    server.on("GET", QUOTE_URL, () => json(rate));
+    server.on("POST", "/payments/receipts/", (call) => {
+      if ((call.body as { rate_id: number }).rate_id === 9) {
+        rate = { ...IN_DOLLARS, rate_id: 10, rate: "2000.000000", amount: "175.00" };
+        return json(
+          {
+            code: "RATE_CHANGED",
+            message: "تغيّر السعر المعتمد لعملة USD، والنافذ الآن 2000.",
+            field_errors: {},
+            current_state: { rate_id: 10, currency: "USD", rate: "2000" },
+          },
+          409,
+        );
+      }
+      return json(RECEIPT, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "175");
+    await screen.findByRole("note", { name: t("collect.rate") });
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(/تغيّر السعر المعتمد/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("note", { name: t("collect.rate") })).toHaveTextContent(
+        "١ دولار = ٢٬٠٠٠ ج.س",
+      ),
+    );
+    // At 2,000 the 175 dollars pay the permit exactly.
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    const [first, second] = collecting(server);
+    expect([first?.rate_id, second?.rate_id]).toEqual([9, 10]);
+    expect(second?.attempt_key).toBe(first?.attempt_key);
+  });
+
+  it("takes nothing in dollars before their rate is approved", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () =>
+      apiError(409, "RATE_NOT_SET", "لا سعر معتمد لعملة USD بعد، فلا يُقبض بها ولا يُرد."),
+    );
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "141");
+    expect(await screen.findByText(/لا سعر معتمد لعملة USD/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(collecting(server)).toHaveLength(0);
+  });
+
+  it("takes a dollar transfer for a permit in pounds, and keeps what it brings over as credit", async () => {
+    const server = counter();
+    server.on("GET", QUOTE_URL, () => json(IN_DOLLARS));
+    server.on("POST", "/payments/receipts/", () => json(BY_TRANSFER, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("radio", { name: t("collect.by.bank") }));
+    await user.selectOptions(account(), "6");
+    expect(transferred()).toHaveAccessibleName(/دولار/);
+    await user.type(transferred(), "141");
+    await user.type(reference(), "FT-7");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      `${t("collect.overToCredit")}: ٢٬٥٠٠ ج.س`,
+    );
+    expect(screen.queryByRole("combobox", { name: t("collect.changeCurrency") })).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)[0]).toMatchObject({
+      parts: [
+        { method: "bank", currency: "USD", amount: "141.00", bank_account_id: 6, reference: "FT-7" },
+      ],
+      rate_id: 9,
+    });
+  });
+
+  it("hands back cash over a dollar permit in pounds at the rate unless dollars are asked for", async () => {
+    const server = counter(ACCOUNTANT, DOLLAR_PERMIT);
+    server.on("GET", "/payments/permits/21/quote/?currency=SDG", () =>
+      json({
+        ...IN_DOLLARS,
+        permit_currency: "USD",
+        permit_total: "350.00",
+        currency: "SDG",
+        amount: "875000.00",
+      }),
+    );
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "400");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      `${t("collect.change")}: ١٢٥٬٠٠٠ ج.س`,
+    );
+    await user.selectOptions(changeIn(), "USD");
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ٥٠ دولار`);
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    // Handed back in the permit's own currency, no rate goes with it.
+    expect(collecting(server)[0]).toMatchObject({ change_currency: "USD" });
+    expect(collecting(server)[0]).not.toHaveProperty("rate_id");
   });
 
   it("collects no replaced permit, and leads to the replacement", async () => {
@@ -394,6 +644,62 @@ describe("collecting a permit", () => {
 });
 
 describe("receipts", () => {
+  it("say each part's rate and worth, and the change handed back", async () => {
+    const server = counter();
+    server.on("GET", "/payments/receipts/53/", () =>
+      json({
+        ...RECEIPT,
+        id: 53,
+        parts: [
+          {
+            ...RECEIPT.parts[0],
+            currency: "USD",
+            amount: "141.00",
+            rate_id: 9,
+            rate: "2500.000000",
+            equivalent: "352500.00",
+          },
+        ],
+        change: {
+          currency: "USD",
+          amount: "1.00",
+          rate_id: 9,
+          rate: "2500.000000",
+          equivalent: "2500.00",
+        },
+      }),
+    );
+    renderApp("/receipts/53");
+
+    const parts = await screen.findByRole("region", { name: t("receipt.parts") });
+    expect(parts).toHaveTextContent(
+      `نقد · ${t("receipt.atRate")} ٢٬٥٠٠ · ${t("receipt.worth")} ٣٥٢٬٥٠٠ ج.س١٤١ دولار`,
+    );
+    expect(parts).toHaveTextContent(
+      `${t("receipt.change")}: ١ دولار · ${t("receipt.atRate")} ٢٬٥٠٠ · ${t("receipt.worth")} ٢٬٥٠٠ ج.س`,
+    );
+    // What came in is worth the permit and the change together.
+    expect(screen.getByRole("region", { name: t("receipt.details") })).toHaveTextContent(
+      `${t("receipt.total")}٣٥٢٬٥٠٠ ج.س`,
+    );
+  });
+
+  it("say the change in the receipt's own currency without a rate", async () => {
+    const server = counter();
+    server.on("GET", "/payments/receipts/54/", () =>
+      json({
+        ...RECEIPT,
+        id: 54,
+        change: { currency: "SDG", amount: "10000.00", rate_id: null, rate: null, equivalent: "10000.00" },
+      }),
+    );
+    renderApp("/receipts/54");
+
+    const parts = await screen.findByRole("region", { name: t("receipt.parts") });
+    expect(parts).toHaveTextContent(`${t("receipt.change")}: ١٠٬٠٠٠ ج.س`);
+    expect(parts).not.toHaveTextContent(t("receipt.atRate"));
+  });
+
   it("are reached from a collected permit", async () => {
     const server = counter(ACCOUNTANT, { ...PERMIT, state: "collected" });
     serveList(server, "/payments/receipts/", [RECEIPT], "permit=21");

@@ -6,18 +6,26 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { useAttemptKey, usePermit } from "../api/permits";
 import type { Permit } from "../api/permits";
-import { answerLost, receiptKey } from "../api/receipts";
+import { answerLost, quoteKey, receiptKey, usePermitQuote } from "../api/receipts";
 import type { Receipt } from "../api/receipts";
-import { useBankAccounts, useLatestSession } from "../api/treasury";
-import type { BankAccount } from "../api/treasury";
-import { formatDate, parseAmount, subtractAmounts, sumAmounts } from "../design/format";
+import { useBankAccounts, useCurrencies, useLatestSession } from "../api/treasury";
+import type { BankAccount, Currency } from "../api/treasury";
+import {
+  convertAmount,
+  formatAmount,
+  formatDate,
+  formatRate,
+  parseAmount,
+  subtractAmounts,
+  sumAmounts,
+} from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
-import { Money } from "../ui/Money";
+import { currencyName, Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 import { PendingAttempt } from "../ui/PendingAttempt";
 import { SelectField } from "../ui/SelectField";
@@ -35,36 +43,55 @@ interface Part {
   reference?: string;
 }
 
-type Problems = Partial<Record<"cash" | "account" | "transfer" | "reference", string>>;
+interface Collection {
+  permit_id: number;
+  parts: Part[];
+  attempt_key: string;
+  rate_id?: number;
+  change_currency?: string;
+}
+
+type Problems = Partial<Record<"cash" | "other" | "account" | "transfer" | "reference", string>>;
+
+/** What was typed as an amount: nothing is zero, and text that is not an amount is null. */
+function typed(text: string): string | null {
+  return text.trim() ? parseAmount(text) : "0.00";
+}
+
+const positive = (amount: string | null) =>
+  amount !== null && amount !== "0.00" && !amount.startsWith("-");
 
 /** What the student hands over, checked against the permit before it is sent. */
 function CollectForm({
   permit,
   boxOpen,
   accounts,
+  other,
+  base,
 }: {
   permit: Permit;
   boxOpen: boolean;
   accounts: BankAccount[];
+  other: string | null;
+  base: string;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const attemptKey = useAttemptKey();
   const [method, setMethod] = useState<Method>(boxOpen ? "cash" : "bank");
   const [cashTyped, setCashTyped] = useState("");
+  const [otherTyped, setOtherTyped] = useState("");
   const [accountId, setAccountId] = useState(accounts.length === 1 ? String(accounts[0]?.id) : "");
   const [transferTyped, setTransferTyped] = useState("");
   const [reference, setReference] = useState("");
+  const [changeCurrency, setChangeCurrency] = useState(base);
   const [problems, setProblems] = useState<Problems>({});
-  // The parts that were sent: once an answer is lost, the same command is sent again as it was.
-  const [sent, setSent] = useState<Part[] | null>(null);
+  // What was sent: once an answer is lost, the same command is sent again as it was.
+  const [sent, setSent] = useState<Collection | null>(null);
 
   const collect = useMutation({
-    mutationFn: (parts: Part[]) =>
-      api<Receipt>("/payments/receipts/", {
-        method: "POST",
-        body: { permit_id: permit.id, parts, attempt_key: attemptKey },
-      }),
+    mutationFn: (body: Collection) =>
+      api<Receipt>("/payments/receipts/", { method: "POST", body }),
     onSuccess: async (receipt) => {
       queryClient.setQueryData(receiptKey(receipt.id), receipt);
       await Promise.all(
@@ -73,6 +100,12 @@ function CollectForm({
         ),
       );
       await navigate(`/receipts/${receipt.id}`, { state: { collected: true } });
+    },
+    onError: async (error) => {
+      // Another rate was approved meanwhile: the money is shown again at the one in force.
+      if (error instanceof ApiError && error.code === "RATE_CHANGED" && other) {
+        await queryClient.invalidateQueries({ queryKey: quoteKey(permit.id, other) });
+      }
     },
   });
   const failure = collect.error instanceof ApiError ? collect.error : null;
@@ -85,19 +118,77 @@ function CollectForm({
 
   const takesCash = method !== "bank";
   const takesTransfer = method !== "cash";
-  const cash = takesCash ? parseAmount(cashTyped) : "0.00";
-  const transfer = takesTransfer ? parseAmount(transferTyped) : "0.00";
-  const given = cash === null || transfer === null ? null : sumAmounts([cash, transfer]);
-  const over = given === null ? null : subtractAmounts(given, permit.total);
-  const overIsCredit =
-    over !== null &&
-    transfer !== null &&
-    !over.startsWith("-") &&
-    over !== "0.00" &&
-    !subtractAmounts(transfer, over).startsWith("-");
+  const chosen = accounts.find((account) => String(account.id) === accountId);
+  const transferCurrency = chosen?.currency ?? permit.currency;
+  const cash = takesCash ? typed(cashTyped) : "0.00";
+  const otherCash = takesCash && other ? typed(otherTyped) : "0.00";
+  const transfer = takesTransfer ? typed(transferTyped) : "0.00";
 
-  function amountProblem(typed: string, parsed: string | null): string | undefined {
-    if (!typed.trim()) {
+  // Money in the other currency is worth what the approved rate says, read from the server.
+  const partsNeedRate =
+    positive(otherCash) || (takesTransfer && transferCurrency !== permit.currency);
+  const sameCurrencyOver =
+    cash === null || transfer === null
+      ? null
+      : subtractAmounts(sumAmounts([cash, transfer]), permit.total);
+  const changeNeedsRate =
+    !partsNeedRate &&
+    !takesTransfer &&
+    positive(sameCurrencyOver) &&
+    changeCurrency !== permit.currency;
+  const needsRate = other !== null && (partsNeedRate || changeNeedsRate);
+  const quote = usePermitQuote(permit.id, other ?? "", needsRate);
+  const rate = needsRate ? (quote.data ?? null) : null;
+
+  function worth(amount: string | null, currency: string): string | null {
+    // Nothing in a currency is nothing, at whatever rate.
+    if (amount === null || currency === permit.currency || amount === "0.00") {
+      return amount;
+    }
+    if (rate?.rate == null) {
+      return null;
+    }
+    return convertAmount(amount, rate.rate, currency === rate.rate_currency);
+  }
+
+  const parts: [string | null, string][] = [
+    [cash, permit.currency],
+    [otherCash, other ?? permit.currency],
+    [transfer, transferCurrency],
+  ];
+  const worths = parts.map(([amount, currency]) => worth(amount, currency));
+  const given = worths.includes(null) ? null : sumAmounts(worths as string[]);
+  const over = given === null ? null : subtractAmounts(given, permit.total);
+  const transferWorth = worths[2] ?? null;
+  const overIsCredit =
+    takesTransfer &&
+    positive(over) &&
+    transferWorth !== null &&
+    over !== null &&
+    !subtractAmounts(transferWorth, over).startsWith("-");
+  const isChange = !takesTransfer && positive(over);
+
+  /** The cash handed back, as the server counts it, or null until it can be counted. */
+  function change(): string | null {
+    if (over === null || !isChange) {
+      return null;
+    }
+    if (changeCurrency === permit.currency) {
+      return over;
+    }
+    if (rate?.rate == null) {
+      return null;
+    }
+    // Paid all in the change's currency: what was given less what the permit asks in it.
+    if (cash === "0.00" && otherCash !== null) {
+      return subtractAmounts(otherCash, rate.amount);
+    }
+    return convertAmount(over, rate.rate, permit.currency === rate.rate_currency);
+  }
+  const handedBack = change();
+
+  function amountProblem(text: string, parsed: string | null): string | undefined {
+    if (!text.trim()) {
       return t("field.required");
     }
     return parsed === null ? t("money.invalid") : undefined;
@@ -107,7 +198,9 @@ function CollectForm({
     event.preventDefault();
     const found: Problems = {};
     if (takesCash) {
-      found.cash = amountProblem(cashTyped, cash);
+      // Cash in either currency will do; the permit's own is asked for when neither came.
+      found.cash = otherTyped.trim() && !cashTyped.trim() ? undefined : amountProblem(cashTyped, cash);
+      found.other = otherCash === null ? t("money.invalid") : undefined;
     }
     if (takesTransfer) {
       found.account = accountId ? undefined : t("collect.accountRequired");
@@ -115,29 +208,41 @@ function CollectForm({
       found.reference = reference.trim() ? undefined : t("collect.referenceRequired");
     }
     // What the money adds up to is said under the last amount the clerk typed.
-    const last = takesTransfer ? "transfer" : "cash";
-    if (!found[last] && !found.cash && over !== null && over !== "0.00" && !overIsCredit) {
-      found[last] = over.startsWith("-") ? t("collect.short") : t("collect.cashOver");
+    const last = takesTransfer ? "transfer" : cashTyped.trim() || !other ? "cash" : "other";
+    const typedWell = !Object.values(found).some(Boolean);
+    if (typedWell && over !== null && over.startsWith("-")) {
+      found[last] = t("collect.short");
+    } else if (typedWell && takesTransfer && positive(over) && !overIsCredit) {
+      found[last] = t("collect.cashOver");
     }
     setProblems(found);
-    if (Object.values(found).some(Boolean)) {
+    if (Object.values(found).some(Boolean) || (needsRate && rate === null)) {
       return;
     }
-    const parts: Part[] = [];
-    if (takesCash && cash !== null) {
-      parts.push({ method: "cash", currency: permit.currency, amount: cash });
+    const body: Collection = { permit_id: permit.id, parts: [], attempt_key: attemptKey };
+    if (takesCash && positive(cash) && cash !== null) {
+      body.parts.push({ method: "cash", currency: permit.currency, amount: cash });
+    }
+    if (takesCash && other && positive(otherCash) && otherCash !== null) {
+      body.parts.push({ method: "cash", currency: other, amount: otherCash });
     }
     if (takesTransfer && transfer !== null) {
-      parts.push({
+      body.parts.push({
         method: "bank",
-        currency: permit.currency,
+        currency: transferCurrency,
         amount: transfer,
         bank_account_id: Number(accountId),
         reference: reference.trim(),
       });
     }
-    setSent(parts);
-    collect.mutate(parts);
+    if (rate) {
+      body.rate_id = rate.rate_id ?? undefined;
+    }
+    if (isChange) {
+      body.change_currency = changeCurrency;
+    }
+    setSent(body);
+    collect.mutate(body);
   }
 
   const offered: Record<Method, boolean> = {
@@ -185,16 +290,30 @@ function CollectForm({
       </fieldset>
 
       {takesCash && (
-        <MoneyField
-          id="collect-cash"
-          label={t("collect.cash")}
-          currency={permit.currency}
-          hint={t("collect.cashHint")}
-          value={cashTyped}
-          readOnly={frozen}
-          onChange={(event) => setCashTyped(event.target.value)}
-          error={problems.cash}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <MoneyField
+            id="collect-cash"
+            label={t("collect.cash")}
+            currency={permit.currency}
+            hint={t("collect.cashHint")}
+            value={cashTyped}
+            readOnly={frozen}
+            onChange={(event) => setCashTyped(event.target.value)}
+            error={problems.cash}
+          />
+          {other && (
+            <MoneyField
+              id="collect-cash-other"
+              label={t("collect.cashOther")}
+              currency={other}
+              hint={t("collect.cashOtherHint")}
+              value={otherTyped}
+              readOnly={frozen}
+              onChange={(event) => setOtherTyped(event.target.value)}
+              error={problems.other}
+            />
+          )}
+        </div>
       )}
       {takesTransfer && (
         <>
@@ -210,13 +329,14 @@ function CollectForm({
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.bank_name} · {account.account_name} · {account.account_no}
+                {account.currency !== permit.currency && ` · ${currencyName(account.currency)}`}
               </option>
             ))}
           </SelectField>
           <MoneyField
             id="collect-transfer"
             label={t("collect.transfer")}
-            currency={permit.currency}
+            currency={transferCurrency}
             hint={t("collect.transferHint")}
             value={transferTyped}
             readOnly={frozen}
@@ -237,11 +357,33 @@ function CollectForm({
         </>
       )}
 
+      {needsRate && other && <RateLine quote={quote} permit={permit} other={other} />}
+
+      {isChange && other && (
+        <SelectField
+          id="collect-change-currency"
+          label={t("collect.changeCurrency")}
+          value={changeCurrency}
+          disabled={frozen}
+          onChange={(event) => setChangeCurrency(event.target.value)}
+        >
+          {[base, base === permit.currency ? other : permit.currency].map((code) => (
+            <option key={code} value={code}>
+              {currencyName(code)}
+            </option>
+          ))}
+        </SelectField>
+      )}
+
       {over !== null && over !== "0.00" && (
         <p className="m-0 text-sm" role="status">
           {overIsCredit ? (
             <>
               {t("collect.overToCredit")}: <Money amount={over} currency={permit.currency} />
+            </>
+          ) : isChange && handedBack !== null ? (
+            <>
+              {t("collect.change")}: <Money amount={handedBack} currency={changeCurrency} />
             </>
           ) : (
             <>
@@ -261,6 +403,41 @@ function CollectForm({
   );
 }
 
+/** The approved rate the money is counted at, and what the permit is worth in the other currency. */
+function RateLine({
+  quote,
+  permit,
+  other,
+}: {
+  quote: ReturnType<typeof usePermitQuote>;
+  permit: Permit;
+  other: string;
+}) {
+  if (quote.isPending) {
+    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  }
+  if (quote.error) {
+    return <Alert tone="danger">{quote.error.message}</Alert>;
+  }
+  const found = quote.data;
+  const priced = found.rate_currency ?? other;
+  const base = priced === permit.currency ? other : permit.currency;
+  return (
+    <p
+      role="note"
+      aria-label={t("collect.rate")}
+      className="m-0 rounded-control border border-line bg-canvas p-3 text-sm"
+    >
+      {t("collect.rate")}: {formatAmount("1.00")} {currencyName(priced)} ={" "}
+      <span className="whitespace-nowrap tabular-nums">
+        {found.rate ? formatRate(found.rate) : ""} {currencyName(base)}
+      </span>
+      {" · "}
+      {t("collect.permitIn")}: <Money amount={found.amount} currency={found.currency} />
+    </p>
+  );
+}
+
 /** No cash is taken while today's box is closed; its keeper is offered to open it. */
 function BoxClosed() {
   const { can } = usePermissions();
@@ -276,19 +453,41 @@ function BoxClosed() {
   );
 }
 
-/** Cash needs today's box open, and a transfer an active account in the permit's currency. */
+/**
+ * The other currency a permit may be paid in: the base one for a permit in another, and
+ * for a permit in the base currency the first other, since rates are against the base.
+ * The currencies listed are the ones in use.
+ */
+function otherCurrency(currencies: Currency[], permitCurrency: string): string | null {
+  const base = currencies.find((currency) => currency.is_base);
+  if (!base) {
+    return null;
+  }
+  if (base.code !== permitCurrency) {
+    return base.code;
+  }
+  return currencies.find((currency) => !currency.is_base)?.code ?? null;
+}
+
+/** Cash needs today's box open, and a transfer an active account. */
 function Counter({ permit }: { permit: Permit }) {
   const open = useLatestSession("open");
   const banks = useBankAccounts();
-  if (open.isPending || banks.isPending) {
+  const currencies = useCurrencies();
+  if (open.isPending || banks.isPending || currencies.isPending) {
     return <p className="m-0 text-muted">{t("common.loading")}</p>;
   }
-  const failed = open.error ?? banks.error;
+  const failed = open.error ?? banks.error ?? currencies.error;
   if (failed) {
     return <Alert tone="danger">{failed.message}</Alert>;
   }
+  const listed = currencies.data ?? [];
+  const other = otherCurrency(listed, permit.currency);
+  const base = listed.find((currency) => currency.is_base)?.code ?? permit.currency;
+  // A transfer is taken into an account in the permit's currency, or in the other one.
   const accounts = (banks.data ?? []).filter(
-    (account) => account.is_active && account.currency === permit.currency,
+    (account) =>
+      account.is_active && (account.currency === permit.currency || account.currency === other),
   );
   const boxOpen = open.data !== null;
   if (!boxOpen && accounts.length === 0) {
@@ -299,7 +498,9 @@ function Counter({ permit }: { permit: Permit }) {
       </>
     );
   }
-  return <CollectForm permit={permit} boxOpen={boxOpen} accounts={accounts} />;
+  return (
+    <CollectForm permit={permit} boxOpen={boxOpen} accounts={accounts} other={other} base={base} />
+  );
 }
 
 export function CollectPage() {
