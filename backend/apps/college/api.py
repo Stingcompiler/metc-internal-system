@@ -1,4 +1,4 @@
-"""HTTP for programs, tariffs, years and terms.
+"""HTTP for programs, tariffs, years and terms, and the kinds of certificate.
 
 Views translate a request into one command and its result into JSON. They hold
 no rules: the role is checked in the command, the scope in the queryset.
@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.db.models import QuerySet
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
@@ -17,7 +18,14 @@ from rest_framework.views import APIView
 
 from apps.access import policy
 from apps.college import services
-from apps.college.models import AcademicYear, Department, Program, ProgramTariff, Term
+from apps.college.models import (
+    AcademicYear,
+    CertificateKind,
+    Department,
+    Program,
+    ProgramTariff,
+    Term,
+)
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 
@@ -122,6 +130,38 @@ class WithdrawalFeeSerializer(serializers.Serializer[Any]):
     after = AmountSerializer(many=True, help_text="بعد الحد الفاصل، بكل عملة.")
 
 
+class CertificateKindSerializer(serializers.ModelSerializer[CertificateKind]):
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = CertificateKind
+        fields = ("id", "name", "needs_passport", "is_active", "created_by", "created_at")
+        read_only_fields = fields
+
+
+class AddCertificateKindSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField(max_length=200)
+    needs_passport = serializers.BooleanField(required=False, default=False)
+
+
+class ChangeCertificateKindSerializer(serializers.Serializer[Any]):
+    name = serializers.CharField(max_length=200, required=False)
+    needs_passport = serializers.BooleanField(required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class CertificateFeeSerializer(serializers.Serializer[Any]):
+    certificate_kind = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    amounts = AmountSerializer(many=True, read_only=True)
+
+
+class CertificateFeeSetSerializer(serializers.Serializer[Any]):
+    certificate_kind = serializers.IntegerField(min_value=1)
+    amounts = AmountSerializer(many=True, help_text="قيمة بالجنيه وقيمة بالدولار.")
+    effective_from = serializers.DateField(required=False, allow_null=True)
+
+
 class YearSerializer(serializers.ModelSerializer[AcademicYear]):
     name = serializers.CharField(read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
@@ -134,6 +174,9 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
     )
     exam_fee = serializers.SerializerMethodField(
         help_text="رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد."
+    )
+    certificate_fees = serializers.SerializerMethodField(
+        help_text="رسم كل نوع شهادة له رسم نافذ اليوم في العام، بكل عملة، مرتبة بالاسم."
     )
 
     class Meta:
@@ -151,6 +194,7 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
             "registration_fee",
             "withdrawal_fee",
             "exam_fee",
+            "certificate_fees",
         )
 
     @extend_schema_field(AmountSerializer(many=True))
@@ -166,6 +210,14 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
     @extend_schema_field(AmountSerializer(many=True))
     def get_exam_fee(self, year: AcademicYear) -> list[dict[str, Any]]:
         return AmountSerializer(_listed(services.exam_fee(year)), many=True).data  # type: ignore[return-value]
+
+    @extend_schema_field(CertificateFeeSerializer(many=True))
+    def get_certificate_fees(self, year: AcademicYear) -> list[dict[str, Any]]:
+        rows = [
+            {"certificate_kind": kind.pk, "name": kind.name, "amounts": _listed(fee)}
+            for kind, fee in services.certificate_fees(year)
+        ]
+        return CertificateFeeSerializer(rows, many=True).data  # type: ignore[return-value]
 
 
 class YearOpenSerializer(serializers.Serializer[Any]):
@@ -379,3 +431,67 @@ class TermDatesView(APIView):
             actor=current_user(request), term_id=pk, **serializer.validated_data
         )
         return Response(TermSerializer(term).data)
+
+
+class CertificateKindListCreateView(APIView):
+    """The kinds of certificate the college issues, those in use first."""
+
+    @extend_schema(
+        operation_id="certificate_kinds_list",
+        responses={200: CertificateKindSerializer(many=True), 401: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        kinds = services.certificate_kinds().select_related("created_by")
+        return Response(CertificateKindSerializer(kinds, many=True).data)
+
+    @extend_schema(
+        operation_id="certificate_kinds_add",
+        request=AddCertificateKindSerializer,
+        responses={201: CertificateKindSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = AddCertificateKindSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        kind = services.add_certificate_kind(
+            actor=current_user(request), **serializer.validated_data
+        )
+        return Response(CertificateKindSerializer(kind).data, status=status.HTTP_201_CREATED)
+
+
+class CertificateKindDetailView(APIView):
+    """One kind of certificate: renamed, its passport need changed, put out of use and back."""
+
+    @extend_schema(
+        operation_id="certificate_kinds_change",
+        request=ChangeCertificateKindSerializer,
+        responses={200: CertificateKindSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def patch(self, request: Request, pk: int) -> Response:
+        if not CertificateKind.objects.filter(pk=pk).exists():
+            raise Http404
+        serializer = ChangeCertificateKindSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        kind = services.change_certificate_kind(
+            actor=current_user(request), kind_id=pk, **serializer.validated_data
+        )
+        return Response(CertificateKindSerializer(kind).data)
+
+
+class YearCertificateFeeView(APIView):
+    @extend_schema(
+        operation_id="years_set_certificate_fee",
+        request=CertificateFeeSetSerializer,
+        responses={200: YearSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = CertificateFeeSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        year = services.set_certificate_fee(
+            actor=current_user(request),
+            year_id=pk,
+            certificate_kind_id=data["certificate_kind"],
+            amounts=_amounts(data["amounts"], "amounts"),
+            effective_from=data.get("effective_from"),
+        )
+        return Response(YearSerializer(_year(year)).data)
