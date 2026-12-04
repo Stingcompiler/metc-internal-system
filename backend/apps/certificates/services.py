@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from apps.access import policy
 from apps.audit import attempts
@@ -40,6 +40,8 @@ SUBMIT = "certificates.request.submit"
 CHANGE = "certificates.request.change"
 REFER_TO_FINANCE = "certificates.request.refer_to_finance"
 REVIEW_DUES = "certificates.request.review_dues"
+REFER_TO_ACADEMIC = "certificates.request.refer_to_academic"
+DECIDE = "certificates.request.decide"
 CANCEL = "certificates.request.cancel"
 
 NAME_LENGTH = 150
@@ -91,15 +93,47 @@ class Wording:
 # Reading within scope.
 
 
+# What academic affairs decides, and where each decision sends the request.
+OUTCOMES: dict[str, str] = {
+    "eligible": Status.ELIGIBLE,
+    "incomplete": Status.RETURNED_TO_REGISTRAR,
+    "ineligible": Status.CLOSED_INELIGIBLE,
+}
+
+
+def _referred_to_academic() -> Exists:
+    return Exists(
+        CertificateTransition.objects.filter(
+            request=OuterRef("pk"), to_status=Status.ACADEMIC_REVIEW
+        )
+    )
+
+
 def requests_for(user: User) -> QuerySet[CertificateRequest]:
-    """Requests of the departments whose student files the user reads, the latest first."""
-    scope = policy.student_files_scope(user)
-    requests = CertificateRequest.objects.select_related(
-        "kind", "created_by", "enrollment__student", "enrollment__program__department"
-    ).prefetch_related("dues_reviews__reviewed_by")
-    if scope is not None:
-        requests = requests.filter(enrollment__program__department_id__in=scope)
-    return requests.order_by("-number")
+    """Requests the user reads, the latest first.
+
+    Those of the departments whose student files the user reads, and for academic
+    affairs every request ever referred to it, in any department.
+    """
+    reads_files = policy.can_read_student_files(user)
+    academic = policy.can_review_eligibility(user)
+    requests = (
+        CertificateRequest.objects.select_related(
+            "kind", "created_by", "enrollment__student", "enrollment__program__department"
+        )
+        .prefetch_related("dues_reviews__reviewed_by")
+        .order_by("-number")
+    )
+    within = Q(pk__in=[])
+    if reads_files or not academic:
+        # Refuses one who neither reads student files nor decides eligibility.
+        scope = policy.student_files_scope(user)
+        if scope is None:
+            return requests
+        within = Q(enrollment__program__department_id__in=scope)
+    if academic:
+        within |= Q(_referred_to_academic())
+    return requests.filter(within)
 
 
 def _requests_to_write(actor: User) -> QuerySet[CertificateRequest]:
@@ -421,6 +455,108 @@ def cancel_request(
         action=CANCEL,
         summary=f"ألغى طلب الشهادة {request.number}: {reason}",
         data={"reason": reason},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def refer_to_academic(
+    *, actor: User, request_id: int, version: int, attempt_key: str
+) -> CertificateRequest:
+    """Send a cleared request to academic affairs, or send it back once completed."""
+    policy.student_files_scope(actor, write=True)
+    attempt = attempts.claim(
+        actor=actor,
+        command=REFER_TO_ACADEMIC,
+        key=attempt_key,
+        payload={"request_id": request_id, "version": version},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(
+        request, (Status.CLEARED, Status.RETURNED_TO_REGISTRAR), "يُحال إلى الشؤون العلمية"
+    )
+    _refuse_other_version(request, version)
+    again = request.status == Status.RETURNED_TO_REGISTRAR
+    _move(
+        request,
+        actor=actor,
+        to=Status.ACADEMIC_REVIEW,
+        office=Office.REGISTRY,
+        action=REFER_TO_ACADEMIC,
+        summary=(
+            f"أعاد طلب الشهادة {request.number} إلى الشؤون العلمية بعد الاستكمال"
+            if again
+            else f"أحال طلب الشهادة {request.number} إلى الشؤون العلمية لقرار الأهلية"
+        ),
+        data={"version": request.version},
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def decide_eligibility(
+    *, actor: User, request_id: int, outcome: str, reason: str, attempt_key: str
+) -> CertificateRequest:
+    """Academic affairs decides on a request referred to it, for this certificate in particular.
+
+    Eligible, it goes back to the registrar to issue the fee permit. Not yet, it
+    goes back with what is to be completed. Not eligible, it closes with why.
+    """
+    policy.require_eligibility_reviewer(actor)
+    if outcome not in OUTCOMES:
+        raise InvalidInput(
+            "OUTCOME_UNKNOWN", "القرار مؤهل أو يحتاج استكمالاً أو غير مؤهل.", choices=list(OUTCOMES)
+        )
+    reason = _one_line(reason)
+    if not reason and outcome != "eligible":
+        raise InvalidInput(
+            "REASON_REQUIRED",
+            "اكتب المطلوب استكماله." if outcome == "incomplete" else "اكتب سبب عدم الأهلية.",
+        )
+    if len(reason) > REASON_LENGTH:
+        raise InvalidInput(
+            "REASON_TOO_LONG", f"السبب {REASON_LENGTH} حرف على الأكثر.", limit=REASON_LENGTH
+        )
+    attempt = attempts.claim(
+        actor=actor,
+        command=DECIDE,
+        key=attempt_key,
+        payload={"request_id": request_id, "outcome": outcome, "reason": reason},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = (
+        CertificateRequest.objects.filter(_referred_to_academic())
+        .select_for_update(of=("self",))
+        .filter(pk=request_id)
+        .first()
+    )
+    if request is None:
+        raise InvalidState(
+            "CERTIFICATE_REQUEST_NOT_FOUND", "طلب الشهادة غير موجود أو لم يُحَل إلى الشؤون العلمية."
+        )
+    _refuse_state(request, (Status.ACADEMIC_REVIEW,), "يُقرَّر فيه")
+    to = OUTCOMES[outcome]
+    summaries = {
+        "eligible": f"أثبت أهلية طلب الشهادة {request.number}",
+        "incomplete": f"أعاد طلب الشهادة {request.number} للاستكمال: {reason}",
+        "ineligible": f"قرر عدم أهلية طلب الشهادة {request.number}: {reason}",
+    }
+    _move(
+        request,
+        actor=actor,
+        to=to,
+        office=Office.ACADEMIC,
+        reason=reason,
+        action=DECIDE,
+        summary=summaries[outcome],
+        data={"outcome": outcome, "reason": reason},
     )
     attempt.complete(request)
     return request

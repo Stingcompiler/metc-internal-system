@@ -75,6 +75,10 @@ READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
 # Discounts on tuition: academic affairs delegates them to a registrar.
 DELEGATES_DISCOUNTS: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
 
+# Certificates: academic affairs decides eligibility, and reads the requests referred to it.
+REVIEWS_ELIGIBILITY: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
+READS_CERTIFICATES: frozenset[str] = READS_STUDENT_FILES | REVIEWS_ELIGIBILITY
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -702,8 +706,8 @@ RULES: tuple[Rule, ...] = (
         "certificate-requests",
         "GET",
         "طلبات الشهادات، الأحدث أولاً، بتصفية الحالة والالتحاق",
-        READS_STUDENT_FILES,
-        reach="طلبات طلاب أقسامه فقط",
+        READS_CERTIFICATES,
+        reach="طلبات طلاب أقسامه فقط؛ والشؤون العلمية ما أُحيل إليها من كل الأقسام",
     ),
     Rule(
         "certificate-requests",
@@ -715,9 +719,11 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "certificate-request",
         "GET",
-        "قراءة طلب شهادة وسجل تتبعه",
-        READS_STUDENT_FILES,
-        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+        "قراءة طلب شهادة وسجل تتبعه وفصول الطالب",
+        READS_CERTIFICATES,
+        reach=(
+            "طلبات طلاب أقسامه، والشؤون العلمية ما أُحيل إليها بلا مبالغ، وغيرها يُجاب كأنه غير موجود"
+        ),
     ),
     Rule(
         "certificate-request",
@@ -739,6 +745,20 @@ RULES: tuple[Rule, ...] = (
         "مراجعة مستحقات صاحب طلب الشهادة: خلو طرف، أو إعادته للتسوية بكامل ما عليه",
         COLLECTS,
         reach="طلبات طلاب أقسامه المحالة إلى المالية",
+    ),
+    Rule(
+        "certificate-request-refer-to-academic",
+        "POST",
+        "إحالة طلب الشهادة الخالي الطرف إلى الشؤون العلمية، أو إعادته إليها بعد الاستكمال",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "certificate-request-decide",
+        "POST",
+        "قرار الأهلية لطلب الشهادة: مؤهل، أو يحتاج استكمالاً، أو غير مؤهل",
+        REVIEWS_ELIGIBILITY,
+        reach="ما أُحيل إليها من كل الأقسام",
     ),
     Rule(
         "certificate-request-cancel",

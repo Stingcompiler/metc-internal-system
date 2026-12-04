@@ -4,6 +4,7 @@ Views translate a request into one command and its result into JSON. They hold n
 rules: the role is checked in the command, the scope in the queryset.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from django.db.models import QuerySet
@@ -14,6 +15,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.access import policy
 from apps.certificates import services
 from apps.certificates.models import (
     CertificateRequest,
@@ -23,6 +25,7 @@ from apps.certificates.models import (
 )
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
+from apps.students.models import TermRegistration
 
 ERRORS = {
     400: ErrorSerializer,
@@ -38,6 +41,9 @@ class CertificateTransitionSerializer(serializers.ModelSerializer[CertificateTra
     to_label = serializers.CharField(source="get_to_status_display", read_only=True)
     office_label = serializers.CharField(source="get_office_display", read_only=True)
     actor = serializers.CharField(source="actor.full_name", read_only=True)
+    reason = serializers.SerializerMethodField(
+        help_text="سبب الخطوة. خطوات المالية فارغة لمن لا يطّلع على ملفات الطلاب."
+    )
 
     class Meta:
         model = CertificateTransition
@@ -58,11 +64,19 @@ class CertificateTransitionSerializer(serializers.ModelSerializer[CertificateTra
     def get_from_label(self, step: CertificateTransition) -> str:
         return step.get_from_status_display() if step.from_status else ""
 
+    def get_reason(self, step: CertificateTransition) -> str:
+        # What a student owes stays with those who read the student's account.
+        if step.office == Office.FINANCE and not self.context.get("money", False):
+            return ""
+        return step.reason
+
 
 class DuesReviewSerializer(serializers.ModelSerializer[DuesReview]):
     outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
-    owed = MoneyField(read_only=True)
-    currency = serializers.CharField(source="currency_id", read_only=True)
+    owed = MoneyField(
+        read_only=True, allow_null=True, help_text="فارغ لمن لا يطّلع على ملفات الطلاب."
+    )
+    currency = serializers.CharField(source="currency_id", read_only=True, allow_null=True)
     reviewed_by = serializers.CharField(source="reviewed_by.full_name", read_only=True)
 
     class Meta:
@@ -86,6 +100,10 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
     dues = serializers.SerializerMethodField(
         help_text="آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة."
     )
+    admin_status = serializers.CharField(source="enrollment.admin_status", read_only=True)
+    admin_status_label = serializers.CharField(
+        source="enrollment.get_admin_status_display", read_only=True
+    )
     created_by = serializers.CharField(source="created_by.full_name", read_only=True)
 
     class Meta:
@@ -98,6 +116,8 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
             "system_no",
             "program",
             "department",
+            "admin_status",
+            "admin_status_label",
             "kind",
             "kind_name",
             "needs_passport",
@@ -126,19 +146,61 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
         if not reviews:
             return None
         latest = max(reviews, key=lambda review: review.pk)
-        return DuesReviewSerializer(latest).data
+        shown = dict(DuesReviewSerializer(latest).data)
+        if not self.context.get("money", False):
+            shown.update(owed=None, currency=None)
+        return shown
 
     def get_waits_on_label(self, request: CertificateRequest) -> str:
         office = services.WAITS_ON[request.status]
         return Office(office).label if office else ""
 
 
+class CertificateRegistrationSerializer(serializers.ModelSerializer[TermRegistration]):
+    """A term the student was registered in: what academic affairs reads to decide."""
+
+    year = serializers.CharField(source="term.year.name", read_only=True)
+    half = serializers.IntegerField(source="term.half", read_only=True)
+    half_label = serializers.CharField(source="term.get_half_display", read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    academic_decision_label = serializers.CharField(
+        source="get_academic_decision_display", read_only=True
+    )
+
+    class Meta:
+        model = TermRegistration
+        fields = (
+            "year",
+            "half",
+            "half_label",
+            "semester_no",
+            "level_no",
+            "kind",
+            "kind_label",
+            "academic_decision",
+            "academic_decision_label",
+        )
+        read_only_fields = fields
+
+
 class CertificateRequestDetailSerializer(CertificateRequestSerializer):
     transitions = CertificateTransitionSerializer(many=True, read_only=True)
+    registrations = serializers.SerializerMethodField(
+        help_text="فصول الطالب في هذا الالتحاق، الأقدم أولاً، بلا سدادها."
+    )
 
     class Meta(CertificateRequestSerializer.Meta):
-        fields = (*CertificateRequestSerializer.Meta.fields, "transitions")
+        fields = (*CertificateRequestSerializer.Meta.fields, "transitions", "registrations")
         read_only_fields = fields
+
+    @extend_schema_field(CertificateRegistrationSerializer(many=True))
+    def get_registrations(self, request: CertificateRequest) -> list[dict[str, Any]]:
+        terms = (
+            TermRegistration.objects.filter(enrollment_id=request.enrollment_id)
+            .select_related("term__year")
+            .order_by("term__year__start_year", "term__half", "id")
+        )
+        return list(CertificateRegistrationSerializer(terms, many=True).data)
 
 
 class CertificateWordingSerializer(serializers.Serializer[Any]):
@@ -178,18 +240,46 @@ class CertificateReviewSerializer(serializers.Serializer[Any]):
     attempt_key = serializers.CharField(max_length=80)
 
 
+class CertificateDecideSerializer(serializers.Serializer[Any]):
+    outcome = serializers.ChoiceField(
+        choices=list(services.OUTCOMES), help_text="مؤهل، أو يحتاج استكمالاً، أو غير مؤهل."
+    )
+    reason = serializers.CharField(
+        max_length=2000,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=False,
+        help_text="المطلوب استكماله، أو سبب عدم الأهلية. اختياري للمؤهل.",
+    )
+    attempt_key = serializers.CharField(max_length=80)
+
+
 class CertificateCancelSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=2000, trim_whitespace=False)
     attempt_key = serializers.CharField(max_length=80)
 
 
+def _money(user: Any) -> bool:
+    """Whether the reader sees what a student owes: those who read student files do."""
+    return policy.can_read_student_files(user)
+
+
 def _shown(user: Any, request: CertificateRequest) -> Response:
     found = services.requests_for(user).prefetch_related("transitions__actor").get(pk=request.pk)
-    return Response(CertificateRequestDetailSerializer(found).data)
+    return Response(CertificateRequestDetailSerializer(found, context={"money": _money(user)}).data)
 
 
-def _visible(request: Request, pk: int) -> Any:
+def _registry(user: Any) -> None:
+    policy.student_files_scope(user, write=True)
+
+
+def _visible(request: Request, pk: int, role: Callable[[Any], object] | None = None) -> Any:
+    """The user, once the request is one they read. The command's role is checked first,
+    so a role with no part in the command is refused as such, not told the request is missing."""
     actor = current_user(request)
+    if role is not None:
+        role(actor)
     if not services.requests_for(actor).filter(pk=pk).exists():
         raise Http404
     return actor
@@ -199,6 +289,9 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
     """Certificate requests of the user's departments, the latest first."""
 
     serializer_class = CertificateRequestSerializer
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        return {**super().get_serializer_context(), "money": _money(current_user(self.request))}
 
     def get_queryset(self) -> QuerySet[CertificateRequest]:
         requests = services.requests_for(current_user(self.request))
@@ -269,7 +362,7 @@ class CertificateRequestDetailView(APIView):
         responses={200: CertificateRequestDetailSerializer, **ERRORS},
     )
     def patch(self, request: Request, pk: int) -> Response:
-        actor = _visible(request, pk)
+        actor = _visible(request, pk, _registry)
         serializer = CertificateChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -290,7 +383,7 @@ class CertificateRequestReferView(APIView):
         responses={200: CertificateRequestDetailSerializer, **ERRORS},
     )
     def post(self, request: Request, pk: int) -> Response:
-        actor = _visible(request, pk)
+        actor = _visible(request, pk, _registry)
         serializer = CertificateReferSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         written = services.refer_to_finance(actor=actor, request_id=pk, **serializer.validated_data)
@@ -304,10 +397,44 @@ class CertificateRequestReviewDuesView(APIView):
         responses={200: CertificateRequestDetailSerializer, **ERRORS},
     )
     def post(self, request: Request, pk: int) -> Response:
-        actor = _visible(request, pk)
+        actor = _visible(request, pk, policy.collection_scope)
         serializer = CertificateReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         written = services.review_dues(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestReferToAcademicView(APIView):
+    @extend_schema(
+        operation_id="certificate_requests_refer_to_academic",
+        request=CertificateReferSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, _registry)
+        serializer = CertificateReferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.refer_to_academic(
+            actor=actor, request_id=pk, **serializer.validated_data
+        )
+        return _shown(actor, written)
+
+
+class CertificateRequestDecideView(APIView):
+    """Academic affairs decides whether the student is eligible for this certificate."""
+
+    @extend_schema(
+        operation_id="certificate_requests_decide",
+        request=CertificateDecideSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, policy.require_eligibility_reviewer)
+        serializer = CertificateDecideSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.decide_eligibility(
+            actor=actor, request_id=pk, **serializer.validated_data
+        )
         return _shown(actor, written)
 
 
@@ -318,7 +445,7 @@ class CertificateRequestCancelView(APIView):
         responses={200: CertificateRequestDetailSerializer, **ERRORS},
     )
     def post(self, request: Request, pk: int) -> Response:
-        actor = _visible(request, pk)
+        actor = _visible(request, pk, _registry)
         serializer = CertificateCancelSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         written = services.cancel_request(actor=actor, request_id=pk, **serializer.validated_data)

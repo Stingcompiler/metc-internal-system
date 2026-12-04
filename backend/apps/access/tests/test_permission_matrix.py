@@ -697,6 +697,32 @@ class World:
             request.save(update_fields=["status"])
         return request
 
+    def _step(self, request: CertificateRequest, to: str, office: str) -> None:
+        CertificateTransition.objects.create(
+            request=request,
+            from_status=request.status,
+            to_status=to,
+            office=office,
+            actor=self.preparer,
+        )
+        request.status = to
+        request.save(update_fields=["status"])
+
+    def academic_request(self) -> CertificateRequest:
+        """A request cleared by finance and referred to academic affairs."""
+        request = self.referred_request()
+        if request.status == "finance_review":
+            self._step(request, "cleared", "finance")
+            self._step(request, "academic_review", "registry")
+        return request
+
+    def returned_request(self) -> CertificateRequest:
+        """A request academic affairs sent back to the registrar to complete."""
+        request = self.academic_request()
+        if request.status == "academic_review":
+            self._step(request, "returned_to_registrar", "academic")
+        return request
+
     def certificate_kind(self) -> CertificateKind:
         kind = CertificateKind.objects.first()
         if kind is not None:
@@ -1246,7 +1272,7 @@ CALLS: dict[tuple[str, str], Call] = {
         format="json",
     ),
     ("certificate-request", "GET"): lambda w, a, c, _: c.get(
-        _url("certificate-request", pk=w.certificate_request().pk)
+        _url("certificate-request", pk=w.academic_request().pk)
     ),
     ("certificate-request", "PATCH"): lambda w, a, c, _: c.patch(
         _url("certificate-request", pk=w.certificate_request().pk),
@@ -1267,6 +1293,16 @@ CALLS: dict[tuple[str, str], Call] = {
     ("certificate-request-review-dues", "POST"): lambda w, a, c, _: c.post(
         _url("certificate-request-review-dues", pk=w.referred_request().pk),
         {"attempt_key": "matrix-certificate-dues-0001"},
+        format="json",
+    ),
+    ("certificate-request-refer-to-academic", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-refer-to-academic", pk=w.returned_request().pk),
+        {"version": 1, "attempt_key": "matrix-certificate-academic-0001"},
+        format="json",
+    ),
+    ("certificate-request-decide", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-decide", pk=w.academic_request().pk),
+        {"outcome": "eligible", "attempt_key": "matrix-certificate-decide-0001"},
         format="json",
     ),
     ("certificate-request-cancel", "POST"): lambda w, a, c, _: c.post(

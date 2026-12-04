@@ -592,10 +592,12 @@ def test_each_reads_the_requests_of_their_departments(
 
 
 @pytest.mark.django_db
-def test_academic_affairs_reads_none_until_requests_are_sent_to_it(academic: User) -> None:
-    error = refused(NotAllowed, lambda: services.requests_for(academic))
+def test_academic_affairs_reads_none_until_requests_are_sent_to_it(
+    registrar: User, academic: User, enrollment: Enrollment, transcript: CertificateKind
+) -> None:
+    submit(registrar, enrollment, transcript)
 
-    assert error.code == "ROLE_REQUIRED"
+    assert not services.requests_for(academic).exists()
 
 
 # The tables refuse these even when a command is bypassed.
@@ -908,7 +910,18 @@ def test_over_http_a_reader_outside_the_registry_is_answered_403_when_writing(
 
 
 @pytest.mark.django_db
-def test_over_http_academic_affairs_is_answered_403(client_for: ClientFor, academic: User) -> None:
-    response = client_for(academic).get(REQUESTS)
+def test_over_http_academic_affairs_finds_nothing_not_yet_sent_to_it(
+    client_for: ClientFor,
+    registrar: User,
+    academic: User,
+    enrollment: Enrollment,
+    transcript: CertificateKind,
+) -> None:
+    request = submit(registrar, enrollment, transcript)
+    client = client_for(academic)
 
-    assert (response.status_code, response.json()["code"]) == (403, "ROLE_REQUIRED")
+    listed = client.get(REQUESTS)
+    one = client.get(f"{REQUESTS}{request.pk}/")
+
+    assert (listed.status_code, listed.json()["results"]) == (200, [])
+    assert one.status_code == 404

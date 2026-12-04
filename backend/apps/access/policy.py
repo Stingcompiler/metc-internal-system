@@ -236,6 +236,23 @@ def can_collect(user: User) -> bool:
     return any(has_role(user, role) for role in COLLECTORS)
 
 
+# Certificates: academic affairs decides whether a student is eligible, for the whole college.
+REVIEWS_ELIGIBILITY: tuple[str, ...] = (Role.ACADEMIC_AFFAIRS.value,)
+
+
+def can_review_eligibility(user: User) -> bool:
+    return any(has_role(user, role) for role in REVIEWS_ELIGIBILITY)
+
+
+def require_eligibility_reviewer(user: User) -> None:
+    if not can_review_eligibility(user):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "قرار الأهلية للشهادة للشؤون العلمية.",
+            required_roles=list(REVIEWS_ELIGIBILITY),
+        )
+
+
 # Discounts on tuition: academic affairs delegates them, a registrar grants them
 # within the delegation. The chief registrar oversees the registrars, so sees
 # every delegation too.
