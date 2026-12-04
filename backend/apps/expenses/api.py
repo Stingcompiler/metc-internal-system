@@ -2,17 +2,18 @@
 
 from typing import Any
 
+from django.db.models import QuerySet
 from django.http import Http404
-from drf_spectacular.utils import extend_schema
-from rest_framework import serializers, status
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.expenses import services
-from apps.expenses.models import ExpenseType
+from apps.expenses.models import ExpenseRequest, ExpenseType
 from apps.identity.api import current_user
-from apps.kernel.api import ErrorSerializer
+from apps.kernel.api import ErrorSerializer, MoneyField
 
 ERRORS = {
     400: ErrorSerializer,
@@ -84,3 +85,225 @@ class ExpenseTypeDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         kind = services.change_expense_type(actor=actor, type_id=pk, **serializer.validated_data)
         return Response(ExpenseTypeSerializer(kind).data)
+
+
+class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
+    type_name = serializers.CharField(source="type.name", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    created_by = serializers.CharField(source="created_by.full_name", read_only=True)
+    approval_recorded_by = serializers.CharField(
+        source="approval_recorded_by.full_name", read_only=True, allow_null=True, default=None
+    )
+    cancelled_by = serializers.CharField(
+        source="cancelled_by.full_name", read_only=True, allow_null=True, default=None
+    )
+
+    class Meta:
+        model = ExpenseRequest
+        fields = (
+            "id",
+            "number",
+            "type",
+            "type_name",
+            "payee",
+            "purpose",
+            "expense_date",
+            "currency",
+            "amount",
+            "source",
+            "status",
+            "status_label",
+            "version",
+            "approval_reference",
+            "approval_date",
+            "approval_recorded_by",
+            "approval_recorded_at",
+            "cancel_reason",
+            "cancelled_by",
+            "cancelled_at",
+            "created_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class ExpenseRequestBodySerializer(serializers.Serializer[Any]):
+    type = serializers.IntegerField(help_text="نوع المصروف، من الأنواع قيد الاستعمال.")
+    payee = serializers.CharField(max_length=300)
+    purpose = serializers.CharField(max_length=1000)
+    expense_date = serializers.DateField()
+    currency = serializers.CharField(max_length=3)
+    amount = MoneyField()
+    # DRF takes declared fields off the class, so this does not replace Field.source.
+    source = serializers.ChoiceField(  # type: ignore[assignment]
+        choices=ExpenseRequest.Source.choices, default=ExpenseRequest.Source.CASH
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُكتب مرتين.",
+    )
+
+    def new(self) -> services.NewRequest:
+        data = self.validated_data
+        return services.NewRequest(
+            type_id=data["type"],
+            payee=data["payee"],
+            purpose=data["purpose"],
+            expense_date=data["expense_date"],
+            currency=data["currency"],
+            amount=data["amount"],
+            source=data["source"],
+        )
+
+
+class ChangeExpenseRequestSerializer(ExpenseRequestBodySerializer):
+    version = serializers.IntegerField(
+        min_value=1, help_text="نسخة الطلب التي عُدِّلت. نسخة غير الحالية تُرفض."
+    )
+
+
+class ExpenseApprovalSerializer(serializers.Serializer[Any]):
+    version = serializers.IntegerField(min_value=1, help_text="نسخة الطلب التي صُدِّقت.")
+    reference = serializers.CharField(max_length=300, help_text="مرجع التصديق كما على الورقة.")
+    approved_on = serializers.DateField(help_text="يوم التصديق على الورقة.")
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class ExpenseCancelSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=1000)
+    attempt_key = serializers.CharField(max_length=80)
+
+
+def _shown(actor: Any, request: ExpenseRequest) -> Response:
+    found = services.expense_requests_for(actor).get(pk=request.pk)
+    return Response(ExpenseRequestSerializer(found).data)
+
+
+class ExpenseRequestListCreateView(generics.ListAPIView[ExpenseRequest]):
+    """Requests to pay, the latest first."""
+
+    serializer_class = ExpenseRequestSerializer
+
+    def get_queryset(self) -> QuerySet[ExpenseRequest]:
+        requests = services.expense_requests_for(current_user(self.request))
+        wanted = self.request.query_params.get("status", "")
+        if wanted:
+            requests = requests.filter(status=wanted)
+        return requests
+
+    @extend_schema(
+        operation_id="expense_requests_list",
+        parameters=[
+            OpenApiParameter(
+                "status", str, enum=list(ExpenseRequest.Status.values), description="حالة الطلب"
+            )
+        ],
+        responses={200: ExpenseRequestSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="expense_requests_submit",
+        request=ExpenseRequestBodySerializer,
+        responses={201: ExpenseRequestSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = ExpenseRequestBodySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        written = services.submit_expense_request(
+            actor=actor, new=serializer.new(), attempt_key=serializer.validated_data["attempt_key"]
+        )
+        response = _shown(actor, written)
+        response.status_code = status.HTTP_201_CREATED
+        return response
+
+
+class ExpenseRequestDetailView(APIView):
+    """One request. Changed while not yet paid, which voids its approval."""
+
+    def _exists(self, request: Request, pk: int) -> Any:
+        actor = current_user(request)
+        if not services.expense_requests_for(actor).filter(pk=pk).exists():
+            raise Http404
+        return actor
+
+    @extend_schema(
+        operation_id="expense_requests_retrieve",
+        responses={200: ExpenseRequestSerializer, 403: ErrorSerializer, 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        actor = self._exists(request, pk)
+        return Response(
+            ExpenseRequestSerializer(services.expense_requests_for(actor).get(pk=pk)).data
+        )
+
+    @extend_schema(
+        operation_id="expense_requests_change",
+        request=ChangeExpenseRequestSerializer,
+        responses={200: ExpenseRequestSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def patch(self, request: Request, pk: int) -> Response:
+        actor = self._exists(request, pk)
+        serializer = ChangeExpenseRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        changed = services.change_expense_request(
+            actor=actor,
+            request_id=pk,
+            version=serializer.validated_data["version"],
+            new=serializer.new(),
+            attempt_key=serializer.validated_data["attempt_key"],
+        )
+        return _shown(actor, changed)
+
+
+class ExpenseRequestApprovalView(APIView):
+    """The dean's approval on paper, written for the version it was given to."""
+
+    @extend_schema(
+        operation_id="expense_requests_record_approval",
+        request=ExpenseApprovalSerializer,
+        responses={200: ExpenseRequestSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = current_user(request)
+        if not services.expense_requests_for(actor).filter(pk=pk).exists():
+            raise Http404
+        serializer = ExpenseApprovalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        approved = services.record_paper_approval(
+            actor=actor,
+            request_id=pk,
+            version=data["version"],
+            reference=data["reference"],
+            approved_on=data["approved_on"],
+            attempt_key=data["attempt_key"],
+        )
+        return _shown(actor, approved)
+
+
+class ExpenseRequestCancelView(APIView):
+    """A request that will not be paid, closed with why."""
+
+    @extend_schema(
+        operation_id="expense_requests_cancel",
+        request=ExpenseCancelSerializer,
+        responses={200: ExpenseRequestSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = current_user(request)
+        if not services.expense_requests_for(actor).filter(pk=pk).exists():
+            raise Http404
+        serializer = ExpenseCancelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        cancelled = services.cancel_expense_request(
+            actor=actor,
+            request_id=pk,
+            reason=serializer.validated_data["reason"],
+            attempt_key=serializer.validated_data["attempt_key"],
+        )
+        return _shown(actor, cancelled)

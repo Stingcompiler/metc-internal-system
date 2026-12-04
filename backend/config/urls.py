@@ -260,6 +260,26 @@ api_v1 = [
         expenses_api.ExpenseTypeDetailView.as_view(),
         name="expense-type",
     ),
+    path(
+        "expenses/requests/",
+        expenses_api.ExpenseRequestListCreateView.as_view(),
+        name="expense-requests",
+    ),
+    path(
+        "expenses/requests/<int:pk>/",
+        expenses_api.ExpenseRequestDetailView.as_view(),
+        name="expense-request",
+    ),
+    path(
+        "expenses/requests/<int:pk>/approval/",
+        expenses_api.ExpenseRequestApprovalView.as_view(),
+        name="expense-request-approval",
+    ),
+    path(
+        "expenses/requests/<int:pk>/cancel/",
+        expenses_api.ExpenseRequestCancelView.as_view(),
+        name="expense-request-cancel",
+    ),
     path("payments/transfers/", payments_api.TransferView.as_view(), name="transfers"),
     path(
         "payments/registrations/<int:pk>/suspend/",

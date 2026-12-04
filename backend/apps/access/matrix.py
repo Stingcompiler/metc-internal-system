@@ -666,6 +666,48 @@ RULES: tuple[Rule, ...] = (
         FINANCE_MANAGER_ONLY,
         reach="مشتركة للكلية",
     ),
+    Rule(
+        "expense-requests",
+        "GET",
+        "طلبات الصرف، الأحدث أولاً",
+        SPENDS,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "expense-requests",
+        "POST",
+        "إعداد طلب صرف بانتظار التصديق الورقي",
+        SPENDS,
+        reach="بنوع قيد الاستعمال",
+    ),
+    Rule(
+        "expense-request",
+        "GET",
+        "قراءة طلب صرف",
+        SPENDS,
+        reach="مشتركة للكلية",
+    ),
+    Rule(
+        "expense-request",
+        "PATCH",
+        "تعديل طلب صرف لم يُدفع، بنسخة جديدة يبطل بها تصديقه",
+        SPENDS,
+        reach="ما لم يُدفع ولم يُلغَ",
+    ),
+    Rule(
+        "expense-request-approval",
+        "POST",
+        "تسجيل التصديق الورقي بمرجعه وتاريخه لنسخة الطلب",
+        FINANCE_MANAGER_ONLY,
+        reach="طلب بانتظار التصديق",
+    ),
+    Rule(
+        "expense-request-cancel",
+        "POST",
+        "إلغاء طلب صرف لم يُدفع، بسببه",
+        FINANCE_MANAGER_ONLY,
+        reach="ما لم يُدفع ولم يُلغَ",
+    ),
     # Moving a student to another program.
     Rule(
         "transfers",

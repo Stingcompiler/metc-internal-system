@@ -164,6 +164,8 @@ SPECTACULAR_SETTINGS = {
         "StateEnum": "apps.permits.api.STATES",
         "DecisionKindEnum": "apps.students.models.StatusDecision.Kind",
         "DecisionStateEnum": "apps.students.models.StatusDecision.State",
+        "SourceEnum": "apps.payments.models.Receipt.Source",
+        "ExpenseSourceEnum": "apps.expenses.models.ExpenseRequest.Source",
     },
 }
 

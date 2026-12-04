@@ -518,6 +518,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expenses/requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requests to pay, the latest first. */
+        get: operations["expense_requests_list"];
+        put?: never;
+        /** @description Requests to pay, the latest first. */
+        post: operations["expense_requests_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/requests/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One request. Changed while not yet paid, which voids its approval. */
+        get: operations["expense_requests_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description One request. Changed while not yet paid, which voids its approval. */
+        patch: operations["expense_requests_change"];
+        trace?: never;
+    };
+    "/api/v1/expenses/requests/{id}/approval/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The dean's approval on paper, written for the version it was given to. */
+        post: operations["expense_requests_record_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/expenses/requests/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A request that will not be paid, closed with why. */
+        post: operations["expense_requests_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expenses/types/": {
         parameters: {
             query?: never;
@@ -2489,6 +2559,106 @@ export interface components {
             /** ملاحظة */
             readonly note: string;
         };
+        ExpenseApproval: {
+            /** @description نسخة الطلب التي صُدِّقت. */
+            version: number;
+            /** @description مرجع التصديق كما على الورقة. */
+            reference: string;
+            /**
+             * Format: date
+             * @description يوم التصديق على الورقة.
+             */
+            approved_on: string;
+            attempt_key: string;
+        };
+        ExpenseCancel: {
+            reason: string;
+            attempt_key: string;
+        };
+        ExpenseRequest: {
+            readonly id: number;
+            /** رقم الطلب */
+            readonly number: number;
+            /** نوع المصروف */
+            readonly type: number;
+            readonly type_name: string;
+            /** المستفيد */
+            readonly payee: string;
+            /** البيان */
+            readonly purpose: string;
+            /**
+             * تاريخ المصروف
+             * Format: date
+             */
+            readonly expense_date: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** مصدر الدفع */
+            readonly source: components["schemas"]["ExpenseSourceEnum"];
+            /** الحالة */
+            readonly status: components["schemas"]["ExpenseRequestStatusEnum"];
+            readonly status_label: string;
+            /** النسخة */
+            readonly version: number;
+            /** مرجع التصديق الورقي */
+            readonly approval_reference: string;
+            /**
+             * تاريخ التصديق
+             * Format: date
+             */
+            readonly approval_date: string | null;
+            readonly approval_recorded_by: string | null;
+            /**
+             * سُجّل التصديق في
+             * Format: date-time
+             */
+            readonly approval_recorded_at: string | null;
+            /** سبب الإلغاء */
+            readonly cancel_reason: string;
+            readonly cancelled_by: string | null;
+            /**
+             * أُلغي في
+             * Format: date-time
+             */
+            readonly cancelled_at: string | null;
+            readonly created_by: string;
+            /**
+             * أُعدّ في
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        ExpenseRequestBody: {
+            /** @description نوع المصروف، من الأنواع قيد الاستعمال. */
+            type: number;
+            payee: string;
+            purpose: string;
+            /** Format: date */
+            expense_date: string;
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /** @default cash */
+            source: components["schemas"]["ExpenseSourceEnum"];
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُكتب مرتين. */
+            attempt_key: string;
+        };
+        /**
+         * @description * `awaiting_approval` - بانتظار التصديق
+         *     * `approved` - مصدّق وبانتظار الصرف
+         *     * `paid` - مدفوع
+         *     * `cancelled` - ملغى
+         *     * `returned` - مُعاد
+         *     * `rejected` - مرفوض
+         * @enum {string}
+         */
+        ExpenseRequestStatusEnum: "awaiting_approval" | "approved" | "paid" | "cancelled" | "returned" | "rejected";
+        /**
+         * @description * `cash` - الخزينة
+         * @enum {string}
+         */
+        ExpenseSourceEnum: "cash";
         ExpenseType: {
             readonly id: number;
             /** الاسم */
@@ -2849,6 +3019,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["EmergencyReceipt"][];
         };
+        PaginatedExpenseRequestList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ExpenseRequest"][];
+        };
         PaginatedGrantRequestList: {
             /** @example 123 */
             count: number;
@@ -3012,6 +3197,23 @@ export interface components {
             bank_account_id?: number | null;
             /** @description للتحويل: مرجعه كما في إشعار البنك. */
             reference?: string;
+        };
+        PatchedChangeExpenseRequest: {
+            /** @description نوع المصروف، من الأنواع قيد الاستعمال. */
+            type?: number;
+            payee?: string;
+            purpose?: string;
+            /** Format: date */
+            expense_date?: string;
+            currency?: string;
+            /** Format: decimal */
+            amount?: string;
+            /** @default cash */
+            source: components["schemas"]["ExpenseSourceEnum"];
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُكتب مرتين. */
+            attempt_key?: string;
+            /** @description نسخة الطلب التي عُدِّلت. نسخة غير الحالية تُرفض. */
+            version?: number;
         };
         PatchedChangeExpenseType: {
             name?: string;
@@ -5824,6 +6026,359 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description حالة الطلب */
+                status?: "approved" | "awaiting_approval" | "cancelled" | "paid" | "rejected" | "returned";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedExpenseRequestList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseRequestBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedChangeExpenseRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_record_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseApproval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseCancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
