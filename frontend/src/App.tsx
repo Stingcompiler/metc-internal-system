@@ -13,6 +13,12 @@ import { BankTransferPage } from "./pages/BankTransferPage";
 import { DepositPage } from "./pages/DepositPage";
 import { CollectPage } from "./pages/CollectPage";
 import { ExpensesPage } from "./pages/ExpensesPage";
+import {
+  ExpenseRequestEditPage,
+  ExpenseRequestNewPage,
+  ExpenseRequestPage,
+  ExpenseRequestsPage,
+} from "./pages/ExpenseRequestPages";
 import { ExpenseTypesPage } from "./pages/ExpenseTypesPage";
 import {
   FreezePage,
@@ -271,6 +277,10 @@ export function App() {
         >
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/expenses/types" element={<ExpenseTypesPage />} />
+          <Route path="/expenses/requests" element={<ExpenseRequestsPage />} />
+          <Route path="/expenses/requests/new" element={<ExpenseRequestNewPage />} />
+          <Route path="/expenses/requests/:id" element={<ExpenseRequestPage />} />
+          <Route path="/expenses/requests/:id/edit" element={<ExpenseRequestEditPage />} />
         </Route>
         <Route
           element={

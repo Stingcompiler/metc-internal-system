@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { StatusKey } from "../design/status";
 import { api } from "./client";
 import type { Schemas } from "./client";
 
@@ -12,5 +13,33 @@ export function useExpenseTypes() {
   return useQuery({
     queryKey: expenseTypesKey,
     queryFn: () => api<ExpenseType[]>("/expenses/types/"),
+  });
+}
+
+/** A request to pay: prepared, approved by the dean on paper, then paid from the box. */
+export type ExpenseRequest = Schemas["ExpenseRequest"];
+export type ExpenseRequestStatus = Schemas["ExpenseRequestStatusEnum"];
+
+export const EXPENSE_STATE: Record<ExpenseRequestStatus, StatusKey> = {
+  awaiting_approval: "expenseRequest.awaiting_approval",
+  approved: "expenseRequest.approved",
+  paid: "expenseRequest.paid",
+  cancelled: "expenseRequest.cancelled",
+  returned: "expenseRequest.returned",
+  rejected: "expenseRequest.rejected",
+};
+
+/** What may still be changed or cancelled: nothing paid or cancelled. */
+export function isOpen(request: ExpenseRequest): boolean {
+  return request.status === "awaiting_approval" || request.status === "approved";
+}
+
+export const expenseRequestsKey = ["expenses", "requests"] as const;
+export const expenseRequestKey = (id: number) => [...expenseRequestsKey, id] as const;
+
+export function useExpenseRequest(id: number) {
+  return useQuery({
+    queryKey: expenseRequestKey(id),
+    queryFn: () => api<ExpenseRequest>(`/expenses/requests/${id}/`),
   });
 }

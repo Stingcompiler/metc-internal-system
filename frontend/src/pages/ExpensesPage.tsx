@@ -12,6 +12,18 @@ export function ExpensesPage() {
     <>
       <h1 className="m-0 text-xl font-bold text-heading">{t("expenses.title")}</h1>
       <p className="m-0 text-muted">{t("expenses.intro")}</p>
+      <section aria-labelledby="expenses-requests" className={CARD}>
+        <h2 id="expenses-requests" className="m-0 text-lg font-semibold text-heading">
+          {t("expenses.requests")}
+        </h2>
+        <p className="m-0 text-sm text-muted">{t("expenses.requestsIntro")}</p>
+        <Link to="/expenses/requests" className="text-base text-link">
+          {t("expenseRequests.title")}
+        </Link>
+        <Link to="/expenses/requests/new" className="text-base text-link">
+          {t("expenseRequests.new")}
+        </Link>
+      </section>
       <section aria-labelledby="expenses-setup" className={CARD}>
         <h2 id="expenses-setup" className="m-0 text-lg font-semibold text-heading">
           {t("expenses.setup")}
