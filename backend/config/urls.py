@@ -93,6 +93,21 @@ api_v1 = [
         permits_api.YearCloseView.as_view(),
         name="year-close",
     ),
+    path(
+        "college/years/<int:pk>/certificate-fee/",
+        college_api.YearCertificateFeeView.as_view(),
+        name="year-certificate-fee",
+    ),
+    path(
+        "college/certificate-kinds/",
+        college_api.CertificateKindListCreateView.as_view(),
+        name="certificate-kinds",
+    ),
+    path(
+        "college/certificate-kinds/<int:pk>/",
+        college_api.CertificateKindDetailView.as_view(),
+        name="certificate-kind",
+    ),
     path("college/terms/<int:pk>/dates/", college_api.TermDatesView.as_view(), name="term-dates"),
     path("treasury/currencies/", treasury_api.CurrencyListView.as_view(), name="currencies"),
     path("treasury/sessions/", treasury_api.SessionListCreateView.as_view(), name="cash-sessions"),

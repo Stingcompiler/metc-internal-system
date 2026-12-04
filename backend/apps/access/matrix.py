@@ -193,6 +193,13 @@ RULES: tuple[Rule, ...] = (
         reach="برامج أقسامه فقط، وغيرها يُجاب كأنه غير موجود",
     ),
     Rule("years", "GET", "قائمة الأعوام وفصولها ورسم تسجيلها", SIGNED_IN, reach="مشتركة للكلية"),
+    Rule(
+        "certificate-kinds",
+        "GET",
+        "أنواع الشهادات التي تصدرها الكلية، ما يُستعمل منها أولاً",
+        SIGNED_IN,
+        reach="مشتركة للكلية",
+    ),
     Rule("currencies", "GET", "قائمة العملات", SIGNED_IN, reach="مشتركة للكلية"),
     Rule(
         "cash-sessions",
@@ -337,7 +344,25 @@ RULES: tuple[Rule, ...] = (
         CHIEF_REGISTRAR_ONLY,
     ),
     Rule("year-exam-fee", "POST", "تحديد رسم الامتحانات لعام مفتوح", CHIEF_REGISTRAR_ONLY),
+    Rule(
+        "year-certificate-fee",
+        "POST",
+        "تحديد رسم نوع شهادة لعام مفتوح",
+        CHIEF_REGISTRAR_ONLY,
+    ),
     Rule("term-dates", "POST", "تحديد بداية الفصل وحدّه الفاصل", CHIEF_REGISTRAR_ONLY),
+    Rule(
+        "certificate-kinds",
+        "POST",
+        "إضافة نوع من الشهادات التي تصدرها الكلية",
+        CHIEF_REGISTRAR_ONLY,
+    ),
+    Rule(
+        "certificate-kind",
+        "PATCH",
+        "تسمية نوع شهادة من جديد، أو تغيير حاجته إلى بيانات الجواز، أو إيقاف استعماله أو إعادته",
+        CHIEF_REGISTRAR_ONLY,
+    ),
     # Student files.
     Rule(
         "certificate-types",

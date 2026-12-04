@@ -11,8 +11,10 @@ sending one twice either changes nothing or is refused as a clean conflict.
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from apps.access import policy
@@ -21,6 +23,7 @@ from apps.audit.services import record
 from apps.college.models import (
     CHARGING_CURRENCIES,
     AcademicYear,
+    CertificateKind,
     Department,
     FeeRate,
     FeeType,
@@ -305,11 +308,16 @@ def mark_closed(*, actor: User, year: AcademicYear, reference: str) -> None:
     year.save(update_fields=["status", "close_reference", "closed_by", "closed_at"])
 
 
-def _flat_fee(fee_type: str, year: AcademicYear, on: date | None) -> dict[str, Decimal]:
+def _flat_fee(
+    fee_type: str, year: AcademicYear, on: date | None, certificate_kind: int | None = None
+) -> dict[str, Decimal]:
     day = on or timezone.localdate()
-    rates = FeeRate.objects.filter(fee_type=fee_type, year=year, effective_from__lte=day).order_by(
-        "effective_from", "id"
-    )
+    rates = FeeRate.objects.filter(
+        fee_type=fee_type,
+        certificate_kind=certificate_kind,
+        year=year,
+        effective_from__lte=day,
+    ).order_by("effective_from", "id")
     return {rate.currency_id: rate.amount for rate in rates}
 
 
@@ -322,6 +330,7 @@ def _set_flat_fee(
     day: date,
     action: str,
     summary: str,
+    certificate_kind: CertificateKind | None = None,
 ) -> None:
     """Write a one-amount fee of a locked, open year from a day onward, in each currency.
 
@@ -329,7 +338,10 @@ def _set_flat_fee(
     order; on the same date the value is corrected in place and the audit keeps
     the old one. Sending the value already in force writes nothing.
     """
-    rates = FeeRate.objects.select_for_update().filter(fee_type=fee_type, year=year)
+    kind = certificate_kind.pk if certificate_kind else None
+    rates = FeeRate.objects.select_for_update().filter(
+        fee_type=fee_type, certificate_kind=kind, year=year
+    )
     latest = max((rate.effective_from for rate in rates), default=None)
     if latest is not None and day < latest:
         raise InvalidInput(
@@ -337,13 +349,14 @@ def _set_flat_fee(
             f"تاريخ النفاذ لا يسبق آخر تاريخ مسجل ({latest.isoformat()}).",
             latest=latest.isoformat(),
         )
-    before = _flat_fee(fee_type, year, on=day)
+    before = _flat_fee(fee_type, year, on=day, certificate_kind=kind)
     same_day = {rate.currency_id: rate for rate in rates if rate.effective_from == day}
     for currency, amount in fee.items():
         rate = same_day.get(currency)
         if rate is None:
             FeeRate.objects.create(
                 fee_type=fee_type,
+                certificate_kind=certificate_kind,
                 year=year,
                 currency_id=currency,
                 amount=amount,
@@ -356,12 +369,14 @@ def _set_flat_fee(
             rate.save(update_fields=["amount", "set_by"])
 
     if before != fee:
+        data: dict[str, Any] = {} if kind is None else {"certificate_kind": kind}
         record(
             actor=actor,
             action=action,
             summary=f"{summary} للعام {year.name} اعتباراً من {day.isoformat()}",
             target=year,
             data={
+                **data,
                 "effective_from": day.isoformat(),
                 "before": _as_text(before),
                 "after": _as_text(fee),
@@ -553,3 +568,169 @@ def set_term_dates(
             data={"before": _as_dates(before), "after": _as_dates(after)},
         )
     return term
+
+
+# Certificate types and their fee.
+
+CERTIFICATE_KIND_NAME_LENGTH = 120
+
+
+def certificate_kinds() -> QuerySet[CertificateKind]:
+    """Every kind of certificate, those in use first. Shared by the whole college."""
+    return CertificateKind.objects.order_by("-is_active", "name", "id")
+
+
+def _certificate_kind_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise InvalidInput("NAME_REQUIRED", "اكتب اسم نوع الشهادة.")
+    if len(name) > CERTIFICATE_KIND_NAME_LENGTH:
+        raise InvalidInput(
+            "NAME_TOO_LONG",
+            f"اسم نوع الشهادة {CERTIFICATE_KIND_NAME_LENGTH} حرفاً على الأكثر.",
+            limit=CERTIFICATE_KIND_NAME_LENGTH,
+        )
+    return name
+
+
+def _refuse_certificate_twin(name: str, *, other_than: int | None = None) -> None:
+    twins = CertificateKind.objects.filter(name__iexact=name)
+    if other_than is not None:
+        twins = twins.exclude(pk=other_than)
+    twin = twins.first()
+    if twin is not None:
+        raise Conflict(
+            "CERTIFICATE_KIND_EXISTS",
+            f"نوع الشهادة «{twin.name}» موجود من قبل.",
+            certificate_kind_id=twin.pk,
+        )
+
+
+def _save_certificate_kind(kind: CertificateKind) -> None:
+    """Writes the row; a twin written beside it between the check and here is refused too."""
+    try:
+        with transaction.atomic():
+            kind.save()
+    except IntegrityError:
+        _refuse_certificate_twin(kind.name, other_than=kind.pk)
+        raise
+
+
+@transaction.atomic
+def add_certificate_kind(
+    *, actor: User, name: str, needs_passport: bool = False
+) -> CertificateKind:
+    _require_chief_registrar(actor)
+    name = _certificate_kind_name(name)
+    _refuse_certificate_twin(name)
+    kind = CertificateKind(name=name, needs_passport=needs_passport, created_by=actor)
+    _save_certificate_kind(kind)
+    record(
+        actor=actor,
+        action="college.certificate_kind.add",
+        summary=f"أضاف نوع الشهادة «{name}»",
+        target=kind,
+        data={"name": name, "needs_passport": needs_passport},
+    )
+    return kind
+
+
+@transaction.atomic
+def change_certificate_kind(
+    *,
+    actor: User,
+    kind_id: int,
+    name: str | None = None,
+    needs_passport: bool | None = None,
+    is_active: bool | None = None,
+) -> CertificateKind:
+    """Renames a kind, says whether it needs the passport, or puts it out of use, or back."""
+    _require_chief_registrar(actor)
+    kind = CertificateKind.objects.select_for_update().filter(pk=kind_id).first()
+    if kind is None:
+        raise InvalidState("CERTIFICATE_KIND_NOT_FOUND", "نوع الشهادة غير موجود.")
+    if name is None and needs_passport is None and is_active is None:
+        raise InvalidInput(
+            "NOTHING_TO_CHANGE", "اكتب الاسم الجديد أو غيّر ما يحتاجه النوع أو حالته."
+        )
+    before = _certificate_kind_fields(kind)
+    if name is not None:
+        name = _certificate_kind_name(name)
+        _refuse_certificate_twin(name, other_than=kind.pk)
+        kind.name = name
+    if needs_passport is not None:
+        kind.needs_passport = needs_passport
+    if is_active is not None:
+        kind.is_active = is_active
+    after = _certificate_kind_fields(kind)
+    if after == before:
+        return kind
+    _save_certificate_kind(kind)
+    record(
+        actor=actor,
+        action="college.certificate_kind.change",
+        summary=f"غيّر نوع الشهادة «{before['name']}»",
+        target=kind,
+        data={"before": before, "after": after},
+    )
+    return kind
+
+
+def _certificate_kind_fields(kind: CertificateKind) -> dict[str, Any]:
+    return {"name": kind.name, "needs_passport": kind.needs_passport, "is_active": kind.is_active}
+
+
+def certificate_fee(
+    year: AcademicYear, certificate_kind: CertificateKind, on: date | None = None
+) -> dict[str, Decimal]:
+    """The fee of a kind of certificate in a year, in each currency, as in force on a day.
+
+    Empty: none set for that kind in that year.
+    """
+    return _flat_fee(FeeType.CERTIFICATE, year, on, certificate_kind=certificate_kind.pk)
+
+
+def certificate_fees(
+    year: AcademicYear, on: date | None = None
+) -> list[tuple[CertificateKind, dict[str, Decimal]]]:
+    """Every kind with a fee in force in a year on a day, by name."""
+    day = on or timezone.localdate()
+    kinds = (
+        CertificateKind.objects.filter(fee_rates__year=year, fee_rates__effective_from__lte=day)
+        .distinct()
+        .order_by("name", "id")
+    )
+    return [(kind, certificate_fee(year, kind, on=day)) for kind in kinds]
+
+
+@transaction.atomic
+def set_certificate_fee(
+    *,
+    actor: User,
+    year_id: int,
+    certificate_kind_id: int,
+    amounts: Amounts,
+    effective_from: date | None = None,
+) -> AcademicYear:
+    """Set the fee of a kind of certificate for an open year from a day onward, in both currencies.
+
+    A kind out of use may still be given a fee; requests are what it refuses.
+    """
+    _require_chief_registrar(actor)
+    kind = CertificateKind.objects.filter(pk=certificate_kind_id).first()
+    if kind is None:
+        raise InvalidState("CERTIFICATE_KIND_NOT_FOUND", "نوع الشهادة غير موجود.")
+    fee = _both_currencies(amounts, what=f"رسم «{kind.name}»")
+    year = _lock_year(year_id)
+    _require_open(year)
+    _set_flat_fee(
+        actor=actor,
+        year=year,
+        fee_type=FeeType.CERTIFICATE,
+        fee=fee,
+        day=effective_from or timezone.localdate(),
+        action="college.certificate_fee.set",
+        summary=f"حدّد رسم «{kind.name}»",
+        certificate_kind=kind,
+    )
+    return year

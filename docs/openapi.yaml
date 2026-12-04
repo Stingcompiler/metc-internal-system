@@ -780,6 +780,136 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/certificate-kinds/:
+    get:
+      operationId: certificate_kinds_list
+      description: The kinds of certificate the college issues, those in use first.
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CertificateKind'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: certificate_kinds_add
+      description: The kinds of certificate the college issues, those in use first.
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCertificateKind'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateKind'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/certificate-kinds/{id}/:
+    patch:
+      operationId: certificate_kinds_change
+      description: 'One kind of certificate: renamed, its passport need changed, put
+        out of use and back.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedChangeCertificateKind'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateKind'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/departments/:
     get:
       operationId: departments_list
@@ -1116,6 +1246,62 @@ paths:
       - jwtAuth: []
       responses:
         '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/years/{id}/certificate-fee/:
+    post:
+      operationId: years_set_certificate_fee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateFeeSet'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
           content:
             application/json:
               schema:
@@ -5673,6 +5859,17 @@ components:
       description: |-
         * `deposit` - إيداع في البنك
         * `between` - تحويل بين حسابين
+    AddCertificateKind:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        needs_passport:
+          type: boolean
+          default: false
+      required:
+      - name
     AddExpenseType:
       type: object
       properties:
@@ -6791,6 +6988,75 @@ components:
         * `voluntary` - انسحاب اختياري
         * `death` - وفاة
         * `dropout` - انقطاع
+    CertificateFee:
+      type: object
+      properties:
+        certificate_kind:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        amounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          readOnly: true
+      required:
+      - amounts
+      - certificate_kind
+      - name
+    CertificateFeeSet:
+      type: object
+      properties:
+        certificate_kind:
+          type: integer
+          minimum: 1
+        amounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: قيمة بالجنيه وقيمة بالدولار.
+        effective_from:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - amounts
+      - certificate_kind
+    CertificateKind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          title: الاسم
+        needs_passport:
+          type: boolean
+          readOnly: true
+          title: يحتاج بيانات الجواز
+        is_active:
+          type: boolean
+          readOnly: true
+          title: قيد الاستعمال
+        created_by:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: أُضيف في
+      required:
+      - created_at
+      - created_by
+      - id
+      - is_active
+      - name
+      - needs_passport
     CertificateType:
       type: object
       properties:
@@ -9117,6 +9383,16 @@ components:
       - amount
       - currency
       - method
+    PatchedChangeCertificateKind:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        needs_passport:
+          type: boolean
+        is_active:
+          type: boolean
     PatchedChangeExpenseRequest:
       type: object
       properties:
@@ -11126,7 +11402,15 @@ components:
             $ref: '#/components/schemas/Amount'
           readOnly: true
           description: 'رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد.'
+        certificate_fees:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateFee'
+          readOnly: true
+          description: رسم كل نوع شهادة له رسم نافذ اليوم في العام، بكل عملة، مرتبة
+            بالاسم.
       required:
+      - certificate_fees
       - exam_fee
       - id
       - name

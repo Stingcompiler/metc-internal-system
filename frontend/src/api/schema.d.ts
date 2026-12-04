@@ -295,6 +295,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/certificate-kinds/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The kinds of certificate the college issues, those in use first. */
+        get: operations["certificate_kinds_list"];
+        put?: never;
+        /** @description The kinds of certificate the college issues, those in use first. */
+        post: operations["certificate_kinds_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/certificate-kinds/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description One kind of certificate: renamed, its passport need changed, put out of use and back. */
+        patch: operations["certificate_kinds_change"];
+        trace?: never;
+    };
     "/api/v1/college/departments/": {
         parameters: {
             query?: never;
@@ -410,6 +445,22 @@ export interface paths {
         put?: never;
         /** @description Years are shared by every department, so everyone signed in may read them. */
         post: operations["years_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/college/years/{id}/certificate-fee/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["years_set_certificate_fee"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1737,6 +1788,11 @@ export interface components {
          * @enum {string}
          */
         AccountTransferKindEnum: "deposit" | "between";
+        AddCertificateKind: {
+            name: string;
+            /** @default false */
+            needs_passport: boolean;
+        };
         AddExpenseType: {
             name: string;
         };
@@ -2242,6 +2298,33 @@ export interface components {
          * @enum {string}
          */
         CauseEnum: "voluntary" | "death" | "dropout";
+        CertificateFee: {
+            readonly certificate_kind: number;
+            readonly name: string;
+            readonly amounts: components["schemas"]["Amount"][];
+        };
+        CertificateFeeSet: {
+            certificate_kind: number;
+            /** @description قيمة بالجنيه وقيمة بالدولار. */
+            amounts: components["schemas"]["Amount"][];
+            /** Format: date */
+            effective_from?: string | null;
+        };
+        CertificateKind: {
+            readonly id: number;
+            /** الاسم */
+            readonly name: string;
+            /** يحتاج بيانات الجواز */
+            readonly needs_passport: boolean;
+            /** قيد الاستعمال */
+            readonly is_active: boolean;
+            readonly created_by: string;
+            /**
+             * أُضيف في
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
         CertificateType: {
             readonly id: number;
             /** الرمز */
@@ -3388,6 +3471,11 @@ export interface components {
             /** @description للتحويل: مرجعه كما في إشعار البنك. */
             reference?: string;
         };
+        PatchedChangeCertificateKind: {
+            name?: string;
+            needs_passport?: boolean;
+            is_active?: boolean;
+        };
         PatchedChangeExpenseRequest: {
             /** @description نوع المصروف، من الأنواع قيد الاستعمال. */
             type?: number;
@@ -4307,6 +4395,8 @@ export interface components {
             readonly withdrawal_fee: components["schemas"]["WithdrawalFee"];
             /** @description رسم الامتحانات النافذ اليوم، بكل عملة. قائمة فارغة: لم يُحدَّد. */
             readonly exam_fee: components["schemas"]["Amount"][];
+            /** @description رسم كل نوع شهادة له رسم نافذ اليوم في العام، بكل عملة، مرتبة بالاسم. */
+            readonly certificate_fees: components["schemas"]["CertificateFee"][];
         };
         YearBrief: {
             readonly id: number;
@@ -5265,6 +5355,161 @@ export interface operations {
             };
         };
     };
+    certificate_kinds_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateKind"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_kinds_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCertificateKind"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateKind"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_kinds_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedChangeCertificateKind"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateKind"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     departments_list: {
         parameters: {
             query?: never;
@@ -5623,6 +5868,71 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_set_certificate_fee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateFeeSet"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

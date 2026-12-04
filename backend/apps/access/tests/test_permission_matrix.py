@@ -33,6 +33,7 @@ from apps.access.models import (
 from apps.audit.numbering import next_number
 from apps.college.models import (
     AcademicYear,
+    CertificateKind,
     Department,
     FeeRate,
     FeeType,
@@ -661,6 +662,12 @@ class World:
         ExpenseRequest.objects.filter(pk=request.pk).update(status=ExpenseRequest.Status.PAID)
         return voucher
 
+    def certificate_kind(self) -> CertificateKind:
+        kind = CertificateKind.objects.first()
+        if kind is not None:
+            return kind
+        return CertificateKind.objects.create(name="كشف درجات", created_by=self.preparer)
+
     def expense_type(self) -> ExpenseType:
         kind = ExpenseType.objects.first()
         if kind is not None:
@@ -955,6 +962,18 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("term-dates", pk=w.year().terms.get(half=1).pk),
         {"actual_start": "2026-09-01", "cutoff_date": None},
         format="json",
+    ),
+    ("year-certificate-fee", "POST"): lambda w, a, c, _: c.post(
+        _url("year-certificate-fee", pk=w.year().pk),
+        {"certificate_kind": w.certificate_kind().pk, "amounts": BOTH_CURRENCIES},
+        format="json",
+    ),
+    ("certificate-kinds", "GET"): lambda w, a, c, _: c.get(_url("certificate-kinds")),
+    ("certificate-kinds", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-kinds"), {"name": "شهادة تخرج"}, format="json"
+    ),
+    ("certificate-kind", "PATCH"): lambda w, a, c, _: c.patch(
+        _url("certificate-kind", pk=w.certificate_kind().pk), {"is_active": False}, format="json"
     ),
     ("currencies", "GET"): lambda w, a, c, _: c.get(_url("currencies")),
     ("certificate-types", "GET"): lambda w, a, c, _: c.get(_url("certificate-types")),

@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q, Value
-from django.db.models.functions import Round, Upper
+from django.db.models.functions import Lower, Round, Trim, Upper
 from django.utils import timezone
 
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
@@ -231,6 +231,38 @@ class ProgramTariff(models.Model):
         return f"{self.program} · {self.cohort_year} · {self.annual_amount} {self.currency_id}"
 
 
+class CertificateKind(models.Model):
+    """A kind of certificate the college issues: a row, so adding one needs no release.
+
+    Its fee is a fee-guide row per year and currency (`FeeRate` with this type). A kind
+    is never deleted: it is put out of use, and requests made under it keep its name.
+    `needs_passport` asks the request for the name as written in the passport.
+    """
+
+    name = models.CharField("الاسم", max_length=120)
+    needs_passport = models.BooleanField("يحتاج بيانات الجواز", default=False)
+    is_active = models.BooleanField("قيد الاستعمال", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="أضافه", on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField("أُضيف في", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "نوع شهادة"
+        verbose_name_plural = "أنواع الشهادات"
+        ordering: ClassVar = ["name", "id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(Lower("name"), name="college_certificate_kind_name_once"),
+            models.CheckConstraint(
+                condition=~Q(name="") & Q(name=Trim("name")),
+                name="college_certificate_kind_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class FeeType(models.TextChoices):
     """What a charge is for. Each kind has its own rules; the amounts are rows."""
 
@@ -267,6 +299,15 @@ class FeeRate(models.Model):
     year = models.ForeignKey(
         AcademicYear, verbose_name="العام", on_delete=models.PROTECT, related_name="fee_rates"
     )
+    certificate_kind = models.ForeignKey(
+        CertificateKind,
+        verbose_name="نوع الشهادة",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fee_rates",
+        help_text="لرسم الشهادة وحده، وإلزامي فيه.",
+    )
     currency = models.ForeignKey(
         "treasury.Currency",
         verbose_name="العملة",
@@ -286,9 +327,18 @@ class FeeRate(models.Model):
         verbose_name_plural = "دليل الرسوم"
         ordering: ClassVar = ["year", "fee_type", "currency", "-effective_from"]
         constraints: ClassVar = [
+            # A fee without a certificate kind counts as one fee, not as many distinct nulls.
             models.UniqueConstraint(
-                fields=["fee_type", "timing", "year", "currency", "effective_from"],
-                name="college_fee_rate_one_per_type_timing_year_currency_date",
+                fields=[
+                    "fee_type",
+                    "timing",
+                    "certificate_kind",
+                    "year",
+                    "currency",
+                    "effective_from",
+                ],
+                name="college_fee_rate_one_per_type_kind_year_currency_date",
+                nulls_distinct=False,
             ),
             models.CheckConstraint(condition=Q(amount__gt=0), name="college_fee_rate_positive"),
             # Only the withdrawal fee is told apart by when it is asked for, and it always is.
@@ -296,6 +346,12 @@ class FeeRate(models.Model):
                 condition=Q(fee_type="withdrawal", timing__in=["before", "after"])
                 | (~Q(fee_type="withdrawal") & Q(timing="")),
                 name="college_fee_rate_timing_for_withdrawal_only",
+            ),
+            # Only the certificate fee names a kind of certificate, and it always does.
+            models.CheckConstraint(
+                condition=Q(fee_type="certificate", certificate_kind__isnull=False)
+                | (~Q(fee_type="certificate") & Q(certificate_kind__isnull=True)),
+                name="college_fee_rate_kind_for_certificate_only",
             ),
             # The annual registration fee is split over two terms with nothing left over.
             models.CheckConstraint(
