@@ -3977,6 +3977,70 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/treasury/banks/{id}/statement/:
+    get:
+      operationId: bank_accounts_statement
+      description: What the ledger says moved in one bank account over a period, row
+        by row.
+      parameters:
+      - in: query
+        name: end
+        schema:
+          type: string
+          format: date
+        description: آخر يوم. اليوم إن لم يُذكر.
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: start
+        schema:
+          type: string
+          format: date
+        description: أول يوم. أول الشهر إن لم يُذكر.
+      tags:
+      - treasury
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankStatement'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/treasury/currencies/:
     get:
       operationId: currencies_list
@@ -5023,6 +5087,102 @@ components:
       - business_date
       - currency
       - id
+    BankStatement:
+      type: object
+      properties:
+        account:
+          $ref: '#/components/schemas/BankAccount'
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+        opening:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: رصيد الحساب في الدفتر قبل أول يوم من الكشف.
+        closing:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: رصيده بعد آخر يوم من الكشف.
+        total_in:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        total_out:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BankStatementLine'
+      required:
+      - account
+      - closing
+      - end
+      - lines
+      - opening
+      - start
+      - total_in
+      - total_out
+    BankStatementLine:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: الحركة في الدفتر.
+        business_date:
+          type: string
+          format: date
+        document_type:
+          type: string
+        document_id:
+          type: integer
+        number:
+          type: integer
+          nullable: true
+          description: رقم المستند إن كان له رقم، كالإيصال.
+        reference:
+          type: string
+          description: مرجع البنك.
+        counterpart_id:
+          type: integer
+          nullable: true
+          description: الحساب البنكي الآخر للكلية في التحويل. لا يوجد في الإيداع من
+            الخزينة.
+        counterpart:
+          type: string
+        direction:
+          type: string
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: رصيد الحساب بعد هذه الحركة.
+        pending_reconciliation:
+          type: boolean
+          description: دخل في يوم غير يوم خروجه، فيُطابق لاحقاً.
+      required:
+      - amount
+      - balance
+      - business_date
+      - counterpart
+      - counterpart_id
+      - direction
+      - document_id
+      - document_type
+      - id
+      - number
+      - pending_reconciliation
+      - reference
     Batch:
       type: object
       description: A batch with its counts. `waiting` is what a run cut off left to

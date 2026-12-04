@@ -10,6 +10,7 @@ from typing import Any
 
 from django.db.models import Q, QuerySet
 from django.http import Http404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
@@ -437,6 +438,69 @@ class BankAccountListCreateView(APIView):
         )
         shown = services.bank_accounts_for(actor).get(pk=account.pk)
         return Response(BankAccountSerializer(shown).data, status=status.HTTP_201_CREATED)
+
+
+class BankStatementLineSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField(source="movement.id", help_text="الحركة في الدفتر.")
+    business_date = serializers.DateField(source="movement.business_date")
+    document_type = serializers.CharField(source="movement.document_type")
+    document_id = serializers.IntegerField(source="movement.document_id")
+    number = serializers.IntegerField(
+        source="described.number", allow_null=True, help_text="رقم المستند إن كان له رقم، كالإيصال."
+    )
+    reference = serializers.CharField(source="described.reference", help_text="مرجع البنك.")
+    counterpart_id = serializers.IntegerField(
+        source="described.counterpart_id",
+        allow_null=True,
+        help_text="الحساب البنكي الآخر للكلية في التحويل. لا يوجد في الإيداع من الخزينة.",
+    )
+    counterpart = serializers.CharField(source="described.counterpart")
+    direction = serializers.CharField(source="movement.direction")
+    amount = MoneyField(source="movement.amount")
+    balance = MoneyField(help_text="رصيد الحساب بعد هذه الحركة.")
+    pending_reconciliation = serializers.BooleanField(
+        source="described.pending", help_text="دخل في يوم غير يوم خروجه، فيُطابق لاحقاً."
+    )
+
+
+class BankStatementSerializer(serializers.Serializer[Any]):
+    account = BankAccountSerializer()
+    start = serializers.DateField()
+    end = serializers.DateField()
+    opening = MoneyField(help_text="رصيد الحساب في الدفتر قبل أول يوم من الكشف.")
+    closing = MoneyField(help_text="رصيده بعد آخر يوم من الكشف.")
+    total_in = MoneyField()
+    total_out = MoneyField()
+    lines = BankStatementLineSerializer(many=True)
+
+
+class BankStatementPeriodSerializer(serializers.Serializer[Any]):
+    start = serializers.DateField(required=False)
+    end = serializers.DateField(required=False)
+
+
+class BankStatementView(APIView):
+    """What the ledger says moved in one bank account over a period, row by row."""
+
+    @extend_schema(
+        operation_id="bank_accounts_statement",
+        parameters=[
+            OpenApiParameter(
+                "start", OpenApiTypes.DATE, description="أول يوم. أول الشهر إن لم يُذكر."
+            ),
+            OpenApiParameter("end", OpenApiTypes.DATE, description="آخر يوم. اليوم إن لم يُذكر."),
+        ],
+        responses={200: BankStatementSerializer, **ERRORS},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        period = BankStatementPeriodSerializer(data=request.query_params)
+        period.is_valid(raise_exception=True)
+        statement = services.bank_statement(
+            current_user(request), account_id=pk, **period.validated_data
+        )
+        if statement is None:
+            raise Http404
+        return Response(BankStatementSerializer(statement).data)
 
 
 # Moving money between the college's own accounts.
