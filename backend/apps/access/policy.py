@@ -207,6 +207,18 @@ def require_spending(user: User, *, manage: bool = False) -> None:
     )
 
 
+def require_budget(user: User) -> None:
+    """The monthly budget weighs the college's revenue against its spending, across every
+    department, so it is the finance manager's alone."""
+    if has_role(user, Role.FINANCE_MANAGER):
+        return
+    raise NotAllowed(
+        "ROLE_REQUIRED",
+        "الموازنة الشهرية للمدير المالي: تجمع إيرادات الأقسام كلها والمنصرفات.",
+        required_roles=[Role.FINANCE_MANAGER.value],
+    )
+
+
 # Collecting: finance takes what a permit says, an accountant within own departments.
 COLLECTORS: tuple[str, ...] = (Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value)
 
@@ -402,6 +414,7 @@ def permissions_for(user: User) -> list[str]:
     if has_role(user, Role.FINANCE_MANAGER):
         granted.append("expenses.types")
         granted.append("expenses.approve")
+        granted.append("reports.budget")
     if can_review_eligibility(user):
         granted.append("certificates.decide")
     if can_delegate_discounts(user):

@@ -837,6 +837,20 @@ RULES: tuple[Rule, ...] = (
         reach="إيصالات طلاب أقسامه، وما لم يُعرف طالبه",
     ),
     Rule(
+        "report-budget",
+        "GET",
+        "الموازنة الشهرية: الإيرادات حسب الرسم والمنصرفات حسب النوع، لكل عملة وبالجنيه",
+        FINANCE_MANAGER_ONLY,
+        reach="الكلية كلها",
+    ),
+    Rule(
+        "report-budget-vouchers",
+        "GET",
+        "سندات الصرف خلف رقم من منصرفات الشهر",
+        FINANCE_MANAGER_ONLY,
+        reach="الكلية كلها",
+    ),
+    Rule(
         "report-arrears",
         "GET",
         "متأخرات الطلاب اليوم حسب الرسم، لكل عملة، بفلتر وضع الطالب",

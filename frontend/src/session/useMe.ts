@@ -22,6 +22,7 @@ export type Permission =
   | "expenses.spend"
   | "expenses.types"
   | "expenses.approve"
+  | "reports.budget"
   | "certificates.decide"
   | "discounts.delegate"
   | "discounts.grant";

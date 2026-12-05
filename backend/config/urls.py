@@ -411,6 +411,12 @@ api_v1 = [
         reports_api.UnsettledReceiptsView.as_view(),
         name="report-unsettled-receipts",
     ),
+    path("reports/budget/", reports_api.BudgetView.as_view(), name="report-budget"),
+    path(
+        "reports/budget/vouchers/",
+        reports_api.BudgetVouchersView.as_view(),
+        name="report-budget-vouchers",
+    ),
     path("reports/arrears/", reports_api.ArrearsView.as_view(), name="report-arrears"),
     path(
         "reports/arrears/students/",

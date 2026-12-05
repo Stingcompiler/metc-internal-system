@@ -65,6 +65,7 @@ def test_me_lists_what_the_interface_may_offer(
         "expenses.spend",
         "expenses.types",
         "expenses.approve",
+        "reports.budget",
     }
     assert permissions(academic) == {"certificates.decide", "discounts.delegate"}
     assert permissions(nobody) == set()
