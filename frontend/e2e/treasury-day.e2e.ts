@@ -241,7 +241,12 @@ test("two permits are collected at the counter, one in pounds and one in dollars
 
   const counter = await desk(browser, PEOPLE.accountant);
   await collect(counter, inPounds, text["collect.cash"], "300000");
-  // 300,000 pounds are 120 dollars at the approved rate.
+  // 300,000 pounds are 120 dollars at the approved rate. The rate comes late, as on a slow
+  // line: a press before it arrives was once dropped without a word.
+  await counter.route("**/payments/permits/*/quote/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
   await collect(counter, inDollars, text["collect.cashOther"], "120");
   await counter.context().close();
 });

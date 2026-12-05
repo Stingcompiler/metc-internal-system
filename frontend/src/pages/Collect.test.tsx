@@ -552,6 +552,35 @@ describe("collecting a permit", () => {
     expect(second?.attempt_key).toBe(first?.attempt_key);
   });
 
+  it("holds the press until the approved rate is read, then sends it once", async () => {
+    const server = counter();
+    let answer: () => void = () => undefined;
+    server.on(
+      "GET",
+      QUOTE_URL,
+      () => new Promise<Response>((resolve) => (answer = () => resolve(json(IN_DOLLARS)))),
+    );
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.type(await inDollarsField(), "141");
+    // A press before the rate arrives was once dropped without a word.
+    const confirm = screen.getByRole("button", { name: t("collect.submit") });
+    await waitFor(() => expect(server.callsTo("GET", QUOTE_URL)).toHaveLength(1));
+    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAttribute("aria-busy", "true");
+    await user.click(confirm);
+    expect(collecting(server)).toHaveLength(0);
+
+    answer();
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(collecting(server)).toHaveLength(1);
+    expect(collecting(server)[0]).toMatchObject({ rate_id: 9 });
+  });
+
   it("takes nothing in dollars before their rate is approved", async () => {
     const server = counter();
     server.on("GET", QUOTE_URL, () =>
