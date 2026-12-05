@@ -1393,6 +1393,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/discount-delegations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Delegations to reduce tuition, each with what was reduced under it. */
+        get: operations["reports_discount_delegations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/discount-delegations/{id}/discounts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The reductions made under one delegation, the latest first. */
+        get: operations["reports_discount_delegation_discounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -3121,6 +3155,56 @@ export interface components {
             /** @description مرجع قرار الشؤون العلمية. */
             reference: string;
         };
+        DelegationUse: {
+            delegation: number;
+            registrar_name: string;
+            /** Format: decimal */
+            max_percent: string;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            reference: string;
+            granted_by_name: string;
+            /**
+             * @description نافذ اليوم، أو لم يبدأ بعد، أو انتهت مدته، أو مسحوب أياً كانت مدته.
+             *
+             *     * `in_force` - in_force
+             *     * `upcoming` - upcoming
+             *     * `ended` - ended
+             *     * `revoked` - revoked
+             */
+            state: components["schemas"]["DelegationUseStateEnum"];
+            /** Format: date-time */
+            revoked_at: string | null;
+            revoke_reason: string;
+            /** @description عدد التخفيضات الممنوحة به. */
+            used_count: number;
+            /**
+             * Format: decimal
+             * @description أعلى نسبة مُنحت به.
+             */
+            highest_percent: string | null;
+            /** @description مجموع التخفيضات بكل عملة على حدة. */
+            used: components["schemas"]["Amount"][];
+        };
+        /**
+         * @description * `in_force` - in_force
+         *     * `upcoming` - upcoming
+         *     * `ended` - ended
+         *     * `revoked` - revoked
+         * @enum {string}
+         */
+        DelegationUseStateEnum: "in_force" | "upcoming" | "ended" | "revoked";
+        DelegationsReport: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            in_force_only: boolean;
+            delegations: components["schemas"]["DelegationUse"][];
+        };
         Department: {
             readonly id: number;
             /**
@@ -3179,6 +3263,22 @@ export interface components {
             reason: string;
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُخفَّض البند مرتين. */
             attempt_key: string;
+        };
+        DiscountUsed: {
+            discount: number;
+            student: number;
+            system_no: string;
+            student_name: string;
+            term: string;
+            /** Format: decimal */
+            percent: string;
+            /** Format: decimal */
+            amount: string;
+            currency: string;
+            reason: string;
+            decided_by_name: string;
+            /** Format: date-time */
+            decided_at: string;
         };
         DocsStatus: {
             complete: boolean;
@@ -10425,6 +10525,57 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_discount_delegations: {
+        parameters: {
+            query?: {
+                /** @description النافذة اليوم فقط */
+                in_force?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsReport"];
+                };
+            };
+        };
+    };
+    reports_discount_delegation_discounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountUsed"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

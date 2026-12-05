@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 
 import {
   CERTIFICATE_STATE,
@@ -14,13 +14,22 @@ import {
 import type { CertificateStatus, DecisionOutcome } from "../api/certificates";
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
-import { formatCount, formatDate, formatDateTime } from "../design/format";
+import {
+  DELEGATION_STATE,
+  delegationDiscountsPath,
+  useDelegationDiscounts,
+  useDelegationUse,
+} from "../api/discounts";
+import type { DelegationUse } from "../api/discounts";
+import { formatCount, formatDate, formatDateTime, formatPercent } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { CheckField } from "../ui/CheckField";
 import { Field } from "../ui/Field";
+import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 
@@ -403,10 +412,233 @@ function AcademicDecisionsReport() {
   );
 }
 
+/** A delegation's days, its first and last. */
+function period(delegation: DelegationUse) {
+  return `${formatDate(delegation.valid_from)} – ${formatDate(delegation.valid_to)}`;
+}
+
+/**
+ * Academic affairs' delegations to reduce tuition, as far as this user sees them: each
+ * ceiling, period and reference, and what was reduced under it. Each count opens its
+ * reductions.
+ */
+function DelegationsReport() {
+  const [inForceOnly, setInForceOnly] = useState(false);
+  const report = useDelegationUse(inForceOnly);
+  const rows = report.data?.delegations ?? [];
+
+  return (
+    <section aria-labelledby="report-delegations" className={CARD}>
+      <h2 id="report-delegations" className="m-0 text-lg font-semibold text-heading">
+        {t("reports.delegations")}
+      </h2>
+      <p className="m-0 text-sm text-muted">{t("reports.delegationsIntro")}</p>
+      <div data-print="hide">
+        <CheckField
+          id="report-delegations-in-force"
+          label={t("reports.inForceOnly")}
+          checked={inForceOnly}
+          onChange={(event) => setInForceOnly(event.target.checked)}
+        />
+      </div>
+      <p className="m-0 text-sm" aria-label={t("reports.filters")}>
+        {inForceOnly ? t("reports.inForceOnly") : t("reports.allDelegations")}
+        {report.data && (
+          <>
+            {" "}
+            · {t("reports.extractedAt")}: {formatDateTime(report.data.extracted_at)}
+          </>
+        )}
+      </p>
+
+      {report.error && <Alert tone="danger">{report.error.message}</Alert>}
+      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.data && rows.length === 0 && (
+        <p className="m-0 text-muted">{t("reports.noDelegations")}</p>
+      )}
+      {rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-base">
+            <caption className="sr-only">{t("reports.delegations")}</caption>
+            <thead>
+              <tr className="text-sm text-muted">
+                <th scope="col" className={CELL}>
+                  {t("reports.registrar")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.ceiling")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.period")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.reference")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.status")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.discountCount")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.discountSum")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.highestPercent")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.delegation}>
+                  <th scope="row" className={`${CELL} font-normal`}>
+                    {row.registrar_name}
+                  </th>
+                  <td className={CELL}>{formatPercent(row.max_percent)}</td>
+                  <td className={`${CELL} whitespace-nowrap`}>{period(row)}</td>
+                  <td className={CELL}>
+                    {row.reference}
+                    <span className="block text-sm text-muted">
+                      {t("reports.grantedBy")}: {row.granted_by_name}
+                    </span>
+                  </td>
+                  <td className={CELL}>
+                    <StatusBadge status={DELEGATION_STATE[row.state]} />
+                    {row.revoked_at && (
+                      <span className="block text-sm text-muted">
+                        {t("reports.revoked")} {formatDate(row.revoked_at)}: {row.revoke_reason}
+                      </span>
+                    )}
+                  </td>
+                  <td className={CELL}>
+                    <Opens
+                      count={row.used_count}
+                      label={`${row.registrar_name} · ${t("reports.discountCount")}`}
+                      to={delegationDiscountsPath(row.delegation)}
+                    />
+                  </td>
+                  <td className={CELL}>
+                    {row.used.map((sum) => (
+                      <span key={sum.currency} className="block">
+                        <Money amount={sum.amount} currency={sum.currency} />
+                      </span>
+                    ))}
+                  </td>
+                  <td className={CELL}>
+                    {row.highest_percent ? formatPercent(row.highest_percent) : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The reductions made under one delegation, the latest first, printed like a report. */
+export function DelegationDiscountsPage() {
+  const id = Number(useParams().id);
+  const { can } = usePermissions();
+  const delegation = useDelegationUse(false).data?.delegations.find(
+    (one) => one.delegation === id,
+  );
+  const discounts = useDelegationDiscounts(id);
+  const rows = discounts.data ?? [];
+
+  return (
+    <>
+      <Link to="/reports" className="text-base text-link" data-print="hide">
+        {t("reports.backToReports")}
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-xl font-bold text-heading">
+          {t("reports.delegationDiscounts")}
+          {delegation && <> · {delegation.registrar_name}</>}
+        </h1>
+        <Button variant="secondary" onClick={() => window.print()}>
+          {t("reports.print")}
+        </Button>
+      </div>
+      {delegation && (
+        <p className="m-0 text-sm" aria-label={t("reports.filters")}>
+          {t("reports.ceiling")}: {formatPercent(delegation.max_percent)} · {t("reports.period")}:{" "}
+          {period(delegation)} · {t("reports.reference")}: {delegation.reference}
+        </p>
+      )}
+
+      {discounts.error && <Alert tone="danger">{discounts.error.message}</Alert>}
+      {discounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {discounts.data && rows.length === 0 && (
+        <p className="m-0 text-muted">{t("reports.noDiscounts")}</p>
+      )}
+      {rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-base">
+            <caption className="sr-only">{t("reports.delegationDiscounts")}</caption>
+            <thead>
+              <tr className="text-sm text-muted">
+                <th scope="col" className={CELL}>
+                  {t("reports.student")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.term")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.percent")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.amount")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.reason")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.decidedBy")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.discount}>
+                  <th scope="row" className={`${CELL} font-normal`}>
+                    {can("students.read") ? (
+                      <Link to={`/students/${row.student}`} className="text-link">
+                        {row.student_name}
+                      </Link>
+                    ) : (
+                      row.student_name
+                    )}
+                    <span className="block text-sm text-muted">{row.system_no}</span>
+                  </th>
+                  <td className={CELL}>{row.term}</td>
+                  <td className={CELL}>{formatPercent(row.percent)}</td>
+                  <td className={CELL}>
+                    <Money amount={row.amount} currency={row.currency} />
+                  </td>
+                  <td className={CELL}>{row.reason}</td>
+                  <td className={CELL}>
+                    {row.decided_by_name}
+                    <span className="block text-sm text-muted">
+                      {formatDateTime(row.decided_at)}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Each office's reports, printed with their filters and when they were taken. */
 export function ReportsPage() {
   const { can } = usePermissions();
   const decides = can("certificates.decide");
+  const seesDelegations = can("discounts.delegate") || can("students.write");
 
   return (
     <>
@@ -428,6 +660,7 @@ export function ReportsPage() {
       )}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
+      {seesDelegations && <DelegationsReport />}
     </>
   );
 }

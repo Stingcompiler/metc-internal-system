@@ -38,6 +38,7 @@ export function formatCount(value: number): string {
 const ARABIC_ZERO = 0x0660;
 const THOUSANDS = String.fromCharCode(0x066c);
 const DECIMAL = String.fromCharCode(0x066b);
+const PERCENT = String.fromCharCode(0x066a);
 
 function arabicDigits(text: string): string {
   return text.replace(/[0-9]/g, (digit) =>
@@ -62,6 +63,16 @@ export function formatAmount(amount: string): string {
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
   const cents = fraction.padEnd(2, "0").slice(0, 2);
   return arabicDigits(cents === "00" ? grouped : `${grouped}${DECIMAL}${cents}`);
+}
+
+/**
+ * A percent as the API sends it ("12.50") in Arabic-Indic digits and the Arabic percent
+ * sign. Like an amount, it stays text: "25.00" is shown as twenty-five.
+ */
+export function formatPercent(percent: string): string {
+  const [whole = "0", fraction = ""] = percent.split(".");
+  const kept = fraction.replace(/0+$/, "");
+  return `${arabicDigits(kept ? `${whole}${DECIMAL}${kept}` : whole)}${PERCENT}`;
 }
 
 /**

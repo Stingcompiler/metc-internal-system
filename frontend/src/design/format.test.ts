@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatAmount,
   formatDate,
+  formatPercent,
   formatRate,
   parseAmount,
   parseRate,
@@ -11,6 +12,18 @@ import {
   subtractAmounts,
   sumAmounts,
 } from "./format";
+
+describe("formatPercent", () => {
+  it.each([
+    ["50.00", "٥٠٪"],
+    ["12.50", "١٢٫٥٪"],
+    ["7.25", "٧٫٢٥٪"],
+    ["100", "١٠٠٪"],
+    ["0.05", "٠٫٠٥٪"],
+  ])("writes %s as %s", (percent, shown) => {
+    expect(formatPercent(percent)).toBe(shown);
+  });
+});
 
 describe("formatAmount", () => {
   it.each([

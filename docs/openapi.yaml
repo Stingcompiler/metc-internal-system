@@ -4709,6 +4709,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/discount-delegations/:
+    get:
+      operationId: reports_discount_delegations
+      description: Delegations to reduce tuition, each with what was reduced under
+        it.
+      parameters:
+      - in: query
+        name: in_force
+        schema:
+          type: boolean
+        description: النافذة اليوم فقط
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationsReport'
+          description: ''
+  /api/v1/reports/discount-delegations/{id}/discounts/:
+    get:
+      operationId: reports_discount_delegation_discounts
+      description: The reductions made under one delegation, the latest first.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DiscountUsed'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -9134,6 +9185,100 @@ components:
       - registrar_id
       - valid_from
       - valid_to
+    DelegationUse:
+      type: object
+      properties:
+        delegation:
+          type: integer
+        registrar_name:
+          type: string
+        max_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        reference:
+          type: string
+        granted_by_name:
+          type: string
+        state:
+          allOf:
+          - $ref: '#/components/schemas/DelegationUseStateEnum'
+          description: |-
+            نافذ اليوم، أو لم يبدأ بعد، أو انتهت مدته، أو مسحوب أياً كانت مدته.
+
+            * `in_force` - in_force
+            * `upcoming` - upcoming
+            * `ended` - ended
+            * `revoked` - revoked
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoke_reason:
+          type: string
+        used_count:
+          type: integer
+          description: عدد التخفيضات الممنوحة به.
+        highest_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+          description: أعلى نسبة مُنحت به.
+        used:
+          type: array
+          items:
+            $ref: '#/components/schemas/Amount'
+          description: مجموع التخفيضات بكل عملة على حدة.
+      required:
+      - delegation
+      - granted_by_name
+      - highest_percent
+      - max_percent
+      - reference
+      - registrar_name
+      - revoke_reason
+      - revoked_at
+      - state
+      - used
+      - used_count
+      - valid_from
+      - valid_to
+    DelegationUseStateEnum:
+      enum:
+      - in_force
+      - upcoming
+      - ended
+      - revoked
+      type: string
+      description: |-
+        * `in_force` - in_force
+        * `upcoming` - upcoming
+        * `ended` - ended
+        * `revoked` - revoked
+    DelegationsReport:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        in_force_only:
+          type: boolean
+        delegations:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationUse'
+      required:
+      - delegations
+      - extracted_at
+      - in_force_only
     Department:
       type: object
       properties:
@@ -9251,6 +9396,48 @@ components:
       - attempt_key
       - percent
       - reason
+    DiscountUsed:
+      type: object
+      properties:
+        discount:
+          type: integer
+        student:
+          type: integer
+        system_no:
+          type: string
+        student_name:
+          type: string
+        term:
+          type: string
+        percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        reason:
+          type: string
+        decided_by_name:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+      required:
+      - amount
+      - currency
+      - decided_at
+      - decided_by_name
+      - discount
+      - percent
+      - reason
+      - student
+      - student_name
+      - system_no
+      - term
     DocsStatus:
       type: object
       properties:

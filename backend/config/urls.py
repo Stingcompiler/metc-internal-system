@@ -351,6 +351,16 @@ api_v1 = [
         reports_api.AcademicDecisionsView.as_view(),
         name="report-certificate-decisions",
     ),
+    path(
+        "reports/discount-delegations/",
+        reports_api.DelegationsReportView.as_view(),
+        name="report-discount-delegations",
+    ),
+    path(
+        "reports/discount-delegations/<int:pk>/discounts/",
+        reports_api.DelegationDiscountsView.as_view(),
+        name="report-discount-delegation-discounts",
+    ),
     path("expenses/types/", expenses_api.ExpenseTypeListCreateView.as_view(), name="expense-types"),
     path(
         "expenses/types/<int:pk>/",

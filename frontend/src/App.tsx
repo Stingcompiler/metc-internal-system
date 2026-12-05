@@ -56,7 +56,7 @@ import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
-import { ReportsPage } from "./pages/ReportsPage";
+import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
@@ -105,6 +105,14 @@ export function App() {
           element={
             <Require anyOf={["students.read", "certificates.decide"]}>
               <ReportsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/delegations/:id"
+          element={
+            <Require anyOf={["discounts.delegate", "students.write"]}>
+              <DelegationDiscountsPage />
             </Require>
           }
         />
