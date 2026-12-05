@@ -32,7 +32,7 @@ from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
 from apps.college.models import AcademicYear, FeeType, Term
-from apps.fees.models import Charge, Discount
+from apps.fees.models import Charge, CreditEntry, Discount
 from apps.identity.models import User
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
@@ -1279,3 +1279,114 @@ def collection_behind(
     return found.select_related(
         "enrollment__student", "enrollment__program", "received_by"
     ).order_by("-business_date", "-number")
+
+
+# Student credit: what the college owes each student, paid money no charge holds.
+
+ADMIN_LABELS: Mapping[str, str] = dict(Enrollment.Admin.choices)
+
+
+def _credit_held() -> Subquery:
+    """What the enrollment holds in credit today. Credit is always in the enrollment's
+    currency, as are the charges it pays (`add_credit`, `apply_credit`)."""
+    held = (
+        CreditEntry.objects.filter(enrollment=OuterRef("pk"))
+        .order_by()
+        .values("enrollment")
+        .annotate(total=Sum("amount"))
+        .values("total")
+    )
+    return Subquery(held, output_field=MONEY)
+
+
+def _holding_credit(user: User, *, department_id: int | None) -> QuerySet[Enrollment]:
+    """The enrollments the user collects for that hold credit today, with what they hold."""
+    found = (
+        students.enrollments_within(policy.collection_scope(user))
+        .annotate(held=_credit_held())
+        .filter(Q(held__gt=0))
+    )
+    if department_id is not None:
+        found = found.filter(program__department_id=department_id)
+    return found
+
+
+@dataclass(frozen=True)
+class CreditCount:
+    """How many students of one standing hold credit in one currency, and how much."""
+
+    admin_status: str
+    admin_status_label: str
+    currency: str
+    students: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class CreditTotal:
+    currency: str
+    students: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Credits:
+    rows: list[CreditCount]
+    totals: list[CreditTotal]
+
+
+def credits(user: User, *, department_id: int | None = None) -> Credits:
+    """The credit students hold today, the college's debt to them, in each currency apart.
+
+    By the student's standing, so the credit of who has left the college, by withdrawal,
+    graduation or transfer, stays in sight: it is never paid back in cash and waits for
+    a permit that may never come.
+    """
+    holding = _holding_credit(user, department_id=department_id)
+    rows: dict[tuple[str, str], list[Any]] = {}
+    for status, currency, held in holding.values_list("admin_status", "currency_id", F("held")):
+        row = rows.setdefault((status, str(currency)), [0, Decimal(0)])
+        row[0] += 1
+        row[1] += held
+    order = list(ADMIN_LABELS)
+    counted = [
+        CreditCount(status, ADMIN_LABELS[status], currency, row[0], row[1])
+        for (status, currency), row in sorted(
+            rows.items(), key=lambda item: (item[0][1], order.index(item[0][0]))
+        )
+    ]
+    totals: dict[str, list[Any]] = {}
+    for count in counted:
+        total = totals.setdefault(count.currency, [0, Decimal(0)])
+        total[0] += count.students
+        total[1] += count.amount
+    return Credits(
+        counted,
+        [CreditTotal(currency, total[0], total[1]) for currency, total in sorted(totals.items())],
+    )
+
+
+def credits_behind(
+    user: User,
+    *,
+    department_id: int | None = None,
+    status: str | None = None,
+    currency: str | None = None,
+) -> QuerySet[Enrollment]:
+    """The students one number of the credit report is made of, the largest credit first,
+    with the last day their credit moved."""
+    found = _holding_credit(user, department_id=department_id)
+    if status is not None:
+        found = found.filter(admin_status=status)
+    if currency is not None:
+        found = found.filter(currency_id=currency)
+    last = (
+        CreditEntry.objects.filter(enrollment=OuterRef("pk"))
+        .order_by("-created_at", "-id")
+        .values("created_at")[:1]
+    )
+    return (
+        found.annotate(last_moved_at=Subquery(last))
+        .select_related("student", "program__department")
+        .order_by(F("held").desc(), "student__name_ar", "id")
+    )

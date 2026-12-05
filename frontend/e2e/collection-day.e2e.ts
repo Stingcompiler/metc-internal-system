@@ -337,6 +337,17 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
   await counter.getByRole("button", { name: text["collect.submit"] }).click();
   await counter.getByRole("link", { name: text["collect.openReceipt"] }).click();
   await expect(counter).toHaveURL(taken);
+
+  // The credit is the college's debt to the student, in the report of balances held.
+  await counter.goto("/reports");
+  const credits = counter.getByRole("region", { name: text["reports.credits"] });
+  await credits.getByRole("link", { name: /^نشط · ج\.س: / }).click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: text["reports.creditsBehind"] }),
+  ).toBeVisible();
+  const holder = counter.getByRole("row").filter({ hasText: "هالة عبد المنعم" });
+  await expect(holder).toContainText("٥٠٬٠٠٠ ج.س");
+  expect(await violations(counter)).toEqual([]);
   await counter.context().close();
   await signOut(page);
 });

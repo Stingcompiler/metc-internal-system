@@ -1205,3 +1205,100 @@ class CollectedBehindView(generics.ListAPIView[Receipt]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class CreditCountSerializer(serializers.Serializer[Any]):
+    admin_status = serializers.CharField()
+    admin_status_label = serializers.CharField()
+    currency = serializers.CharField()
+    students = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class CreditTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    students = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class CreditsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    department = serializers.IntegerField(allow_null=True)
+    rows = CreditCountSerializer(many=True)
+    totals = CreditTotalSerializer(many=True)
+
+
+class CreditsView(APIView):
+    """The credit students hold today, by their standing, in each currency apart."""
+
+    @extend_schema(
+        operation_id="reports_credits",
+        parameters=[OpenApiParameter("department", int, description="القسم")],
+        responses={200: CreditsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        department = _number(request, "department")
+        found = services.credits(current_user(request), department_id=department)
+        report = {"extracted_at": timezone.now(), "department": department, **vars(found)}
+        return Response(CreditsSerializer(report).data)
+
+
+class CreditBehindSerializer(serializers.ModelSerializer[Enrollment]):
+    enrollment = serializers.IntegerField(source="id")
+    system_no = serializers.CharField(source="student.system_no")
+    name_ar = serializers.CharField(source="student.name_ar")
+    department_name = serializers.CharField(source="program.department.name")
+    program_name = serializers.CharField(source="program.name")
+    admin_status_label = serializers.CharField(source="get_admin_status_display")
+    held = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+    last_moved_at = serializers.DateTimeField()
+
+    class Meta:
+        model = Enrollment
+        fields = (
+            "enrollment",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "admin_status",
+            "admin_status_label",
+            "held",
+            "currency",
+            "last_moved_at",
+        )
+        read_only_fields = fields
+
+
+ADMIN_STATUSES = [str(status) for status in Enrollment.Admin.values]
+
+
+class CreditsBehindView(generics.ListAPIView[Enrollment]):
+    """The students behind one number of the credit report, the largest credit first."""
+
+    serializer_class = CreditBehindSerializer
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        params = self.request.query_params
+        status = params.get("status")
+        currency = params.get("currency", "")
+        return services.credits_behind(
+            current_user(self.request),
+            department_id=_number(self.request, "department"),
+            status=status if status in ADMIN_STATUSES else None,
+            currency=currency.upper() if currency.isascii() and currency.isalpha() else None,
+        )
+
+    @extend_schema(
+        operation_id="reports_credits_students",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("status", str, enum=ADMIN_STATUSES, description="وضع الطالب"),
+            OpenApiParameter("currency", str, description="عملة الرصيد"),
+        ],
+        responses={200: CreditBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
