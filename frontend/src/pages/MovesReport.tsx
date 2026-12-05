@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Latin } from "../ui/Facts";
 import { SelectField } from "../ui/SelectField";
+import { TableScroll } from "../ui/TableScroll";
 import { CARD, CELL, Opens, useDepartments, useYearChoices } from "./registryParts";
 
 /**
@@ -86,7 +87,7 @@ export function MovesReport() {
         <p className="m-0 text-muted">{t("reports.noMoves")}</p>
       )}
       {report.data && rows.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.moves")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.moves")}</caption>
             <thead>
@@ -137,7 +138,7 @@ export function MovesReport() {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TableScroll>
       )}
     </section>
   );

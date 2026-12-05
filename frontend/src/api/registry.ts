@@ -59,3 +59,39 @@ export function useMoves(filters: Record<string, string>) {
     queryFn: () => api<Moves>(`/reports/moves/${query ? `?${query}` : ""}`),
   });
 }
+
+export type StatusChanges = Schemas["StatusChanges"];
+export type StatusChangeCount = Schemas["StatusChangeCount"];
+export type ChangeBehind = Schemas["ChangeBehind"];
+export type StatusChange = "frozen" | "unfrozen" | "voluntary" | "death" | "dropout" | "returned";
+type ChangeLabel =
+  | "reports.changes.frozen"
+  | "reports.changes.unfrozen"
+  | "reports.changes.voluntary"
+  | "reports.changes.death"
+  | "reports.changes.dropout"
+  | "reports.changes.returned";
+
+/** The freezes and withdrawals report's columns in order; each opens with `change` set to it. */
+export const STATUS_CHANGES: { key: StatusChange; label: ChangeLabel }[] = [
+  { key: "frozen", label: "reports.changes.frozen" },
+  { key: "unfrozen", label: "reports.changes.unfrozen" },
+  { key: "voluntary", label: "reports.changes.voluntary" },
+  { key: "death", label: "reports.changes.death" },
+  { key: "dropout", label: "reports.changes.dropout" },
+  { key: "returned", label: "reports.changes.returned" },
+];
+
+/** Freezes and withdrawals approved within the days, by program, and the way back. */
+export function useStatusChanges(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "status-changes", query],
+    queryFn: () => api<StatusChanges>(`/reports/status-changes/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the freezes and withdrawals opens: the decisions it is made of. */
+export function changesBehind(filters: Record<string, string>): string {
+  return `/reports/status-changes/decisions?${new URLSearchParams(filters).toString()}`;
+}

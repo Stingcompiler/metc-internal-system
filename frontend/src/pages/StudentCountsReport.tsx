@@ -18,6 +18,7 @@ import { Latin } from "../ui/Facts";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { TableScroll } from "../ui/TableScroll";
 import {
   CARD,
   CELL,
@@ -116,7 +117,7 @@ export function StudentCountsReport() {
       )}
       {report.data && rows.length > 0 && (
         <>
-          <div className="overflow-x-auto">
+          <TableScroll label={t("reports.students")}>
             <table className="w-full border-collapse text-base">
               <caption className="sr-only">{t("reports.students")}</caption>
               <thead>
@@ -191,7 +192,7 @@ export function StudentCountsReport() {
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </TableScroll>
           <p className="m-0 text-base">
             {t("reports.studentsTotal")}: <strong>{formatCount(report.data.students)}</strong> ·{" "}
             <span className="text-sm text-muted">{t("reports.studentsOnce")}</span>
@@ -306,7 +307,7 @@ export function StudentRegistrationsPage() {
         <p className="m-0 text-muted">{t("reports.noRegistrations")}</p>
       )}
       {registrations.data && registrations.data.count > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.registrationsBehind")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.registrationsBehind")}</caption>
             <thead>
@@ -361,7 +362,7 @@ export function StudentRegistrationsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       <Pager page={registrations.page} pages={registrations.pages} onPage={registrations.goTo} />
     </>

@@ -22,7 +22,7 @@ from apps.college.models import AcademicYear, Term
 from apps.fees.models import Discount
 from apps.identity.models import User
 from apps.students import services as students
-from apps.students.models import PromotionDecision, TermRegistration
+from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
 
 
 @dataclass(frozen=True)
@@ -550,3 +550,129 @@ def moves(
         )
         for row in found
     ]
+
+
+Change = StatusDecision.Kind
+Cause = StatusDecision.Cause
+
+# The status changes the registry counts, each the approved decisions it is made of.
+STATUS_CHANGES: dict[str, Q] = {
+    "frozen": Q(kind=Change.FREEZE),
+    "unfrozen": Q(kind=Change.UNFREEZE),
+    "voluntary": Q(kind=Change.WITHDRAWAL, cause=Cause.VOLUNTARY),
+    "death": Q(kind=Change.WITHDRAWAL, cause=Cause.DEATH),
+    "dropout": Q(kind=Change.WITHDRAWAL, cause=Cause.DROPOUT),
+    "returned": Q(kind=Change.RETURN),
+}
+
+
+@dataclass(frozen=True)
+class StatusChangeCount:
+    """One program's freezes and withdrawals approved within the days, and the way back."""
+
+    department: int
+    department_name: str
+    program: int
+    program_name: str
+    frozen: int
+    unfrozen: int
+    voluntary: int
+    death: int
+    dropout: int
+    returned: int
+
+
+def _changes_read_by(
+    user: User,
+    *,
+    since: date | None,
+    until: date | None,
+    department_id: int | None,
+    program_id: int | None = None,
+) -> QuerySet[StatusDecision]:
+    """Freezes, withdrawals and the way back from each, approved on a day within the given
+    ones, in the departments whose student files the user reads. A request still awaiting
+    its payment, or cancelled, changed nothing and is not counted.
+    """
+    changes = StatusDecision.objects.filter(
+        enrollment__in=students.enrollments_for(user).values("pk"),
+        state=StatusDecision.State.APPROVED,
+        kind__in=[Change.FREEZE, Change.UNFREEZE, Change.WITHDRAWAL, Change.RETURN],
+    )
+    if since is not None:
+        changes = changes.filter(approved_at__date__gte=since)
+    if until is not None:
+        changes = changes.filter(approved_at__date__lte=until)
+    if department_id is not None:
+        changes = changes.filter(enrollment__program__department_id=department_id)
+    if program_id is not None:
+        changes = changes.filter(enrollment__program_id=program_id)
+    return changes
+
+
+def status_changes(
+    user: User,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    department_id: int | None = None,
+) -> list[StatusChangeCount]:
+    """Each program's freezes, withdrawals by cause, and returns, approved within the days.
+
+    Counted by the day of approval, since a withdrawal on death or dropout names no term.
+    A program with none of these is left out.
+    """
+    found = (
+        _changes_read_by(user, since=since, until=until, department_id=department_id)
+        .order_by()
+        .values(
+            "enrollment__program__department_id",
+            "enrollment__program__department__name",
+            "enrollment__program_id",
+            "enrollment__program__name",
+        )
+        .annotate(
+            frozen=Count("id", filter=STATUS_CHANGES["frozen"]),
+            unfrozen=Count("id", filter=STATUS_CHANGES["unfrozen"]),
+            voluntary=Count("id", filter=STATUS_CHANGES["voluntary"]),
+            death=Count("id", filter=STATUS_CHANGES["death"]),
+            dropout=Count("id", filter=STATUS_CHANGES["dropout"]),
+            returned=Count("id", filter=STATUS_CHANGES["returned"]),
+        )
+        .order_by("enrollment__program__department__name", "enrollment__program__name")
+    )
+    return [
+        StatusChangeCount(
+            department=row["enrollment__program__department_id"],
+            department_name=row["enrollment__program__department__name"],
+            program=row["enrollment__program_id"],
+            program_name=row["enrollment__program__name"],
+            frozen=row["frozen"],
+            unfrozen=row["unfrozen"],
+            voluntary=row["voluntary"],
+            death=row["death"],
+            dropout=row["dropout"],
+            returned=row["returned"],
+        )
+        for row in found
+    ]
+
+
+def changes_behind(
+    user: User,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    department_id: int | None = None,
+    program_id: int | None = None,
+    change: str | None = None,
+) -> QuerySet[StatusDecision]:
+    """The approved decisions one number of the status changes is made of, the latest first."""
+    changes = _changes_read_by(
+        user, since=since, until=until, department_id=department_id, program_id=program_id
+    )
+    if change is not None:
+        changes = changes.filter(STATUS_CHANGES[change])
+    return changes.select_related(
+        "enrollment__student", "enrollment__program__department", "term__year"
+    ).order_by("-approved_at", "-id")

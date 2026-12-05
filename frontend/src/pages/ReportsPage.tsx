@@ -32,7 +32,9 @@ import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { TableScroll } from "../ui/TableScroll";
 import { MovesReport } from "./MovesReport";
+import { StatusChangesReport } from "./StatusChangesReport";
 import { StudentCountsReport } from "./StudentCountsReport";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
@@ -162,7 +164,7 @@ function CertificateTrackingReport() {
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
       {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {report.data && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.certificates")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.certificates")}</caption>
             <thead>
@@ -218,7 +220,7 @@ function CertificateTrackingReport() {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TableScroll>
       )}
     </section>
   );
@@ -312,7 +314,7 @@ function AcademicDecisionsReport() {
         <p className="m-0 text-muted">{t("reports.noDecisions")}</p>
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.decisions")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.decisions")}</caption>
             <thead>
@@ -375,7 +377,7 @@ function AcademicDecisionsReport() {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       {report.data && (
@@ -459,7 +461,7 @@ function DelegationsReport() {
         <p className="m-0 text-muted">{t("reports.noDelegations")}</p>
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.delegations")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.delegations")}</caption>
             <thead>
@@ -533,7 +535,7 @@ function DelegationsReport() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </section>
   );
@@ -576,7 +578,7 @@ export function DelegationDiscountsPage() {
         <p className="m-0 text-muted">{t("reports.noDiscounts")}</p>
       )}
       {rows.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label={t("reports.delegationDiscounts")}>
           <table className="w-full border-collapse text-base">
             <caption className="sr-only">{t("reports.delegationDiscounts")}</caption>
             <thead>
@@ -630,7 +632,7 @@ export function DelegationDiscountsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </>
   );
@@ -663,6 +665,7 @@ export function ReportsPage() {
       )}
       {readsStudents && <StudentCountsReport />}
       {readsStudents && <MovesReport />}
+      {readsStudents && <StatusChangesReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

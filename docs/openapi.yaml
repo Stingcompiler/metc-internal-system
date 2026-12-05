@@ -4817,6 +4817,115 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/status-changes/:
+    get:
+      operationId: reports_status_changes
+      description: Freezes and withdrawals approved within the days, by program, and
+        the way back.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: أول يوم من أيام الاعتماد
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: آخر يوم من أيام الاعتماد
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusChanges'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/status-changes/decisions/:
+    get:
+      operationId: reports_status_changes_decisions
+      description: The approved decisions behind one number of the freezes and withdrawals,
+        latest first.
+      parameters:
+      - in: query
+        name: change
+        schema:
+          type: string
+          enum:
+          - death
+          - dropout
+          - frozen
+          - returned
+          - unfrozen
+          - voluntary
+        description: التغيير المعدود
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: أول يوم من أيام الاعتماد
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: البرنامج
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: آخر يوم من أيام الاعتماد
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedChangeBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/students/:
     get:
       operationId: reports_students
@@ -8912,6 +9021,84 @@ components:
       - currency
       - id
       - name
+    ChangeBehind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        enrollment:
+          type: integer
+        department_name:
+          type: string
+        program_name:
+          type: string
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/DecisionKindEnum'
+          readOnly: true
+          title: نوع القرار
+        kind_label:
+          type: string
+        cause:
+          readOnly: true
+          title: سبب الانسحاب
+          oneOf:
+          - $ref: '#/components/schemas/CauseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        cause_label:
+          type: string
+        term:
+          allOf:
+          - $ref: '#/components/schemas/CountedTerm'
+          nullable: true
+          description: الفصل الذي حُسب الرسم بحدّه.
+        timing:
+          readOnly: true
+          title: التوقيت
+          oneOf:
+          - $ref: '#/components/schemas/TimingEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        timing_label:
+          type: string
+        reason:
+          type: string
+          readOnly: true
+          title: السبب
+        reference:
+          type: string
+          readOnly: true
+          title: المرجع
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت الاعتماد
+      required:
+      - approved_at
+      - cause
+      - cause_label
+      - department_name
+      - enrollment
+      - id
+      - kind
+      - kind_label
+      - name_ar
+      - program_name
+      - reason
+      - reference
+      - student
+      - system_no
+      - term
+      - timing
+      - timing_label
     ChangePassword:
       type: object
       properties:
@@ -11188,6 +11375,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CertificateRequest'
+    PaginatedChangeBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangeBehind'
     PaginatedDelegationList:
       type: object
       required:
@@ -13156,6 +13366,95 @@ components:
       - id
       - year_id
       - year_name
+    StatusChangeCount:
+      type: object
+      properties:
+        department:
+          type: integer
+        department_name:
+          type: string
+        program:
+          type: integer
+        program_name:
+          type: string
+        frozen:
+          type: integer
+          description: جُمِّدوا.
+        unfrozen:
+          type: integer
+          description: فُكّ تجميدهم.
+        voluntary:
+          type: integer
+          description: انسحبوا اختيارياً بعد سداد الرسم.
+        death:
+          type: integer
+          description: وُثّق انسحابهم بسبب الوفاة.
+        dropout:
+          type: integer
+          description: وُثّق انسحابهم بسبب الانقطاع.
+        returned:
+          type: integer
+          description: عادوا بعد الانسحاب.
+      required:
+      - death
+      - department
+      - department_name
+      - dropout
+      - frozen
+      - program
+      - program_name
+      - returned
+      - unfrozen
+      - voluntary
+    StatusChanges:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        since:
+          type: string
+          format: date
+          nullable: true
+          description: أول يوم من أيام الاعتماد.
+        until:
+          type: string
+          format: date
+          nullable: true
+          description: آخر يوم من أيام الاعتماد.
+        department:
+          type: integer
+          nullable: true
+          description: القسم المصفّى به.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatusChangeCount'
+        frozen:
+          type: integer
+        unfrozen:
+          type: integer
+        voluntary:
+          type: integer
+        death:
+          type: integer
+        dropout:
+          type: integer
+        returned:
+          type: integer
+      required:
+      - death
+      - department
+      - dropout
+      - extracted_at
+      - frozen
+      - returned
+      - rows
+      - since
+      - unfrozen
+      - until
+      - voluntary
     StatusCount:
       type: object
       properties:
