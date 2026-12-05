@@ -1438,3 +1438,69 @@ class ArrearsBehindView(generics.ListAPIView[Enrollment]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class CashDaySerializer(serializers.Serializer[Any]):
+    session = serializers.IntegerField()
+    business_date = serializers.DateField()
+    status = serializers.CharField()
+    currency = serializers.CharField()
+    opening_counted = MoneyField()
+    opening_difference = MoneyField()
+    opening_explanation = serializers.CharField()
+    cash_in = MoneyField()
+    cash_out = MoneyField()
+    expected = MoneyField(
+        help_text="الفتح المعدود والداخل ناقص الخارج: ما يجب أن يكون الآن أو عند الإقفال."
+    )
+    closing_counted = MoneyField(allow_null=True, help_text="فارغ ليوم لم يُقفل.")
+    closing_difference = MoneyField(allow_null=True)
+    closing_explanation = serializers.CharField()
+
+
+class CashTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    days = serializers.IntegerField()
+    cash_in = MoneyField()
+    cash_out = MoneyField()
+    differences = serializers.IntegerField(help_text="أيام اختلف فيها جرد الفتح أو الإقفال.")
+    difference = MoneyField(help_text="مجموع فروق الفتح والإقفال.")
+
+
+class CashCountReportSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    since = serializers.DateField()
+    until = serializers.DateField()
+    differences_only = serializers.BooleanField()
+    days = CashDaySerializer(many=True)
+    totals = CashTotalSerializer(many=True)
+
+
+class CashCountsView(APIView):
+    """Each day of the cash box in each currency, counted at opening and closing."""
+
+    @extend_schema(
+        operation_id="reports_cash_counts",
+        parameters=[
+            OpenApiParameter("from", date, description="من يوم العمل. دونه: أول الشهر."),
+            OpenApiParameter("to", date, description="إلى يوم العمل. دونه: اليوم."),
+            OpenApiParameter("differences", str, enum=["1"], description="الأيام التي اختلف جردها"),
+        ],
+        responses={200: CashCountReportSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        today = timezone.localdate()
+        since = _day(request, "from") or today.replace(day=1)
+        until = _day(request, "to") or today
+        differences_only = request.query_params.get("differences") == "1"
+        found = services.cash_counts(
+            current_user(request), since=since, until=until, differences_only=differences_only
+        )
+        report = {
+            "extracted_at": timezone.now(),
+            "since": since,
+            "until": until,
+            "differences_only": differences_only,
+            **vars(found),
+        }
+        return Response(CashCountReportSerializer(report).data)

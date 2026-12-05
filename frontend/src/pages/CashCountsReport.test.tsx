@@ -1,0 +1,203 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { formatDate, formatDateTime } from "../design/format";
+import { t } from "../i18n";
+import { renderApp, serverFor } from "../test/app";
+import { apiError, json } from "../test/server";
+import type { FakeServer } from "../test/server";
+
+const OPERATOR = ["treasury.read", "treasury.keep"];
+const REPORT = "/reports/cash-counts/";
+const EXTRACTED = "2026-12-05T10:30:00Z";
+
+const DAY = {
+  session: 23,
+  business_date: "2026-12-05",
+  status: "closed",
+  currency: "SDG",
+  opening_counted: "195000.00",
+  opening_difference: "-5000.00",
+  opening_explanation: "نقص عن إقفال أمس",
+  cash_in: "30000.00",
+  cash_out: "10000.00",
+  expected: "215000.00",
+  closing_counted: "214000.00",
+  closing_difference: "-1000.00",
+  closing_explanation: "ألف ناقصة عند العد",
+};
+
+const COUNTS = {
+  extracted_at: EXTRACTED,
+  since: "2026-12-01",
+  until: "2026-12-05",
+  differences_only: false,
+  days: [
+    DAY,
+    {
+      ...DAY,
+      session: 22,
+      business_date: "2026-12-04",
+      status: "open",
+      currency: "USD",
+      opening_counted: "50.00",
+      opening_difference: "0.00",
+      opening_explanation: "",
+      cash_in: "0.00",
+      cash_out: "0.00",
+      expected: "50.00",
+      closing_counted: null,
+      closing_difference: null,
+      closing_explanation: "",
+    },
+  ],
+  totals: [
+    { currency: "SDG", days: 3, cash_in: "30000.00", cash_out: "10000.00", differences: 1, difference: "-6000.00" },
+    { currency: "USD", days: 3, cash_in: "0.00", cash_out: "0.00", differences: 0, difference: "0.00" },
+  ],
+};
+
+function treasury(permissions = OPERATOR): FakeServer {
+  const server = serverFor(permissions);
+  server.on("GET", REPORT, () => json(COUNTS));
+  return server;
+}
+
+function section() {
+  return screen.getByRole("region", { name: t("reports.cashCounts") });
+}
+
+async function shown() {
+  await screen.findByRole("table", { name: t("reports.cashTotals") });
+  return section();
+}
+
+describe("the cash count", () => {
+  it("totals each currency over the days, its cash in and out and what the counts differed by", async () => {
+    treasury();
+    renderApp("/reports");
+    const report = await shown();
+
+    expect(within(report).getByLabelText(t("reports.filters"))).toHaveTextContent(
+      `${t("reports.businessDays")}: ${formatDate("2026-12-01")} – ${formatDate("2026-12-05")} · ${t("reports.extractedAt")}: ${formatDateTime(EXTRACTED)}`,
+    );
+    const totals = within(report).getByRole("table", { name: t("reports.cashTotals") });
+    expect(within(totals).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      t("reports.currency"),
+      t("reports.cashDays"),
+      t("cash.in"),
+      t("cash.out"),
+      t("reports.daysDiffering"),
+      t("cash.difference"),
+    ]);
+    const [pounds, dollars] = within(totals).getAllByRole("row").slice(1) as HTMLElement[];
+    expect(within(pounds as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "٣",
+      "٣٠٬٠٠٠ ج.س",
+      "١٠٬٠٠٠ ج.س",
+      "١",
+      "-٦٬٠٠٠ ج.س",
+    ]);
+    expect(dollars).toHaveTextContent(/^دولار٣٠ دولار٠ دولار٠٠ دولار$/);
+  });
+
+  it("shows each day as its session does, opening it, with each difference and its reason", async () => {
+    treasury();
+    renderApp("/reports");
+    const report = await shown();
+
+    const days = within(report).getByRole("table", { name: t("reports.cashCounts") });
+    expect(within(days).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      t("reports.day"),
+      t("cash.openingCounted"),
+      t("cash.in"),
+      t("cash.out"),
+      t("cash.expected"),
+      t("cash.closingCounted"),
+    ]);
+    const [closed, open] = within(days).getAllByRole("row").slice(1) as HTMLElement[];
+    expect(within(closed as HTMLElement).getByRole("link", { name: formatDate("2026-12-05") })).toHaveAttribute(
+      "href",
+      "/treasury/sessions/23",
+    );
+    expect(within(closed as HTMLElement).getByRole("rowheader")).toHaveTextContent(
+      new RegExp(`^${formatDate("2026-12-05")}ج\\.س$`),
+    );
+    const [opening, cashIn, cashOut, expected, closing] = within(closed as HTMLElement).getAllByRole("cell");
+    expect(opening).toHaveTextContent(`١٩٥٬٠٠٠ ج.س${t("cash.difference")}: -٥٬٠٠٠ ج.س · نقص عن إقفال أمس`);
+    expect(cashIn).toHaveTextContent(/^٣٠٬٠٠٠ ج\.س$/);
+    expect(cashOut).toHaveTextContent(/^١٠٬٠٠٠ ج\.س$/);
+    expect(expected).toHaveTextContent(/^٢١٥٬٠٠٠ ج\.س$/);
+    expect(closing).toHaveTextContent(`٢١٤٬٠٠٠ ج.س${t("cash.difference")}: -١٬٠٠٠ ج.س · ألف ناقصة عند العد`);
+
+    expect(within(open as HTMLElement).getByRole("rowheader")).toHaveTextContent(t("cash.open"));
+    const cells = within(open as HTMLElement).getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent(/^٥٠ دولار$/);
+    expect(cells[4]).toHaveTextContent(t("reports.stillOpen"));
+  });
+
+  it("is narrowed to days and to the days that differed", async () => {
+    const server = treasury();
+    const narrowed = `${REPORT}?from=2026-11-01&to=2026-11-30&differences=1`;
+    server.on("GET", narrowed, () =>
+      json({ ...COUNTS, since: "2026-11-01", until: "2026-11-30", differences_only: true, days: [DAY] }),
+    );
+    const user = userEvent.setup();
+    renderApp("/reports");
+    await shown();
+
+    await user.type(within(section()).getByLabelText(t("reports.from")), "2026-11-01");
+    await user.type(within(section()).getByLabelText(t("reports.to")), "2026-11-30");
+    await user.click(within(section()).getByLabelText(t("reports.differencesOnly")));
+    await waitFor(() => expect(server.callsTo("GET", narrowed)).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(section()).getByLabelText(t("reports.filters"))).toHaveTextContent(
+        `${t("reports.businessDays")}: ${formatDate("2026-11-01")} – ${formatDate("2026-11-30")} · ${t("reports.differencesOnly")}`,
+      ),
+    );
+  });
+
+  it("says when the box had no days", async () => {
+    const server = treasury();
+    server.on("GET", REPORT, () => json({ ...COUNTS, days: [], totals: [] }));
+    renderApp("/reports");
+    expect(
+      await within(await screen.findByRole("region", { name: t("reports.cashCounts") })).findByText(t("reports.noCashDays")),
+    ).toBeVisible();
+    expect(within(section()).queryByRole("table")).toBeNull();
+  });
+
+  it("says why it could not be read", async () => {
+    const server = treasury();
+    server.on("GET", REPORT, () => apiError(503, "UNAVAILABLE", "الخادم مشغول"));
+    renderApp("/reports");
+    expect(
+      await within(await screen.findByRole("region", { name: t("reports.cashCounts") })).findByText("الخادم مشغول"),
+    ).toBeVisible();
+  });
+
+  it("is the only report of who reads the box alone, and reached from the menu", async () => {
+    const server = treasury();
+    renderApp("/reports");
+    await shown();
+    expect(screen.getAllByRole("link", { name: t("nav.reports") }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("region", { name: t("reports.certificates") })).toBeNull();
+    expect(server.callsTo("GET", "/reports/certificates/")).toHaveLength(0);
+    expect(server.callsTo("GET", "/reports/certificate-decisions/")).toHaveLength(0);
+  });
+
+  it("is not shown to who does not read the box", async () => {
+    const server = serverFor(["certificates.decide"]);
+    server.on("GET", "/reports/certificates/", () =>
+      json({ extracted_at: EXTRACTED, kind: null, department: null, statuses: [] }),
+    );
+    server.on("GET", "/reports/certificate-decisions/", () =>
+      json({ extracted_at: EXTRACTED, kind: null, department: null, since: null, until: null, counts: [], returns: [], returns_total: 0 }),
+    );
+    renderApp("/reports");
+    await screen.findByRole("region", { name: t("reports.certificates") });
+    expect(screen.queryByRole("region", { name: t("reports.cashCounts") })).toBeNull();
+    expect(server.callsTo("GET", REPORT)).toHaveLength(0);
+  });
+});

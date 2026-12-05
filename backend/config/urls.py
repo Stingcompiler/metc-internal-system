@@ -405,6 +405,7 @@ api_v1 = [
         reports_api.CollectedBehindView.as_view(),
         name="report-collection-receipts",
     ),
+    path("reports/cash-counts/", reports_api.CashCountsView.as_view(), name="report-cash-counts"),
     path("reports/arrears/", reports_api.ArrearsView.as_view(), name="report-arrears"),
     path(
         "reports/arrears/students/",

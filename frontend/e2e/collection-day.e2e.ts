@@ -105,6 +105,18 @@ test("the accountant opens the box with what is counted, and a difference stays 
   await page.goto("/treasury");
   await expect(today.getByText(text["cash.open"], { exact: true })).toBeVisible();
   await expect(today.getByRole("link", { name: text["cash.openBox"] })).toHaveCount(0);
+
+  // Finance's cash count holds the day among those that differed, the difference with its reason.
+  await page.goto("/reports");
+  const count = page.getByRole("region", { name: text["reports.cashCounts"] });
+  await count.getByLabel(text["reports.differencesOnly"]).check();
+  await expect(count.getByLabel(text["reports.filters"])).toContainText(text["reports.differencesOnly"]);
+  const days = count.getByRole("table", { name: text["reports.cashCounts"] });
+  await expect(days.getByRole("row")).toHaveCount(2);
+  const counted = days.getByRole("row").nth(1);
+  await expect(counted).toContainText(`${text["cash.difference"]}: ٢٬٥٠٠ ج.س · فكّة أودعها المدير المالي`);
+  await expect(counted).toContainText(text["reports.stillOpen"]);
+  expect(await violations(page)).toEqual([]);
 });
 
 test("the registrar issues a permit and the accountant collects it: the receipt shows what remains", async ({
