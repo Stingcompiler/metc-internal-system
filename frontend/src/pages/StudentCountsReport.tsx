@@ -1,12 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { api } from "../api/client";
-import type { Schemas } from "../api/client";
-import { useYears } from "../api/college";
 import { usePagedList } from "../api/paging";
 import {
+  MOVE_COLUMNS,
   REGISTRATION_PAYMENTS,
   registrationsBehind,
   useStudentCounts,
@@ -15,62 +12,21 @@ import type { RegistrationBehind, RegistrationCount, RegistrationPayment } from 
 import { PAYMENT_STATUS } from "../api/students";
 import { formatCount, formatDateTime } from "../design/format";
 import { t } from "../i18n";
-import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Latin } from "../ui/Facts";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
-
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
-const CELL = "border-b border-line px-2 py-2 text-start";
-
-/** Every term of the college, the latest first, named by its year. */
-function useTermChoices() {
-  const years = useYears();
-  return [...(years.data ?? [])]
-    .sort((one, other) => other.start_year - one.start_year)
-    .flatMap((year) =>
-      [...year.terms]
-        .sort((one, other) => other.half - one.half)
-        .map((term) => ({
-          id: String(term.id),
-          label: `${year.name} · ${term.half_label}`,
-          year_name: year.name,
-          half_label: term.half_label,
-        })),
-    );
-}
-
-/** A term in an Arabic line: its half, then its year kept left to right. */
-function TermName({ term }: { term: { year_name: string; half_label: string } }) {
-  return (
-    <>
-      {term.half_label} <Latin>{term.year_name}</Latin>
-    </>
-  );
-}
-
-function useDepartments() {
-  const me = useAccount();
-  return useQuery({
-    queryKey: ["departments", me.id],
-    queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
-  });
-}
-
-/** A count that opens the registrations it counts, or a plain zero. */
-function Opens({ count, to, label }: { count: number; to: string; label: string }) {
-  if (count === 0) {
-    return <>{formatCount(0)}</>;
-  }
-  return (
-    <Link to={to} className="text-link" aria-label={`${label}: ${formatCount(count)}`}>
-      {formatCount(count)}
-    </Link>
-  );
-}
+import {
+  CARD,
+  CELL,
+  Opens,
+  TermName,
+  useDepartments,
+  useTermChoices,
+  useYearChoices,
+} from "./registryParts";
 
 function totalOf(row: RegistrationCount): number {
   return row.unregistered + row.registered + row.fully_registered;
@@ -246,9 +202,21 @@ export function StudentCountsReport() {
   );
 }
 
-const PARAMS = ["term", "department", "program", "semester", "payment"] as const;
+const PARAMS = [
+  "term",
+  "year",
+  "department",
+  "program",
+  "semester",
+  "payment",
+  "decision",
+  "moved",
+] as const;
 
-/** The registrations behind one number of the counts, by the student's name, a page at a time. */
+/**
+ * The registrations behind one number of a registry report, by the student's name, a page
+ * at a time: a term's counts, or a year's moves.
+ */
 export function StudentRegistrationsPage() {
   const [params] = useSearchParams();
   const terms = useTermChoices();
@@ -263,8 +231,14 @@ export function StudentRegistrationsPage() {
     filters,
   );
   const first = registrations.data?.results[0];
+  const years = useYearChoices();
   const chosen = terms.find((one) => one.id === filters.term);
+  const year = years.find((one) => one.id === filters.year);
   const payment = REGISTRATION_PAYMENTS.find((one) => one === filters.payment);
+  // The move or decision a number of the moves report stands for.
+  const move = MOVE_COLUMNS.find((column) =>
+    Object.entries(column.opens).every(([name, value]) => filters[name] === value),
+  );
 
   return (
     <>
@@ -284,7 +258,15 @@ export function StudentRegistrationsPage() {
         </Button>
       </div>
       <p className="m-0 text-sm" aria-label={t("reports.filters")}>
-        {t("reports.term")}: {chosen ? <TermName term={chosen} /> : t("reports.latestTerm")}
+        {chosen || !year ? (
+          <>
+            {t("reports.term")}: {chosen ? <TermName term={chosen} /> : t("reports.latestTerm")}
+          </>
+        ) : (
+          <>
+            {t("reports.year")}: <Latin>{year.name}</Latin>
+          </>
+        )}
         {filters.department && first && (
           <>
             {" "}
@@ -302,9 +284,15 @@ export function StudentRegistrationsPage() {
             {" "}
             · {t("reports.semester")}: {formatCount(Number(filters.semester))}
           </>
-        )}{" "}
-        · {t("reports.registrationStatus")}:{" "}
-        {payment ? t(PAYMENT_STATUS[payment]) : t("reports.allStatuses")}
+        )}
+        {move && <> · {t(move.label)}</>}
+        {(payment || !move) && (
+          <>
+            {" "}
+            · {t("reports.registrationStatus")}:{" "}
+            {payment ? t(PAYMENT_STATUS[payment]) : t("reports.allStatuses")}
+          </>
+        )}
       </p>
 
       {registrations.error && <Alert tone="danger">{registrations.error.message}</Alert>}
@@ -336,6 +324,9 @@ export function StudentRegistrationsPage() {
                   {t("reports.kind")}
                 </th>
                 <th scope="col" className={CELL}>
+                  {t("reports.academicDecision")}
+                </th>
+                <th scope="col" className={CELL}>
                   {t("reports.registrationStatus")}
                 </th>
               </tr>
@@ -362,6 +353,7 @@ export function StudentRegistrationsPage() {
                     </span>
                   </td>
                   <td className={CELL}>{row.kind_label}</td>
+                  <td className={CELL}>{row.academic_label}</td>
                   <td className={CELL}>
                     <StatusBadge status={PAYMENT_STATUS[row.payment_status]} />
                   </td>

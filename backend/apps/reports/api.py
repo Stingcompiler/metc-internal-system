@@ -15,10 +15,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.college.api import AmountSerializer
+from apps.college.models import Term
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.reports import services
-from apps.students.models import TermRegistration
+from apps.students.models import PromotionDecision, TermRegistration
 
 
 def _number(request: Request, name: str) -> int | None:
@@ -294,6 +295,7 @@ class RegistrationBehindSerializer(serializers.ModelSerializer[TermRegistration]
     program_name = serializers.CharField(source="enrollment.program.name")
     kind_label = serializers.CharField(source="get_kind_display")
     payment_label = serializers.CharField(source="get_payment_status_display")
+    academic_label = serializers.CharField(source="get_academic_decision_display")
 
     class Meta:
         model = TermRegistration
@@ -311,6 +313,8 @@ class RegistrationBehindSerializer(serializers.ModelSerializer[TermRegistration]
             "kind_label",
             "payment_status",
             "payment_label",
+            "academic_decision",
+            "academic_label",
         )
         read_only_fields = fields
 
@@ -322,20 +326,34 @@ class RegistrationsBehindView(generics.ListAPIView[TermRegistration]):
 
     def get_queryset(self) -> QuerySet[TermRegistration]:
         user = current_user(self.request)
-        payment = self.request.query_params.get("payment")
+        params = self.request.query_params
+        term_id = _number(self.request, "term")
+        year_id = _number(self.request, "year")
+        # Within a year a term is only what was asked for; otherwise the latest is counted.
+        if year_id is None:
+            term = services.counted_term(user, term_id)
+        else:
+            term = None if term_id is None else Term.objects.filter(pk=term_id).first()
+        payment = params.get("payment")
+        decision = params.get("decision")
+        moved = params.get("moved")
         return services.registrations_behind(
             user,
-            services.counted_term(user, _number(self.request, "term")),
+            term,
+            year_id=year_id,
             department_id=_number(self.request, "department"),
             program_id=_number(self.request, "program"),
             semester_no=_number(self.request, "semester"),
             payment=payment if payment in TermRegistration.Payment.values else None,
+            decision=decision if decision in TermRegistration.Academic.values else None,
+            moved=moved if moved in PromotionDecision.Method.values else None,
         )
 
     @extend_schema(
         operation_id="reports_students_registrations",
         parameters=[
-            OpenApiParameter("term", int, description="الفصل. دونه أحدث فصل دُرس."),
+            OpenApiParameter("term", int, description="الفصل. دونه ودون العام أحدث فصل دُرس."),
+            OpenApiParameter("year", int, description="العام: قيود فصليه، أو الفصل المسمّى منه"),
             OpenApiParameter("department", int, description="القسم"),
             OpenApiParameter("program", int, description="البرنامج"),
             OpenApiParameter("semester", int, description="الفصل الدراسي في البرنامج"),
@@ -345,8 +363,86 @@ class RegistrationsBehindView(generics.ListAPIView[TermRegistration]):
                 enum=TermRegistration.Payment.values,
                 description="موقف التسجيل",
             ),
+            OpenApiParameter(
+                "decision",
+                str,
+                enum=TermRegistration.Academic.values,
+                description="القرار الأكاديمي على القيد",
+            ),
+            OpenApiParameter(
+                "moved",
+                str,
+                enum=PromotionDecision.Method.values,
+                description="الترحيل الذي فتح القيد",
+            ),
         ],
         responses={200: RegistrationBehindSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class CountedYearSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField(help_text="العام بأرقامه، مثل 2026-2027.")
+
+
+class MoveCountSerializer(serializers.Serializer[Any]):
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    program = serializers.IntegerField()
+    program_name = serializers.CharField()
+    moved_within = serializers.IntegerField(help_text="رُحِّلوا من الفصل الأول إلى الثاني.")
+    moved_in = serializers.IntegerField(
+        help_text="رُحِّلوا إلى العام من العام السابق، أياً كان ما قُرّر بعدها."
+    )
+    repeating = serializers.IntegerField(help_text="يعيدون المستوى.")
+    pending_review = serializers.IntegerField(help_text="رُحِّلوا مباشرة وينتظرون المراجعة.")
+    suspended = serializers.IntegerField(help_text="عُلِّقوا أكاديمياً عند هذا القيد.")
+
+
+class MovesSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    year = CountedYearSerializer(
+        allow_null=True, help_text="العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام."
+    )
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    rows = MoveCountSerializer(many=True)
+    moved_within = serializers.IntegerField()
+    moved_in = serializers.IntegerField()
+    repeating = serializers.IntegerField()
+    pending_review = serializers.IntegerField()
+    suspended = serializers.IntegerField()
+
+
+class MovesView(APIView):
+    """Who moved on in a year, who repeats, who waits on the review, and who was suspended."""
+
+    @extend_schema(
+        operation_id="reports_moves",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+        ],
+        responses={200: MovesSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        year = services.counted_year(user, _number(request, "year"))
+        department = _number(request, "department")
+        rows = services.moves(user, year, department_id=department)
+        report: dict[str, Any] = {
+            "extracted_at": timezone.now(),
+            "year": year,
+            "department": department,
+            "rows": rows,
+        }
+        for column in (
+            "moved_within",
+            "moved_in",
+            "repeating",
+            "pending_review",
+            "suspended",
+        ):
+            report[column] = sum(getattr(row, column) for row in rows)
+        return Response(MovesSerializer(report).data)

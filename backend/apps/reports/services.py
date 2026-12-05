@@ -18,11 +18,11 @@ from django.utils import timezone
 from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
-from apps.college.models import Term
+from apps.college.models import AcademicYear, Term
 from apps.fees.models import Discount
 from apps.identity.models import User
 from apps.students import services as students
-from apps.students.models import TermRegistration
+from apps.students.models import PromotionDecision, TermRegistration
 
 
 @dataclass(frozen=True)
@@ -423,16 +423,25 @@ def registrations_behind(
     user: User,
     term: Term | None,
     *,
+    year_id: int | None = None,
     department_id: int | None = None,
     program_id: int | None = None,
     semester_no: int | None = None,
     payment: str | None = None,
+    decision: str | None = None,
+    moved: str | None = None,
 ) -> QuerySet[TermRegistration]:
-    """The registrations one number of the counts is made of, by the student's name."""
+    """The registrations one number of a registry report is made of, by the student's name.
+
+    A term or a year is always named: a number is never read across every year.
+    """
     registrations = _registrations_read_by(user)
-    if term is None:
+    if term is None and year_id is None:
         return registrations.none()
-    registrations = registrations.filter(term=term)
+    if term is not None:
+        registrations = registrations.filter(term=term)
+    if year_id is not None:
+        registrations = registrations.filter(term__year_id=year_id)
     if department_id is not None:
         registrations = registrations.filter(enrollment__program__department_id=department_id)
     if program_id is not None:
@@ -441,6 +450,103 @@ def registrations_behind(
         registrations = registrations.filter(semester_no=semester_no)
     if payment is not None:
         registrations = registrations.filter(payment_status=payment)
+    if decision is not None:
+        registrations = registrations.filter(academic_decision=decision)
+    if moved is not None:
+        registrations = registrations.filter(promoted_from__method=moved)
     return registrations.select_related(
         "enrollment__student", "enrollment__program__department"
     ).order_by("enrollment__student__name_ar", "id")
+
+
+# The registry's moves (plan §7): who moved on, who repeats, who waits on the review,
+# and who was suspended, in one year.
+
+Academic = TermRegistration.Academic
+Method = PromotionDecision.Method
+
+
+def counted_year(user: User, year_id: int | None) -> AcademicYear | None:
+    """The year asked for, or else the latest one studied in the user's departments."""
+    if year_id is not None:
+        return AcademicYear.objects.filter(pk=year_id).first()
+    latest = (
+        _registrations_read_by(user)
+        .order_by("-term__year__start_year")
+        .values_list("term__year_id", flat=True)
+        .first()
+    )
+    return None if latest is None else AcademicYear.objects.get(pk=latest)
+
+
+@dataclass(frozen=True)
+class MoveCount:
+    """One program's registrations in a year, by how they came and what was decided on them."""
+
+    department: int
+    department_name: str
+    program: int
+    program_name: str
+    moved_within: int
+    moved_in: int
+    repeating: int
+    pending_review: int
+    suspended: int
+
+
+def moves(
+    user: User, year: AcademicYear | None, *, department_id: int | None = None
+) -> list[MoveCount]:
+    """Each program's registrations of a year that moved, repeat, wait or were suspended.
+
+    Moved within the year: opened in its second term by the move from the first. Moved in:
+    opened by the move from last year, whatever was decided on it since. Repeating: the
+    level is studied again. Pending review: moved directly, awaiting the academic review.
+    Suspended: the student stopped at this registration. A registration a suspension took
+    back is no term studied, and counts nowhere.
+    """
+    registrations = _registrations_read_by(user)
+    if year is None:
+        return []
+    registrations = registrations.filter(term__year=year)
+    if department_id is not None:
+        registrations = registrations.filter(enrollment__program__department_id=department_id)
+    found = (
+        registrations.order_by()
+        .values(
+            "enrollment__program__department_id",
+            "enrollment__program__department__name",
+            "enrollment__program_id",
+            "enrollment__program__name",
+        )
+        .annotate(
+            moved_within=Count("id", filter=Q(promoted_from__method=Method.WITHIN_YEAR)),
+            moved_in=Count("id", filter=Q(promoted_from__method=Method.BETWEEN_YEARS)),
+            repeating=Count("id", filter=Q(academic_decision=Academic.REPEAT)),
+            pending_review=Count("id", filter=Q(academic_decision=Academic.PENDING_REVIEW)),
+            suspended=Count("id", filter=Q(academic_decision=Academic.SUSPENDED)),
+        )
+        # A program with none of these is left out.
+        .filter(
+            Q(moved_within__gt=0)
+            | Q(moved_in__gt=0)
+            | Q(repeating__gt=0)
+            | Q(pending_review__gt=0)
+            | Q(suspended__gt=0)
+        )
+        .order_by("enrollment__program__department__name", "enrollment__program__name")
+    )
+    return [
+        MoveCount(
+            department=row["enrollment__program__department_id"],
+            department_name=row["enrollment__program__department__name"],
+            program=row["enrollment__program_id"],
+            program_name=row["enrollment__program__name"],
+            moved_within=row["moved_within"],
+            moved_in=row["moved_in"],
+            repeating=row["repeating"],
+            pending_review=row["pending_review"],
+            suspended=row["suspended"],
+        )
+        for row in found
+    ]
