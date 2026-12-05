@@ -9,12 +9,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
-from django.db.models import Count, Min, Q
+from django.db.models import Count, Max, Min, Q, Sum
+from django.utils import timezone
 
+from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
+from apps.fees.models import Discount
 from apps.identity.models import User
 
 
@@ -168,3 +172,136 @@ def academic_decisions(
         ).order_by("-at", "-id")[:RETURNS_SHOWN]
     ]
     return Decisions(counts=counts, returns=returns, returns_total=returned.count())
+
+
+@dataclass(frozen=True)
+class Amount:
+    currency: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class DelegationUse:
+    """A delegation to reduce tuition, with what its registrar has reduced under it."""
+
+    delegation: int
+    registrar_name: str
+    max_percent: Decimal
+    valid_from: date
+    valid_to: date
+    reference: str
+    granted_by_name: str
+    state: str
+    revoked_at: datetime | None
+    revoke_reason: str
+    used_count: int
+    highest_percent: Decimal | None
+    used: list[Amount]
+
+
+@dataclass(frozen=True)
+class DiscountUsed:
+    """One reduction made under a delegation: whose tuition, which term, how much and why."""
+
+    discount: int
+    student: int
+    system_no: str
+    student_name: str
+    term: str
+    percent: Decimal
+    amount: Decimal
+    currency: str
+    reason: str
+    decided_by_name: str
+    decided_at: datetime
+
+
+DELEGATION_STATES = ("in_force", "upcoming", "ended", "revoked")
+
+
+def delegation_state(
+    revoked_at: datetime | None, valid_from: date, valid_to: date, today: date
+) -> str:
+    """Where a delegation stands today: withdrawn first, whatever its days."""
+    if revoked_at is not None:
+        return "revoked"
+    if today < valid_from:
+        return "upcoming"
+    if today > valid_to:
+        return "ended"
+    return "in_force"
+
+
+def delegation_use(user: User, *, in_force_only: bool = False) -> list[DelegationUse]:
+    """The delegations the user sees, the latest first, each with its use.
+
+    Academic affairs and the chief registrar see every delegation, a registrar only
+    their own. Amounts are summed in each currency on its own.
+    """
+    delegations = policy.delegations_for(user)
+    if in_force_only:
+        delegations = delegations.in_force()
+    delegations = delegations.order_by("-valid_from", "-id")
+    found = list(delegations)
+    discounts = Discount.objects.filter(delegation__in=[one.pk for one in found])
+    counted: dict[int, Mapping[str, Any]] = {
+        row["delegation_id"]: row
+        for row in discounts.values("delegation_id").annotate(
+            used_count=Count("id"), highest_percent=Max("percent")
+        )
+    }
+    summed: dict[int, list[Amount]] = {}
+    for row in (
+        discounts.values("delegation_id", "charge__currency_id")
+        .annotate(total=Sum("amount"))
+        .order_by("delegation_id", "charge__currency_id")
+    ):
+        summed.setdefault(row["delegation_id"], []).append(
+            Amount(currency=str(row["charge__currency_id"]), amount=row["total"])
+        )
+    today = timezone.localdate()
+    return [
+        DelegationUse(
+            delegation=one.pk,
+            registrar_name=one.registrar.full_name,
+            max_percent=one.max_percent,
+            valid_from=one.valid_from,
+            valid_to=one.valid_to,
+            reference=one.reference,
+            granted_by_name=one.granted_by.full_name,
+            state=delegation_state(one.revoked_at, one.valid_from, one.valid_to, today),
+            revoked_at=one.revoked_at,
+            revoke_reason=one.revoke_reason,
+            used_count=counted.get(one.pk, {}).get("used_count", 0),
+            highest_percent=counted.get(one.pk, {}).get("highest_percent"),
+            used=summed.get(one.pk, []),
+        )
+        for one in found
+    ]
+
+
+def discounts_under(user: User, delegation_id: int) -> list[DiscountUsed] | None:
+    """Every reduction made under one delegation the user sees, the latest first.
+
+    None when the delegation is not one the user sees, so it reads as not there.
+    """
+    if not policy.delegations_for(user).filter(pk=delegation_id).exists():
+        return None
+    return [
+        DiscountUsed(
+            discount=one.pk,
+            student=one.charge.enrollment.student_id,
+            system_no=one.charge.enrollment.student.system_no,
+            student_name=one.charge.enrollment.student.name_ar,
+            term=str(one.charge.term),
+            percent=one.percent,
+            amount=one.amount,
+            currency=one.charge.currency_id,
+            reason=one.reason,
+            decided_by_name=one.decided_by.full_name,
+            decided_at=one.decided_at,
+        )
+        for one in Discount.objects.filter(delegation_id=delegation_id)
+        .select_related("charge__enrollment__student", "charge__term__year", "decided_by")
+        .order_by("-decided_at", "-id")
+    ]

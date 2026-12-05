@@ -1329,6 +1329,13 @@ CALLS: dict[tuple[str, str], Call] = {
     ("report-certificate-decisions", "GET"): lambda w, a, c, _: c.get(
         _url("report-certificate-decisions")
     ),
+    ("report-discount-delegations", "GET"): lambda w, a, c, _: c.get(
+        _url("report-discount-delegations")
+    ),
+    # The caller's own delegation, which everyone signed in may read.
+    ("report-discount-delegation-discounts", "GET"): lambda w, a, c, _: c.get(
+        _url("report-discount-delegation-discounts", pk=w.delegate(a or w.staff).pk)
+    ),
     ("certificate-requests", "POST"): lambda w, a, c, _: c.post(
         _url("certificate-requests"),
         {

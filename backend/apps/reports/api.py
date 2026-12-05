@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
@@ -12,8 +13,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.college.api import AmountSerializer
 from apps.identity.api import current_user
-from apps.kernel.api import ErrorSerializer
+from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.reports import services
 
 
@@ -144,3 +146,76 @@ class AcademicDecisionsView(APIView):
             "returns_total": found.returns_total,
         }
         return Response(AcademicDecisionsSerializer(report).data)
+
+
+class DelegationUseSerializer(serializers.Serializer[Any]):
+    delegation = serializers.IntegerField()
+    registrar_name = serializers.CharField()
+    max_percent = PercentField()
+    valid_from = serializers.DateField()
+    valid_to = serializers.DateField()
+    reference = serializers.CharField()
+    granted_by_name = serializers.CharField()
+    state = serializers.ChoiceField(
+        choices=services.DELEGATION_STATES,
+        help_text="نافذ اليوم، أو لم يبدأ بعد، أو انتهت مدته، أو مسحوب أياً كانت مدته.",
+    )
+    revoked_at = serializers.DateTimeField(allow_null=True)
+    revoke_reason = serializers.CharField()
+    used_count = serializers.IntegerField(help_text="عدد التخفيضات الممنوحة به.")
+    highest_percent = PercentField(allow_null=True, help_text="أعلى نسبة مُنحت به.")
+    used = AmountSerializer(many=True, help_text="مجموع التخفيضات بكل عملة على حدة.")
+
+
+class DelegationsReportSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    in_force_only = serializers.BooleanField()
+    delegations = DelegationUseSerializer(many=True)
+
+
+class DiscountUsedSerializer(serializers.Serializer[Any]):
+    discount = serializers.IntegerField()
+    student = serializers.IntegerField()
+    system_no = serializers.CharField()
+    student_name = serializers.CharField()
+    term = serializers.CharField()
+    percent = PercentField()
+    amount = MoneyField()
+    currency = serializers.CharField()
+    reason = serializers.CharField()
+    decided_by_name = serializers.CharField()
+    decided_at = serializers.DateTimeField()
+
+
+class DelegationsReportView(APIView):
+    """Delegations to reduce tuition, each with what was reduced under it."""
+
+    @extend_schema(
+        operation_id="reports_discount_delegations",
+        parameters=[OpenApiParameter("in_force", bool, description="النافذة اليوم فقط")],
+        responses={200: DelegationsReportSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        in_force_only = request.query_params.get("in_force") == "true"
+        report = {
+            "extracted_at": timezone.now(),
+            "in_force_only": in_force_only,
+            "delegations": services.delegation_use(
+                current_user(request), in_force_only=in_force_only
+            ),
+        }
+        return Response(DelegationsReportSerializer(report).data)
+
+
+class DelegationDiscountsView(APIView):
+    """The reductions made under one delegation, the latest first."""
+
+    @extend_schema(
+        operation_id="reports_discount_delegation_discounts",
+        responses={200: DiscountUsedSerializer(many=True), 404: ErrorSerializer},
+    )
+    def get(self, request: Request, pk: int) -> Response:
+        found = services.discounts_under(current_user(request), pk)
+        if found is None:
+            raise Http404
+        return Response(DiscountUsedSerializer(found, many=True).data)

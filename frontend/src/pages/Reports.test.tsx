@@ -33,6 +33,51 @@ const STATUSES: Status[] = [
 ];
 
 const DECISIONS = "/reports/certificate-decisions/";
+const DELEGATIONS = "/reports/discount-delegations/";
+const DELEGATOR = ["certificates.decide", "discounts.delegate"];
+
+const IN_FORCE = {
+  delegation: 5,
+  registrar_name: "سارة المسجلة",
+  max_percent: "50.00",
+  valid_from: "2026-12-01",
+  valid_to: "2026-12-31",
+  reference: "قرار الشؤون العلمية ١٢",
+  granted_by_name: "عميد الشؤون العلمية",
+  state: "in_force",
+  revoked_at: null,
+  revoke_reason: "",
+  used_count: 3,
+  highest_percent: "25.00",
+  used: [
+    { currency: "SDG", amount: "150000.00" },
+    { currency: "USD", amount: "120.50" },
+  ],
+};
+const REVOKED = {
+  ...IN_FORCE,
+  delegation: 4,
+  registrar_name: "خالد المسجل",
+  max_percent: "12.50",
+  valid_from: "2026-11-01",
+  state: "revoked",
+  revoked_at: "2026-11-20T09:00:00Z",
+  revoke_reason: "انتهى الغرض",
+  used_count: 0,
+  highest_percent: null,
+  used: [],
+};
+
+const UPCOMING = { ...REVOKED, delegation: 6, registrar_name: "هدى المسجلة", state: "upcoming", revoked_at: null, revoke_reason: "" };
+const ENDED = { ...REVOKED, delegation: 3, registrar_name: "يوسف المسجل", state: "ended", revoked_at: null, revoke_reason: "" };
+
+function delegations(rows: unknown[] = [UPCOMING, IN_FORCE, REVOKED, ENDED], inForceOnly = false) {
+  return { extracted_at: EXTRACTED, in_force_only: inForceOnly, delegations: rows };
+}
+
+function delegationsSection() {
+  return screen.getByRole("region", { name: t("reports.delegations") });
+}
 
 function decisions(overrides: Record<string, unknown> = {}) {
   return {
@@ -68,6 +113,7 @@ function reports(permissions: string[]): FakeServer {
   server.on("GET", "/college/departments/", () => json(DEPARTMENTS));
   server.on("GET", REPORT, () => json(report()));
   server.on("GET", DECISIONS, () => json(decisions()));
+  server.on("GET", DELEGATIONS, () => json(delegations()));
   return server;
 }
 
@@ -79,7 +125,7 @@ async function table() {
   return screen.findByRole("table", { name: t("reports.certificates") });
 }
 
-function rowOf(scope: HTMLElement, label: string) {
+function rowOf(scope: HTMLElement, label: string | RegExp) {
   return within(scope).getByRole("rowheader", { name: label }).closest("tr") as HTMLElement;
 }
 
@@ -335,5 +381,158 @@ describe("the list a report opens", () => {
     expect(
       server.callsTo("GET", listPath("/certificates/requests/", "status=eligible&kind=1&order=waiting")),
     ).toHaveLength(1);
+  });
+});
+
+describe("discount delegations", () => {
+  it("shows each delegation with its ceiling, days and use, each count opening its discounts", async () => {
+    reports(DELEGATOR);
+    renderApp("/reports");
+
+    const shown = await screen.findByRole("table", { name: t("reports.delegations") });
+    const current = rowOf(shown, "سارة المسجلة");
+    expect(current).toHaveTextContent("٥٠٪");
+    expect(current).toHaveTextContent(`${formatDate("2026-12-01")} – ${formatDate("2026-12-31")}`);
+    expect(current).toHaveTextContent("قرار الشؤون العلمية ١٢");
+    expect(current).toHaveTextContent(`${t("reports.grantedBy")}: عميد الشؤون العلمية`);
+    expect(current).toHaveTextContent(t("delegation.in_force"));
+    expect(current).toHaveTextContent("١٥٠٬٠٠٠");
+    expect(current).toHaveTextContent("١٢٠٫٥٠");
+    expect(current).toHaveTextContent("٢٥٪");
+    expect(
+      within(current).getByRole("link", { name: `سارة المسجلة · ${t("reports.discountCount")}: ٣` }),
+    ).toHaveAttribute("href", "/reports/delegations/5");
+
+    const withdrawn = rowOf(shown, "خالد المسجل");
+    expect(withdrawn).toHaveTextContent("١٢٫٥٪");
+    expect(withdrawn).toHaveTextContent(t("delegation.revoked"));
+    expect(withdrawn).toHaveTextContent(`${t("reports.revoked")} ${formatDate("2026-11-20T09:00:00Z")}: انتهى الغرض`);
+    // Nothing reduced under it, nothing to open.
+    expect(within(withdrawn).queryByRole("link")).toBeNull();
+    expect(rowOf(shown, "هدى المسجلة")).toHaveTextContent(t("delegation.upcoming"));
+    expect(rowOf(shown, "يوسف المسجل")).toHaveTextContent(t("delegation.ended"));
+    expect(rowOf(shown, "يوسف المسجل")).not.toHaveTextContent(t("reports.revoked"));
+
+    expect(within(delegationsSection()).getByLabelText(t("reports.filters"))).toHaveTextContent(
+      t("reports.allDelegations"),
+    );
+  });
+
+  it("asks again for those in force today only", async () => {
+    const server = reports(DELEGATOR);
+    server.on("GET", `${DELEGATIONS}?in_force=true`, () => json(delegations([IN_FORCE], true)));
+    const user = userEvent.setup();
+    renderApp("/reports");
+    await screen.findByRole("table", { name: t("reports.delegations") });
+
+    await user.click(within(delegationsSection()).getByLabelText(t("reports.inForceOnly")));
+
+    await waitFor(() => expect(server.callsTo("GET", `${DELEGATIONS}?in_force=true`)).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(delegationsSection()).queryByRole("rowheader", { name: "خالد المسجل" })).toBeNull(),
+    );
+    expect(within(delegationsSection()).getByLabelText(t("reports.filters"))).toHaveTextContent(
+      t("reports.inForceOnly"),
+    );
+    // The choice is not printed; the line says what it was.
+    expect(
+      within(delegationsSection()).getByLabelText(t("reports.inForceOnly")).closest("[data-print='hide']"),
+    ).not.toBeNull();
+  });
+
+  it("is shown to whoever delegates and to registrars, and to no one else", async () => {
+    const academicOnly = reports(ACADEMIC);
+    const first = renderApp("/reports");
+    await decisionsTable();
+    expect(screen.queryByRole("region", { name: t("reports.delegations") })).toBeNull();
+    expect(academicOnly.callsTo("GET", DELEGATIONS)).toHaveLength(0);
+    first.unmount();
+
+    const finance = reports(["students.read"]);
+    const second = renderApp("/reports");
+    await table();
+    expect(screen.queryByRole("region", { name: t("reports.delegations") })).toBeNull();
+    expect(finance.callsTo("GET", DELEGATIONS)).toHaveLength(0);
+    second.unmount();
+
+    reports(REGISTRAR);
+    renderApp("/reports");
+    expect(await screen.findByRole("table", { name: t("reports.delegations") })).toBeInTheDocument();
+  });
+
+  it("says so when there is no delegation", async () => {
+    const server = reports(REGISTRAR);
+    server.on("GET", DELEGATIONS, () => json(delegations([])));
+    renderApp("/reports");
+
+    expect(await screen.findByText(t("reports.noDelegations"))).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: t("reports.delegations") })).toBeNull();
+  });
+});
+
+describe("the discounts under one delegation", () => {
+  const DISCOUNTS = "/reports/discount-delegations/5/discounts/";
+  const ROWS = [
+    {
+      discount: 31,
+      student: 77,
+      system_no: "IT-2026-0012",
+      student_name: "منى أحمد علي",
+      term: "2026/2027 · الفصل الأول",
+      percent: "25.00",
+      amount: "150000.00",
+      currency: "SDG",
+      reason: "ظروف أسرية موثقة",
+      decided_by_name: "سارة المسجلة",
+      decided_at: "2026-12-03T09:00:00Z",
+    },
+  ];
+
+  function discounts(permissions: string[]): FakeServer {
+    const server = reports(permissions);
+    server.on("GET", DISCOUNTS, () => json(ROWS));
+    return server;
+  }
+
+  it("lists each discount with its student, term, percent, amount and reason", async () => {
+    discounts(REGISTRAR);
+    renderApp("/reports/delegations/5");
+
+    const shown = await screen.findByRole("table", { name: t("reports.delegationDiscounts") });
+    const row = rowOf(shown, /منى أحمد علي/);
+    expect(row).toHaveTextContent("IT-2026-0012");
+    expect(row).toHaveTextContent("2026/2027 · الفصل الأول");
+    expect(row).toHaveTextContent("٢٥٪");
+    expect(row).toHaveTextContent("١٥٠٬٠٠٠");
+    expect(row).toHaveTextContent("ظروف أسرية موثقة");
+    expect(row).toHaveTextContent(formatDateTime("2026-12-03T09:00:00Z"));
+    expect(within(row).getByRole("link", { name: "منى أحمد علي" })).toHaveAttribute("href", "/students/77");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: `${t("reports.delegationDiscounts")} · سارة المسجلة` }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent("قرار الشؤون العلمية ١٢");
+    expect(screen.getByRole("link", { name: t("reports.backToReports") })).toHaveAttribute("href", "/reports");
+  });
+
+  it("names the student without a link for those who do not read student files", async () => {
+    discounts(DELEGATOR);
+    renderApp("/reports/delegations/5");
+
+    const row = rowOf(await screen.findByRole("table", { name: t("reports.delegationDiscounts") }), /منى أحمد علي/);
+    expect(within(row).queryByRole("link")).toBeNull();
+  });
+
+  it("says when nothing was reduced, and why when the delegation cannot be read", async () => {
+    const server = discounts(REGISTRAR);
+    server.on("GET", DISCOUNTS, () => json([]));
+    const first = renderApp("/reports/delegations/5");
+    expect(await screen.findByText(t("reports.noDiscounts"))).toBeInTheDocument();
+    first.unmount();
+
+    const other = discounts(REGISTRAR);
+    other.on("GET", DISCOUNTS, () => apiError(404, "NOT_FOUND", "التفويض غير موجود"));
+    renderApp("/reports/delegations/5");
+    expect(await screen.findByText("التفويض غير موجود")).toBeInTheDocument();
   });
 });
