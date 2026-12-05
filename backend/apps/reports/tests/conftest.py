@@ -9,7 +9,7 @@ from apps.certificates.tests.conftest import (
     graduation,
     transcript,
 )
-from apps.fees.tests.conftest import dollar_enrollment, fee, first_term
+from apps.fees.tests.conftest import dollar_enrollment, fee, first_term, second_term
 from apps.students.tests.conftest import (
     accountant,
     ba_program,
@@ -34,6 +34,7 @@ __all__ = [
     "graduation",
     "program",
     "registrar",
+    "second_term",
     "transcript",
     "year",
 ]
