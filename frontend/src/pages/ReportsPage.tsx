@@ -2,16 +2,27 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { trackedList, useCertificateKinds, useCertificateTracking } from "../api/certificates";
+import {
+  CERTIFICATE_STATE,
+  DECISION_OUTCOMES,
+  decidedList,
+  trackedList,
+  useAcademicDecisions,
+  useCertificateKinds,
+  useCertificateTracking,
+} from "../api/certificates";
+import type { CertificateStatus, DecisionOutcome } from "../api/certificates";
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
-import { formatCount, formatDateTime } from "../design/format";
+import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
+import { StatusBadge } from "../ui/StatusBadge";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 const CELL = "border-b border-line px-2 py-2 text-start";
@@ -20,13 +31,96 @@ const CELL = "border-b border-line px-2 py-2 text-start";
  * Where the certificate requests stand, as far as this office reads them: how many in each
  * status, who each waits on and since when the oldest. Every number opens its requests.
  */
-function CertificateTrackingReport() {
+function useDepartments() {
   const me = useAccount();
-  const kinds = useCertificateKinds();
-  const departments = useQuery({
+  return useQuery({
     queryKey: ["departments", me.id],
     queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
   });
+}
+
+/** The kind and department a certificate report is narrowed to, chosen on screen only. */
+function KindAndDepartment({
+  id,
+  kind,
+  department,
+  onKind,
+  onDepartment,
+}: {
+  id: string;
+  kind: string;
+  department: string;
+  onKind: (kind: string) => void;
+  onDepartment: (department: string) => void;
+}) {
+  const kinds = useCertificateKinds();
+  const departments = useDepartments();
+  return (
+    <>
+      <SelectField
+        id={`${id}-kind`}
+        label={t("certificates.kind")}
+        className="max-w-xs"
+        value={kind}
+        onChange={(event) => onKind(event.target.value)}
+      >
+        <option value="">{t("reports.allKinds")}</option>
+        {kinds.data?.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id={`${id}-department`}
+        label={t("reports.department")}
+        className="max-w-xs"
+        value={department}
+        onChange={(event) => onDepartment(event.target.value)}
+      >
+        <option value="">{t("reports.allDepartments")}</option>
+        {departments.data?.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.name}
+          </option>
+        ))}
+      </SelectField>
+    </>
+  );
+}
+
+/** What a printed report was narrowed to, named, and when it was taken. */
+function FilterLine({
+  kind,
+  department,
+  days,
+  extractedAt,
+}: {
+  kind: string;
+  department: string;
+  days?: string;
+  extractedAt?: string;
+}) {
+  const kinds = useCertificateKinds();
+  const departments = useDepartments();
+  const kindName = kinds.data?.find((one) => String(one.id) === kind)?.name;
+  const departmentName = departments.data?.find((one) => String(one.id) === department)?.name;
+  return (
+    <p className="m-0 text-sm" aria-label={t("reports.filters")}>
+      {t("certificates.kind")}: {kindName ?? t("reports.allKinds")} · {t("reports.department")}:{" "}
+      {departmentName ?? t("reports.allDepartments")}
+      {days && <> · {days}</>}
+      {extractedAt && (
+        <>
+          {" "}
+          · {t("reports.extractedAt")}: {formatDateTime(extractedAt)}
+        </>
+      )}
+    </p>
+  );
+}
+
+function CertificateTrackingReport() {
   const [kind, setKind] = useState("");
   const [department, setDepartment] = useState("");
   const filters: Record<string, string> = {};
@@ -34,8 +128,6 @@ function CertificateTrackingReport() {
   if (department) filters.department = department;
   const report = useCertificateTracking(filters);
 
-  const kindName = kinds.data?.find((one) => String(one.id) === kind)?.name;
-  const departmentName = departments.data?.find((one) => String(one.id) === department)?.name;
   const rows = report.data?.statuses ?? [];
   const total = rows.reduce((sum, row) => sum + row.count, 0);
 
@@ -46,45 +138,15 @@ function CertificateTrackingReport() {
       </h2>
       <p className="m-0 text-sm text-muted">{t("reports.certificatesIntro")}</p>
       <div className="flex flex-wrap gap-3" data-print="hide">
-        <SelectField
-          id="report-certificates-kind"
-          label={t("certificates.kind")}
-          className="max-w-xs"
-          value={kind}
-          onChange={(event) => setKind(event.target.value)}
-        >
-          <option value="">{t("reports.allKinds")}</option>
-          {kinds.data?.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          id="report-certificates-department"
-          label={t("reports.department")}
-          className="max-w-xs"
-          value={department}
-          onChange={(event) => setDepartment(event.target.value)}
-        >
-          <option value="">{t("reports.allDepartments")}</option>
-          {departments.data?.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name}
-            </option>
-          ))}
-        </SelectField>
+        <KindAndDepartment
+          id="report-certificates"
+          kind={kind}
+          department={department}
+          onKind={setKind}
+          onDepartment={setDepartment}
+        />
       </div>
-      <p className="m-0 text-sm" aria-label={t("reports.filters")}>
-        {t("certificates.kind")}: {kindName ?? t("reports.allKinds")} · {t("reports.department")}:{" "}
-        {departmentName ?? t("reports.allDepartments")}
-        {report.data && (
-          <>
-            {" "}
-            · {t("reports.extractedAt")}: {formatDateTime(report.data.extracted_at)}
-          </>
-        )}
-      </p>
+      <FilterLine kind={kind} department={department} extractedAt={report.data?.extracted_at} />
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
       {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
@@ -151,6 +213,196 @@ function CertificateTrackingReport() {
   );
 }
 
+const OUTCOME_LABEL: Record<DecisionOutcome, "certificates.outcome.eligible" | "certificates.outcome.incomplete" | "certificates.outcome.ineligible"> = {
+  eligible: "certificates.outcome.eligible",
+  incomplete: "certificates.outcome.incomplete",
+  ineligible: "certificates.outcome.ineligible",
+};
+
+/** A count that opens the requests it counts, or a plain zero. */
+function Opens({ count, to, label }: { count: number; to: string; label: string }) {
+  if (count === 0) {
+    return <>{formatCount(0)}</>;
+  }
+  return (
+    <Link to={to} className="text-link" aria-label={`${label}: ${formatCount(count)}`}>
+      {formatCount(count)}
+    </Link>
+  );
+}
+
+/**
+ * Academic affairs' decisions on the requests this office reads: by kind and department,
+ * each count opening its requests, then every return with what was asked for and when.
+ */
+function AcademicDecisionsReport() {
+  const [kind, setKind] = useState("");
+  const [department, setDepartment] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const filters: Record<string, string> = {};
+  if (kind) filters.kind = kind;
+  if (department) filters.department = department;
+  if (from) filters.from = from;
+  if (to) filters.to = to;
+  const report = useAcademicDecisions(filters);
+
+  const rows = report.data?.counts ?? [];
+  const returns = report.data?.returns ?? [];
+  const totals = Object.fromEntries(
+    DECISION_OUTCOMES.map((outcome) => [outcome, rows.reduce((sum, row) => sum + row[outcome], 0)]),
+  ) as Record<DecisionOutcome, number>;
+  const days =
+    from || to
+      ? `${t("reports.days")}: ${from ? formatDate(from) : "…"} – ${to ? formatDate(to) : "…"}`
+      : `${t("reports.days")}: ${t("reports.allDays")}`;
+
+  return (
+    <section aria-labelledby="report-decisions" className={CARD}>
+      <h2 id="report-decisions" className="m-0 text-lg font-semibold text-heading">
+        {t("reports.decisions")}
+      </h2>
+      <p className="m-0 text-sm text-muted">{t("reports.decisionsIntro")}</p>
+      <div className="flex flex-wrap gap-3" data-print="hide">
+        <KindAndDepartment
+          id="report-decisions"
+          kind={kind}
+          department={department}
+          onKind={setKind}
+          onDepartment={setDepartment}
+        />
+        <Field
+          id="report-decisions-from"
+          type="date"
+          label={t("reports.from")}
+          className="max-w-xs"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+        />
+        <Field
+          id="report-decisions-to"
+          type="date"
+          label={t("reports.to")}
+          className="max-w-xs"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+        />
+      </div>
+      <FilterLine
+        kind={kind}
+        department={department}
+        days={days}
+        extractedAt={report.data?.extracted_at}
+      />
+
+      {report.error && <Alert tone="danger">{report.error.message}</Alert>}
+      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.data && rows.length === 0 && (
+        <p className="m-0 text-muted">{t("reports.noDecisions")}</p>
+      )}
+      {rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-base">
+            <caption className="sr-only">{t("reports.decisions")}</caption>
+            <thead>
+              <tr className="text-sm text-muted">
+                <th scope="col" className={CELL}>
+                  {t("certificates.kind")}
+                </th>
+                <th scope="col" className={CELL}>
+                  {t("reports.department")}
+                </th>
+                {DECISION_OUTCOMES.map((outcome) => (
+                  <th key={outcome} scope="col" className={CELL}>
+                    {t(OUTCOME_LABEL[outcome])}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const name = `${row.kind_name} · ${row.department_name}`;
+                return (
+                  <tr key={`${row.kind}-${row.department}`}>
+                    <th scope="row" className={`${CELL} font-normal`}>
+                      {row.kind_name}
+                    </th>
+                    <td className={CELL}>{row.department_name}</td>
+                    {DECISION_OUTCOMES.map((outcome) => (
+                      <td key={outcome} className={CELL}>
+                        <Opens
+                          count={row[outcome]}
+                          label={`${name} · ${t(OUTCOME_LABEL[outcome])}`}
+                          to={decidedList(outcome, {
+                            kind: String(row.kind),
+                            department: String(row.department),
+                            from,
+                            to,
+                          })}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="font-semibold">
+                <th scope="row" className={CELL}>
+                  {t("reports.total")}
+                </th>
+                <td className={CELL} />
+                {DECISION_OUTCOMES.map((outcome) => (
+                  <td key={outcome} className={CELL}>
+                    <Opens
+                      count={totals[outcome]}
+                      label={`${t("reports.total")} · ${t(OUTCOME_LABEL[outcome])}`}
+                      to={decidedList(outcome, { kind, department, from, to })}
+                    />
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+
+      {report.data && (
+        <>
+          <h3 id="report-returns" className="m-0 text-base font-semibold text-heading">
+            {t("reports.returns")}
+          </h3>
+          {returns.length === 0 && <p className="m-0 text-muted">{t("reports.noReturns")}</p>}
+          {report.data.returns_total > returns.length && (
+            <p className="m-0 text-sm text-muted">
+              {t("reports.returnsShown")} {formatCount(returns.length)} {t("reports.returnsOf")}{" "}
+              {formatCount(report.data.returns_total)}
+            </p>
+          )}
+          {returns.length > 0 && (
+            <ul className="m-0 grid list-none gap-2 p-0" aria-labelledby="report-returns">
+              {returns.map((one, index) => (
+                <li key={`${one.request}-${index}`} className="grid gap-1 border-t border-line pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link to={`/certificates/${one.request}`} className="text-link">
+                      {t("certificates.one")} {formatCount(one.number)} · {one.name_ar}
+                    </Link>
+                    <StatusBadge status={CERTIFICATE_STATE[one.status as CertificateStatus]} />
+                  </div>
+                  <span className="text-sm text-muted">
+                    {one.kind_name} · {one.department_name} · {formatDateTime(one.at)}
+                  </span>
+                  <span className="text-base">{one.reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Each office's reports, printed with their filters and when they were taken. */
 export function ReportsPage() {
   const { can } = usePermissions();
@@ -175,6 +427,7 @@ export function ReportsPage() {
         </Link>
       )}
       <CertificateTrackingReport />
+      <AcademicDecisionsReport />
     </>
   );
 }

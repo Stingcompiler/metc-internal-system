@@ -1332,5 +1332,17 @@
   "certificates.fromReport": "القائمة مصفّاة من التقرير.",
   "certificates.fromReportWaiting": "القائمة مصفّاة من التقرير، الأطول انتظاراً أولاً.",
   "certificates.showAll": "كل الطلبات",
-  "certificates.since": "منذ"
+  "certificates.since": "منذ",
+  "reports.decisions": "قرارات الشؤون العلمية",
+  "reports.decisionsIntro": "عدد الطلبات التي قررت فيها الشؤون العلمية، حسب نوع الشهادة والقسم، ثم كل إعادة للاستكمال بما طُلب ويومه. الطلب يُعد مرة في كل قرار ولو أُعيد مرتين، والعدد يفتح طلباته أياً كانت حالتها الآن.",
+  "reports.from": "من يوم",
+  "reports.to": "إلى يوم",
+  "reports.days": "أيام القرار",
+  "reports.allDays": "كل الأيام",
+  "reports.noDecisions": "لا قرارات بهذه الفلاتر.",
+  "reports.returns": "الإعادة للاستكمال وأسبابها",
+  "reports.noReturns": "لم يُعد طلب للاستكمال بهذه الفلاتر.",
+  "reports.returnsShown": "تُعرض أحدث",
+  "reports.returnsOf": "إعادة من",
+  "certificates.fromDecision": "القائمة مصفّاة من التقرير: الطلبات التي قررت فيها الشؤون العلمية"
 }

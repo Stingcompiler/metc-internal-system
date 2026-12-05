@@ -5,6 +5,7 @@ rules: the role is checked in the command, the scope in the queryset.
 """
 
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from django.db.models import F, QuerySet
@@ -370,6 +371,14 @@ def _visible(request: Request, pk: int, role: Callable[[Any], object] | None = N
     return actor
 
 
+def _day(given: str) -> date | None:
+    """A day given as YYYY-MM-DD; anything else is none."""
+    try:
+        return date.fromisoformat(given)
+    except ValueError:
+        return None
+
+
 class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest]):
     """Certificate requests of the user's departments, the latest first."""
 
@@ -393,6 +402,14 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
         department = params.get("department", "")
         if department.isdigit():
             requests = requests.filter(enrollment__program__department_id=int(department))
+        decision = params.get("decision", "")
+        if decision in services.OUTCOMES:
+            requests = services.decided(
+                requests,
+                decision,
+                since=_day(params.get("decided_from", "")),
+                until=_day(params.get("decided_to", "")),
+            )
         if params.get("order") == "waiting":
             requests = requests.order_by(F("waiting_since").asc(), "number")
         return requests
@@ -409,6 +426,14 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
             OpenApiParameter("enrollment", int, description="طلبات التحاق واحد"),
             OpenApiParameter("kind", int, description="نوع الشهادة"),
             OpenApiParameter("department", int, description="قسم الطالب"),
+            OpenApiParameter(
+                "decision",
+                str,
+                enum=list(services.OUTCOMES),
+                description="ما قررته الشؤون العلمية في الطلب، ولو تغيّرت حالته بعد ذلك",
+            ),
+            OpenApiParameter("decided_from", str, description="قرار من يوم (YYYY-MM-DD)"),
+            OpenApiParameter("decided_to", str, description="قرار إلى يوم (YYYY-MM-DD)"),
             OpenApiParameter(
                 "order",
                 str,

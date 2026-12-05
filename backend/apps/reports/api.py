@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from django.utils import timezone
@@ -20,6 +21,14 @@ def _number(request: Request, name: str) -> int | None:
     """A filter given as a whole number; anything else is no filter."""
     given = request.query_params.get(name, "")
     return int(given) if given.isdigit() else None
+
+
+def _day(request: Request, name: str) -> date | None:
+    """A filter given as a day, YYYY-MM-DD; anything else is no filter."""
+    try:
+        return date.fromisoformat(request.query_params.get(name, ""))
+    except ValueError:
+        return None
 
 
 class StatusCountSerializer(serializers.Serializer[Any]):
@@ -64,3 +73,74 @@ class CertificateTrackingView(APIView):
             "statuses": rows,
         }
         return Response(CertificateTrackingSerializer(report).data)
+
+
+class DecisionCountSerializer(serializers.Serializer[Any]):
+    kind = serializers.IntegerField()
+    kind_name = serializers.CharField()
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    eligible = serializers.IntegerField(help_text="طلبات قُرّرت أهليتها.")
+    incomplete = serializers.IntegerField(help_text="طلبات أُعيدت للاستكمال.")
+    ineligible = serializers.IntegerField(help_text="طلبات قُرّر عدم أهليتها.")
+
+
+class CertificateReturnSerializer(serializers.Serializer[Any]):
+    request = serializers.IntegerField()
+    number = serializers.IntegerField()
+    name_ar = serializers.CharField()
+    kind_name = serializers.CharField()
+    department_name = serializers.CharField()
+    reason = serializers.CharField(help_text="ما طلبته الشؤون العلمية لاستكمال الطلب.")
+    at = serializers.DateTimeField()
+    status = serializers.CharField(help_text="حالة الطلب الآن.")
+    status_label = serializers.CharField()
+
+
+class AcademicDecisionsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    kind = serializers.IntegerField(allow_null=True)
+    department = serializers.IntegerField(allow_null=True)
+    since = serializers.DateField(allow_null=True, help_text="أول يوم من أيام القرارات.")
+    until = serializers.DateField(allow_null=True, help_text="آخر يوم من أيام القرارات.")
+    counts = DecisionCountSerializer(many=True)
+    returns = CertificateReturnSerializer(many=True, help_text="أحدث الإعادات أولاً، حتى ٢٠٠.")
+    returns_total = serializers.IntegerField(help_text="كل الإعادات في الفترة.")
+
+
+class AcademicDecisionsView(APIView):
+    """Academic affairs' decisions by kind and department, and every return with its reason."""
+
+    @extend_schema(
+        operation_id="reports_certificate_decisions",
+        parameters=[
+            OpenApiParameter("kind", int, description="نوع الشهادة"),
+            OpenApiParameter("department", int, description="قسم الطالب"),
+            OpenApiParameter("from", str, description="من يوم (YYYY-MM-DD)"),
+            OpenApiParameter("to", str, description="إلى يوم (YYYY-MM-DD)"),
+        ],
+        responses={200: AcademicDecisionsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        kind = _number(request, "kind")
+        department = _number(request, "department")
+        since = _day(request, "from")
+        until = _day(request, "to")
+        found = services.academic_decisions(
+            current_user(request),
+            kind_id=kind,
+            department_id=department,
+            since=since,
+            until=until,
+        )
+        report = {
+            "extracted_at": timezone.now(),
+            "kind": kind,
+            "department": department,
+            "since": since,
+            "until": until,
+            "counts": found.counts,
+            "returns": found.returns,
+            "returns_total": found.returns_total,
+        }
+        return Response(AcademicDecisionsSerializer(report).data)

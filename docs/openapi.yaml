@@ -786,6 +786,25 @@ paths:
       description: Certificate requests of the user's departments, the latest first.
       parameters:
       - in: query
+        name: decided_from
+        schema:
+          type: string
+        description: قرار من يوم (YYYY-MM-DD)
+      - in: query
+        name: decided_to
+        schema:
+          type: string
+        description: قرار إلى يوم (YYYY-MM-DD)
+      - in: query
+        name: decision
+        schema:
+          type: string
+          enum:
+          - eligible
+          - incomplete
+          - ineligible
+        description: ما قررته الشؤون العلمية في الطلب، ولو تغيّرت حالته بعد ذلك
+      - in: query
         name: department
         schema:
           type: integer
@@ -4614,6 +4633,49 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/certificate-decisions/:
+    get:
+      operationId: reports_certificate_decisions
+      description: Academic affairs' decisions by kind and department, and every return
+        with its reason.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: قسم الطالب
+      - in: query
+        name: from
+        schema:
+          type: string
+        description: من يوم (YYYY-MM-DD)
+      - in: query
+        name: kind
+        schema:
+          type: integer
+        description: نوع الشهادة
+      - in: query
+        name: to
+        schema:
+          type: string
+        description: إلى يوم (YYYY-MM-DD)
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcademicDecisions'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/certificates/:
     get:
       operationId: reports_certificates
@@ -6502,6 +6564,50 @@ components:
         * `repeat` - معيد
         * `suspended_academic` - معلَّق أكاديمياً
         * `cancelled` - أُلغي بالتعليق الأكاديمي
+    AcademicDecisions:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        kind:
+          type: integer
+          nullable: true
+        department:
+          type: integer
+          nullable: true
+        since:
+          type: string
+          format: date
+          nullable: true
+          description: أول يوم من أيام القرارات.
+        until:
+          type: string
+          format: date
+          nullable: true
+          description: آخر يوم من أيام القرارات.
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionCount'
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/CertificateReturn'
+          description: أحدث الإعادات أولاً، حتى ٢٠٠.
+        returns_total:
+          type: integer
+          description: كل الإعادات في الفترة.
+      required:
+      - counts
+      - department
+      - extracted_at
+      - kind
+      - returns
+      - returns_total
+      - since
+      - until
     Account:
       type: object
       properties:
@@ -8387,6 +8493,40 @@ components:
         * `delivered` - سُلِّمت
         * `closed_ineligible` - غير مؤهل
         * `cancelled` - ملغى
+    CertificateReturn:
+      type: object
+      properties:
+        request:
+          type: integer
+        number:
+          type: integer
+        name_ar:
+          type: string
+        kind_name:
+          type: string
+        department_name:
+          type: string
+        reason:
+          type: string
+          description: ما طلبته الشؤون العلمية لاستكمال الطلب.
+        at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          description: حالة الطلب الآن.
+        status_label:
+          type: string
+      required:
+      - at
+      - department_name
+      - kind_name
+      - name_ar
+      - number
+      - reason
+      - request
+      - status
+      - status_label
     CertificateReview:
       type: object
       properties:
@@ -8792,6 +8932,34 @@ components:
           maxLength: 300
       required:
       - reason
+    DecisionCount:
+      type: object
+      properties:
+        kind:
+          type: integer
+        kind_name:
+          type: string
+        department:
+          type: integer
+        department_name:
+          type: string
+        eligible:
+          type: integer
+          description: طلبات قُرّرت أهليتها.
+        incomplete:
+          type: integer
+          description: طلبات أُعيدت للاستكمال.
+        ineligible:
+          type: integer
+          description: طلبات قُرّر عدم أهليتها.
+      required:
+      - department
+      - department_name
+      - eligible
+      - incomplete
+      - ineligible
+      - kind
+      - kind_name
     DecisionKindEnum:
       enum:
       - freeze

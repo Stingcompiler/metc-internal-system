@@ -128,6 +128,32 @@ def _waiting_since() -> Subquery:
     )
 
 
+def academic_steps(
+    *, since: date | None = None, until: date | None = None
+) -> QuerySet[CertificateTransition]:
+    """Academic affairs' decisions, each a step of a request, on a day within the given ones."""
+    steps = CertificateTransition.objects.filter(
+        office=Office.ACADEMIC, to_status__in=OUTCOMES.values()
+    )
+    if since is not None:
+        steps = steps.filter(at__date__gte=since)
+    if until is not None:
+        steps = steps.filter(at__date__lte=until)
+    return steps
+
+
+def decided(
+    requests: QuerySet[CertificateRequest],
+    outcome: str,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+) -> QuerySet[CertificateRequest]:
+    """Of these requests, those academic affairs decided this way within the given days."""
+    steps = academic_steps(since=since, until=until).filter(to_status=OUTCOMES[outcome])
+    return requests.filter(pk__in=steps.values("request_id"))
+
+
 def requests_for(user: User) -> QuerySet[CertificateRequest]:
     """Requests the user reads, the latest first, each with when it came into its status.
 

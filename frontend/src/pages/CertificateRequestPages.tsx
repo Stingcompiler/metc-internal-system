@@ -67,7 +67,20 @@ function title(request: { number: number }): string {
 type Shown = CertificateStatus | "all";
 
 /** What the list may be narrowed by, read from the address so a report's number can open it. */
-const LIST_FILTERS = ["status", "kind", "department", "order"] as const;
+const LIST_FILTERS = [
+  "status",
+  "kind",
+  "department",
+  "order",
+  "decision",
+  "decided_from",
+  "decided_to",
+] as const;
+const DECIDED = {
+  eligible: "certificates.outcome.eligible",
+  incomplete: "certificates.outcome.incomplete",
+  ineligible: "certificates.outcome.ineligible",
+} as const;
 
 export function CertificateRequestsPage() {
   const [params, setParams] = useSearchParams();
@@ -77,7 +90,10 @@ export function CertificateRequestsPage() {
     const value = params.get(name);
     if (value) filters[name] = value;
   }
-  const fromReport = Boolean(filters.kind || filters.department || filters.order);
+  const fromReport = Boolean(
+    filters.kind || filters.department || filters.order || filters.decision,
+  );
+  const decision = DECIDED[filters.decision as keyof typeof DECIDED];
 
   function show(status: Shown) {
     const next = new URLSearchParams(params);
@@ -116,7 +132,19 @@ export function CertificateRequestsPage() {
       </SelectField>
       {fromReport && (
         <p className="m-0 text-sm text-muted">
-          {t(filters.order === "waiting" ? "certificates.fromReportWaiting" : "certificates.fromReport")}{" "}
+          {decision
+            ? `${t("certificates.fromDecision")} «${t(decision)}»${
+                filters.decided_from || filters.decided_to
+                  ? ` (${filters.decided_from ? formatDate(filters.decided_from) : "…"} – ${
+                      filters.decided_to ? formatDate(filters.decided_to) : "…"
+                    })`
+                  : ""
+              }.`
+            : t(
+                filters.order === "waiting"
+                  ? "certificates.fromReportWaiting"
+                  : "certificates.fromReport",
+              )}{" "}
           <Link to="/certificates" className="text-link">
             {t("certificates.showAll")}
           </Link>
