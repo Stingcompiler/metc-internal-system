@@ -178,15 +178,15 @@ test("cash drawn from the bank is refused without its approval, and enters the b
   const before = await expected(page);
   await page.goto("/treasury/withdrawals/new");
   await page
-    .getByRole("combobox", { name: text["withdraw.account"] })
+    .getByRole("combobox", { name: text["bankWithdraw.account"] })
     .selectOption({ label: `${BANK} · ${ACCOUNT} · ج.س` });
-  await expect(page.getByRole("note", { name: text["withdraw.available"] })).toContainText("٥٠٬٠٠٠");
-  await page.getByRole("textbox", { name: new RegExp(`^${text["withdraw.amount"]}`) }).fill("30000");
-  await page.getByRole("textbox", { name: text["withdraw.reference"] }).fill(CHEQUE);
-  const approval = page.getByRole("textbox", { name: text["withdraw.approval"] });
+  await expect(page.getByRole("note", { name: text["bankWithdraw.available"] })).toContainText("٥٠٬٠٠٠");
+  await page.getByRole("textbox", { name: new RegExp(`^${text["bankWithdraw.amount"]}`) }).fill("30000");
+  await page.getByRole("textbox", { name: text["bankWithdraw.reference"] }).fill(CHEQUE);
+  const approval = page.getByRole("textbox", { name: text["bankWithdraw.approval"] });
   await approval.fill("   ");
-  await page.getByRole("button", { name: text["withdraw.send"] }).click();
-  await expect(approval).toHaveAccessibleDescription(new RegExp(text["withdraw.approvalRequired"]));
+  await page.getByRole("button", { name: text["bankWithdraw.send"] }).click();
+  await expect(approval).toHaveAccessibleDescription(new RegExp(text["bankWithdraw.approvalRequired"]));
   await expect(page).toHaveURL("/treasury/withdrawals/new");
 
   // The server refuses it too, to whoever calls it without the page.
@@ -209,7 +209,7 @@ test("cash drawn from the bank is refused without its approval, and enters the b
   expect(refused.status()).toBe(400);
 
   await approval.fill(APPROVAL);
-  await page.getByRole("button", { name: text["withdraw.send"] }).click();
+  await page.getByRole("button", { name: text["bankWithdraw.send"] }).click();
   await expect(page.getByText(text["cash.withdrawn"])).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(session);
   const row = page

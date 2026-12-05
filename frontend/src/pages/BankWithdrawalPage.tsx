@@ -38,7 +38,7 @@ type Problems = Partial<Record<keyof Typed, string>>;
 
 function label(account: BankAccount): string {
   const name = `${account.bank_name} · ${account.account_name} · ${currencyName(account.currency)}`;
-  return account.is_active ? name : `${name} · ${t("withdraw.retired")}`;
+  return account.is_active ? name : `${name} · ${t("bankWithdraw.retired")}`;
 }
 
 /**
@@ -91,15 +91,15 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
     const approval = tidy(typed.approval_reference);
     const found: Problems = {};
     if (amount === null || amount === "0.00" || amount.startsWith("-")) {
-      found.amount = t("withdraw.amountInvalid");
+      found.amount = t("bankWithdraw.amountInvalid");
     } else if (account && subtractAmounts(account.available, amount).startsWith("-")) {
-      found.amount = t("withdraw.amountOver");
+      found.amount = t("bankWithdraw.amountOver");
     }
     if (!reference) {
-      found.reference = t("withdraw.referenceRequired");
+      found.reference = t("bankWithdraw.referenceRequired");
     }
     if (!approval) {
-      found.approval_reference = t("withdraw.approvalRequired");
+      found.approval_reference = t("bankWithdraw.approvalRequired");
     }
     setProblems(found);
     if (Object.keys(found).length > 0 || amount === null || account === undefined) {
@@ -121,14 +121,14 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
   const refused = failure !== null && !lost && Object.keys(failure.fieldErrors).length === 0;
 
   return (
-    <form noValidate onSubmit={send} className={CARD} aria-label={t("withdraw.title")}>
+    <form noValidate onSubmit={send} className={CARD} aria-label={t("bankWithdraw.title")}>
       <fieldset
         disabled={sent !== null && (lost || withdraw.isPending)}
         className="m-0 grid gap-3 border-0 p-0"
       >
         <SelectField
           id="withdraw-account"
-          label={t("withdraw.account")}
+          label={t("bankWithdraw.account")}
           value={typed.account}
           onChange={set("account")}
         >
@@ -139,13 +139,13 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
           ))}
         </SelectField>
         {account && (
-          <p role="note" aria-label={t("withdraw.available")} className="m-0 text-sm">
-            {t("withdraw.available")}: <Money amount={account.available} currency={account.currency} />
+          <p role="note" aria-label={t("bankWithdraw.available")} className="m-0 text-sm">
+            {t("bankWithdraw.available")}: <Money amount={account.available} currency={account.currency} />
           </p>
         )}
         <MoneyField
           id="withdraw-amount"
-          label={t("withdraw.amount")}
+          label={t("bankWithdraw.amount")}
           currency={account?.currency ?? ""}
           value={typed.amount}
           onChange={set("amount")}
@@ -153,8 +153,8 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
         />
         <Field
           id="withdraw-reference"
-          label={t("withdraw.reference")}
-          hint={t("withdraw.referenceHint")}
+          label={t("bankWithdraw.reference")}
+          hint={t("bankWithdraw.referenceHint")}
           value={typed.reference}
           maxLength={REFERENCE_LENGTH}
           autoComplete="off"
@@ -163,8 +163,8 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
         />
         <Field
           id="withdraw-approval"
-          label={t("withdraw.approval")}
-          hint={t("withdraw.approvalHint")}
+          label={t("bankWithdraw.approval")}
+          hint={t("bankWithdraw.approvalHint")}
           value={typed.approval_reference}
           maxLength={APPROVAL_LENGTH}
           autoComplete="off"
@@ -173,7 +173,7 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
         />
         <Field
           id="withdraw-note"
-          label={t("withdraw.note")}
+          label={t("bankWithdraw.note")}
           value={typed.note}
           maxLength={NOTE_LENGTH}
           onChange={set("note")}
@@ -183,13 +183,13 @@ function WithdrawalForm({ session, accounts }: { session: CashSession; accounts:
       {refused && <Alert tone="danger">{failure.message}</Alert>}
       {lost && sent !== null ? (
         <PendingAttempt
-          lost="withdraw.lost"
+          lost="bankWithdraw.lost"
           checking={withdraw.isPending}
           onCheck={() => withdraw.mutate(sent)}
         />
       ) : (
         <Button type="submit" busy={withdraw.isPending} className="justify-self-start">
-          {t("withdraw.send")}
+          {t("bankWithdraw.send")}
         </Button>
       )}
     </form>
@@ -207,17 +207,17 @@ export function BankWithdrawalPage() {
   } else if (open.error ?? accounts.error) {
     body = <Alert tone="danger">{(open.error ?? accounts.error)?.message}</Alert>;
   } else if (!open.data || open.data.business_date !== dayAfter(0)) {
-    body = <Alert tone="warning">{t("withdraw.noSession")}</Alert>;
+    body = <Alert tone="warning">{t("bankWithdraw.noSession")}</Alert>;
   } else if (usable.length === 0) {
-    body = <Alert tone="warning">{t("withdraw.noAccount")}</Alert>;
+    body = <Alert tone="warning">{t("bankWithdraw.noAccount")}</Alert>;
   } else {
     body = <WithdrawalForm session={open.data} accounts={usable} />;
   }
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("withdraw.title")}</h1>
-      <p className="m-0 text-muted">{t("withdraw.intro")}</p>
+      <h1 className="m-0 text-xl font-bold text-heading">{t("bankWithdraw.title")}</h1>
+      <p className="m-0 text-muted">{t("bankWithdraw.intro")}</p>
       {body}
       <Link to="/treasury" className="text-base text-link">
         {t("common.back")}
