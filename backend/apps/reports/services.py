@@ -50,7 +50,14 @@ from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 from apps.treasury import services as treasury
-from apps.treasury.models import Currency, ExchangeRate
+from apps.treasury.models import (
+    BankAccount,
+    BankFee,
+    BankReconciliation,
+    Currency,
+    ExchangeRate,
+    MoneyMovement,
+)
 
 
 @dataclass(frozen=True)
@@ -2069,3 +2076,238 @@ def clearance_fees(
         )
         .order_by("since", "number")
     )
+
+
+# Reconciliation and transfers: money moved between the college's own accounts, the box
+# and the banks, and how far each bank account is matched with the bank's statement.
+
+MOVED_KINDS: Mapping[str, str] = {
+    "deposit": "إيداع من الخزينة في البنك",
+    "between": "تحويل بين حسابين",
+    "withdrawal": "سحب من البنك إلى الخزينة",
+    "fee": "عمولة بنكية",
+}
+
+
+def _reconciled(account: str, day: str) -> Exists:
+    """Whether the account is matched with the bank's statement through the day."""
+    return Exists(
+        BankReconciliation.objects.filter(
+            bank_account_id=OuterRef(account), statement_date__gte=OuterRef(day)
+        )
+    )
+
+
+@dataclass(frozen=True)
+class MovedMoney:
+    """One document that moved money between the college's accounts.
+
+    In the currency that left; a transfer across currencies keeps what arrived beside it.
+    Reconciled when every bank account it touched is matched with the bank's statement
+    through the day it touched it.
+    """
+
+    kind: str
+    kind_label: str
+    id: int
+    business_date: date
+    bank_date: date | None
+    session: int | None
+    from_account: BankAccount | None
+    to_account: BankAccount | None
+    currency: str
+    amount: Decimal
+    received_amount: Decimal | None
+    received_currency: str | None
+    reference: str
+    approval_reference: str
+    reconciled: bool
+    created_at: datetime
+
+
+def moved_money(
+    user: User,
+    *,
+    since: date,
+    until: date,
+    kind: str | None = None,
+    currency: str | None = None,
+    unreconciled: bool = False,
+) -> list[MovedMoney]:
+    """Deposits, transfers between accounts, withdrawals into the box and the fees banks
+    charged, on the business days, in the order they were made."""
+    days = {"business_date__gte": since, "business_date__lte": until}
+    found: list[MovedMoney] = []
+    transfers = (
+        treasury.transfers_for(user)
+        .filter(**days)
+        .annotate(
+            settled=(Q(from_account__isnull=True) | _reconciled("from_account_id", "business_date"))
+            & _reconciled("to_account_id", "bank_date")
+        )
+    )
+    for one in transfers:
+        found.append(
+            MovedMoney(
+                kind=one.kind,
+                kind_label=MOVED_KINDS[one.kind],
+                id=one.pk,
+                business_date=one.business_date,
+                bank_date=one.bank_date,
+                session=one.session_id,
+                from_account=one.from_account,
+                to_account=one.to_account,
+                currency=one.currency_id,
+                amount=one.amount,
+                # Only a transfer between two accounts keeps what arrived; a deposit never does.
+                received_amount=one.received_amount,
+                received_currency=(
+                    None if one.received_amount is None else one.to_account.currency_id
+                ),
+                reference=one.reference,
+                approval_reference="",
+                reconciled=one.settled,
+                created_at=one.created_at,
+            )
+        )
+    withdrawals = (
+        treasury.withdrawals_for(user)
+        .filter(**days)
+        .select_related("from_account")
+        .annotate(settled=_reconciled("from_account_id", "business_date"))
+    )
+    for drawn in withdrawals:
+        found.append(
+            MovedMoney(
+                kind="withdrawal",
+                kind_label=MOVED_KINDS["withdrawal"],
+                id=drawn.pk,
+                business_date=drawn.business_date,
+                bank_date=None,
+                session=drawn.session_id,
+                from_account=drawn.from_account,
+                to_account=None,
+                currency=drawn.currency_id,
+                amount=drawn.amount,
+                received_amount=None,
+                received_currency=None,
+                reference=drawn.reference,
+                approval_reference=drawn.approval_reference,
+                reconciled=drawn.settled,
+                created_at=drawn.created_at,
+            )
+        )
+    fees = (
+        BankFee.objects.filter(**days)
+        .select_related("bank_account", "transfer")
+        .annotate(settled=_reconciled("bank_account_id", "business_date"))
+    )
+    for fee in fees:
+        found.append(
+            MovedMoney(
+                kind="fee",
+                kind_label=MOVED_KINDS["fee"],
+                id=fee.pk,
+                business_date=fee.business_date,
+                bank_date=None,
+                session=None,
+                from_account=fee.bank_account,
+                to_account=None,
+                currency=fee.currency_id,
+                amount=fee.amount,
+                received_amount=None,
+                received_currency=None,
+                reference=fee.transfer.reference,
+                approval_reference="",
+                reconciled=fee.settled,
+                created_at=fee.created_at,
+            )
+        )
+    if kind is not None:
+        found = [one for one in found if one.kind == kind]
+    if currency is not None:
+        found = [one for one in found if one.currency == currency]
+    if unreconciled:
+        found = [one for one in found if not one.reconciled]
+    return sorted(found, key=lambda one: (one.business_date, one.created_at, one.kind, one.id))
+
+
+@dataclass(frozen=True)
+class MovedCount:
+    """How many documents of one kind moved money in one currency, how much, and how many
+    of them the bank's statement has not matched yet."""
+
+    kind: str
+    kind_label: str
+    currency: str
+    count: int
+    amount: Decimal
+    unreconciled: int
+
+
+@dataclass(frozen=True)
+class AccountStanding:
+    """A bank account as the ledger holds it today, and its last match with the bank."""
+
+    account: BankAccount
+    balance: Decimal
+    reconciled_through: date | None
+    bank_balance: Decimal | None
+    ledger_balance: Decimal | None
+    difference: Decimal | None
+    explanation: str
+    unreconciled_rows: int
+
+
+@dataclass(frozen=True)
+class Transfers:
+    moved: list[MovedCount]
+    accounts: list[AccountStanding]
+
+
+def transfers(user: User, *, since: date, until: date) -> Transfers:
+    """The money moved between the college's accounts on the days, by kind and currency,
+    and every bank account with its balance today and its last reconciliation: the day the
+    bank's statement was matched through, the difference then and why, and how many rows
+    of the ledger have come after it."""
+    counted: dict[tuple[str, str], list[Any]] = {}
+    for one in moved_money(user, since=since, until=until):
+        row = counted.setdefault((one.kind, one.currency), [0, ZERO_MONEY, 0])
+        row[0] += 1
+        row[1] += one.amount
+        row[2] += 0 if one.reconciled else 1
+    order = list(MOVED_KINDS)
+    moved = [
+        MovedCount(kind, MOVED_KINDS[kind], currency, *row)
+        for (kind, currency), row in sorted(
+            counted.items(), key=lambda item: (item[0][1], order.index(item[0][0]))
+        )
+    ]
+    today = timezone.localdate()
+    accounts = []
+    for account in treasury.bank_accounts_for(user):
+        last = account.reconciliations.order_by("-statement_date").first()
+        after = MoneyMovement.objects.filter(bank_account=account, business_date__lte=today)
+        if last is not None:
+            after = after.filter(business_date__gt=last.statement_date)
+        accounts.append(
+            AccountStanding(
+                account=account,
+                balance=account.balance,  # type: ignore[attr-defined]
+                reconciled_through=None if last is None else last.statement_date,
+                bank_balance=None if last is None else last.bank_balance,
+                ledger_balance=None if last is None else last.ledger_balance,
+                difference=None if last is None else last.difference,
+                explanation="" if last is None else last.explanation,
+                unreconciled_rows=after.count(),
+            )
+        )
+    accounts.sort(
+        key=lambda one: (
+            one.account.currency_id,
+            one.account.bank_name,
+            one.account.account_name,
+            one.account.pk,
+        )
+    )
+    return Transfers(moved, accounts)

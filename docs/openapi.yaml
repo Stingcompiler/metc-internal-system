@@ -6051,6 +6051,110 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/transfers/:
+    get:
+      operationId: reports_transfers
+      description: Money moved between the college's accounts, and each bank account's
+        reconciliation.
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم العمل. دونه: أول الشهر.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'إلى يوم العمل. دونه: اليوم.'
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfers'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/transfers/list/:
+    get:
+      operationId: reports_transfers_list
+      description: The documents behind one number of the transfers report, in the
+        order they were made.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم العمل. دونه: أول الشهر.'
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - between
+          - deposit
+          - fee
+          - withdrawal
+        description: النوع
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'إلى يوم العمل. دونه: اليوم.'
+      - in: query
+        name: unreconciled
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: ما لم يطابقه البنك
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMovedMoneyList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/unsettled-receipts/:
     get:
       operationId: reports_unsettled_receipts
@@ -8015,6 +8119,70 @@ components:
       description: |-
         * `cash` - الخزينة
         * `bank` - بنك
+    AccountLink:
+      type: object
+      properties:
+        id:
+          type: integer
+        bank_name:
+          type: string
+        account_name:
+          type: string
+        currency:
+          type: string
+      required:
+      - account_name
+      - bank_name
+      - currency
+      - id
+    AccountStanding:
+      type: object
+      properties:
+        account:
+          $ref: '#/components/schemas/AccountLink'
+        is_active:
+          type: boolean
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: رصيد الحساب في الدفتر اليوم.
+        reconciled_through:
+          type: string
+          format: date
+          nullable: true
+          description: آخر يوم طوبق فيه بكشف البنك. فارغ إن لم يطابَق قط.
+        bank_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        ledger_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: رصيد البنك ناقص الدفتر يوم المطابقة.
+        explanation:
+          type: string
+        unreconciled_rows:
+          type: integer
+          description: حركات الحساب بعد آخر مطابقة حتى اليوم.
+      required:
+      - account
+      - balance
+      - bank_balance
+      - difference
+      - explanation
+      - is_active
+      - ledger_balance
+      - reconciled_through
+      - unreconciled_rows
     AccountTransfer:
       type: object
       properties:
@@ -13176,6 +13344,112 @@ components:
       - program_name
       - repeating
       - suspended
+    MovedCount:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/MovedKindEnum'
+        kind_label:
+          type: string
+        currency:
+          type: string
+        count:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        unreconciled:
+          type: integer
+          description: منها ما لم يطابقه كشف البنك بعد.
+      required:
+      - amount
+      - count
+      - currency
+      - kind
+      - kind_label
+      - unreconciled
+    MovedKindEnum:
+      enum:
+      - deposit
+      - between
+      - withdrawal
+      - fee
+      type: string
+      description: |-
+        * `deposit` - deposit
+        * `between` - between
+        * `withdrawal` - withdrawal
+        * `fee` - fee
+    MovedMoney:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/MovedKindEnum'
+        kind_label:
+          type: string
+        id:
+          type: integer
+        business_date:
+          type: string
+          format: date
+        bank_date:
+          type: string
+          format: date
+          nullable: true
+          description: يوم قيد البنك للإيداع والتحويل بين حسابين.
+        session:
+          type: integer
+          nullable: true
+          description: جلسة الخزينة إن مسّها.
+        from_account:
+          allOf:
+          - $ref: '#/components/schemas/AccountLink'
+          nullable: true
+          description: 'فارغ للإيداع: من الخزينة.'
+        to_account:
+          allOf:
+          - $ref: '#/components/schemas/AccountLink'
+          nullable: true
+          description: فارغ للسحب والعمولة.
+        currency:
+          type: string
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        received_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: ما وصل في التحويل بين حسابين.
+        received_currency:
+          type: string
+          nullable: true
+        reference:
+          type: string
+        approval_reference:
+          type: string
+          description: مرجع تصديق السحب. فارغ لغيره.
+        reconciled:
+          type: boolean
+      required:
+      - amount
+      - approval_reference
+      - bank_date
+      - business_date
+      - currency
+      - from_account
+      - id
+      - kind
+      - kind_label
+      - received_amount
+      - received_currency
+      - reconciled
+      - reference
+      - session
+      - to_account
     Movement:
       type: object
       properties:
@@ -13863,6 +14137,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GrantRequest'
+    PaginatedMovedMoneyList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovedMoney'
     PaginatedMovementList:
       type: object
       required:
@@ -16617,6 +16914,32 @@ components:
       - reason
       - reference
       - term_id
+    Transfers:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        since:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        moved:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovedCount'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountStanding'
+      required:
+      - accounts
+      - extracted_at
+      - moved
+      - since
+      - until
     UiThemeEnum:
       enum:
       - system

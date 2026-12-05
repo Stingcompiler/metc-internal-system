@@ -417,6 +417,12 @@ api_v1 = [
         reports_api.BudgetVouchersView.as_view(),
         name="report-budget-vouchers",
     ),
+    path("reports/transfers/", reports_api.TransfersView.as_view(), name="report-transfers"),
+    path(
+        "reports/transfers/list/",
+        reports_api.MovedMoneyView.as_view(),
+        name="report-transfers-list",
+    ),
     path("reports/clearance/", reports_api.ClearanceView.as_view(), name="report-clearance"),
     path(
         "reports/clearance/reviews/",

@@ -13,11 +13,14 @@
  * | a permit paid in dollars at 2,500 | | +120 receipt |
  * | a paper receipt for a third permit, entered twice | +300,000 receipt, once | |
  * | a deposit into the bank | −200,000 deposit | |
+ *
+ * Finance's reconciliation report then holds the new account and the deposit, which no
+ * statement of the bank has matched yet.
  */
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 import type { Applicant } from "./support/students";
 
@@ -294,6 +297,33 @@ test("cash goes from the box to the bank, and the bank's statement shows it", as
   await expect(lines).toHaveCount(1);
   await expect(lines.first()).toContainText("DEP-DAY-0001");
   await expect(lines.first()).toContainText("٢٠٠٬٠٠٠ ج.س");
+
+  // The reconciliation report: the account as the ledger holds it, never matched, and the
+  // deposit among what the bank has not matched yet, from the day's box.
+  await visit(page, "nav.reports");
+  const report = page.getByRole("region", { name: text["reports.transfers"] });
+  const line = report
+    .getByRole("table", { name: text["reports.bankAccounts"] })
+    .getByRole("row")
+    .filter({ hasText: ACCOUNT });
+  await expect(line).toHaveText(`${BANK} · ${ACCOUNT}ج.س٢٠٠٬٠٠٠ ج.س${text["reports.neverReconciled"]}١`);
+  expect(await violations(page)).toEqual([]);
+  await report
+    .getByRole("link", {
+      name: new RegExp(`^إيداع من الخزينة في البنك · ج\\.س · ${text["reports.unreconciledCount"]}: `),
+    })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: text["reports.transfersBehind"] })).toBeVisible();
+  const deposit = page
+    .getByRole("table", { name: text["reports.transfersBehind"] })
+    .getByRole("row")
+    .filter({ hasText: "DEP-DAY-0001" });
+  await expect(deposit).toContainText(`${BANK} · ${ACCOUNT}`);
+  await expect(deposit).toContainText("٢٠٠٬٠٠٠ ج.س");
+  await expect(deposit).toContainText(text["transfer.pending"]);
+  expect(await violations(page)).toEqual([]);
+  await deposit.getByRole("link", { name: text["banks.fromBox"] }).click();
+  await expect(page).toHaveURL(session);
   await signOut(page);
 });
 

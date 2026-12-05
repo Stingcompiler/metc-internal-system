@@ -280,3 +280,20 @@ export function clearanceReviews(filters: Record<string, string>): string {
 export function clearanceFees(filters: Record<string, string>): string {
   return `/reports/clearance/fees?${new URLSearchParams(filters).toString()}`;
 }
+
+export type TransfersReport = Schemas["Transfers"];
+export type MovedMoney = Schemas["MovedMoney"];
+
+/** The money moved between the college's accounts on the days, and each bank account's match. */
+export function useTransfers(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "transfers", query],
+    queryFn: () => api<TransfersReport>(`/reports/transfers/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the transfers report opens: the documents it is made of. */
+export function transfersBehind(filters: Record<string, string>): string {
+  return `/reports/transfers/list?${new URLSearchParams(filters).toString()}`;
+}

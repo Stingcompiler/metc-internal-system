@@ -64,6 +64,7 @@ import { CreditsBehindPage } from "./pages/CreditsReport";
 import { BudgetVouchersPage } from "./pages/BudgetReport";
 import { ArrearsBehindPage } from "./pages/ArrearsReport";
 import { ClearanceFeesPage, ClearanceReviewsPage } from "./pages/ClearanceReport";
+import { TransfersBehindPage } from "./pages/TransfersReport";
 import { GraduatesBehindPage } from "./pages/GraduatesReport";
 import { ExcludedBehindPage, PermitsBehindPage } from "./pages/PermitsReport";
 import { StudentRegistrationsPage } from "./pages/StudentCountsReport";
@@ -195,6 +196,14 @@ export function App() {
           element={
             <Require anyOf={["payments.collect"]}>
               <ClearanceFeesPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/transfers/list"
+          element={
+            <Require anyOf={["treasury.read"]}>
+              <TransfersBehindPage />
             </Require>
           }
         />

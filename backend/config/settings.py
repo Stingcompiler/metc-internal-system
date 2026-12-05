@@ -172,6 +172,7 @@ SPECTACULAR_SETTINGS = {
         "OfficeEnum": "apps.certificates.models.Office",
         "EmergencyReceiptOutcomeEnum": "apps.payments.models.EmergencyReceipt.Outcome",
         "DuesReviewOutcomeEnum": "apps.certificates.models.DuesReview.Outcome",
+        "MovedKindEnum": "apps.reports.services.MOVED_KINDS",
     },
 }
 
