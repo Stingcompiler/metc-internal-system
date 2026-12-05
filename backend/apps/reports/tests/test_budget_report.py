@@ -104,11 +104,12 @@ def test_revenue_by_fee_and_spending_by_kind_each_at_its_own_rate(
         ("tuition", "رسوم الدراسة", "USD", D("300.00"), D("750000.00"), 0),
         ("credited", "زاد على الإذن رصيداً للطالب", "USD", D("10.00"), D("25000.00"), 0),
     ]
-    # The stationery at 3,000, the rate when its voucher was paid.
+    # The stationery at 3,000, the rate when its voucher was paid. The kinds by name in the
+    # order of their letters, whatever the database's collation.
     kind = kinds(month)
     assert lines(found.spending) == [
-        (kind["قرطاسية"], "قرطاسية", "USD", D("40.00"), D("120000.00"), 0),
         (kind["صيانة المباني"], "صيانة المباني", "SDG", D("150000.00"), D("150000.00"), 0),
+        (kind["قرطاسية"], "قرطاسية", "USD", D("40.00"), D("120000.00"), 0),
     ]
     assert [(row.currency, row.revenue, row.spending, row.net) for row in found.totals] == [
         ("SDG", D("700000.00"), D("150000.00"), D("550000.00")),
@@ -153,8 +154,8 @@ def test_a_document_without_a_rate_leaves_the_worth_in_pounds_unknown(
     assert [
         (line.currency, line.amount, line.base_amount, line.unrated) for line in found.spending
     ] == [
-        ("USD", D("50.00"), None, 1),
         ("SDG", D("1000.00"), D("1000.00"), 0),
+        ("USD", D("50.00"), None, 1),
     ]
     assert (found.base_revenue, found.base_spending, found.base_net) == (D("0.00"), None, None)
 

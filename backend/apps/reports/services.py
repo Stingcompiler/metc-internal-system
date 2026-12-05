@@ -1782,7 +1782,7 @@ def budget(user: User, *, month: date) -> Budget:
         .order_by()
         .values("request__type_id", "request__type__name", "currency_id")
         .annotate(**_summed())
-        .order_by("request__type__name", "request__type_id", "currency_id")
+        .order_by()
     )
     revenue = _lines(
         fees,
@@ -1795,8 +1795,11 @@ def budget(user: User, *, month: date) -> Budget:
         )
         for line in _lines(credited, "currency_id", lambda row: "", "currency_id")
     ]
-    spending = _lines(
-        vouchers, "request__type_id", lambda row: row["request__type__name"], "currency_id"
+    # Kinds by name in the order of their letters, not the database's collation, which
+    # differs from one server to another.
+    spending = sorted(
+        _lines(vouchers, "request__type_id", lambda row: row["request__type__name"], "currency_id"),
+        key=lambda line: (line.label, int(line.key), line.currency),
     )
     totals: dict[str, list[Decimal]] = {}
     for line in revenue:
