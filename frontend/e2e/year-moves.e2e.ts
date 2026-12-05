@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { nav, PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 
 // Moving the year on touches every student of its first term, so this file runs last
@@ -10,7 +10,7 @@ import { admit } from "./support/students";
 const FIRST_TERM = "الفصل الأول 2026-2027";
 
 async function openYear(page: Page, name: string) {
-  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await visit(page, "nav.college");
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }

@@ -6,6 +6,7 @@ import { useDecisions } from "../api/decisions";
 import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import type { Permit } from "../api/permits";
+import { useEnrollmentCertificates } from "../api/certificates";
 import { adminStatusKey, examineeYears, useStatement, useStudent } from "../api/students";
 import type { Enrollment } from "../api/students";
 import { formatCount, formatDate } from "../design/format";
@@ -17,6 +18,7 @@ import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
+import { RequestList } from "./CertificateRequestPages";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
@@ -243,7 +245,48 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         )}
       </div>
       <DecisionList decisions={decisions.data} error={decisions.error} writes={writes} />
+
+      <EnrollmentCertificates studentId={studentId} enrollmentId={enrollment.id} writes={writes} />
     </section>
+  );
+}
+
+/** The enrollment's certificate requests, and where the registrar opens a new one. */
+function EnrollmentCertificates({
+  studentId,
+  enrollmentId,
+  writes,
+}: {
+  studentId: number;
+  enrollmentId: number;
+  writes: boolean;
+}) {
+  const requests = useEnrollmentCertificates(enrollmentId);
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-base font-semibold text-heading">
+          {t("certificates.enrollment")}
+        </h3>
+        {/* Any enrollment may ask: a graduate or one who left asks for a transcript too. */}
+        {writes && (
+          <Link
+            to={`/certificates/new?student=${studentId}&enrollment=${enrollmentId}`}
+            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
+          >
+            {t("certificates.new")}
+          </Link>
+        )}
+      </div>
+      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
+      {requests.data?.results.length === 0 && (
+        <p className="m-0 text-muted">{t("certificates.enrollmentNone")}</p>
+      )}
+      {requests.data && requests.data.results.length > 0 && (
+        <RequestList requests={requests.data.results} label={t("certificates.enrollment")} />
+      )}
+    </>
   );
 }
 

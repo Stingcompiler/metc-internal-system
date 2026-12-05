@@ -21,7 +21,8 @@ export type Permission =
   | "payments.collect"
   | "expenses.spend"
   | "expenses.types"
-  | "expenses.approve";
+  | "expenses.approve"
+  | "certificates.decide";
 
 /** Roles and permissions of the signed-in user. What it allows is still checked by the server. */
 export function useMe() {

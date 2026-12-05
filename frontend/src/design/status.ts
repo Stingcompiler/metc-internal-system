@@ -55,6 +55,19 @@ export const STATUS = {
   "expenseRequest.cancelled": { label: "expenseRequest.cancelled", tone: "neutral" },
   "expenseRequest.returned": { label: "expenseRequest.returned", tone: "danger" },
   "expenseRequest.rejected": { label: "expenseRequest.rejected", tone: "danger" },
+  "certificate.submitted": { label: "certificate.submitted", tone: "info" },
+  "certificate.finance_review": { label: "certificate.finance_review", tone: "info" },
+  "certificate.settlement": { label: "certificate.settlement", tone: "warning" },
+  "certificate.cleared": { label: "certificate.cleared", tone: "info" },
+  "certificate.academic_review": { label: "certificate.academic_review", tone: "info" },
+  "certificate.returned_to_registrar": { label: "certificate.returned_to_registrar", tone: "warning" },
+  "certificate.eligible": { label: "certificate.eligible", tone: "info" },
+  "certificate.fee_due": { label: "certificate.fee_due", tone: "warning" },
+  "certificate.ready_to_print": { label: "certificate.ready_to_print", tone: "success" },
+  "certificate.printed": { label: "certificate.printed", tone: "info" },
+  "certificate.delivered": { label: "certificate.delivered", tone: "success" },
+  "certificate.closed_ineligible": { label: "certificate.closed_ineligible", tone: "danger" },
+  "certificate.cancelled": { label: "certificate.cancelled", tone: "neutral" },
 } as const satisfies Record<string, { label: MessageKey; tone: Tone }>;
 
 export type StatusKey = keyof typeof STATUS;

@@ -64,6 +64,18 @@ export async function openMore(page: Page) {
   return page.getByRole("dialog", { name: text["nav.more"] });
 }
 
+/** Opens a page from the navigation: from the bar if it has a place there, else from «more». */
+export async function visit(page: Page, key: keyof typeof text) {
+  const more = nav(page).getByRole("button", { name: text["nav.more"] });
+  const link = nav(page).getByRole("link", { name: text[key] });
+  await expect(more.or(link).first()).toBeVisible();
+  if (await link.isVisible()) {
+    await link.click();
+  } else {
+    await (await openMore(page)).getByRole("link", { name: text[key] }).click();
+  }
+}
+
 /** What the automated accessibility checks object to on the page as it is now. */
 export async function violations(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
