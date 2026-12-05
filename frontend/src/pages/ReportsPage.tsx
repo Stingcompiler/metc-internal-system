@@ -34,6 +34,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
 import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
+import { ClearanceReport } from "./ClearanceReport";
 import { CollectionReport } from "./CollectionReport";
 import { CreditsReport } from "./CreditsReport";
 import { CashCountsReport } from "./CashCountsReport";
@@ -689,6 +690,7 @@ export function ReportsPage() {
       {collects && <ArrearsReport />}
       {collects && <CreditsReport />}
       {collects && <UnsettledReceiptsReport />}
+      {collects && <ClearanceReport />}
       {readsBudget && <BudgetReport />}
       {readsCertificates && <CertificateTrackingReport />}
       {readsCertificates && <AcademicDecisionsReport />}

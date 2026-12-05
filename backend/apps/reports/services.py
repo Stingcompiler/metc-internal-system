@@ -33,7 +33,12 @@ from django.utils import timezone
 
 from apps.access import policy
 from apps.certificates import services as certificates
-from apps.certificates.models import CertificateRequest, Office
+from apps.certificates.models import (
+    CertificateRequest,
+    CertificateTransition,
+    DuesReview,
+    Office,
+)
 from apps.college.models import AcademicYear, FeeType, Term
 from apps.expenses.models import ExpenseVoucher
 from apps.fees.models import Charge, CreditEntry, Discount
@@ -1840,4 +1845,227 @@ def budget_vouchers(user: User, *, month: date) -> QuerySet[ExpenseVoucher]:
         ExpenseVoucher.objects.filter(business_date__gte=since, business_date__lte=until)
         .select_related("request__type")
         .order_by("business_date", "number")
+    )
+
+
+# Clearance and certificate fees: what finance found when it reviewed a request, and the
+# certificate fees still to be paid, paid and not confirmed, and confirmed.
+
+CLEARANCE_STAGES = ("unpaid", "unconfirmed", "confirmed")
+
+
+def _clearance_requests(user: User, *, department_id: int | None) -> QuerySet[CertificateRequest]:
+    """The requests of the departments the user collects for."""
+    scope = policy.collection_scope(user)
+    found = CertificateRequest.objects.all()
+    if scope is not None:
+        found = found.filter(enrollment__program__department_id__in=scope)
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    return found
+
+
+def _in_days(field: str, since: date | None, until: date | None) -> Q:
+    """A moment on one of the days, read in the college's time."""
+    within = Q()
+    if since is not None:
+        within &= Q(**{f"{field}__date__gte": since})
+    if until is not None:
+        within &= Q(**{f"{field}__date__lte": until})
+    return within
+
+
+def _reviews(
+    user: User, *, since: date | None, until: date | None, department_id: int | None
+) -> QuerySet[DuesReview]:
+    requests = _clearance_requests(user, department_id=department_id)
+    return DuesReview.objects.filter(
+        _in_days("reviewed_at", since, until), request__in=requests.values("pk")
+    )
+
+
+def _fees(
+    user: User,
+    stage: str,
+    *,
+    since: date | None,
+    until: date | None,
+    department_id: int | None,
+) -> QuerySet[CertificateRequest]:
+    """The requests at one stage of their fee: not yet paid in full and paid in full but not
+    confirmed, today; confirmed on the days asked for."""
+    requests = _clearance_requests(user, department_id=department_id)
+    if stage == "confirmed":
+        confirmed = CertificateTransition.objects.filter(
+            _in_days("at", since, until), to_status=CertificateRequest.Status.READY_TO_PRINT
+        )
+        return requests.filter(pk__in=confirmed.values("request"))
+    due = requests.filter(status=CertificateRequest.Status.FEE_DUE)
+    if stage == "unpaid":
+        return due.filter(fee_charge__net__gt=F("fee_charge__paid"))
+    return due.filter(fee_charge__net__lte=F("fee_charge__paid"))
+
+
+@dataclass(frozen=True)
+class ClearanceCount:
+    """One kind of certificate in one currency: the reviews of the days by outcome, and its
+    fees at each stage. A request reviewed twice on the days is counted twice."""
+
+    kind: int
+    kind_name: str
+    currency: str
+    cleared: int
+    settlement: int
+    owed: Decimal
+    unpaid: int
+    remaining: Decimal
+    unconfirmed: int
+    unconfirmed_amount: Decimal
+    confirmed: int
+    confirmed_amount: Decimal
+
+
+@dataclass(frozen=True)
+class Clearance:
+    rows: list[ClearanceCount]
+    totals: list[ClearanceCount]
+
+
+_ZERO = Decimal("0.00")
+
+
+def clearance(
+    user: User,
+    *,
+    since: date | None,
+    until: date | None,
+    department_id: int | None = None,
+) -> Clearance:
+    """What finance found when it reviewed a request on the days, nothing owed or something,
+    and each certificate fee: still to be paid and paid but not confirmed today, confirmed on
+    the days. By kind and in each currency apart; the fee is in the student's currency."""
+    cells: dict[tuple[int, str], dict[str, Any]] = {}
+    names: dict[int, str] = {}
+
+    def cell(kind: int, name: str, currency: Any) -> dict[str, Any]:
+        names[kind] = name
+        return cells.setdefault(
+            (kind, str(currency)),
+            {
+                "cleared": 0,
+                "settlement": 0,
+                "owed": _ZERO,
+                "unpaid": 0,
+                "remaining": _ZERO,
+                "unconfirmed": 0,
+                "unconfirmed_amount": _ZERO,
+                "confirmed": 0,
+                "confirmed_amount": _ZERO,
+            },
+        )
+
+    reviews = (
+        _reviews(user, since=since, until=until, department_id=department_id)
+        .order_by()
+        .values("request__kind_id", "request__kind__name", "currency_id", "outcome")
+        .annotate(count=Count("id"), owed=Sum("owed"))
+    )
+    for row in reviews:
+        found = cell(row["request__kind_id"], row["request__kind__name"], row["currency_id"])
+        found[row["outcome"]] += row["count"]
+        found["owed"] += row["owed"]
+    amounts = {
+        "unpaid": ("remaining", F("fee_charge__net") - F("fee_charge__paid")),
+        "unconfirmed": ("unconfirmed_amount", F("fee_charge__net")),
+        "confirmed": ("confirmed_amount", F("fee_charge__net")),
+    }
+    for stage, (field, amount) in amounts.items():
+        rows = (
+            _fees(user, stage, since=since, until=until, department_id=department_id)
+            .order_by()
+            .values("kind_id", "kind__name", "fee_charge__currency_id")
+            .annotate(count=Count("id"), amount=Sum(amount, output_field=MONEY))
+        )
+        for fee in rows:
+            found = cell(fee["kind_id"], fee["kind__name"], fee["fee_charge__currency_id"])
+            found[stage] += fee["count"]
+            found[field] += fee["amount"]
+
+    ordered = sorted(cells.items(), key=lambda item: (item[0][1], names[item[0][0]], item[0][0]))
+    counted = [
+        ClearanceCount(kind, names[kind], currency, **row) for (kind, currency), row in ordered
+    ]
+    totals: dict[str, dict[str, Any]] = {}
+    for count in counted:
+        total = totals.setdefault(count.currency, {})
+        for name, value in vars(count).items():
+            if name not in ("kind", "kind_name", "currency"):
+                total[name] = total.get(name, 0) + value
+    return Clearance(
+        counted,
+        [ClearanceCount(0, "", currency, **total) for currency, total in sorted(totals.items())],
+    )
+
+
+def clearance_reviews(
+    user: User,
+    *,
+    since: date | None,
+    until: date | None,
+    department_id: int | None = None,
+    kind_id: int | None = None,
+    outcome: str | None = None,
+    currency: str | None = None,
+) -> QuerySet[DuesReview]:
+    """The reviews behind one number of the clearance report, in the order they were made."""
+    found = _reviews(user, since=since, until=until, department_id=department_id)
+    if kind_id is not None:
+        found = found.filter(request__kind_id=kind_id)
+    if outcome is not None:
+        found = found.filter(outcome=outcome)
+    if currency is not None:
+        found = found.filter(currency_id=currency)
+    return found.select_related(
+        "request__kind",
+        "request__enrollment__student",
+        "request__enrollment__program__department",
+        "reviewed_by",
+    ).order_by("reviewed_at", "id")
+
+
+def clearance_fees(
+    user: User,
+    stage: str,
+    *,
+    since: date | None,
+    until: date | None,
+    department_id: int | None = None,
+    kind_id: int | None = None,
+    currency: str | None = None,
+) -> QuerySet[CertificateRequest]:
+    """The requests behind one fee number of the clearance report, the longest waiting first,
+    each with what is left of its fee and since when it waits or when it was confirmed."""
+    found = _fees(user, stage, since=since, until=until, department_id=department_id)
+    if kind_id is not None:
+        found = found.filter(kind_id=kind_id)
+    if currency is not None:
+        found = found.filter(fee_charge__currency_id=currency)
+    # Since it came to wait on its fee, or when finance confirmed it.
+    step = (
+        CertificateRequest.Status.READY_TO_PRINT
+        if stage == "confirmed"
+        else CertificateRequest.Status.FEE_DUE
+    )
+    moved = CertificateTransition.objects.filter(request=OuterRef("pk"), to_status=step).order_by(
+        "-at", "-id"
+    )
+    return (
+        found.annotate(
+            remaining=F("fee_charge__net") - F("fee_charge__paid"),
+            since=Subquery(moved.values("at")[:1]),
+        )
+        .select_related(
+            "kind", "fee_charge", "enrollment__student", "enrollment__program__department"
+        )
+        .order_by("since", "number")
     )

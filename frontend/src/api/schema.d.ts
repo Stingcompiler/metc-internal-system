@@ -1512,6 +1512,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/clearance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Finance's dues reviews of the days by outcome, and the certificate fees at each stage. */
+        get: operations["reports_clearance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/clearance/fees/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The requests behind one fee number of the clearance report, the longest waiting first. */
+        get: operations["reports_clearance_fees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/clearance/reviews/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The reviews behind one number of the clearance report, in the order they were made. */
+        get: operations["reports_clearance_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/collection/": {
         parameters: {
             query?: never;
@@ -3568,6 +3619,89 @@ export interface components {
             /** Format: decimal */
             readonly remaining: string;
         };
+        Clearance: {
+            /** Format: date-time */
+            extracted_at: string;
+            /** Format: date */
+            since: string | null;
+            /** Format: date */
+            until: string | null;
+            department: number | null;
+            rows: components["schemas"]["ClearanceCount"][];
+            totals: components["schemas"]["ClearanceCount"][];
+        };
+        ClearanceCount: {
+            /** @description نوع الشهادة. صفر في المجموع. */
+            kind: number;
+            kind_name: string;
+            currency: string;
+            /** @description مراجعات الأيام التي خلا فيها الطرف. */
+            cleared: number;
+            /** @description مراجعات الأيام التي وُجدت فيها مستحقات. */
+            settlement: number;
+            /**
+             * Format: decimal
+             * @description ما وُجد على الطلاب في تلك المراجعات.
+             */
+            owed: string;
+            /** @description طلبات لم يُسدَّد رسمها كاملاً اليوم. */
+            unpaid: number;
+            /**
+             * Format: decimal
+             * @description ما بقي من رسومها.
+             */
+            remaining: string;
+            /** @description طلبات سُدِّد رسمها ولم تؤكده المالية بعد. */
+            unconfirmed: number;
+            /** Format: decimal */
+            unconfirmed_amount: string;
+            /** @description طلبات أكّدت المالية سداد رسمها في الأيام. */
+            confirmed: number;
+            /** Format: decimal */
+            confirmed_amount: string;
+        };
+        ClearanceFee: {
+            readonly id: number;
+            /** الرقم */
+            readonly number: number;
+            student: components["schemas"]["PermitStudent"];
+            department_name: string;
+            kind_name: string;
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /** Format: decimal */
+            remaining: string;
+            /**
+             * Format: date-time
+             * @description منذ متى ينتظر رسمه، أو متى أكّدت المالية سداده.
+             */
+            since: string;
+        };
+        ClearanceRequest: {
+            readonly id: number;
+            /** الرقم */
+            readonly number: number;
+            student: components["schemas"]["PermitStudent"];
+            department_name: string;
+            kind_name: string;
+        };
+        ClearanceReview: {
+            readonly id: number;
+            request: components["schemas"]["ClearanceRequest"];
+            /** النتيجة */
+            readonly outcome: components["schemas"]["DuesReviewOutcomeEnum"];
+            outcome_label: string;
+            /** Format: decimal */
+            owed: string;
+            currency: string;
+            reviewed_by: string;
+            /**
+             * وقت المراجعة
+             * Format: date-time
+             */
+            readonly reviewed_at: string;
+        };
         CloseYear: {
             /** @description مرجع قرار الإقفال، مثل رقم المحضر. */
             reference: string;
@@ -4891,6 +5025,36 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ChangeBehind"][];
+        };
+        PaginatedClearanceFeeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClearanceFee"][];
+        };
+        PaginatedClearanceReviewList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClearanceReview"][];
         };
         PaginatedCollectedBehindList: {
             /** @example 123 */
@@ -12065,6 +12229,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CertificateTracking"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_clearance: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description من يوم. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description إلى يوم */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Clearance"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_clearance_fees: {
+        parameters: {
+            query: {
+                /** @description العملة */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description من يوم. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description نوع الشهادة */
+                kind?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description مرحلة الرسم. «أُكِّد» وحدها تتقيد بالأيام. */
+                stage: "confirmed" | "unconfirmed" | "unpaid";
+                /** @description إلى يوم */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClearanceFeeList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_clearance_reviews: {
+        parameters: {
+            query?: {
+                /** @description العملة */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description من يوم. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description نوع الشهادة */
+                kind?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description نتيجة المراجعة */
+                outcome?: "cleared" | "settlement";
+                /** @description إلى يوم */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClearanceReviewList"];
                 };
             };
             403: {

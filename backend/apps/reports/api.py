@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.certificates.models import CertificateRequest, DuesReview
 from apps.college.api import AmountSerializer
 from apps.college.models import FeeType, Term
 from apps.expenses.models import ExpenseVoucher
@@ -1694,6 +1695,203 @@ class BudgetVouchersView(generics.ListAPIView[ExpenseVoucher]):
         ],
         responses={
             200: BudgetVoucherSerializer(many=True),
+            400: ErrorSerializer,
+            403: ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+# Clearance and certificate fees.
+
+
+class ClearanceCountSerializer(serializers.Serializer[Any]):
+    kind = serializers.IntegerField(help_text="نوع الشهادة. صفر في المجموع.")
+    kind_name = serializers.CharField()
+    currency = serializers.CharField()
+    cleared = serializers.IntegerField(help_text="مراجعات الأيام التي خلا فيها الطرف.")
+    settlement = serializers.IntegerField(help_text="مراجعات الأيام التي وُجدت فيها مستحقات.")
+    owed = MoneyField(help_text="ما وُجد على الطلاب في تلك المراجعات.")
+    unpaid = serializers.IntegerField(help_text="طلبات لم يُسدَّد رسمها كاملاً اليوم.")
+    remaining = MoneyField(help_text="ما بقي من رسومها.")
+    unconfirmed = serializers.IntegerField(help_text="طلبات سُدِّد رسمها ولم تؤكده المالية بعد.")
+    unconfirmed_amount = MoneyField()
+    confirmed = serializers.IntegerField(help_text="طلبات أكّدت المالية سداد رسمها في الأيام.")
+    confirmed_amount = MoneyField()
+
+
+class ClearanceSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    since = serializers.DateField(allow_null=True)
+    until = serializers.DateField(allow_null=True)
+    department = serializers.IntegerField(allow_null=True)
+    rows = ClearanceCountSerializer(many=True)
+    totals = ClearanceCountSerializer(many=True)
+
+
+DAYS_AND_DEPARTMENT = [
+    OpenApiParameter("from", date, description="من يوم. دونه ودون «إلى»: اليوم."),
+    OpenApiParameter("to", date, description="إلى يوم"),
+    OpenApiParameter("department", int, description="القسم"),
+]
+
+
+class ClearanceView(APIView):
+    """Finance's dues reviews of the days by outcome, and the certificate fees at each stage."""
+
+    @extend_schema(
+        operation_id="reports_clearance",
+        parameters=DAYS_AND_DEPARTMENT,
+        responses={200: ClearanceSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        since, until = _days(request)
+        department = _number(request, "department")
+        found = services.clearance(
+            current_user(request), since=since, until=until, department_id=department
+        )
+        report = {
+            "extracted_at": timezone.now(),
+            "since": since,
+            "until": until,
+            "department": department,
+            **vars(found),
+        }
+        return Response(ClearanceSerializer(report).data)
+
+
+class ClearanceRequestSerializer(serializers.ModelSerializer[CertificateRequest]):
+    student = PermitStudentSerializer(source="enrollment.student")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    kind_name = serializers.CharField(source="kind.name")
+
+    class Meta:
+        model = CertificateRequest
+        fields = ("id", "number", "student", "department_name", "kind_name")
+        read_only_fields = fields
+
+
+class ClearanceReviewSerializer(serializers.ModelSerializer[DuesReview]):
+    request = ClearanceRequestSerializer()
+    outcome_label = serializers.CharField(source="get_outcome_display")
+    owed = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+    reviewed_by = serializers.CharField(source="reviewed_by.full_name")
+
+    class Meta:
+        model = DuesReview
+        fields = (
+            "id",
+            "request",
+            "outcome",
+            "outcome_label",
+            "owed",
+            "currency",
+            "reviewed_by",
+            "reviewed_at",
+        )
+        read_only_fields = fields
+
+
+OUTCOMES = [str(outcome) for outcome in DuesReview.Outcome.values]
+
+
+class ClearanceReviewsView(generics.ListAPIView[DuesReview]):
+    """The reviews behind one number of the clearance report, in the order they were made."""
+
+    serializer_class = ClearanceReviewSerializer
+
+    def get_queryset(self) -> QuerySet[DuesReview]:
+        since, until = _days(self.request)
+        outcome = self.request.query_params.get("outcome")
+        return services.clearance_reviews(
+            current_user(self.request),
+            since=since,
+            until=until,
+            department_id=_number(self.request, "department"),
+            kind_id=_number(self.request, "kind"),
+            outcome=outcome if outcome in OUTCOMES else None,
+            currency=_currency(self.request),
+        )
+
+    @extend_schema(
+        operation_id="reports_clearance_reviews",
+        parameters=[
+            *DAYS_AND_DEPARTMENT,
+            OpenApiParameter("kind", int, description="نوع الشهادة"),
+            OpenApiParameter("outcome", str, enum=OUTCOMES, description="نتيجة المراجعة"),
+            OpenApiParameter("currency", str, description="العملة"),
+        ],
+        responses={200: ClearanceReviewSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class ClearanceFeeSerializer(serializers.ModelSerializer[CertificateRequest]):
+    student = PermitStudentSerializer(source="enrollment.student")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    kind_name = serializers.CharField(source="kind.name")
+    currency = serializers.CharField(source="fee_charge.currency_id")
+    amount = MoneyField(source="fee_charge.net")
+    remaining = MoneyField()
+    since = serializers.DateTimeField(help_text="منذ متى ينتظر رسمه، أو متى أكّدت المالية سداده.")
+
+    class Meta:
+        model = CertificateRequest
+        fields = (
+            "id",
+            "number",
+            "student",
+            "department_name",
+            "kind_name",
+            "currency",
+            "amount",
+            "remaining",
+            "since",
+        )
+        read_only_fields = fields
+
+
+class ClearanceFeesView(generics.ListAPIView[CertificateRequest]):
+    """The requests behind one fee number of the clearance report, the longest waiting first."""
+
+    serializer_class = ClearanceFeeSerializer
+
+    def get_queryset(self) -> QuerySet[CertificateRequest]:
+        stage = self.request.query_params.get("stage", "")
+        if stage not in services.CLEARANCE_STAGES:
+            raise InvalidInput(
+                "INVALID_STAGE", "اختر مرحلة الرسم: لم يُسدَّد، أو سُدِّد ولم يؤكَّد، أو أُكِّد."
+            )
+        since, until = _days(self.request)
+        return services.clearance_fees(
+            current_user(self.request),
+            stage,
+            since=since,
+            until=until,
+            department_id=_number(self.request, "department"),
+            kind_id=_number(self.request, "kind"),
+            currency=_currency(self.request),
+        )
+
+    @extend_schema(
+        operation_id="reports_clearance_fees",
+        parameters=[
+            OpenApiParameter(
+                "stage",
+                str,
+                enum=list(services.CLEARANCE_STAGES),
+                required=True,
+                description="مرحلة الرسم. «أُكِّد» وحدها تتقيد بالأيام.",
+            ),
+            *DAYS_AND_DEPARTMENT,
+            OpenApiParameter("kind", int, description="نوع الشهادة"),
+            OpenApiParameter("currency", str, description="العملة"),
+        ],
+        responses={
+            200: ClearanceFeeSerializer(many=True),
             400: ErrorSerializer,
             403: ErrorSerializer,
         },

@@ -257,3 +257,26 @@ export function budgetVouchers(filters: Record<string, string>): string {
 export function arrearsBehind(filters: Record<string, string>): string {
   return `/reports/arrears/students?${new URLSearchParams(filters).toString()}`;
 }
+
+export type Clearance = Schemas["Clearance"];
+export type ClearanceReview = Schemas["ClearanceReview"];
+export type ClearanceFee = Schemas["ClearanceFee"];
+
+/** Finance's dues reviews of the days by outcome, and the certificate fees at each stage. */
+export function useClearance(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "clearance", query],
+    queryFn: () => api<Clearance>(`/reports/clearance/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one review number of the clearance report opens: the reviews it is made of. */
+export function clearanceReviews(filters: Record<string, string>): string {
+  return `/reports/clearance/reviews?${new URLSearchParams(filters).toString()}`;
+}
+
+/** Where one fee number of the clearance report opens: the requests it is made of. */
+export function clearanceFees(filters: Record<string, string>): string {
+  return `/reports/clearance/fees?${new URLSearchParams(filters).toString()}`;
+}

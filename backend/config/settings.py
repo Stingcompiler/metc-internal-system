@@ -171,6 +171,7 @@ SPECTACULAR_SETTINGS = {
         "CertificateRequestStatusEnum": "apps.certificates.models.CertificateRequest.Status",
         "OfficeEnum": "apps.certificates.models.Office",
         "EmergencyReceiptOutcomeEnum": "apps.payments.models.EmergencyReceipt.Outcome",
+        "DuesReviewOutcomeEnum": "apps.certificates.models.DuesReview.Outcome",
     },
 }
 
