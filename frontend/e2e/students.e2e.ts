@@ -131,7 +131,7 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
   }
   const sheet = await openMore(page);
   await expect(sheet.getByRole("link")).toHaveText(
-    (["nav.college", "nav.accounts", "nav.grants", "nav.security"] as const).map((key) => text[key]),
+    (["nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const).map((key) => text[key]),
   );
   expect(await violations(page)).toEqual([]);
 

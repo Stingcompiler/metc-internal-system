@@ -66,9 +66,28 @@ function title(request: { number: number }): string {
 
 type Shown = CertificateStatus | "all";
 
+/** What the list may be narrowed by, read from the address so a report's number can open it. */
+const LIST_FILTERS = ["status", "kind", "department", "order"] as const;
+
 export function CertificateRequestsPage() {
-  const [shown, setShown] = useState<Shown>("all");
-  const filters: Record<string, string> = shown === "all" ? {} : { status: shown };
+  const [params, setParams] = useSearchParams();
+  const shown = (params.get("status") ?? "all") as Shown;
+  const filters: Record<string, string> = {};
+  for (const name of LIST_FILTERS) {
+    const value = params.get(name);
+    if (value) filters[name] = value;
+  }
+  const fromReport = Boolean(filters.kind || filters.department || filters.order);
+
+  function show(status: Shown) {
+    const next = new URLSearchParams(params);
+    if (status === "all") {
+      next.delete("status");
+    } else {
+      next.set("status", status);
+    }
+    setParams(next, { replace: true });
+  }
   const requests = usePagedList<CertificateRequest>(
     [...certificateRequestsKey, "list"],
     "/certificates/requests/",
@@ -86,7 +105,7 @@ export function CertificateRequestsPage() {
         label={t("certificates.shown")}
         className="max-w-xs"
         value={shown}
-        onChange={(event) => setShown(event.target.value as Shown)}
+        onChange={(event) => show(event.target.value as Shown)}
       >
         <option value="all">{t("certificates.shownAll")}</option>
         {CERTIFICATE_STATUSES.map((status) => (
@@ -95,6 +114,14 @@ export function CertificateRequestsPage() {
           </option>
         ))}
       </SelectField>
+      {fromReport && (
+        <p className="m-0 text-sm text-muted">
+          {t(filters.order === "waiting" ? "certificates.fromReportWaiting" : "certificates.fromReport")}{" "}
+          <Link to="/certificates" className="text-link">
+            {t("certificates.showAll")}
+          </Link>
+        </p>
+      )}
 
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
       {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
@@ -135,6 +162,12 @@ export function RequestList({ requests, label }: { requests: CertificateRequest[
                 <>
                   {" · "}
                   {t("certificates.waitsOn")}: {request.waits_on_label}
+                  {request.waiting_since && (
+                    <>
+                      {" "}
+                      {t("certificates.since")} {formatDateTime(request.waiting_since)}
+                    </>
+                  )}
                 </>
               )}
             </span>

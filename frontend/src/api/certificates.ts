@@ -78,3 +78,21 @@ export function useEnrollmentCertificates(enrollmentId: number) {
       ),
   });
 }
+
+/** Where the requests stand: how many in each status, who each waits on, since when the oldest. */
+export type CertificateTracking = Schemas["CertificateTracking"];
+
+export function useCertificateTracking(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "certificates", query],
+    queryFn: () =>
+      api<CertificateTracking>(`/reports/certificates/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** The list a report's number opens: the requests in that status, the longest waiting first. */
+export function trackedList(status: string, filters: Record<string, string>): string {
+  const query = new URLSearchParams({ status, ...filters, order: "waiting" });
+  return `/certificates?${query.toString()}`;
+}

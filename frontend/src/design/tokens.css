@@ -103,3 +103,36 @@
   --neutral-bg: #ece5d8;
   --scrim: #0b1622;
 }
+
+/*
+ * Print is always light: white paper and black text whatever the screen's theme.
+ * Status colours keep the light theme's, which hold their contrast on white.
+ */
+@media print {
+  :root,
+  [data-theme="light"],
+  [data-theme="dark"],
+  [data-theme="warm"] {
+    --canvas: #ffffff;
+    --surface: #ffffff;
+    --surface-raised: #ffffff;
+    --ink: #000000;
+    --heading: #000000;
+    --muted: #333333;
+    --line: #8a8a8a;
+    --field-border: #8a8a8a;
+    --link: #000000;
+    --sidebar: #ffffff;
+    --sidebar-text: #000000;
+    --success-text: #116455;
+    --success-bg: #e7f2f0;
+    --info-text: #375a7a;
+    --info-bg: #e9eff7;
+    --warning-text: #7a4a00;
+    --warning-bg: #fdf1d8;
+    --danger-text: #9b1c1c;
+    --danger-bg: #fdecec;
+    --neutral-text: #566679;
+    --neutral-bg: #eef1f3;
+  }
+}

@@ -140,7 +140,8 @@ describe("who may change a file", () => {
 
     expect(await screen.findByText(t("student.notFound"))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: t("common.back") })).toHaveAttribute("href", "/students");
-    expect(screen.queryByRole("button")).toHaveTextContent(t("home.signOut"));
+    // No form and nothing to send: the page itself holds no button.
+    expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
   });
 
   it("gives the server's own words when the file cannot be read for another reason", async () => {

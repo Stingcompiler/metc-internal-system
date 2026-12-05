@@ -1359,6 +1359,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/certificates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Where the certificate requests stand: how many in each status, and who each waits on. */
+        get: operations["reports_certificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -2643,6 +2660,11 @@ export interface components {
             /** @description المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي. */
             readonly waits_on: string;
             readonly waits_on_label: string;
+            /**
+             * Format: date-time
+             * @description منذ متى الطلب في حالته: وقت آخر خطوة أدخلته فيها.
+             */
+            readonly waiting_since: string | null;
             /** النسخة */
             readonly version: number;
             /** @description آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة. */
@@ -2706,6 +2728,11 @@ export interface components {
             /** @description المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي. */
             readonly waits_on: string;
             readonly waits_on_label: string;
+            /**
+             * Format: date-time
+             * @description منذ متى الطلب في حالته: وقت آخر خطوة أدخلته فيها.
+             */
+            readonly waiting_since: string | null;
             /** النسخة */
             readonly version: number;
             /** @description آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة. */
@@ -2770,6 +2797,18 @@ export interface components {
             attempt_key: string;
             enrollment: number;
             kind: number;
+        };
+        CertificateTracking: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /** @description نوع الشهادة المصفّى به. */
+            kind: number | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            statuses: components["schemas"]["StatusCount"][];
         };
         CertificateTransition: {
             readonly id: number;
@@ -4658,6 +4697,19 @@ export interface components {
             half: components["schemas"]["HalfEnum"];
             readonly half_label: string;
         };
+        StatusCount: {
+            status: string;
+            status_label: string;
+            /** @description المكتب الذي تنتظره الخطوة التالية. فارغ للمنتهي. */
+            waits_on: string;
+            waits_on_label: string;
+            count: number;
+            /**
+             * Format: date-time
+             * @description منذ متى أقدم طلب في هذه الحالة. فارغ إن لم يكن فيها طلب.
+             */
+            oldest_since: string | null;
+        };
         StatusDecision: {
             readonly id: number;
             readonly enrollment_id: number;
@@ -5925,12 +5977,18 @@ export interface operations {
     certificate_requests_list: {
         parameters: {
             query?: {
+                /** @description قسم الطالب */
+                department?: number;
                 /** @description طلبات التحاق واحد */
                 enrollment?: number;
+                /** @description نوع الشهادة */
+                kind?: number;
                 /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
                 limit?: number;
                 /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
                 offset?: number;
+                /** @description waiting: الأطول انتظاراً في حالته أولاً، بدل الأحدث رقماً */
+                order?: "waiting";
                 /** @description حالة الطلب */
                 status?: "academic_review" | "cancelled" | "cleared" | "closed_ineligible" | "delivered" | "eligible" | "fee_due" | "finance_review" | "printed" | "ready_to_print" | "returned_to_registrar" | "settlement" | "submitted";
             };
@@ -10226,6 +10284,38 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_certificates: {
+        parameters: {
+            query?: {
+                /** @description قسم الطالب */
+                department?: number;
+                /** @description نوع الشهادة */
+                kind?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTracking"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
