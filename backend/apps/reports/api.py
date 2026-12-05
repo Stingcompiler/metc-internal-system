@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from django.db.models import QuerySet
 from django.http import Http404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import serializers
+from rest_framework import generics, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,6 +18,7 @@ from apps.college.api import AmountSerializer
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.reports import services
+from apps.students.models import TermRegistration
 
 
 def _number(request: Request, name: str) -> int | None:
@@ -219,3 +221,132 @@ class DelegationDiscountsView(APIView):
         if found is None:
             raise Http404
         return Response(DiscountUsedSerializer(found, many=True).data)
+
+
+class CountedTermSerializer(serializers.Serializer[Any]):
+    """The term counted, its year and half apart, so the year keeps its own direction."""
+
+    id = serializers.IntegerField()
+    year_name = serializers.CharField(source="year.name")
+    half_label = serializers.CharField(source="get_half_display")
+
+
+class RegistrationCountSerializer(serializers.Serializer[Any]):
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    program = serializers.IntegerField()
+    program_name = serializers.CharField()
+    level_no = serializers.IntegerField()
+    semester_no = serializers.IntegerField()
+    unregistered = serializers.IntegerField(help_text="لم يسدّد رسم التسجيل بعد.")
+    registered = serializers.IntegerField(help_text="سدّد رسم التسجيل، وبقي عليه من الدراسة.")
+    fully_registered = serializers.IntegerField(help_text="سدّد التسجيل والدراسة كاملين.")
+
+
+class StudentCountsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    term = CountedTermSerializer(
+        allow_null=True, help_text="الفصل المعدود: المطلوب، وإلا أحدث فصل دُرس في الأقسام."
+    )
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    rows = RegistrationCountSerializer(many=True)
+    unregistered = serializers.IntegerField()
+    registered = serializers.IntegerField()
+    fully_registered = serializers.IntegerField()
+    students = serializers.IntegerField(help_text="الطلاب في الفصل، كلٌّ مرة واحدة وإن تعدد التحاقه.")
+
+
+class StudentCountsView(APIView):
+    """How many study a term, by department, program and semester, and how far each paid."""
+
+    @extend_schema(
+        operation_id="reports_students",
+        parameters=[
+            OpenApiParameter("term", int, description="الفصل. دونه أحدث فصل دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+        ],
+        responses={200: StudentCountsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        term = services.counted_term(user, _number(request, "term"))
+        department = _number(request, "department")
+        found = services.student_counts(user, term, department_id=department)
+        report = {
+            "extracted_at": timezone.now(),
+            "term": term,
+            "department": department,
+            "rows": found.rows,
+            "unregistered": found.unregistered,
+            "registered": found.registered,
+            "fully_registered": found.fully_registered,
+            "students": found.students,
+        }
+        return Response(StudentCountsSerializer(report).data)
+
+
+class RegistrationBehindSerializer(serializers.ModelSerializer[TermRegistration]):
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    enrollment = serializers.IntegerField(source="enrollment_id")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    kind_label = serializers.CharField(source="get_kind_display")
+    payment_label = serializers.CharField(source="get_payment_status_display")
+
+    class Meta:
+        model = TermRegistration
+        fields = (
+            "id",
+            "student",
+            "system_no",
+            "name_ar",
+            "enrollment",
+            "department_name",
+            "program_name",
+            "level_no",
+            "semester_no",
+            "kind",
+            "kind_label",
+            "payment_status",
+            "payment_label",
+        )
+        read_only_fields = fields
+
+
+class RegistrationsBehindView(generics.ListAPIView[TermRegistration]):
+    """The registrations behind one number of the student counts, by the student's name."""
+
+    serializer_class = RegistrationBehindSerializer
+
+    def get_queryset(self) -> QuerySet[TermRegistration]:
+        user = current_user(self.request)
+        payment = self.request.query_params.get("payment")
+        return services.registrations_behind(
+            user,
+            services.counted_term(user, _number(self.request, "term")),
+            department_id=_number(self.request, "department"),
+            program_id=_number(self.request, "program"),
+            semester_no=_number(self.request, "semester"),
+            payment=payment if payment in TermRegistration.Payment.values else None,
+        )
+
+    @extend_schema(
+        operation_id="reports_students_registrations",
+        parameters=[
+            OpenApiParameter("term", int, description="الفصل. دونه أحدث فصل دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("program", int, description="البرنامج"),
+            OpenApiParameter("semester", int, description="الفصل الدراسي في البرنامج"),
+            OpenApiParameter(
+                "payment",
+                str,
+                enum=TermRegistration.Payment.values,
+                description="موقف التسجيل",
+            ),
+        ],
+        responses={200: RegistrationBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

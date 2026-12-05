@@ -32,6 +32,7 @@ import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { StudentCountsReport } from "./StudentCountsReport";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 const CELL = "border-b border-line px-2 py-2 text-start";
@@ -639,6 +640,7 @@ export function ReportsPage() {
   const { can } = usePermissions();
   const decides = can("certificates.decide");
   const seesDelegations = can("discounts.delegate") || can("students.write");
+  const readsStudents = can("students.read");
 
   return (
     <>
@@ -658,6 +660,7 @@ export function ReportsPage() {
           {t("reports.awaitingMyDecision")}
         </Link>
       )}
+      {readsStudents && <StudentCountsReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

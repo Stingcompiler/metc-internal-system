@@ -1444,6 +1444,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/students/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many study a term, by department, program and semester, and how far each paid. */
+        get: operations["reports_students"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/students/registrations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The registrations behind one number of the student counts, by the student's name. */
+        get: operations["reports_students_registrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -3039,6 +3073,12 @@ export interface components {
             /** @description سبب التصحيح، يُحفظ في سجل التدقيق. */
             reason: string;
         };
+        /** @description The term counted, its year and half apart, so the year keeps its own direction. */
+        CountedTerm: {
+            id: number;
+            year_name: string;
+            half_label: string;
+        };
         Currency: {
             /**
              * الرمز
@@ -4154,6 +4194,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Reconciliation"][];
         };
+        PaginatedRegistrationBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegistrationBehind"][];
+        };
         PaginatedStaffAccountList: {
             /** @example 123 */
             count: number;
@@ -4656,6 +4711,35 @@ export interface components {
              */
             created_at?: string;
         };
+        RegistrationBehind: {
+            readonly id: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            enrollment: number;
+            department_name: string;
+            program_name: string;
+            /** المستوى */
+            readonly level_no: number;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            readonly semester_no: number;
+            /** نوع القيد */
+            readonly kind: components["schemas"]["RegistrationKindEnum"];
+            kind_label: string;
+            /**
+             * سداد الفصل
+             * @description مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.
+             *
+             *     * `unregistered` - غير مسجل
+             *     * `registered` - مسجل
+             *     * `fully_registered` - تم التسجيل
+             */
+            readonly payment_status: components["schemas"]["PaymentStatusEnum"];
+            payment_label: string;
+        };
         RegistrationCorrect: {
             /**
              * @description اعتماد الترحيل كما فُتح، أو إعادة مستوى القيد الذي قبله من أوله.
@@ -4676,6 +4760,20 @@ export interface components {
          * @enum {string}
          */
         RegistrationCorrectOutcomeEnum: "approved" | "repeat" | "suspended";
+        RegistrationCount: {
+            department: number;
+            department_name: string;
+            program: number;
+            program_name: string;
+            level_no: number;
+            semester_no: number;
+            /** @description لم يسدّد رسم التسجيل بعد. */
+            unregistered: number;
+            /** @description سدّد رسم التسجيل، وبقي عليه من الدراسة. */
+            registered: number;
+            /** @description سدّد التسجيل والدراسة كاملين. */
+            fully_registered: number;
+        };
         RegistrationFee: {
             /** @description قيمة بالجنيه وقيمة بالدولار. */
             amounts: components["schemas"]["Amount"][];
@@ -5011,6 +5109,23 @@ export interface components {
             /** الاسم بالإنجليزية */
             name_en: string;
             readonly enrollments: components["schemas"]["EnrollmentBrief"][];
+        };
+        StudentCounts: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /** @description الفصل المعدود: المطلوب، وإلا أحدث فصل دُرس في الأقسام. */
+            term: components["schemas"]["CountedTerm"] | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            rows: components["schemas"]["RegistrationCount"][];
+            unregistered: number;
+            registered: number;
+            fully_registered: number;
+            /** @description الطلاب في الفصل، كلٌّ مرة واحدة وإن تعدد التحاقه. */
+            students: number;
         };
         SuspendAfterMove: {
             reason: string;
@@ -10626,6 +10741,80 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_students: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description الفصل. دونه أحدث فصل دُرس. */
+                term?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentCounts"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_students_registrations: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description موقف التسجيل */
+                payment?: "fully_registered" | "registered" | "unregistered";
+                /** @description البرنامج */
+                program?: number;
+                /** @description الفصل الدراسي في البرنامج */
+                semester?: number;
+                /** @description الفصل. دونه أحدث فصل دُرس. */
+                term?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegistrationBehindList"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

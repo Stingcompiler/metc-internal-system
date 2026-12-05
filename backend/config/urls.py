@@ -351,6 +351,12 @@ api_v1 = [
         reports_api.AcademicDecisionsView.as_view(),
         name="report-certificate-decisions",
     ),
+    path("reports/students/", reports_api.StudentCountsView.as_view(), name="report-students"),
+    path(
+        "reports/students/registrations/",
+        reports_api.RegistrationsBehindView.as_view(),
+        name="report-student-registrations",
+    ),
     path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),

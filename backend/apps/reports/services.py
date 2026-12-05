@@ -12,14 +12,17 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import Count, Max, Min, Q, Sum
+from django.db.models import Count, Max, Min, Q, QuerySet, Sum
 from django.utils import timezone
 
 from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
+from apps.college.models import Term
 from apps.fees.models import Discount
 from apps.identity.models import User
+from apps.students import services as students
+from apps.students.models import TermRegistration
 
 
 @dataclass(frozen=True)
@@ -305,3 +308,139 @@ def discounts_under(user: User, delegation_id: int) -> list[DiscountUsed] | None
         .select_related("charge__enrollment__student", "charge__term__year", "decided_by")
         .order_by("-decided_at", "-id")
     ]
+
+
+# The registry's student counts (plan §7): who studies a term, and how far it is paid.
+
+Payment = TermRegistration.Payment
+
+
+def _registrations_read_by(user: User) -> QuerySet[TermRegistration]:
+    """Terms studied in the departments whose student files the user reads.
+
+    A registration a suspension cancelled stays on record and is no term studied.
+    """
+    return TermRegistration.objects.studied().filter(
+        enrollment__in=students.enrollments_for(user).values("pk")
+    )
+
+
+def counted_term(user: User, term_id: int | None) -> Term | None:
+    """The term asked for, or else the latest one studied in the user's departments."""
+    terms = Term.objects.select_related("year")
+    if term_id is not None:
+        return terms.filter(pk=term_id).first()
+    latest = (
+        _registrations_read_by(user)
+        .order_by("-term__year__start_year", "-term__half")
+        .values_list("term_id", flat=True)
+        .first()
+    )
+    return None if latest is None else terms.get(pk=latest)
+
+
+@dataclass(frozen=True)
+class RegistrationCount:
+    """The registrations of one semester of one program in a term, by how far each is paid."""
+
+    department: int
+    department_name: str
+    program: int
+    program_name: str
+    level_no: int
+    semester_no: int
+    unregistered: int
+    registered: int
+    fully_registered: int
+
+
+@dataclass(frozen=True)
+class StudentCounts:
+    rows: list[RegistrationCount]
+    unregistered: int
+    registered: int
+    fully_registered: int
+    students: int
+
+
+def student_counts(
+    user: User, term: Term | None, *, department_id: int | None = None
+) -> StudentCounts:
+    """Each program's semesters studied in a term, by registration status.
+
+    The totals count registrations by status, and the students once each: a student
+    with two enrollments studying the same term is one student.
+    """
+    if term is None:
+        # Still refused to an outsider, before answering that there is nothing.
+        _registrations_read_by(user)
+        return StudentCounts(rows=[], unregistered=0, registered=0, fully_registered=0, students=0)
+    registrations = _registrations_read_by(user).filter(term=term)
+    if department_id is not None:
+        registrations = registrations.filter(enrollment__program__department_id=department_id)
+    rows = [
+        RegistrationCount(
+            department=row["enrollment__program__department_id"],
+            department_name=row["enrollment__program__department__name"],
+            program=row["enrollment__program_id"],
+            program_name=row["enrollment__program__name"],
+            level_no=row["level_no"],
+            semester_no=row["semester_no"],
+            unregistered=row["unregistered"],
+            registered=row["registered"],
+            fully_registered=row["fully_registered"],
+        )
+        for row in registrations.order_by()
+        .values(
+            "enrollment__program__department_id",
+            "enrollment__program__department__name",
+            "enrollment__program_id",
+            "enrollment__program__name",
+            "level_no",
+            "semester_no",
+        )
+        .annotate(
+            unregistered=Count("id", filter=Q(payment_status=Payment.UNREGISTERED)),
+            registered=Count("id", filter=Q(payment_status=Payment.REGISTERED)),
+            fully_registered=Count("id", filter=Q(payment_status=Payment.FULLY_REGISTERED)),
+        )
+        .order_by(
+            "enrollment__program__department__name",
+            "enrollment__program__name",
+            "semester_no",
+        )
+    ]
+    return StudentCounts(
+        rows=rows,
+        unregistered=sum(row.unregistered for row in rows),
+        registered=sum(row.registered for row in rows),
+        fully_registered=sum(row.fully_registered for row in rows),
+        students=registrations.values("enrollment__student_id").distinct().count(),
+    )
+
+
+def registrations_behind(
+    user: User,
+    term: Term | None,
+    *,
+    department_id: int | None = None,
+    program_id: int | None = None,
+    semester_no: int | None = None,
+    payment: str | None = None,
+) -> QuerySet[TermRegistration]:
+    """The registrations one number of the counts is made of, by the student's name."""
+    registrations = _registrations_read_by(user)
+    if term is None:
+        return registrations.none()
+    registrations = registrations.filter(term=term)
+    if department_id is not None:
+        registrations = registrations.filter(enrollment__program__department_id=department_id)
+    if program_id is not None:
+        registrations = registrations.filter(enrollment__program_id=program_id)
+    if semester_no is not None:
+        registrations = registrations.filter(semester_no=semester_no)
+    if payment is not None:
+        registrations = registrations.filter(payment_status=payment)
+    return registrations.select_related(
+        "enrollment__student", "enrollment__program__department"
+    ).order_by("enrollment__student__name_ar", "id")
