@@ -4865,6 +4865,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/pending-documents/:
+    get:
+      operationId: reports_pending_documents
+      description: Files whose admission documents are still awaited, the longest
+        admitted first.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPendingDocumentsList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/permits/:
     get:
       operationId: reports_permits
@@ -11934,6 +11974,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Movement'
+    PaginatedPendingDocumentsList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingDocuments'
     PaginatedPermitBehindList:
       type: object
       required:
@@ -12315,6 +12378,63 @@ components:
         * `unregistered` - غير مسجل
         * `registered` - مسجل
         * `fully_registered` - تم التسجيل
+    PendingDocuments:
+      type: object
+      properties:
+        enrollment:
+          type: integer
+        student:
+          type: integer
+          readOnly: true
+          title: الطالب
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        admission_year_name:
+          type: string
+        admission_path:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionPathEnum'
+          readOnly: true
+          title: مسار الالتحاق
+        admission_path_label:
+          type: string
+        docs_note:
+          type: string
+          readOnly: true
+          title: المستند الناقص
+          description: يُكتب ما دام مستند ناقصاً.
+        admin_status:
+          allOf:
+          - $ref: '#/components/schemas/AdminStatusEnum'
+          readOnly: true
+          title: الحالة الإدارية
+        admin_status_label:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت القبول
+      required:
+      - admin_status
+      - admin_status_label
+      - admission_path
+      - admission_path_label
+      - admission_year_name
+      - created_at
+      - department_name
+      - docs_note
+      - enrollment
+      - name_ar
+      - program_name
+      - student
+      - system_no
     PendingReview:
       type: object
       properties:

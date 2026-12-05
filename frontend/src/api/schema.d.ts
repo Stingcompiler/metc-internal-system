@@ -1478,6 +1478,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/pending-documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Files whose admission documents are still awaited, the longest admitted first. */
+        get: operations["reports_pending_documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/permits/": {
         parameters: {
             query?: never;
@@ -4414,6 +4431,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Movement"][];
         };
+        PaginatedPendingDocumentsList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["PendingDocuments"][];
+        };
         PaginatedPermitBehindList: {
             /** @example 123 */
             count: number;
@@ -4620,6 +4652,32 @@ export interface components {
          * @enum {string}
          */
         PaymentStatusEnum: "unregistered" | "registered" | "fully_registered";
+        PendingDocuments: {
+            enrollment: number;
+            /** الطالب */
+            readonly student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            admission_year_name: string;
+            /** مسار الالتحاق */
+            readonly admission_path: components["schemas"]["AdmissionPathEnum"];
+            admission_path_label: string;
+            /**
+             * المستند الناقص
+             * @description يُكتب ما دام مستند ناقصاً.
+             */
+            readonly docs_note: string;
+            /** الحالة الإدارية */
+            readonly admin_status: components["schemas"]["AdminStatusEnum"];
+            admin_status_label: string;
+            /**
+             * وقت القبول
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
         PendingReview: {
             readonly id: number;
             readonly enrollment_id: number;
@@ -11233,6 +11291,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Moves"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_pending_documents: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPendingDocumentsList"];
                 };
             };
             403: {

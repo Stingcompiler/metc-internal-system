@@ -149,3 +149,5 @@ export function permitsBehind(filters: Record<string, string>): string {
 export function excludedBehind(filters: Record<string, string>): string {
   return `/reports/permits/excluded?${new URLSearchParams(filters).toString()}`;
 }
+
+export type PendingDocuments = Schemas["PendingDocuments"];

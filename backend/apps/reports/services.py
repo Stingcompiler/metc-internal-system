@@ -23,7 +23,7 @@ from apps.fees.models import Discount
 from apps.identity.models import User
 from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
-from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
+from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 
 
 @dataclass(frozen=True)
@@ -925,3 +925,15 @@ def excluded_behind(
         "registration__enrollment__student__system_no",
         "id",
     )
+
+
+def pending_documents(user: User, *, department_id: int | None = None) -> QuerySet[Enrollment]:
+    """Files whose admission documents are still awaited, the longest admitted first.
+
+    Whatever the student's state since: a withdrawn student's file still lacks the paper.
+    No permit is issued to an enrollment while it waits (`DOCS_PENDING`).
+    """
+    found = students.enrollments_for(user).filter(docs_status=Enrollment.Docs.PENDING)
+    if department_id is not None:
+        found = found.filter(program__department_id=department_id)
+    return found.select_related("student").order_by("created_at", "id")

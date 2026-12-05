@@ -20,7 +20,7 @@ from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.permits.models import Permit, PermitBatchRow
 from apps.reports import services
-from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
+from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 
 
 def _number(request: Request, name: str) -> int | None:
@@ -873,6 +873,55 @@ class ExcludedBehindView(generics.ListAPIView[PermitBatchRow]):
             OpenApiParameter("reason", str, description="رمز الاستبعاد"),
         ],
         responses={200: ExcludedBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class PendingDocumentsSerializer(serializers.ModelSerializer[Enrollment]):
+    enrollment = serializers.IntegerField(source="id")
+    system_no = serializers.CharField(source="student.system_no")
+    name_ar = serializers.CharField(source="student.name_ar")
+    department_name = serializers.CharField(source="program.department.name")
+    program_name = serializers.CharField(source="program.name")
+    admission_year_name = serializers.CharField(source="admission_year.name")
+    admission_path_label = serializers.CharField(source="get_admission_path_display")
+    admin_status_label = serializers.CharField(source="get_admin_status_display")
+
+    class Meta:
+        model = Enrollment
+        fields = (
+            "enrollment",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "admission_year_name",
+            "admission_path",
+            "admission_path_label",
+            "docs_note",
+            "admin_status",
+            "admin_status_label",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class PendingDocumentsView(generics.ListAPIView[Enrollment]):
+    """Files whose admission documents are still awaited, the longest admitted first."""
+
+    serializer_class = PendingDocumentsSerializer
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        return services.pending_documents(
+            current_user(self.request), department_id=_number(self.request, "department")
+        )
+
+    @extend_schema(
+        operation_id="reports_pending_documents",
+        parameters=[OpenApiParameter("department", int, description="القسم")],
+        responses={200: PendingDocumentsSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

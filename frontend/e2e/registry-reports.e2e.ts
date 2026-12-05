@@ -51,3 +51,40 @@ test("the registry counts who studies a term, and each number opens the students
   await row.getByRole("link", { name: "رامي حسن التجريبي" }).click();
   await expect(page).toHaveURL(file);
 });
+
+test("the registry lists the files still awaiting an admission document, until the paper comes", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, {
+    nameAr: "هالة عمر التجريبية",
+    nameEn: "Hala Omar Synthetic",
+    idNo: "P7700942",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  const file = page.url();
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+  await enrollment.getByRole("link", { name: text["enrollment.updateDocs"] }).click();
+  await page.getByRole("checkbox", { name: text["enrollment.docsComplete"] }).uncheck();
+  await page.getByLabel(text["admit.docsNote"], { exact: true }).fill("أصل شهادة الميلاد");
+  await page.getByRole("button", { name: text["docs.submit"] }).click();
+  await expect(enrollment.getByText(text["admission.docsPending"])).toBeVisible();
+
+  await visit(page, "nav.reports");
+  const report = page.getByRole("region", { name: text["reports.pendingDocuments"] });
+  const row = report.getByRole("row", { name: /هالة عمر التجريبية/ });
+  await expect(row).toContainText("أصل شهادة الميلاد");
+  await expect(row).toContainText("قبول جديد");
+  expect(await violations(page)).toEqual([]);
+  await row.getByRole("link", { name: "هالة عمر التجريبية" }).click();
+  await expect(page).toHaveURL(file);
+
+  // The paper comes, and the file waits for nothing.
+  await enrollment.getByRole("link", { name: text["enrollment.updateDocs"] }).click();
+  await page.getByRole("checkbox", { name: text["enrollment.docsComplete"] }).check();
+  await page.getByRole("button", { name: text["docs.submit"] }).click();
+  await expect(enrollment.getByText(text["admission.docsPending"])).toHaveCount(0);
+  await visit(page, "nav.reports");
+  await expect(report.getByLabel(text["reports.filters"])).toBeVisible();
+  await expect(report.getByRole("row", { name: /هالة عمر التجريبية/ })).toHaveCount(0);
+});
