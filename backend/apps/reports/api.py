@@ -925,3 +925,110 @@ class PendingDocumentsView(generics.ListAPIView[Enrollment]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class GraduateCountSerializer(serializers.Serializer[Any]):
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    program = serializers.IntegerField()
+    program_name = serializers.CharField()
+    graduates = serializers.IntegerField(help_text="تخرجوا في فصول العام.")
+    owing = serializers.IntegerField(help_text="منهم من ما زال عليه دين اليوم.")
+
+
+class GraduatesSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    year = CountedYearSerializer(
+        allow_null=True, help_text="العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام."
+    )
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    rows = GraduateCountSerializer(many=True)
+    graduates = serializers.IntegerField()
+    owing = serializers.IntegerField()
+
+
+class GraduatesView(APIView):
+    """A year's graduates by program, and how many of them still owe."""
+
+    @extend_schema(
+        operation_id="reports_graduates",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+        ],
+        responses={200: GraduatesSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        year = services.counted_year(user, _number(request, "year"))
+        department = _number(request, "department")
+        rows = services.graduate_counts(user, year, department_id=department)
+        report: dict[str, Any] = {
+            "extracted_at": timezone.now(),
+            "year": year,
+            "department": department,
+            "rows": rows,
+            "graduates": sum(row.graduates for row in rows),
+            "owing": sum(row.owing for row in rows),
+        }
+        return Response(GraduatesSerializer(report).data)
+
+
+class GraduateBehindSerializer(serializers.ModelSerializer[StatusDecision]):
+    enrollment = serializers.IntegerField(source="enrollment_id")
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    university_no = serializers.CharField(source="enrollment.student.university_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    term = CountedTermSerializer(help_text="الفصل الذي أغلقه التخرج.")
+    owed = MoneyField(help_text="ما زال على الالتحاق اليوم، بعملته.")
+    currency = serializers.CharField(source="enrollment.currency_id")
+
+    class Meta:
+        model = StatusDecision
+        fields = (
+            "id",
+            "enrollment",
+            "student",
+            "system_no",
+            "university_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "term",
+            "reference",
+            "approved_at",
+            "owed",
+            "currency",
+        )
+        read_only_fields = fields
+
+
+class GraduatesBehindView(generics.ListAPIView[StatusDecision]):
+    """The graduates behind one number of the graduates report, by name."""
+
+    serializer_class = GraduateBehindSerializer
+
+    def get_queryset(self) -> QuerySet[StatusDecision]:
+        return services.graduates_behind(
+            current_user(self.request),
+            _year(self.request),
+            department_id=_number(self.request, "department"),
+            program_id=_number(self.request, "program"),
+            owing=self.request.query_params.get("owing") == "1",
+        )
+
+    @extend_schema(
+        operation_id="reports_graduates_list",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("program", int, description="البرنامج"),
+            OpenApiParameter("owing", str, enum=["1"], description="من ما زال عليه دين فقط"),
+        ],
+        responses={200: GraduateBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

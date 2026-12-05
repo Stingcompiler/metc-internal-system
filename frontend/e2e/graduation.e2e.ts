@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 
 const PROGRAM = "شبكات الحاسوب";
@@ -94,4 +94,25 @@ test("a registrar documents the graduation of a student who owes, and the debt i
   await page.getByRole("button", { name: text["issue.submit"] }).click();
   await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: /^إذن توريد \d+$/ })).toBeVisible();
+
+  // The registry counts them among the year's graduates who still owe, and opens them.
+  await visit(page, "nav.reports");
+  const report = page.getByRole("region", { name: text["reports.graduates"] });
+  await report.getByLabel(text["reports.year"]).selectOption({ label: "2026-2027" });
+  await expect(
+    report.getByRole("link", { name: `${PROGRAM} · ${text["reports.graduated"]}: ١` }),
+  ).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await report.getByRole("link", { name: `${PROGRAM} · ${text["reports.stillOwing"]}: ١` }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: text["reports.graduatesBehind"] }),
+  ).toBeVisible();
+  await expect(page.getByLabel(text["reports.filters"])).toContainText(text["reports.stillOwing"]);
+  const row = page.getByRole("row", { name: /ياسر الطيب حسن/ });
+  await expect(row).toContainText("قرار التخرج الاصطناعي ٤");
+  await expect(row).toContainText("الفصل الثاني 2026-2027");
+  await expect(row).toContainText(text["currency.SDG"]);
+  expect(await violations(page)).toEqual([]);
+  await row.getByRole("link", { name: "ياسر الطيب حسن" }).click();
+  await expect(page).toHaveURL(file);
 });

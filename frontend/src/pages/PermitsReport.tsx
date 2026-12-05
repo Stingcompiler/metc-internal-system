@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { RefObject } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 
 import { usePagedList } from "../api/paging";
 import {
@@ -14,14 +13,22 @@ import type { ExcludedBehind, PermitBehind, PermitCount } from "../api/registry"
 import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
-import { Button } from "../ui/Button";
 import { Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
-import { CARD, CELL, Opens, TermName, useDepartments, useYearChoices } from "./registryParts";
+import {
+  BehindHeading,
+  CARD,
+  CELL,
+  Opens,
+  TermName,
+  useDepartments,
+  useFilters,
+  useYearChoices,
+} from "./registryParts";
 
 /**
  * The registry's permits of a year: each program's, by the state each is in today, and who
@@ -229,36 +236,6 @@ export function PermitsReport() {
         </>
       )}
     </section>
-  );
-}
-
-/** The filters a page behind a number carries, read from its address. */
-function useFilters(names: readonly string[]): Record<string, string> {
-  const [params] = useSearchParams();
-  const filters: Record<string, string> = {};
-  for (const name of names) {
-    const value = params.get(name);
-    if (value) filters[name] = value;
-  }
-  return filters;
-}
-
-/** A page behind a number: the way back to the reports, its heading, and printing it. */
-function BehindHeading({ title, focus }: { title: string; focus: RefObject<HTMLHeadingElement | null> }) {
-  return (
-    <>
-      <Link to="/reports" className="text-base text-link" data-print="hide">
-        {t("reports.backToReports")}
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={focus} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
-          {title}
-        </h1>
-        <Button variant="secondary" onClick={() => window.print()}>
-          {t("reports.print")}
-        </Button>
-      </div>
-    </>
   );
 }
 
