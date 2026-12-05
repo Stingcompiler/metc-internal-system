@@ -1852,6 +1852,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/transfers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Money moved between the college's accounts, and each bank account's reconciliation. */
+        get: operations["reports_transfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/transfers/list/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The documents behind one number of the transfers report, in the order they were made. */
+        get: operations["reports_transfers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/unsettled-receipts/": {
         parameters: {
             query?: never;
@@ -2461,6 +2495,38 @@ export interface components {
          * @enum {string}
          */
         AccountKindEnum: "cash" | "bank";
+        AccountLink: {
+            id: number;
+            bank_name: string;
+            account_name: string;
+            currency: string;
+        };
+        AccountStanding: {
+            account: components["schemas"]["AccountLink"];
+            is_active: boolean;
+            /**
+             * Format: decimal
+             * @description رصيد الحساب في الدفتر اليوم.
+             */
+            balance: string;
+            /**
+             * Format: date
+             * @description آخر يوم طوبق فيه بكشف البنك. فارغ إن لم يطابَق قط.
+             */
+            reconciled_through: string | null;
+            /** Format: decimal */
+            bank_balance: string | null;
+            /** Format: decimal */
+            ledger_balance: string | null;
+            /**
+             * Format: decimal
+             * @description رصيد البنك ناقص الدفتر يوم المطابقة.
+             */
+            difference: string | null;
+            explanation: string;
+            /** @description حركات الحساب بعد آخر مطابقة حتى اليوم. */
+            unreconciled_rows: number;
+        };
         AccountTransfer: {
             readonly id: number;
             /** النوع */
@@ -4788,6 +4854,55 @@ export interface components {
             /** @description عُلِّقوا أكاديمياً عند هذا القيد. */
             suspended: number;
         };
+        MovedCount: {
+            kind: components["schemas"]["MovedKindEnum"];
+            kind_label: string;
+            currency: string;
+            count: number;
+            /** Format: decimal */
+            amount: string;
+            /** @description منها ما لم يطابقه كشف البنك بعد. */
+            unreconciled: number;
+        };
+        /**
+         * @description * `deposit` - deposit
+         *     * `between` - between
+         *     * `withdrawal` - withdrawal
+         *     * `fee` - fee
+         * @enum {string}
+         */
+        MovedKindEnum: "deposit" | "between" | "withdrawal" | "fee";
+        MovedMoney: {
+            kind: components["schemas"]["MovedKindEnum"];
+            kind_label: string;
+            id: number;
+            /** Format: date */
+            business_date: string;
+            /**
+             * Format: date
+             * @description يوم قيد البنك للإيداع والتحويل بين حسابين.
+             */
+            bank_date: string | null;
+            /** @description جلسة الخزينة إن مسّها. */
+            session: number | null;
+            /** @description فارغ للإيداع: من الخزينة. */
+            from_account: components["schemas"]["AccountLink"] | null;
+            /** @description فارغ للسحب والعمولة. */
+            to_account: components["schemas"]["AccountLink"] | null;
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description ما وصل في التحويل بين حسابين.
+             */
+            received_amount: string | null;
+            received_currency: string | null;
+            reference: string;
+            /** @description مرجع تصديق السحب. فارغ لغيره. */
+            approval_reference: string;
+            reconciled: boolean;
+        };
         Movement: {
             readonly id: number;
             /**
@@ -5190,6 +5305,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["GrantRequest"][];
+        };
+        PaginatedMovedMoneyList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["MovedMoney"][];
         };
         PaginatedMovementList: {
             /** @example 123 */
@@ -6474,6 +6604,16 @@ export interface components {
             reference: string;
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين. */
             attempt_key: string;
+        };
+        Transfers: {
+            /** Format: date-time */
+            extracted_at: string;
+            /** Format: date */
+            since: string;
+            /** Format: date */
+            until: string;
+            moved: components["schemas"]["MovedCount"][];
+            accounts: components["schemas"]["AccountStanding"][];
         };
         /**
          * @description * `system` - حسب الجهاز
@@ -12972,6 +13112,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedRegistrationBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_transfers: {
+        parameters: {
+            query?: {
+                /** @description من يوم العمل. دونه: أول الشهر. */
+                from?: string;
+                /** @description إلى يوم العمل. دونه: اليوم. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfers"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_transfers_list: {
+        parameters: {
+            query?: {
+                /** @description العملة */
+                currency?: string;
+                /** @description من يوم العمل. دونه: أول الشهر. */
+                from?: string;
+                /** @description النوع */
+                kind?: "between" | "deposit" | "fee" | "withdrawal";
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description إلى يوم العمل. دونه: اليوم. */
+                to?: string;
+                /** @description ما لم يطابقه البنك */
+                unreconciled?: "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMovedMoneyList"];
                 };
             };
             403: {

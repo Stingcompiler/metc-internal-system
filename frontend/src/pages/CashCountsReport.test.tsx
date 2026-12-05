@@ -177,7 +177,7 @@ describe("the cash count", () => {
     ).toBeVisible();
   });
 
-  it("is the only report of who reads the box alone, and reached from the menu", async () => {
+  it("shows who reads the box alone no other office's reports, and is reached from the menu", async () => {
     const server = treasury();
     renderApp("/reports");
     await shown();

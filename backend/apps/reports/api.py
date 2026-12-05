@@ -1493,9 +1493,7 @@ class CashCountsView(APIView):
         responses={200: CashCountReportSerializer, 403: ErrorSerializer},
     )
     def get(self, request: Request) -> Response:
-        today = timezone.localdate()
-        since = _day(request, "from") or today.replace(day=1)
-        until = _day(request, "to") or today
+        since, until = _month_to_today(request)
         differences_only = request.query_params.get("differences") == "1"
         found = services.cash_counts(
             current_user(request), since=since, until=until, differences_only=differences_only
@@ -1895,6 +1893,125 @@ class ClearanceFeesView(generics.ListAPIView[CertificateRequest]):
             400: ErrorSerializer,
             403: ErrorSerializer,
         },
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+# Reconciliation and transfers.
+
+
+class AccountLinkSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField(source="pk")
+    bank_name = serializers.CharField()
+    account_name = serializers.CharField()
+    currency = serializers.CharField(source="currency_id")
+
+
+class MovedCountSerializer(serializers.Serializer[Any]):
+    kind = serializers.ChoiceField(choices=list(services.MOVED_KINDS))
+    kind_label = serializers.CharField()
+    currency = serializers.CharField()
+    count = serializers.IntegerField()
+    amount = MoneyField()
+    unreconciled = serializers.IntegerField(help_text="منها ما لم يطابقه كشف البنك بعد.")
+
+
+class AccountStandingSerializer(serializers.Serializer[Any]):
+    account = AccountLinkSerializer()
+    is_active = serializers.BooleanField(source="account.is_active")
+    balance = MoneyField(help_text="رصيد الحساب في الدفتر اليوم.")
+    reconciled_through = serializers.DateField(
+        allow_null=True, help_text="آخر يوم طوبق فيه بكشف البنك. فارغ إن لم يطابَق قط."
+    )
+    bank_balance = MoneyField(allow_null=True)
+    ledger_balance = MoneyField(allow_null=True)
+    difference = MoneyField(allow_null=True, help_text="رصيد البنك ناقص الدفتر يوم المطابقة.")
+    explanation = serializers.CharField()
+    unreconciled_rows = serializers.IntegerField(help_text="حركات الحساب بعد آخر مطابقة حتى اليوم.")
+
+
+class TransfersSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    since = serializers.DateField()
+    until = serializers.DateField()
+    moved = MovedCountSerializer(many=True)
+    accounts = AccountStandingSerializer(many=True)
+
+
+def _month_to_today(request: Request) -> tuple[date, date]:
+    """The business days asked for; without them, from the first of the month to today."""
+    today = timezone.localdate()
+    return _day(request, "from") or today.replace(day=1), _day(request, "to") or today
+
+
+MONTH_TO_TODAY = [
+    OpenApiParameter("from", date, description="من يوم العمل. دونه: أول الشهر."),
+    OpenApiParameter("to", date, description="إلى يوم العمل. دونه: اليوم."),
+]
+
+
+class TransfersView(APIView):
+    """Money moved between the college's accounts, and each bank account's reconciliation."""
+
+    @extend_schema(
+        operation_id="reports_transfers",
+        parameters=MONTH_TO_TODAY,
+        responses={200: TransfersSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        since, until = _month_to_today(request)
+        found = services.transfers(current_user(request), since=since, until=until)
+        report = {"extracted_at": timezone.now(), "since": since, "until": until, **vars(found)}
+        return Response(TransfersSerializer(report).data)
+
+
+class MovedMoneySerializer(serializers.Serializer[Any]):
+    kind = serializers.ChoiceField(choices=list(services.MOVED_KINDS))
+    kind_label = serializers.CharField()
+    id = serializers.IntegerField()
+    business_date = serializers.DateField()
+    bank_date = serializers.DateField(
+        allow_null=True, help_text="يوم قيد البنك للإيداع والتحويل بين حسابين."
+    )
+    session = serializers.IntegerField(allow_null=True, help_text="جلسة الخزينة إن مسّها.")
+    from_account = AccountLinkSerializer(allow_null=True, help_text="فارغ للإيداع: من الخزينة.")
+    to_account = AccountLinkSerializer(allow_null=True, help_text="فارغ للسحب والعمولة.")
+    currency = serializers.CharField()
+    amount = MoneyField()
+    received_amount = MoneyField(allow_null=True, help_text="ما وصل في التحويل بين حسابين.")
+    received_currency = serializers.CharField(allow_null=True)
+    reference = serializers.CharField()
+    approval_reference = serializers.CharField(help_text="مرجع تصديق السحب. فارغ لغيره.")
+    reconciled = serializers.BooleanField()
+
+
+class MovedMoneyView(generics.ListAPIView[Any]):
+    """The documents behind one number of the transfers report, in the order they were made."""
+
+    serializer_class = MovedMoneySerializer
+
+    def get_queryset(self) -> list[services.MovedMoney]:  # type: ignore[override]
+        since, until = _month_to_today(self.request)
+        kind = self.request.query_params.get("kind")
+        return services.moved_money(
+            current_user(self.request),
+            since=since,
+            until=until,
+            kind=kind if kind in services.MOVED_KINDS else None,
+            currency=_currency(self.request),
+            unreconciled=self.request.query_params.get("unreconciled") == "1",
+        )
+
+    @extend_schema(
+        operation_id="reports_transfers_list",
+        parameters=[
+            *MONTH_TO_TODAY,
+            OpenApiParameter("kind", str, enum=list(services.MOVED_KINDS), description="النوع"),
+            OpenApiParameter("currency", str, description="العملة"),
+            OpenApiParameter("unreconciled", str, enum=["1"], description="ما لم يطابقه البنك"),
+        ],
+        responses={200: MovedMoneySerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

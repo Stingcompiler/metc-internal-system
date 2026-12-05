@@ -35,6 +35,7 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
 import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
 import { ClearanceReport } from "./ClearanceReport";
+import { TransfersReport } from "./TransfersReport";
 import { CollectionReport } from "./CollectionReport";
 import { CreditsReport } from "./CreditsReport";
 import { CashCountsReport } from "./CashCountsReport";
@@ -687,6 +688,7 @@ export function ReportsPage() {
       {readsStudents && <GraduatesReport />}
       {collects && <CollectionReport />}
       {readsTreasury && <CashCountsReport />}
+      {readsTreasury && <TransfersReport />}
       {collects && <ArrearsReport />}
       {collects && <CreditsReport />}
       {collects && <UnsettledReceiptsReport />}
