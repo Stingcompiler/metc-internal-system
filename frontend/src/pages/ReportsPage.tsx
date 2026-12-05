@@ -36,6 +36,7 @@ import { TableScroll } from "../ui/TableScroll";
 import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
 import { CollectionReport } from "./CollectionReport";
 import { CreditsReport } from "./CreditsReport";
+import { CashCountsReport } from "./CashCountsReport";
 import { ArrearsReport } from "./ArrearsReport";
 import { GraduatesReport } from "./GraduatesReport";
 import { MovesReport } from "./MovesReport";
@@ -652,6 +653,8 @@ export function ReportsPage() {
   const seesDelegations = can("discounts.delegate") || can("students.write");
   const readsStudents = can("students.read");
   const collects = can("payments.collect");
+  const readsTreasury = can("treasury.read");
+  const readsCertificates = readsStudents || decides;
 
   return (
     <>
@@ -679,10 +682,11 @@ export function ReportsPage() {
       {readsStudents && <PendingDocumentsReport />}
       {readsStudents && <GraduatesReport />}
       {collects && <CollectionReport />}
+      {readsTreasury && <CashCountsReport />}
       {collects && <ArrearsReport />}
       {collects && <CreditsReport />}
-      <CertificateTrackingReport />
-      <AcademicDecisionsReport />
+      {readsCertificates && <CertificateTrackingReport />}
+      {readsCertificates && <AcademicDecisionsReport />}
       {seesDelegations && <DelegationsReport />}
     </>
   );

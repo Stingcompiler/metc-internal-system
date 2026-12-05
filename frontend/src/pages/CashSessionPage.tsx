@@ -26,7 +26,7 @@ const SECONDARY =
   "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
 
 /** A difference is shown with what explains it; none is shown as none. */
-function Counted({
+export function Counted({
   counted,
   difference,
   explanation,

@@ -4814,6 +4814,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/cash-counts/:
+    get:
+      operationId: reports_cash_counts
+      description: Each day of the cash box in each currency, counted at opening and
+        closing.
+      parameters:
+      - in: query
+        name: differences
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: الأيام التي اختلف جردها
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم العمل. دونه: أول الشهر.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: 'إلى يوم العمل. دونه: اليوم.'
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CashCountReport'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/certificate-decisions/:
     get:
       operationId: reports_certificate_decisions
@@ -8920,6 +8962,35 @@ components:
       required:
       - counted
       - currency
+    CashCountReport:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        since:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        differences_only:
+          type: boolean
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashDay'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashTotal'
+      required:
+      - days
+      - differences_only
+      - extracted_at
+      - since
+      - totals
+      - until
     CashCounts:
       type: object
       properties:
@@ -8930,6 +9001,69 @@ components:
           description: معدود الخزينة بكل عملة.
       required:
       - counts
+    CashDay:
+      type: object
+      properties:
+        session:
+          type: integer
+        business_date:
+          type: string
+          format: date
+        status:
+          type: string
+        currency:
+          type: string
+        opening_counted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        opening_difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        opening_explanation:
+          type: string
+        cash_in:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        cash_out:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        expected:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: 'الفتح المعدود والداخل ناقص الخارج: ما يجب أن يكون الآن أو
+            عند الإقفال.'
+        closing_counted:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: فارغ ليوم لم يُقفل.
+        closing_difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        closing_explanation:
+          type: string
+      required:
+      - business_date
+      - cash_in
+      - cash_out
+      - closing_counted
+      - closing_difference
+      - closing_explanation
+      - currency
+      - expected
+      - opening_counted
+      - opening_difference
+      - opening_explanation
+      - session
+      - status
     CashFigures:
       type: object
       properties:
@@ -9084,6 +9218,36 @@ components:
       description: |-
         * `open` - مفتوحة
         * `closed` - مقفلة
+    CashTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        days:
+          type: integer
+        cash_in:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        cash_out:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        differences:
+          type: integer
+          description: أيام اختلف فيها جرد الفتح أو الإقفال.
+        difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: مجموع فروق الفتح والإقفال.
+      required:
+      - cash_in
+      - cash_out
+      - currency
+      - days
+      - difference
+      - differences
     CauseEnum:
       enum:
       - voluntary

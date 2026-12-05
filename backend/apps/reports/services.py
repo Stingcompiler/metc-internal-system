@@ -39,6 +39,7 @@ from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
 from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
+from apps.treasury import services as treasury
 
 
 @dataclass(frozen=True)
@@ -957,6 +958,7 @@ def pending_documents(user: User, *, department_id: int | None = None) -> QueryS
 # The graduates: who a year's graduations closed, and who of them still owes.
 
 MONEY = DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+ZERO_MONEY = Decimal("0.00")
 
 
 def _owed_now() -> Subquery:
@@ -1494,4 +1496,99 @@ def arrears_behind(
         )
         .select_related("student", "program__department")
         .order_by(F("owed").desc(), "student__name_ar", "id")
+    )
+
+
+# The cash count: each day of the box in each currency, counted at opening and closing.
+
+
+@dataclass(frozen=True)
+class CashDay:
+    """One currency of one day of the box: counted at opening, what moved, and the closing."""
+
+    session: int
+    business_date: date
+    status: str
+    currency: str
+    opening_counted: Decimal
+    opening_difference: Decimal
+    opening_explanation: str
+    cash_in: Decimal
+    cash_out: Decimal
+    expected: Decimal
+    closing_counted: Decimal | None
+    closing_difference: Decimal | None
+    closing_explanation: str
+
+    @property
+    def differs(self) -> bool:
+        return self.opening_difference != 0 or bool(self.closing_difference)
+
+
+@dataclass(frozen=True)
+class CashTotal:
+    """One currency over the days: what moved, and what the counts differed by."""
+
+    currency: str
+    days: int
+    cash_in: Decimal
+    cash_out: Decimal
+    differences: int
+    difference: Decimal
+
+
+@dataclass(frozen=True)
+class CashCounts:
+    days: list[CashDay]
+    totals: list[CashTotal]
+
+
+def cash_counts(
+    user: User, *, since: date, until: date, differences_only: bool = False
+) -> CashCounts:
+    """The box's days within the dates, the latest first, each currency on its own.
+
+    Each day as its session shows it: what was counted at opening against the last
+    closing, the cash in and out, what was expected, and what was counted at closing,
+    each difference with what explains it. A day still open has no closing yet. The
+    totals cover every day of the dates; `differences_only` keeps the days whose
+    opening or closing count differed.
+    """
+    sessions = list(
+        treasury.sessions_for(user)
+        .filter(business_date__gte=since, business_date__lte=until)
+        .order_by("-business_date")
+    )
+    treasury.attach_figures(sessions)
+    days = [
+        CashDay(
+            session=session.pk,
+            business_date=session.business_date,
+            status=session.status,
+            currency=figures.currency,
+            opening_counted=figures.opening_counted,
+            opening_difference=figures.opening_difference,
+            opening_explanation=figures.opening_explanation,
+            cash_in=figures.cash_in,
+            cash_out=figures.cash_out,
+            expected=figures.expected,
+            closing_counted=figures.closing_counted,
+            closing_difference=figures.closing_difference,
+            closing_explanation=figures.closing_explanation,
+        )
+        for session in sessions
+        for figures in session.figures  # type: ignore[attr-defined]
+    ]
+    totals: dict[str, list[Any]] = {}
+    for day in days:
+        total = totals.setdefault(day.currency, [0, ZERO_MONEY, ZERO_MONEY, 0, ZERO_MONEY])
+        total[0] += 1
+        total[1] += day.cash_in
+        total[2] += day.cash_out
+        if day.differs:
+            total[3] += 1
+            total[4] += day.opening_difference + (day.closing_difference or ZERO_MONEY)
+    return CashCounts(
+        [day for day in days if day.differs] if differences_only else days,
+        [CashTotal(currency, *total) for currency, total in sorted(totals.items())],
     )
