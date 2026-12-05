@@ -7,6 +7,7 @@ import { AccountsPage } from "./pages/AccountsPage";
 import { CashClosePage } from "./pages/CashClosePage";
 import { CashOpenPage } from "./pages/CashOpenPage";
 import { CashSessionPage } from "./pages/CashSessionPage";
+import { CertificateKindsPage } from "./pages/CertificateKindsPage";
 import { BankStatementPage } from "./pages/BankStatementPage";
 import { BankReconciliationPage } from "./pages/BankReconciliationPage";
 import { BankWithdrawalPage } from "./pages/BankWithdrawalPage";
@@ -68,7 +69,7 @@ import { RatesPage } from "./pages/RatesPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
-import { YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
+import { YearCertificateFeePage, YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
 import { PermitBatchesPage, PermitBatchPage } from "./pages/PermitBatchPages";
 import { YearBetweenPage } from "./pages/YearBetweenPage";
@@ -338,6 +339,10 @@ export function App() {
           <Route path="/college/years/:id/fee" element={<YearFeePage />} />
           <Route path="/college/years/:id/exam-fee" element={<YearExamFeePage />} />
           <Route
+            path="/college/years/:id/certificate-fee/:kind"
+            element={<YearCertificateFeePage />}
+          />
+          <Route
             path="/college/years/:id/withdrawal-fee"
             element={<YearWithdrawalFeePage />}
           />
@@ -350,6 +355,7 @@ export function App() {
             path="/college/years/:id/permit-batches/:batchId"
             element={<PermitBatchPage />}
           />
+          <Route path="/college/certificate-kinds" element={<CertificateKindsPage />} />
           <Route path="/college/programs" element={<ProgramsPage />} />
           <Route path="/college/programs/new" element={<ProgramNewPage />} />
           <Route path="/college/programs/:id" element={<ProgramDetailPage />} />

@@ -24,6 +24,7 @@ const YEAR = {
   registration_fee: [],
   withdrawal_fee: { before: [], after: [] },
   exam_fee: [],
+  certificate_fees: [],
 };
 
 function row(n: number, from: number, extra: Record<string, unknown> = {}) {

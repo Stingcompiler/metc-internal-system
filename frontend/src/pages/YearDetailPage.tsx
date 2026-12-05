@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router";
 
+import { useCertificateKinds } from "../api/certificates";
 import { useYears } from "../api/college";
 import type { Year } from "../api/college";
 import { formatDate, formatDateTime } from "../design/format";
@@ -41,10 +42,57 @@ export function WithdrawalFeeFacts({ year }: { year: Year }) {
   );
 }
 
+/**
+ * The fee of each kind of certificate in a year: every kind in use, and any other that
+ * still has a fee here. A kind without a fee asks for none until the chief registrar sets it.
+ */
+function CertificateFees({ year, open }: { year: Year; open: boolean }) {
+  const kinds = useCertificateKinds();
+  const priced = new Map(year.certificate_fees.map((fee) => [fee.certificate_kind, fee]));
+  const shown = (kinds.data ?? []).filter((kind) => kind.is_active || priced.has(kind.id));
+
+  return (
+    <section
+      aria-labelledby="year-certificate-fees"
+      className="grid gap-2 rounded-control border border-line bg-surface p-4"
+    >
+      <h2 id="year-certificate-fees" className="m-0 text-lg font-semibold text-heading">
+        {t("certificateFee.heading")}
+      </h2>
+      {kinds.error && <Alert tone="danger">{kinds.error.message}</Alert>}
+      {kinds.data && shown.length === 0 && (
+        <p className="m-0 text-muted">{t("certificateFee.noKinds")}</p>
+      )}
+      {shown.length > 0 && (
+        <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("certificateFee.heading")}>
+          {shown.map((kind) => (
+            <li key={kind.id} className="grid gap-1 border-t border-line pt-2">
+              <span className="font-semibold">{kind.name}</span>
+              <FeeAmounts amounts={priced.get(kind.id)?.amounts ?? []} none="certificateFee.none" />
+              {open && (
+                <Link
+                  to={`/college/years/${year.id}/certificate-fee/${kind.id}`}
+                  className="text-base text-link"
+                  aria-label={`${t("certificateFee.change")}: ${kind.name}`}
+                >
+                  {t("certificateFee.change")}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link to="/college/certificate-kinds" className="text-base text-link">
+        {t("certificateKinds.title")}
+      </Link>
+    </section>
+  );
+}
+
 export function YearDetailPage() {
   const id = Number(useParams().id);
-  const { created, closed, suspended, feeSaved, examFeeSaved } = useArrival<
-    "created" | "closed" | "suspended" | "feeSaved" | "examFeeSaved"
+  const { created, closed, suspended, feeSaved, examFeeSaved, certificateFeeSaved } = useArrival<
+    "created" | "closed" | "suspended" | "feeSaved" | "examFeeSaved" | "certificateFeeSaved"
   >();
   const years = useYears();
   const year = years.data?.find((candidate) => candidate.id === id);
@@ -82,6 +130,7 @@ export function YearDetailPage() {
       {suspended && <Alert tone="warning">{t("year.closedSuspended")}</Alert>}
       {feeSaved && <Alert tone="success">{t("withdrawalFee.saved")}</Alert>}
       {examFeeSaved && <Alert tone="success">{t("examFee.saved")}</Alert>}
+      {certificateFeeSaved && <Alert tone="success">{t("certificateFee.saved")}</Alert>}
       {!open && (
         <Alert tone="neutral">
           {t("year.closedNote")}
@@ -143,6 +192,8 @@ export function YearDetailPage() {
           </Link>
         )}
       </section>
+
+      <CertificateFees year={year} open={open} />
 
       <section
         aria-labelledby="year-terms"
