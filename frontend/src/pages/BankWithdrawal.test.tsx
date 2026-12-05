@@ -76,12 +76,12 @@ function afterwards(server: FakeServer, withdrawals: unknown[], movements: unkno
   serveList(server, "/treasury/movements/", movements, "session=8");
 }
 
-const amountName = new RegExp(`^${t("withdraw.amount")}`);
+const amountName = new RegExp(`^${t("bankWithdraw.amount")}`);
 const amount = () => screen.getByRole("textbox", { name: amountName });
-const reference = () => screen.getByRole("textbox", { name: t("withdraw.reference") });
-const approval = () => screen.getByRole("textbox", { name: t("withdraw.approval") });
-const note = () => screen.getByRole("textbox", { name: t("withdraw.note") });
-const send = () => screen.getByRole("button", { name: t("withdraw.send") });
+const reference = () => screen.getByRole("textbox", { name: t("bankWithdraw.reference") });
+const approval = () => screen.getByRole("textbox", { name: t("bankWithdraw.approval") });
+const note = () => screen.getByRole("textbox", { name: t("bankWithdraw.note") });
+const send = () => screen.getByRole("button", { name: t("bankWithdraw.send") });
 const posted = (server: FakeServer) => server.callsTo("POST", POST);
 
 /** Fills a withdrawal that the page would send. */
@@ -99,7 +99,10 @@ describe("drawing cash from the bank into the box", () => {
     const { unmount } = renderApp("/treasury");
 
     await user.click(await screen.findByRole("link", { name: t("cash.withdraw") }));
-    expect(await screen.findByRole("heading", { level: 1, name: t("withdraw.title") })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: t("bankWithdraw.title") })).toBeVisible();
+    // Literal words: the student's withdrawal page once shared this page's keys.
+    expect(screen.getByRole("heading", { level: 1, name: "سحب من البنك" })).toBeVisible();
+    expect(screen.getByText("كما في ورقة البنك. يُسجَّل مرة واحدة في الحساب.")).toBeVisible();
     unmount();
 
     const again = box();
@@ -125,20 +128,20 @@ describe("drawing cash from the bank into the box", () => {
     const user = userEvent.setup();
     renderApp(NEW);
 
-    const account = await screen.findByRole("combobox", { name: t("withdraw.account") });
+    const account = await screen.findByRole("combobox", { name: t("bankWithdraw.account") });
     const options = within(account).getAllByRole("option").map((option) => option.textContent);
     expect(options).toEqual([
       "بنك الخرطوم · حساب التشغيل · ج.س",
       "بنك الخرطوم · حساب الدولار · دولار",
-      `بنك الخرطوم · حساب قديم · ج.س · ${t("withdraw.retired")}`,
+      `بنك الخرطوم · حساب قديم · ج.س · ${t("bankWithdraw.retired")}`,
     ]);
     // What the bank has entered by today, not what the books will hold once it enters the rest.
-    expect(screen.getByRole("note", { name: t("withdraw.available") })).toHaveTextContent(
+    expect(screen.getByRole("note", { name: t("bankWithdraw.available") })).toHaveTextContent(
       "١٬٠٠٠٬٠٠٠ ج.س",
     );
 
     await user.selectOptions(account, "2");
-    expect(screen.getByRole("note", { name: t("withdraw.available") })).toHaveTextContent("٨٠٠ دولار");
+    expect(screen.getByRole("note", { name: t("bankWithdraw.available") })).toHaveTextContent("٨٠٠ دولار");
     expect(amount()).toHaveAccessibleName(/دولار/);
   });
 
@@ -194,12 +197,12 @@ describe("drawing cash from the bank into the box", () => {
     await user.type(await screen.findByRole("textbox", { name: amountName }), "15000");
     await user.type(reference(), "شيك 7001");
     await user.click(send());
-    expect(approval()).toHaveAccessibleDescription(new RegExp(t("withdraw.approvalRequired")));
+    expect(approval()).toHaveAccessibleDescription(new RegExp(t("bankWithdraw.approvalRequired")));
 
     await user.type(approval(), "    ");
     await user.click(send());
-    expect(approval()).toHaveAccessibleDescription(new RegExp(t("withdraw.approvalRequired")));
-    expect(amount()).not.toHaveAccessibleDescription(t("withdraw.amountInvalid"));
+    expect(approval()).toHaveAccessibleDescription(new RegExp(t("bankWithdraw.approvalRequired")));
+    expect(amount()).not.toHaveAccessibleDescription(t("bankWithdraw.amountInvalid"));
     expect(posted(server)).toHaveLength(0);
   });
 
@@ -213,9 +216,9 @@ describe("drawing cash from the bank into the box", () => {
     await user.type(approval(), "ع/٢٠٢٦/٤٠");
     await user.click(send());
 
-    expect(amount()).toHaveAccessibleDescription(t("withdraw.amountInvalid"));
-    expect(reference()).toHaveAccessibleDescription(new RegExp(t("withdraw.referenceRequired")));
-    expect(approval()).not.toHaveAccessibleDescription(new RegExp(t("withdraw.approvalRequired")));
+    expect(amount()).toHaveAccessibleDescription(t("bankWithdraw.amountInvalid"));
+    expect(reference()).toHaveAccessibleDescription(new RegExp(t("bankWithdraw.referenceRequired")));
+    expect(approval()).not.toHaveAccessibleDescription(new RegExp(t("bankWithdraw.approvalRequired")));
     expect(posted(server)).toHaveLength(0);
   });
 
@@ -227,7 +230,7 @@ describe("drawing cash from the bank into the box", () => {
     await fill(user, "0");
     await user.click(send());
 
-    expect(amount()).toHaveAccessibleDescription(t("withdraw.amountInvalid"));
+    expect(amount()).toHaveAccessibleDescription(t("bankWithdraw.amountInvalid"));
     expect(posted(server)).toHaveLength(0);
   });
 
@@ -240,7 +243,7 @@ describe("drawing cash from the bank into the box", () => {
 
     await fill(user, "1000000.01");
     await user.click(send());
-    expect(amount()).toHaveAccessibleDescription(t("withdraw.amountOver"));
+    expect(amount()).toHaveAccessibleDescription(t("bankWithdraw.amountOver"));
     expect(posted(server)).toHaveLength(0);
 
     await user.clear(amount());
@@ -257,14 +260,14 @@ describe("drawing cash from the bank into the box", () => {
     const user = userEvent.setup();
     const { unmount } = renderApp(NEW);
 
-    await user.selectOptions(await screen.findByRole("combobox", { name: t("withdraw.account") }), "2");
+    await user.selectOptions(await screen.findByRole("combobox", { name: t("bankWithdraw.account") }), "2");
     await fill(user, "800");
     await user.click(send());
     expect(await screen.findByText(t("cash.withdrawn"))).toBeVisible();
     unmount();
 
     renderApp(NEW);
-    await user.selectOptions(await screen.findByRole("combobox", { name: t("withdraw.account") }), "3");
+    await user.selectOptions(await screen.findByRole("combobox", { name: t("bankWithdraw.account") }), "3");
     await fill(user, "4000");
     await user.click(send());
     expect(await screen.findByText(t("cash.withdrawn"))).toBeVisible();
@@ -377,11 +380,11 @@ describe("drawing cash from the bank into the box", () => {
     await fill(user);
     await user.click(send());
 
-    expect(await screen.findByText(t("withdraw.lost"))).toBeVisible();
+    expect(await screen.findByText(t("bankWithdraw.lost"))).toBeVisible();
     expect(screen.queryByText("تعذّر الوصول")).toBeNull();
     expect(amount()).toBeDisabled();
     expect(approval()).toBeDisabled();
-    expect(screen.queryByRole("button", { name: t("withdraw.send") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("bankWithdraw.send") })).toBeNull();
     await user.click(screen.getByRole("button", { name: t("attempt.check") }));
 
     expect(await screen.findByText(t("cash.withdrawn"))).toBeVisible();
@@ -392,18 +395,18 @@ describe("drawing cash from the bank into the box", () => {
   it("draws nothing into a box not open today, or from no account", async () => {
     box(KEEPER, { ...TODAY, business_date: dayAfter(-1) });
     const { unmount } = renderApp(NEW);
-    expect(await screen.findByText(t("withdraw.noSession"))).toBeVisible();
-    expect(screen.queryByRole("button", { name: t("withdraw.send") })).toBeNull();
+    expect(await screen.findByText(t("bankWithdraw.noSession"))).toBeVisible();
+    expect(screen.queryByRole("button", { name: t("bankWithdraw.send") })).toBeNull();
     unmount();
 
     box(KEEPER, null);
     const second = renderApp(NEW);
-    expect(await screen.findByText(t("withdraw.noSession"))).toBeVisible();
+    expect(await screen.findByText(t("bankWithdraw.noSession"))).toBeVisible();
     second.unmount();
 
     box(KEEPER, TODAY, [CLOSED]);
     renderApp(NEW);
-    expect(await screen.findByText(t("withdraw.noAccount"))).toBeVisible();
+    expect(await screen.findByText(t("bankWithdraw.noAccount"))).toBeVisible();
   });
 
   it("keeps the form from an accountant", async () => {
@@ -411,7 +414,7 @@ describe("drawing cash from the bank into the box", () => {
     renderApp(NEW);
 
     expect(await screen.findByRole("heading", { level: 1 })).not.toHaveTextContent(
-      t("withdraw.title"),
+      t("bankWithdraw.title"),
     );
   });
 });

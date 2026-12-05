@@ -40,6 +40,16 @@ describe("source conventions", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("names each text in i18n/ar.json once", () => {
+    // JSON.parse keeps the last of two equal keys without a word, so the page that
+    // wrote the first one shows the other's text.
+    const keys = [...readFileSync(join(SRC, "i18n", "ar.json"), "utf8").matchAll(/^\s*"([^"]+)"\s*:/gm)].map(
+      (match) => match[1],
+    );
+    expect(keys.length).toBeGreaterThan(100);
+    expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
+  });
+
   it("keeps Arabic interface text in i18n/ar.json", () => {
     const offenders = files
       .filter(({ text }) => /[\u0600-\u06FF]/.test(text))

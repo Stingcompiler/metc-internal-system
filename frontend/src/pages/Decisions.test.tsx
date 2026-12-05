@@ -253,6 +253,21 @@ describe("the status decisions in the file", () => {
 });
 
 describe("asking for a withdrawal", () => {
+  it("is titled and explained as a student's withdrawal, not a withdrawal from the bank", async () => {
+    desk({ statement: TWO_TERMS });
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/withdrawal");
+
+    // Literal words: the bank's page once took this page's keys, and t() kept the two equal.
+    expect(await screen.findByRole("heading", { level: 1, name: "طلب انسحاب" })).toBeVisible();
+    expect(screen.getByText(/^الانسحاب الاختياري يُسدَّد رسمه أولاً بإذن/)).toBeVisible();
+    await user.selectOptions(await screen.findByLabelText(t("withdraw.cause")), t("withdraw.cause.death"));
+    expect(screen.getByLabelText(t("decisions.reference"))).toHaveAccessibleDescription(
+      "مطلوب للوفاة والانقطاع.",
+    );
+    expect(screen.queryByText(/البنك/)).toBeNull();
+  });
+
   it("asks a voluntary one in the latest term, for a fee to be collected", async () => {
     const server = desk({ statement: TWO_TERMS });
     server.on("POST", "/students/enrollments/9/withdrawal/", () => {

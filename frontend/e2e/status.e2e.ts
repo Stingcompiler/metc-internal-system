@@ -86,6 +86,8 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
 
   // A withdrawal on dropout is recorded on its reference and decided at once.
   await enrollment.getByRole("link", { name: text["decisions.withdraw"] }).click();
+  // Its own words, not the bank withdrawal's that once shared its keys.
+  await expect(page.getByRole("heading", { level: 1, name: "طلب انسحاب" })).toBeVisible();
   await page.getByLabel(text["withdraw.cause"]).selectOption({ label: text["withdraw.cause.dropout"] });
   await page.getByLabel(text["decisions.reason"]).fill("انقطع عن الدراسة");
   await page.getByLabel(text["decisions.reference"], { exact: true }).fill("خطاب القسم الاصطناعي ٧");
