@@ -405,6 +405,12 @@ api_v1 = [
         reports_api.CollectedBehindView.as_view(),
         name="report-collection-receipts",
     ),
+    path("reports/arrears/", reports_api.ArrearsView.as_view(), name="report-arrears"),
+    path(
+        "reports/arrears/students/",
+        reports_api.ArrearsBehindView.as_view(),
+        name="report-arrears-students",
+    ),
     path("reports/credits/", reports_api.CreditsView.as_view(), name="report-credits"),
     path(
         "reports/credits/students/",

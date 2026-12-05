@@ -4657,6 +4657,115 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/arrears/:
+    get:
+      operationId: reports_arrears
+      description: What students owe today on every charge due, by fee, in each currency
+        apart.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: وضع الطالب
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Arrears'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/arrears/students/:
+    get:
+      operationId: reports_arrears_students
+      description: The students behind one number of the arrears report, the largest
+        debt first.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: عملة الدَّين
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: fee
+        schema:
+          type: string
+          enum:
+          - certificate
+          - exam
+          - late_fine
+          - registration
+          - tuition
+          - withdrawal
+        description: الرسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: وضع الطالب
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedArrearsBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/awaiting-payment/:
     get:
       operationId: reports_awaiting_payment
@@ -7869,6 +7978,102 @@ components:
       required:
       - amount
       - currency
+    Arrears:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        department:
+          type: integer
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        fees:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrearsCount'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentsTotal'
+      required:
+      - department
+      - extracted_at
+      - fees
+      - status
+      - totals
+    ArrearsBehind:
+      type: object
+      properties:
+        enrollment:
+          type: integer
+        student:
+          type: integer
+          readOnly: true
+          title: الطالب
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        admin_status:
+          allOf:
+          - $ref: '#/components/schemas/AdminStatusEnum'
+          readOnly: true
+          title: الحالة الإدارية
+        admin_status_label:
+          type: string
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        fee_label:
+          type: string
+          readOnly: true
+          description: The fee the debt is narrowed to, or empty for every fee.
+        since:
+          $ref: '#/components/schemas/OwingSince'
+      required:
+      - admin_status
+      - admin_status_label
+      - currency
+      - department_name
+      - enrollment
+      - fee_label
+      - name_ar
+      - owed
+      - program_name
+      - since
+      - student
+      - system_no
+    ArrearsCount:
+      type: object
+      properties:
+        fee_type:
+          type: string
+        fee_label:
+          type: string
+        currency:
+          type: string
+        students:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - fee_label
+      - fee_type
+      - students
     ArrivalRow:
       type: object
       properties:
@@ -10208,21 +10413,6 @@ components:
       - amount
       - currency
       - students
-    CreditTotal:
-      type: object
-      properties:
-        currency:
-          type: string
-        students:
-          type: integer
-        amount:
-          type: string
-          format: decimal
-          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
-      required:
-      - amount
-      - currency
-      - students
     Credits:
       type: object
       properties:
@@ -10239,7 +10429,7 @@ components:
         totals:
           type: array
           items:
-            $ref: '#/components/schemas/CreditTotal'
+            $ref: '#/components/schemas/StudentsTotal'
       required:
       - department
       - extracted_at
@@ -12395,6 +12585,22 @@ components:
       - state
       - student
       - total
+    OwingSince:
+      type: object
+      description: The oldest term a student still owes for, its year and half apart.
+      properties:
+        id:
+          type: integer
+        year_name:
+          type: string
+          readOnly: true
+        half_label:
+          type: string
+          readOnly: true
+      required:
+      - half_label
+      - id
+      - year_name
     PaginatedAccountTransferList:
       type: object
       required:
@@ -12418,6 +12624,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccountTransfer'
+    PaginatedArrearsBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrearsBehind'
     PaginatedAssignmentList:
       type: object
       required:
@@ -15270,6 +15499,21 @@ components:
       - students
       - term
       - unregistered
+    StudentsTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        students:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - students
     SuspendAfterMove:
       type: object
       properties:

@@ -1376,6 +1376,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/arrears/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What students owe today on every charge due, by fee, in each currency apart. */
+        get: operations["reports_arrears"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/arrears/students/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The students behind one number of the arrears report, the largest debt first. */
+        get: operations["reports_arrears_students"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/awaiting-payment/": {
         parameters: {
             query?: never;
@@ -2440,6 +2474,40 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
+        Arrears: {
+            /** Format: date-time */
+            extracted_at: string;
+            department: number | null;
+            status: string | null;
+            fees: components["schemas"]["ArrearsCount"][];
+            totals: components["schemas"]["StudentsTotal"][];
+        };
+        ArrearsBehind: {
+            enrollment: number;
+            /** الطالب */
+            readonly student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            /** الحالة الإدارية */
+            readonly admin_status: components["schemas"]["AdminStatusEnum"];
+            admin_status_label: string;
+            /** Format: decimal */
+            owed: string;
+            currency: string;
+            /** @description The fee the debt is narrowed to, or empty for every fee. */
+            readonly fee_label: string;
+            since: components["schemas"]["OwingSince"];
+        };
+        ArrearsCount: {
+            fee_type: string;
+            fee_label: string;
+            currency: string;
+            students: number;
+            /** Format: decimal */
+            amount: string;
+        };
         ArrivalRow: {
             enrollment_id: number;
             student: components["schemas"]["PromotionStudent"];
@@ -3472,18 +3540,12 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
-        CreditTotal: {
-            currency: string;
-            students: number;
-            /** Format: decimal */
-            amount: string;
-        };
         Credits: {
             /** Format: date-time */
             extracted_at: string;
             department: number | null;
             rows: components["schemas"]["CreditCount"][];
-            totals: components["schemas"]["CreditTotal"][];
+            totals: components["schemas"]["StudentsTotal"][];
         };
         Currency: {
             /**
@@ -4505,6 +4567,12 @@ export interface components {
             /** @description issued أو expired. */
             readonly state: string;
         };
+        /** @description The oldest term a student still owes for, its year and half apart. */
+        OwingSince: {
+            id: number;
+            readonly year_name: string;
+            readonly half_label: string;
+        };
         PaginatedAccountTransferList: {
             /** @example 123 */
             count: number;
@@ -4519,6 +4587,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["AccountTransfer"][];
+        };
+        PaginatedArrearsBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ArrearsBehind"][];
         };
         PaginatedAssignmentList: {
             /** @example 123 */
@@ -5925,6 +6008,12 @@ export interface components {
             fully_registered: number;
             /** @description الطلاب في الفصل، كلٌّ مرة واحدة وإن تعدد التحاقه. */
             students: number;
+        };
+        StudentsTotal: {
+            currency: string;
+            students: number;
+            /** Format: decimal */
+            amount: string;
         };
         SuspendAfterMove: {
             reason: string;
@@ -11436,6 +11525,78 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_arrears: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description وضع الطالب */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Arrears"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_arrears_students: {
+        parameters: {
+            query?: {
+                /** @description عملة الدَّين */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description الرسم */
+                fee?: "certificate" | "exam" | "late_fine" | "registration" | "tuition" | "withdrawal";
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description وضع الطالب */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedArrearsBehindList"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
