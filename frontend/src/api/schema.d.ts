@@ -1461,6 +1461,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/credits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The credit students hold today, by their standing, in each currency apart. */
+        get: operations["reports_credits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/credits/students/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The students behind one number of the credit report, the largest credit first. */
+        get: operations["reports_credits_students"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/discount-delegations/": {
         parameters: {
             query?: never;
@@ -3413,6 +3447,44 @@ export interface components {
             /** @description العام بأرقامه، مثل 2026-2027. */
             name: string;
         };
+        CreditBehind: {
+            enrollment: number;
+            /** الطالب */
+            readonly student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            /** الحالة الإدارية */
+            readonly admin_status: components["schemas"]["AdminStatusEnum"];
+            admin_status_label: string;
+            /** Format: decimal */
+            held: string;
+            currency: string;
+            /** Format: date-time */
+            last_moved_at: string;
+        };
+        CreditCount: {
+            admin_status: string;
+            admin_status_label: string;
+            currency: string;
+            students: number;
+            /** Format: decimal */
+            amount: string;
+        };
+        CreditTotal: {
+            currency: string;
+            students: number;
+            /** Format: decimal */
+            amount: string;
+        };
+        Credits: {
+            /** Format: date-time */
+            extracted_at: string;
+            department: number | null;
+            rows: components["schemas"]["CreditCount"][];
+            totals: components["schemas"]["CreditTotal"][];
+        };
         Currency: {
             /**
              * الرمز
@@ -4552,6 +4624,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["CollectedBehind"][];
+        };
+        PaginatedCreditBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CreditBehind"][];
         };
         PaginatedDelegationList: {
             /** @example 123 */
@@ -11536,6 +11623,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedCollectedBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_credits: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credits"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_credits_students: {
+        parameters: {
+            query?: {
+                /** @description عملة الرصيد */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description وضع الطالب */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCreditBehindList"];
                 };
             };
             403: {

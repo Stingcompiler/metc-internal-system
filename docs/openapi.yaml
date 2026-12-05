@@ -4922,6 +4922,91 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/credits/:
+    get:
+      operationId: reports_credits
+      description: The credit students hold today, by their standing, in each currency
+        apart.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Credits'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/credits/students/:
+    get:
+      operationId: reports_credits_students
+      description: The students behind one number of the credit report, the largest
+        credit first.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: عملة الرصيد
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: وضع الطالب
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCreditBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/discount-delegations/:
     get:
       operationId: reports_discount_delegations
@@ -10057,6 +10142,109 @@ components:
       required:
       - id
       - name
+    CreditBehind:
+      type: object
+      properties:
+        enrollment:
+          type: integer
+        student:
+          type: integer
+          readOnly: true
+          title: الطالب
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        admin_status:
+          allOf:
+          - $ref: '#/components/schemas/AdminStatusEnum'
+          readOnly: true
+          title: الحالة الإدارية
+        admin_status_label:
+          type: string
+        held:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        last_moved_at:
+          type: string
+          format: date-time
+      required:
+      - admin_status
+      - admin_status_label
+      - currency
+      - department_name
+      - enrollment
+      - held
+      - last_moved_at
+      - name_ar
+      - program_name
+      - student
+      - system_no
+    CreditCount:
+      type: object
+      properties:
+        admin_status:
+          type: string
+        admin_status_label:
+          type: string
+        currency:
+          type: string
+        students:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - admin_status
+      - admin_status_label
+      - amount
+      - currency
+      - students
+    CreditTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        students:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - students
+    Credits:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        department:
+          type: integer
+          nullable: true
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditCount'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditTotal'
+      required:
+      - department
+      - extracted_at
+      - rows
+      - totals
     Currency:
       type: object
       properties:
@@ -12391,6 +12579,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CollectedBehind'
+    PaginatedCreditBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditBehind'
     PaginatedDelegationList:
       type: object
       required:

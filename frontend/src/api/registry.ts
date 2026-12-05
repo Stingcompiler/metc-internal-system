@@ -186,3 +186,20 @@ export function useCollection(filters: Record<string, string>) {
 export function collectedBehind(filters: Record<string, string>): string {
   return `/reports/collection/receipts?${new URLSearchParams(filters).toString()}`;
 }
+
+export type Credits = Schemas["Credits"];
+export type CreditBehind = Schemas["CreditBehind"];
+
+/** The credit students hold today, by their standing, in each currency apart. */
+export function useCredits(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "credits", query],
+    queryFn: () => api<Credits>(`/reports/credits/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the credit report opens: the students it is made of. */
+export function creditsBehind(filters: Record<string, string>): string {
+  return `/reports/credits/students?${new URLSearchParams(filters).toString()}`;
+}

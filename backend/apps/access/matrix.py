@@ -823,6 +823,20 @@ RULES: tuple[Rule, ...] = (
         reach="إيصالات طلاب أقسامه",
     ),
     Rule(
+        "report-credits",
+        "GET",
+        "أرصدة الطلاب الدائنة اليوم حسب وضع الطالب، لكل عملة",
+        COLLECTS,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
+        "report-credits-students",
+        "GET",
+        "الطلاب خلف رقم في تقرير الأرصدة الدائنة",
+        COLLECTS,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
         "report-discount-delegations",
         "GET",
         "تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة",

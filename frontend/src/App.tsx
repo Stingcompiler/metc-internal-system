@@ -60,6 +60,7 @@ import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
 import { ChangesBehindPage } from "./pages/StatusChangesReport";
 import { CollectedBehindPage } from "./pages/CollectionReport";
+import { CreditsBehindPage } from "./pages/CreditsReport";
 import { GraduatesBehindPage } from "./pages/GraduatesReport";
 import { ExcludedBehindPage, PermitsBehindPage } from "./pages/PermitsReport";
 import { StudentRegistrationsPage } from "./pages/StudentCountsReport";
@@ -167,6 +168,14 @@ export function App() {
           element={
             <Require anyOf={["payments.collect"]}>
               <CollectedBehindPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/credits/students"
+          element={
+            <Require anyOf={["payments.collect"]}>
+              <CreditsBehindPage />
             </Require>
           }
         />
