@@ -16,6 +16,7 @@ import { Alert } from "../ui/Alert";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
+import { DiscountTuition } from "./DiscountTuition";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 import { RequestList } from "./CertificateRequestPages";
@@ -89,6 +90,9 @@ interface EnrollmentCardProps {
 }
 
 function EnrollmentCard({ studentId, enrollment, enrollments, writes }: EnrollmentCardProps) {
+  const { can } = usePermissions();
+  // A registrar with a delegation in force today; the command checks the rest.
+  const reduces = writes && can("discounts.grant");
   const statement = useStatement(enrollment.id);
   const decisions = useDecisions(enrollment.id);
   const waiting = decisions.data?.some((entry) => entry.state === "awaiting_payment") ?? false;
@@ -191,6 +195,13 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
           statement={statement.data}
           action={(entry) => (
             <>
+              {reduces &&
+                statement.data &&
+                entry.charges
+                  .filter((charge) => charge.fee_type === "tuition")
+                  .map((charge) => (
+                    <DiscountTuition key={charge.id} statement={statement.data} charge={charge} />
+                  ))}
               {/* Credit that covers a term pays it with no permit, under the permit's own
                   conditions. The term is one the student studies, or one of a year whose exams
                   they sit from outside. It stays mounted after paying, so its message outlives

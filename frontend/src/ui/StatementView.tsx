@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { PAYMENT_STATUS } from "../api/students";
 import type { Charge, Statement, TermStatement } from "../api/students";
-import { formatCount } from "../design/format";
+import { formatCount, formatPercent } from "../design/format";
 import { t } from "../i18n";
 import { Latin } from "./Facts";
 import { Money } from "./Money";
@@ -52,8 +52,11 @@ function ChargeLine({ charge }: { charge: Charge }) {
             {t("statement.original")}: <Money amount={charge.original} currency={charge.currency} />
           </span>
           <span>
-            {t("statement.discount")}: <Money amount={charge.discount} currency={charge.currency} />
+            {t("statement.discount")}
+            {charge.discount_given && <> {formatPercent(charge.discount_given.percent)}</>}:{" "}
+            <Money amount={charge.discount} currency={charge.currency} />
           </span>
+          {charge.discount_given && <span>{charge.discount_given.reason}</span>}
         </span>
       )}
       <Figures sums={charge} currency={charge.currency} />
