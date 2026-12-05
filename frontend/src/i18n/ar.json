@@ -1401,5 +1401,17 @@
   "delegations.revokeSubmit": "تأكيد السحب",
   "delegations.reasonRequired": "اكتب سبب سحب التفويض.",
   "delegations.revoked": "سُحب التفويض.",
-  "delegations.departmentSeparator": "، "
+  "delegations.departmentSeparator": "، ",
+  "discount.action": "تخفيض الدراسة",
+  "discount.title": "تخفيض الدراسة",
+  "discount.ceiling": "سقف تفويضك",
+  "discount.final": "التخفيض لا يُعدَّل ولا يُلغى بعد تأكيده.",
+  "discount.percent": "النسبة (٪)",
+  "discount.reason": "سبب التخفيض",
+  "discount.percentInvalid": "اكتب النسبة أكبر من صفر وحتى ١٠٠، بخانتين عشريتين على الأكثر.",
+  "discount.aboveCeiling": "النسبة فوق سقف تفويضك:",
+  "discount.reasonRequired": "اكتب سبب التخفيض.",
+  "discount.netAfter": "المستحق بعده",
+  "discount.confirm": "تأكيد التخفيض",
+  "discount.done": "خُفِّضت دراسة الفصل، وتغيّر الكشف."
 }

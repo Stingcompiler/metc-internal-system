@@ -108,6 +108,8 @@ export function charge(id: number, fee: [string, string], net: string, paid: str
     currency: "SDG",
     original: net,
     discount: "0.00",
+    discount_given: null,
+    relief: "0.00",
     net,
     paid,
     remaining: left,
