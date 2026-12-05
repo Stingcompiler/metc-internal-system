@@ -117,6 +117,26 @@ export function parseRate(input: string): string | null {
   return `${whole.replace(/^0+(?=[0-9])/, "")}.${fraction.padEnd(6, "0")}`;
 }
 
+/**
+ * A percent typed by the employee, as the API wants it: up to two decimals, above zero
+ * and not above a hundred. Either kind of digit and either separator is accepted, and
+ * a percent sign after it. Returns null when it is not such a percent.
+ */
+export function parsePercent(input: string): string | null {
+  const plain = latinDigits(input.trim())
+    .replace(new RegExp(`[${PERCENT}%\\s]+$`), "")
+    .replace(DECIMAL, ".");
+  if (!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(plain) || !/[1-9]/.test(plain)) {
+    return null;
+  }
+  const [whole = "0", fraction = ""] = plain.split(".");
+  const kept = whole.replace(/^0+(?=[0-9])/, "");
+  if (Number(kept) > 100 || (Number(kept) === 100 && /[1-9]/.test(fraction))) {
+    return null;
+  }
+  return `${kept}.${fraction.padEnd(2, "0")}`;
+}
+
 /** A whole number typed in either kind of digit, such as a year. Null when it is not one. */
 export function parseWhole(input: string): number | null {
   const plain = latinDigits(input.trim());

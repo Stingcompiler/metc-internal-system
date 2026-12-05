@@ -1193,6 +1193,9 @@ CALLS: dict[tuple[str, str], Call] = {
     ("charge-discount", "POST"): _discount,
     ("discount-delegations", "GET"): lambda w, a, c, _: c.get(_url("discount-delegations")),
     ("discount-delegations", "POST"): _delegate,
+    ("discount-delegation-registrars", "GET"): lambda w, a, c, _: c.get(
+        _url("discount-delegation-registrars")
+    ),
     ("discount-delegation-revoke", "POST"): lambda w, a, c, _: c.post(
         _url("discount-delegation-revoke", pk=w.delegate(w.staff).pk),
         {"reason": "للاختبار"},

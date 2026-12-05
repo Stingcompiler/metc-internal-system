@@ -929,6 +929,13 @@ RULES: tuple[Rule, ...] = (
         reach="لمن يحمل دور المسجل، ولا يفوّض أحد نفسه",
     ),
     Rule(
+        "discount-delegation-registrars",
+        "GET",
+        "من يُفوَّض بالتخفيض: كل من يكتب ملفات الطلاب، مع أقسامه",
+        DELEGATES_DISCOUNTS,
+        reach="غير السائل نفسه، والأمر يتحقق من الدور عند المنح",
+    ),
+    Rule(
         "discount-delegation-revoke",
         "POST",
         "سحب تفويض التخفيض، بسبب مكتوب",

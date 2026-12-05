@@ -444,3 +444,66 @@ def test_the_database_keeps_one_delegation_a_day_and_its_terms_fixed(
 
     assert _refused(change_after_withdrawal)
     overlapping()  # Once the first is withdrawn, the same days may be delegated again.
+
+
+# Whom to delegate to.
+
+REGISTRARS = "/api/v1/access/discount-delegations/registrars/"
+
+
+@pytest.mark.django_db
+def test_academic_affairs_chooses_among_those_who_write_student_files(
+    academic: User,
+    registrar: User,
+    make_user: MakeUser,
+    assign: Assign,
+    it_department: Department,
+    business_department: Department,
+    client_for: ClientFor,
+) -> None:
+    # Two departments for one registrar, named once each.
+    assign(registrar, Role.REGISTRAR, business_department)
+    # All departments through one role, whatever another role adds.
+    chief = make_user("كبير المسجلين")
+    assign(chief, Role.CHIEF_REGISTRAR)
+    assign(chief, Role.REGISTRAR, business_department)
+    accountant = make_user("محاسب التقانة")
+    assign(accountant, Role.ACCOUNTANT, it_department)
+    gone = make_user("مسجل غادر")
+    assign(gone, Role.REGISTRAR, it_department)
+    gone.is_active = False
+    gone.save()
+    ended = make_user("مسجل انتهى تكليفه")
+    assign(
+        ended,
+        Role.REGISTRAR,
+        it_department,
+        ends_at=timezone.now() - timedelta(days=1),
+        starts_at=timezone.now() - timedelta(days=30),
+    )
+    # Academic affairs that also registers is not offered to itself.
+    assign(academic, Role.REGISTRAR, it_department)
+
+    response = client_for(academic).get(REGISTRARS)
+
+    assert response.status_code == 200, response.content
+    assert sorted((one["full_name"], one["departments"]) for one in response.json()) == [
+        ("كبير المسجلين", []),
+        ("مسجل التقانة", ["إدارة الأعمال", "تقانة المعلومات"]),
+    ]
+
+
+@pytest.mark.django_db
+def test_only_who_delegates_reads_whom_to_delegate_to(
+    registrar: User,
+    make_user: MakeUser,
+    assign: Assign,
+    business_department: Department,
+    client_for: ClientFor,
+) -> None:
+    assign(make_user("مسجل الأعمال"), Role.REGISTRAR, business_department)
+
+    response = client_for(registrar).get(REGISTRARS)
+
+    assert response.status_code == 403
+    assert policy.delegable_registrars(registrar) == []
