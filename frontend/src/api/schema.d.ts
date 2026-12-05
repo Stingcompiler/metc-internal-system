@@ -1478,6 +1478,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/permits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A year's permits by program and state, and who its batches left out and why. */
+        get: operations["reports_permits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/permits/excluded/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who the year's batches left out for one reason, by semester and student number. */
+        get: operations["reports_permits_excluded"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/permits/list/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The permits behind one number of the permits report, the latest first. */
+        get: operations["reports_permits_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/status-changes/": {
         parameters: {
             query?: never;
@@ -3662,6 +3713,29 @@ export interface components {
             /** ملاحظة */
             readonly note: string;
         };
+        ExcludedBehind: {
+            readonly id: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            semester_no: number;
+            term: components["schemas"]["CountedTerm"];
+            /** رمز الاستبعاد */
+            readonly reason: string;
+            readonly reason_label: string;
+            /** سبب الاستبعاد */
+            readonly note: string;
+            /** Format: date-time */
+            batch_started_at: string;
+        };
+        ExclusionCount: {
+            /** @description رمز الاستبعاد كما كتبه الإصدار الجماعي. */
+            reason: string;
+            reason_label: string;
+            count: number;
+        };
         ExpenseApproval: {
             /** @description نسخة الطلب التي صُدِّقت. */
             version: number;
@@ -4265,6 +4339,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["EmergencyReceipt"][];
         };
+        PaginatedExcludedBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ExcludedBehind"][];
+        };
         PaginatedExpenseRequestList: {
             /** @example 123 */
             count: number;
@@ -4324,6 +4413,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Movement"][];
+        };
+        PaginatedPermitBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["PermitBehind"][];
         };
         PaginatedPermitList: {
             /** @example 123 */
@@ -4579,6 +4683,76 @@ export interface components {
          * @enum {string}
          */
         PermitBatchStatusEnum: "running" | "done";
+        PermitBehind: {
+            readonly id: number;
+            /** رقم الإذن */
+            readonly number: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            /** @description العام الذي صدر فيه. */
+            year_name: string;
+            /** النوع */
+            readonly kind: components["schemas"]["PermitKindEnum"];
+            kind_label: string;
+            /** Format: decimal */
+            total: string;
+            currency: string;
+            /** @description الحالة اليوم. */
+            readonly state: string;
+            readonly state_label: string;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            readonly expires_on: string;
+            /**
+             * وقت الإصدار
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        PermitCount: {
+            department: number;
+            department_name: string;
+            program: number;
+            program_name: string;
+            /** @description قائمة لم يمضِ آخر يوم لتحصيلها. */
+            issued: number;
+            /** @description قائمة مضى آخر يوم لتحصيلها. */
+            expired: number;
+            /** @description حُصِّلت. */
+            collected: number;
+            /** @description أُلغيت. */
+            cancelled: number;
+            /** @description استُبدلت بغيرها، والبديل معدود في حالته. */
+            replaced: number;
+        };
+        PermitCounts: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /** @description العام المعدود. */
+            year: components["schemas"]["CountedYear"] | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            /** @description نوع الإذن المصفّى به. */
+            kind: string | null;
+            rows: components["schemas"]["PermitCount"][];
+            issued: number;
+            expired: number;
+            collected: number;
+            cancelled: number;
+            replaced: number;
+            /** @description من استبعدتهم الإصدارات الجماعية للعام، حسب السبب، الأكثر أولاً. */
+            exclusions: components["schemas"]["ExclusionCount"][];
+            /** @description مجموع المستبعدين. */
+            excluded: number;
+        };
         /**
          * @description * `individual` - فردي
          *     * `advance` - فصلان مقدماً
@@ -11059,6 +11233,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Moves"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_permits: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description نوع الإذن */
+                kind?: "advance" | "batch" | "certificate" | "exam" | "freeze" | "individual" | "settlement" | "withdrawal";
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermitCounts"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_permits_excluded: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description رمز الاستبعاد */
+                reason?: string;
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedExcludedBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_permits_list: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description نوع الإذن */
+                kind?: "advance" | "batch" | "certificate" | "exam" | "freeze" | "individual" | "settlement" | "withdrawal";
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description البرنامج */
+                program?: number;
+                /** @description الحالة اليوم */
+                state?: "cancelled" | "collected" | "expired" | "issued" | "replaced";
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPermitBehindList"];
                 };
             };
             403: {
