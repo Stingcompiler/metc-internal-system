@@ -21,7 +21,7 @@ from apps.certificates.models import CertificateRequest, Office
 from apps.college.models import AcademicYear, Term
 from apps.fees.models import Discount
 from apps.identity.models import User
-from apps.permits.models import Permit
+from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
 
@@ -711,4 +711,217 @@ def awaiting_payment(
             )
         )
         .order_by("requested_at", "id")
+    )
+
+
+# Permits issued in a year, by the state each is in today.
+PERMIT_STATES = ("issued", "expired", "collected", "cancelled", "replaced")
+
+
+def _permit_states(today: date) -> dict[str, Q]:
+    """Each state as `Permit.state_on` names it: an issued permit past its last day expired."""
+    Status = Permit.Status
+    return {
+        "issued": Q(status=Status.ISSUED, expires_on__gte=today),
+        "expired": Q(status=Status.ISSUED, expires_on__lt=today),
+        "collected": Q(status=Status.COLLECTED),
+        "cancelled": Q(status=Status.CANCELLED),
+        "replaced": Q(status=Status.REPLACED),
+    }
+
+
+@dataclass(frozen=True)
+class PermitCount:
+    """One program's permits of a year, by the state each is in today."""
+
+    department: int
+    department_name: str
+    program: int
+    program_name: str
+    issued: int
+    expired: int
+    collected: int
+    cancelled: int
+    replaced: int
+
+
+def _permits_read_by(
+    user: User,
+    year: AcademicYear,
+    *,
+    department_id: int | None,
+    program_id: int | None = None,
+    kind: str | None = None,
+) -> QuerySet[Permit]:
+    """The year's permits of the students whose files the user reads."""
+    found = Permit.objects.filter(
+        enrollment__in=students.enrollments_for(user).values("pk"), year=year
+    )
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    if program_id is not None:
+        found = found.filter(enrollment__program_id=program_id)
+    if kind is not None:
+        found = found.filter(kind=kind)
+    return found
+
+
+def permit_counts(
+    user: User,
+    year: AcademicYear | None,
+    *,
+    department_id: int | None = None,
+    kind: str | None = None,
+) -> list[PermitCount]:
+    """Each program's permits issued in the year, by the state each is in today.
+
+    A replaced permit and the one that replaced it are two permits, each counted once.
+    """
+    if year is None:
+        return []
+    states = _permit_states(timezone.localdate())
+    found = (
+        _permits_read_by(user, year, department_id=department_id, kind=kind)
+        .order_by()
+        .values(
+            "enrollment__program__department_id",
+            "enrollment__program__department__name",
+            "enrollment__program_id",
+            "enrollment__program__name",
+        )
+        .annotate(
+            issued=Count("id", filter=states["issued"]),
+            expired=Count("id", filter=states["expired"]),
+            collected=Count("id", filter=states["collected"]),
+            cancelled=Count("id", filter=states["cancelled"]),
+            replaced=Count("id", filter=states["replaced"]),
+        )
+        .order_by("enrollment__program__department__name", "enrollment__program__name")
+    )
+    return [
+        PermitCount(
+            department=row["enrollment__program__department_id"],
+            department_name=row["enrollment__program__department__name"],
+            program=row["enrollment__program_id"],
+            program_name=row["enrollment__program__name"],
+            issued=row["issued"],
+            expired=row["expired"],
+            collected=row["collected"],
+            cancelled=row["cancelled"],
+            replaced=row["replaced"],
+        )
+        for row in found
+    ]
+
+
+def permits_behind(
+    user: User,
+    year: AcademicYear | None,
+    *,
+    department_id: int | None = None,
+    program_id: int | None = None,
+    kind: str | None = None,
+    state: str | None = None,
+) -> QuerySet[Permit]:
+    """The permits one number of the permits report is made of, the latest first.
+
+    No year studied yet in the user's departments is no permit to list.
+    """
+    if year is None:
+        students.enrollments_for(user)  # still refused to whoever reads no student file
+        return Permit.objects.none()
+    found = _permits_read_by(
+        user, year, department_id=department_id, program_id=program_id, kind=kind
+    )
+    if state is not None:
+        found = found.filter(_permit_states(timezone.localdate())[state])
+    return found.select_related(
+        "year", "enrollment__student", "enrollment__program__department"
+    ).order_by("-created_at", "-id")
+
+
+# Why a batch left a registration out, as the batch writes it (apps.permits.services).
+EXCLUSION_REASONS: dict[str, str] = {
+    "NOTHING_DUE": "لا متبقٍّ عليه في الفصل",
+    "CREDIT_COVERS_DUE": "رصيده يغطي المتبقي",
+    "PERMIT_OPEN": "له إذن قائم أو منتهٍ لم يُلغَ",
+    "DOCS_PENDING": "مستند القبول لم يكتمل",
+    "ENROLLMENT_NOT_ACTIVE": "ليس نشطاً",
+    "GRADUATED": "متخرج",
+    "NOTHING_DUE_AHEAD": "لا متبقٍّ عليه إلا في الفصل الأول",
+    "BATCH_EXPIRED": "انقضى آخر يوم في الإصدار قبل الوصول إليه",
+}
+
+
+def exclusion_label(reason: str) -> str:
+    """The reason in words, or its code when the batch wrote one this report does not know."""
+    return EXCLUSION_REASONS.get(reason, reason)
+
+
+@dataclass(frozen=True)
+class ExclusionCount:
+    reason: str
+    reason_label: str
+    count: int
+
+
+def _exclusions_read_by(
+    user: User, year: AcademicYear, *, department_id: int | None
+) -> QuerySet[PermitBatchRow]:
+    """The registrations the year's batches left out, of students whose files the user reads."""
+    found = PermitBatchRow.objects.filter(
+        outcome=PermitBatchRow.Outcome.EXCLUDED,
+        batch__year=year,
+        registration__enrollment__in=students.enrollments_for(user).values("pk"),
+    )
+    if department_id is not None:
+        found = found.filter(registration__enrollment__program__department_id=department_id)
+    return found
+
+
+def exclusions(
+    user: User, year: AcademicYear | None, *, department_id: int | None = None
+) -> list[ExclusionCount]:
+    """How many registrations the year's batches left out, by reason, the most first."""
+    if year is None:
+        return []
+    found = (
+        _exclusions_read_by(user, year, department_id=department_id)
+        .order_by()
+        .values("reason")
+        .annotate(count=Count("id"))
+        .order_by("-count", "reason")
+    )
+    return [
+        ExclusionCount(
+            reason=row["reason"], reason_label=exclusion_label(row["reason"]), count=row["count"]
+        )
+        for row in found
+    ]
+
+
+def excluded_behind(
+    user: User,
+    year: AcademicYear | None,
+    *,
+    department_id: int | None = None,
+    reason: str | None = None,
+) -> QuerySet[PermitBatchRow]:
+    """The registrations behind one reason, by semester, department and student number."""
+    if year is None:
+        students.enrollments_for(user)  # still refused to whoever reads no student file
+        return PermitBatchRow.objects.none()
+    found = _exclusions_read_by(user, year, department_id=department_id)
+    if reason is not None:
+        found = found.filter(reason=reason)
+    return found.select_related(
+        "batch",
+        "registration__term__year",
+        "registration__enrollment__student",
+        "registration__enrollment__program__department",
+    ).order_by(
+        "batch__semester_no",
+        "registration__enrollment__program__department__code",
+        "registration__enrollment__student__system_no",
+        "id",
     )

@@ -374,6 +374,21 @@ api_v1 = [
         name="report-awaiting-payment",
     ),
     path(
+        "reports/permits/",
+        reports_api.PermitCountsView.as_view(),
+        name="report-permits",
+    ),
+    path(
+        "reports/permits/list/",
+        reports_api.PermitsBehindView.as_view(),
+        name="report-permits-list",
+    ),
+    path(
+        "reports/permits/excluded/",
+        reports_api.ExcludedBehindView.as_view(),
+        name="report-permits-excluded",
+    ),
+    path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),
         name="report-discount-delegations",

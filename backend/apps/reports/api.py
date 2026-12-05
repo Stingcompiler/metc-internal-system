@@ -18,6 +18,7 @@ from apps.college.api import AmountSerializer
 from apps.college.models import Term
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
+from apps.permits.models import Permit, PermitBatchRow
 from apps.reports import services
 from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
 
@@ -657,6 +658,221 @@ class AwaitingPaymentView(generics.ListAPIView[StatusDecision]):
             OpenApiParameter("kind", str, enum=AWAITING_KINDS, description="تجميد أو انسحاب"),
         ],
         responses={200: AwaitingPaymentSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class PermitCountSerializer(serializers.Serializer[Any]):
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    program = serializers.IntegerField()
+    program_name = serializers.CharField()
+    issued = serializers.IntegerField(help_text="قائمة لم يمضِ آخر يوم لتحصيلها.")
+    expired = serializers.IntegerField(help_text="قائمة مضى آخر يوم لتحصيلها.")
+    collected = serializers.IntegerField(help_text="حُصِّلت.")
+    cancelled = serializers.IntegerField(help_text="أُلغيت.")
+    replaced = serializers.IntegerField(help_text="استُبدلت بغيرها، والبديل معدود في حالته.")
+
+
+class ExclusionCountSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(help_text="رمز الاستبعاد كما كتبه الإصدار الجماعي.")
+    reason_label = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class PermitCountsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    year = CountedYearSerializer(allow_null=True, help_text="العام المعدود.")
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    kind = serializers.CharField(allow_null=True, help_text="نوع الإذن المصفّى به.")
+    rows = PermitCountSerializer(many=True)
+    issued = serializers.IntegerField()
+    expired = serializers.IntegerField()
+    collected = serializers.IntegerField()
+    cancelled = serializers.IntegerField()
+    replaced = serializers.IntegerField()
+    exclusions = ExclusionCountSerializer(
+        many=True, help_text="من استبعدتهم الإصدارات الجماعية للعام، حسب السبب، الأكثر أولاً."
+    )
+    excluded = serializers.IntegerField(help_text="مجموع المستبعدين.")
+
+
+PERMIT_KINDS = [str(kind) for kind in Permit.Kind.values]
+PERMIT_STATES = list(services.PERMIT_STATES)
+
+
+def _kind(request: Request) -> str | None:
+    kind = request.query_params.get("kind")
+    return kind if kind in PERMIT_KINDS else None
+
+
+class PermitCountsView(APIView):
+    """A year's permits by program and state, and who its batches left out and why."""
+
+    @extend_schema(
+        operation_id="reports_permits",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("kind", str, enum=PERMIT_KINDS, description="نوع الإذن"),
+        ],
+        responses={200: PermitCountsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        year = services.counted_year(user, _number(request, "year"))
+        department = _number(request, "department")
+        kind = _kind(request)
+        rows = services.permit_counts(user, year, department_id=department, kind=kind)
+        left_out = services.exclusions(user, year, department_id=department)
+        report: dict[str, Any] = {
+            "extracted_at": timezone.now(),
+            "year": year,
+            "department": department,
+            "kind": kind,
+            "rows": rows,
+            "exclusions": left_out,
+            "excluded": sum(one.count for one in left_out),
+        }
+        for state in services.PERMIT_STATES:
+            report[state] = sum(getattr(row, state) for row in rows)
+        return Response(PermitCountsSerializer(report).data)
+
+
+def _year(request: Request) -> Any:
+    return services.counted_year(current_user(request), _number(request, "year"))
+
+
+class PermitBehindSerializer(serializers.ModelSerializer[Permit]):
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    year_name = serializers.CharField(source="year.name", help_text="العام الذي صدر فيه.")
+    kind_label = serializers.CharField(source="get_kind_display")
+    total = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+    state = serializers.SerializerMethodField(help_text="الحالة اليوم.")
+    state_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Permit
+        fields = (
+            "id",
+            "number",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "year_name",
+            "kind",
+            "kind_label",
+            "total",
+            "currency",
+            "state",
+            "state_label",
+            "expires_on",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_state(self, permit: Permit) -> str:
+        return permit.state_on(timezone.localdate())
+
+    def get_state_label(self, permit: Permit) -> str:
+        return Permit.STATE_LABELS[permit.state_on(timezone.localdate())]
+
+
+class PermitsBehindView(generics.ListAPIView[Permit]):
+    """The permits behind one number of the permits report, the latest first."""
+
+    serializer_class = PermitBehindSerializer
+
+    def get_queryset(self) -> QuerySet[Permit]:
+        state = self.request.query_params.get("state")
+        return services.permits_behind(
+            current_user(self.request),
+            _year(self.request),
+            department_id=_number(self.request, "department"),
+            program_id=_number(self.request, "program"),
+            kind=_kind(self.request),
+            state=state if state in services.PERMIT_STATES else None,
+        )
+
+    @extend_schema(
+        operation_id="reports_permits_list",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("program", int, description="البرنامج"),
+            OpenApiParameter("kind", str, enum=PERMIT_KINDS, description="نوع الإذن"),
+            OpenApiParameter("state", str, enum=PERMIT_STATES, description="الحالة اليوم"),
+        ],
+        responses={200: PermitBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class ExcludedBehindSerializer(serializers.ModelSerializer[PermitBatchRow]):
+    student = serializers.IntegerField(source="registration.enrollment.student_id")
+    system_no = serializers.CharField(source="registration.enrollment.student.system_no")
+    name_ar = serializers.CharField(source="registration.enrollment.student.name_ar")
+    department_name = serializers.CharField(
+        source="registration.enrollment.program.department.name"
+    )
+    program_name = serializers.CharField(source="registration.enrollment.program.name")
+    semester_no = serializers.IntegerField(source="batch.semester_no")
+    term = CountedTermSerializer(source="registration.term")
+    reason_label = serializers.SerializerMethodField()
+    batch_started_at = serializers.DateTimeField(source="batch.started_at")
+
+    class Meta:
+        model = PermitBatchRow
+        fields = (
+            "id",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "semester_no",
+            "term",
+            "reason",
+            "reason_label",
+            "note",
+            "batch_started_at",
+        )
+        read_only_fields = fields
+
+    def get_reason_label(self, row: PermitBatchRow) -> str:
+        return services.exclusion_label(row.reason)
+
+
+class ExcludedBehindView(generics.ListAPIView[PermitBatchRow]):
+    """Who the year's batches left out for one reason, by semester and student number."""
+
+    serializer_class = ExcludedBehindSerializer
+
+    def get_queryset(self) -> QuerySet[PermitBatchRow]:
+        return services.excluded_behind(
+            current_user(self.request),
+            _year(self.request),
+            department_id=_number(self.request, "department"),
+            reason=self.request.query_params.get("reason") or None,
+        )
+
+    @extend_schema(
+        operation_id="reports_permits_excluded",
+        parameters=[
+            OpenApiParameter("year", int, description="العام. دونه أحدث عام دُرس."),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("reason", str, description="رمز الاستبعاد"),
+        ],
+        responses={200: ExcludedBehindSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

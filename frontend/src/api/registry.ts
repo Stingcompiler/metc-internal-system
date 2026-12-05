@@ -97,3 +97,55 @@ export function changesBehind(filters: Record<string, string>): string {
 }
 
 export type AwaitingPayment = Schemas["AwaitingPayment"];
+
+export type PermitCounts = Schemas["PermitCounts"];
+export type PermitCount = Schemas["PermitCount"];
+export type PermitBehind = Schemas["PermitBehind"];
+export type ExcludedBehind = Schemas["ExcludedBehind"];
+export type PermitState = "issued" | "expired" | "collected" | "cancelled" | "replaced";
+type PermitStateLabel =
+  | "permit.issued"
+  | "permit.expired"
+  | "permit.collected"
+  | "permit.cancelled"
+  | "permit.replaced";
+
+/** The permits report's columns in order, each a permit's state today and its badge. */
+export const PERMIT_STATES: { key: PermitState; label: PermitStateLabel }[] = [
+  { key: "issued", label: "permit.issued" },
+  { key: "expired", label: "permit.expired" },
+  { key: "collected", label: "permit.collected" },
+  { key: "cancelled", label: "permit.cancelled" },
+  { key: "replaced", label: "permit.replaced" },
+];
+
+/** The kinds a permit is issued as, the batch's first. */
+export const PERMIT_KINDS = [
+  { value: "batch", label: "reports.permitKinds.batch" },
+  { value: "individual", label: "reports.permitKinds.individual" },
+  { value: "advance", label: "reports.permitKinds.advance" },
+  { value: "freeze", label: "reports.permitKinds.freeze" },
+  { value: "withdrawal", label: "reports.permitKinds.withdrawal" },
+  { value: "exam", label: "reports.permitKinds.exam" },
+  { value: "settlement", label: "reports.permitKinds.settlement" },
+  { value: "certificate", label: "reports.permitKinds.certificate" },
+] as const;
+
+/** A year's permits by program and state, and who its batches left out and why. */
+export function usePermitCounts(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "permits", query],
+    queryFn: () => api<PermitCounts>(`/reports/permits/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the permits report opens: the permits it is made of. */
+export function permitsBehind(filters: Record<string, string>): string {
+  return `/reports/permits/list?${new URLSearchParams(filters).toString()}`;
+}
+
+/** Where one reason of the batches' exclusions opens: the registrations left out for it. */
+export function excludedBehind(filters: Record<string, string>): string {
+  return `/reports/permits/excluded?${new URLSearchParams(filters).toString()}`;
+}

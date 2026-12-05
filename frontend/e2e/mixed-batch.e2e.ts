@@ -150,6 +150,25 @@ test("the batch shows who gets a permit and who is left out, then does just that
   await expect(page.getByText(text["batch.exists"])).toBeVisible();
   await expect(page.getByRole("button", { name: text["batch.submit"] })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
+
+  // The registry's permits report counts the year's three permits, all open, and the one
+  // the batch left out, which opens with the batch's own note.
+  await page.goto("/reports");
+  const permits = page.getByRole("region", { name: text["reports.permits"] });
+  await permits.getByLabel(text["reports.year"]).selectOption({ label: YEAR });
+  await expect(
+    permits.getByRole("link", { name: `علوم الحاسوب · ${text["permit.issued"]}: ٣` }),
+  ).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await permits.getByRole("link", { name: "له إذن قائم أو منتهٍ لم يُلغَ: ١" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: text["reports.excludedBehind"] }),
+  ).toBeVisible();
+  const leftOut = page.getByRole("table", { name: text["reports.excludedBehind"] });
+  await expect(leftOut.getByRole("row")).toHaveCount(2);
+  await expect(leftOut).toContainText(STUDENTS.hamid.nameAr);
+  await expect(leftOut).toContainText(/للطالب إذن قائم رقم \d+\./);
+  expect(await violations(page)).toEqual([]);
 });
 
 test("the year moves on within itself, and one more student registers late", async ({ page }) => {

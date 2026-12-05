@@ -767,6 +767,27 @@ RULES: tuple[Rule, ...] = (
         reach="طلبات طلاب أقسامه فقط",
     ),
     Rule(
+        "report-permits",
+        "GET",
+        "أذونات العام لكل برنامج بحالتها اليوم، ومن استبعدتهم الإصدارات الجماعية وأسبابهم",
+        READS_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "report-permits-list",
+        "GET",
+        "الأذونات خلف رقم من تقرير الأذونات، الأحدث أولاً",
+        READS_STUDENT_FILES,
+        reach="أذونات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "report-permits-excluded",
+        "GET",
+        "من استبعدهم الإصدار الجماعي لسبب واحد، مع ملاحظة الاستبعاد",
+        READS_STUDENT_FILES,
+        reach="قيود طلاب أقسامه فقط",
+    ),
+    Rule(
         "report-discount-delegations",
         "GET",
         "تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة",

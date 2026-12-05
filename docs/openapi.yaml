@@ -4865,6 +4865,178 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/permits/:
+    get:
+      operationId: reports_permits
+      description: A year's permits by program and state, and who its batches left
+        out and why.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - advance
+          - batch
+          - certificate
+          - exam
+          - freeze
+          - individual
+          - settlement
+          - withdrawal
+        description: نوع الإذن
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermitCounts'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/permits/excluded/:
+    get:
+      operationId: reports_permits_excluded
+      description: Who the year's batches left out for one reason, by semester and
+        student number.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: reason
+        schema:
+          type: string
+        description: رمز الاستبعاد
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedExcludedBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/permits/list/:
+    get:
+      operationId: reports_permits_list
+      description: The permits behind one number of the permits report, the latest
+        first.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - advance
+          - batch
+          - certificate
+          - exam
+          - freeze
+          - individual
+          - settlement
+          - withdrawal
+        description: نوع الإذن
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: البرنامج
+      - in: query
+        name: state
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - collected
+          - expired
+          - issued
+          - replaced
+        description: الحالة اليوم
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPermitBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/status-changes/:
     get:
       operationId: reports_status_changes
@@ -10404,6 +10576,67 @@ components:
       - note
       - rate
       - set_by
+    ExcludedBehind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        semester_no:
+          type: integer
+        term:
+          $ref: '#/components/schemas/CountedTerm'
+        reason:
+          type: string
+          readOnly: true
+          title: رمز الاستبعاد
+        reason_label:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+          title: سبب الاستبعاد
+        batch_started_at:
+          type: string
+          format: date-time
+      required:
+      - batch_started_at
+      - department_name
+      - id
+      - name_ar
+      - note
+      - program_name
+      - reason
+      - reason_label
+      - semester_no
+      - student
+      - system_no
+      - term
+    ExclusionCount:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: رمز الاستبعاد كما كتبه الإصدار الجماعي.
+        reason_label:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - reason
+      - reason_label
     ExpenseApproval:
       type: object
       properties:
@@ -11586,6 +11819,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EmergencyReceipt'
+    PaginatedExcludedBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExcludedBehind'
     PaginatedExpenseRequestList:
       type: object
       required:
@@ -11678,6 +11934,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Movement'
+    PaginatedPermitBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermitBehind'
     PaginatedPermitList:
       type: object
       required:
@@ -12183,6 +12462,167 @@ components:
       description: |-
         * `running` - جارٍ
         * `done` - اكتمل
+    PermitBehind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم الإذن
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        year_name:
+          type: string
+          description: العام الذي صدر فيه.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/PermitKindEnum'
+          readOnly: true
+          title: النوع
+        kind_label:
+          type: string
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        state:
+          type: string
+          readOnly: true
+          description: الحالة اليوم.
+        state_label:
+          type: string
+          readOnly: true
+        expires_on:
+          type: string
+          format: date
+          readOnly: true
+          title: آخر يوم للتحصيل
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الإصدار
+      required:
+      - created_at
+      - currency
+      - department_name
+      - expires_on
+      - id
+      - kind
+      - kind_label
+      - name_ar
+      - number
+      - program_name
+      - state
+      - state_label
+      - student
+      - system_no
+      - total
+      - year_name
+    PermitCount:
+      type: object
+      properties:
+        department:
+          type: integer
+        department_name:
+          type: string
+        program:
+          type: integer
+        program_name:
+          type: string
+        issued:
+          type: integer
+          description: قائمة لم يمضِ آخر يوم لتحصيلها.
+        expired:
+          type: integer
+          description: قائمة مضى آخر يوم لتحصيلها.
+        collected:
+          type: integer
+          description: حُصِّلت.
+        cancelled:
+          type: integer
+          description: أُلغيت.
+        replaced:
+          type: integer
+          description: استُبدلت بغيرها، والبديل معدود في حالته.
+      required:
+      - cancelled
+      - collected
+      - department
+      - department_name
+      - expired
+      - issued
+      - program
+      - program_name
+      - replaced
+    PermitCounts:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        year:
+          allOf:
+          - $ref: '#/components/schemas/CountedYear'
+          nullable: true
+          description: العام المعدود.
+        department:
+          type: integer
+          nullable: true
+          description: القسم المصفّى به.
+        kind:
+          type: string
+          nullable: true
+          description: نوع الإذن المصفّى به.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermitCount'
+        issued:
+          type: integer
+        expired:
+          type: integer
+        collected:
+          type: integer
+        cancelled:
+          type: integer
+        replaced:
+          type: integer
+        exclusions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExclusionCount'
+          description: من استبعدتهم الإصدارات الجماعية للعام، حسب السبب، الأكثر أولاً.
+        excluded:
+          type: integer
+          description: مجموع المستبعدين.
+      required:
+      - cancelled
+      - collected
+      - department
+      - excluded
+      - exclusions
+      - expired
+      - extracted_at
+      - issued
+      - kind
+      - replaced
+      - rows
+      - year
     PermitKindEnum:
       enum:
       - individual
