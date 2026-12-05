@@ -19,6 +19,7 @@ export const STATUS = {
   "year.closed": { label: "year.closed", tone: "neutral" },
   "program.inactive": { label: "program.inactive", tone: "neutral" },
   "expenseType.inactive": { label: "expenseType.inactive", tone: "neutral" },
+  "certificateKind.inactive": { label: "certificateKind.inactive", tone: "neutral" },
   "admission.docsPending": { label: "admission.docsPending", tone: "warning" },
   "enrollment.frozen": { label: "enrollment.frozen", tone: "neutral" },
   "enrollment.withdrawn": { label: "enrollment.withdrawn", tone: "neutral" },

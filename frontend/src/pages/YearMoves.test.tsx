@@ -25,6 +25,7 @@ const YEAR = {
   ],
   withdrawal_fee: { before: [], after: [] },
   exam_fee: [],
+  certificate_fees: [],
 };
 const CLOSED = {
   ...YEAR,

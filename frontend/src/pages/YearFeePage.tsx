@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { useCertificateKinds } from "../api/certificates";
 import { api, ApiError } from "../api/client";
 import {
   amountError,
@@ -34,6 +35,10 @@ interface FlatFee {
   current: (year: Year) => Amount[];
   /** The word the year page is brought back with, if it says anything. */
   saved?: string;
+  /** What else the fee is set for, sent with the amounts. */
+  extra?: Record<string, unknown>;
+  /** What the fee is for, under the title, when the year has more than one of it. */
+  subject?: { label: MessageKey; value: string | undefined };
 }
 
 const REGISTRATION: FlatFee = {
@@ -84,7 +89,7 @@ function FlatFeePage({ fee }: { fee: FlatFee }) {
     mutationFn: () =>
       api<Year>(`/college/years/${id}/${fee.path}/`, {
         method: "POST",
-        body: { amounts: amountRows(typed), effective_from: from || null },
+        body: { ...fee.extra, amounts: amountRows(typed), effective_from: from || null },
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["years"] });
@@ -115,6 +120,11 @@ function FlatFeePage({ fee }: { fee: FlatFee }) {
           </bdi>
         )}
       </h1>
+      {fee.subject?.value && (
+        <p className="m-0 text-base">
+          {t(fee.subject.label)}: {fee.subject.value}
+        </p>
+      )}
       <p className="m-0 text-base text-muted">{t(fee.intro)}</p>
       {year && (
         <div className="flex flex-wrap gap-x-4 text-base">
@@ -166,4 +176,27 @@ export function YearFeePage() {
 
 export function YearExamFeePage() {
   return <FlatFeePage fee={EXAM} />;
+}
+
+/** A kind of certificate's fee for a year: one amount in each currency, from a date onward. */
+export function YearCertificateFeePage() {
+  const kindId = Number(useParams().kind);
+  const kind = useCertificateKinds().data?.find((candidate) => candidate.id === kindId);
+  return (
+    <FlatFeePage
+      fee={{
+        path: "certificate-fee",
+        title: "certificateFee.title",
+        intro: "certificateFee.intro",
+        label: "certificateFee.amount",
+        submit: "certificateFee.submit",
+        none: "certificateFee.none",
+        current: (year) =>
+          year.certificate_fees.find((fee) => fee.certificate_kind === kindId)?.amounts ?? [],
+        saved: "certificateFeeSaved",
+        extra: { certificate_kind: kindId },
+        subject: { label: "certificateFee.kind", value: kind?.name },
+      }}
+    />
+  );
 }

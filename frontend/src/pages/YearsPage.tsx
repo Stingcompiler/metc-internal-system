@@ -21,9 +21,14 @@ export function YearsPage() {
         </Link>
       </div>
       <p className="m-0 text-base text-muted">{t("years.intro")}</p>
-      <Link to="/college/programs" className="text-base text-link">
-        {t("years.programs")}
-      </Link>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <Link to="/college/programs" className="text-base text-link">
+          {t("years.programs")}
+        </Link>
+        <Link to="/college/certificate-kinds" className="text-base text-link">
+          {t("certificateKinds.title")}
+        </Link>
+      </div>
 
       {years.error && <Alert tone="danger">{years.error.message}</Alert>}
       {years.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}

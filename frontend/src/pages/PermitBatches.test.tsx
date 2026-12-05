@@ -23,6 +23,7 @@ const YEAR = {
   registration_fee: [],
   withdrawal_fee: { before: [], after: [] },
   exam_fee: [],
+  certificate_fees: [],
 };
 
 function registration(n: number, currency = "USD") {

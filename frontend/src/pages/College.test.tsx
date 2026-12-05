@@ -54,7 +54,31 @@ const YEAR = {
     { currency: "SDG", amount: "30000.00" },
     { currency: "USD", amount: "30.00" },
   ],
+  certificate_fees: [
+    {
+      certificate_kind: 1,
+      name: "كشف درجات",
+      amounts: [
+        { currency: "SDG", amount: "20000.00" },
+        { currency: "USD", amount: "20.00" },
+      ],
+    },
+    {
+      certificate_kind: 3,
+      name: "إفادة قديمة",
+      amounts: [
+        { currency: "SDG", amount: "5000.00" },
+        { currency: "USD", amount: "5.00" },
+      ],
+    },
+  ],
 };
+const KINDS = [
+  { id: 1, name: "كشف درجات", needs_passport: false, is_active: true, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
+  { id: 2, name: "شهادة تخرج", needs_passport: true, is_active: true, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
+  { id: 3, name: "إفادة قديمة", needs_passport: false, is_active: false, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
+  { id: 4, name: "نوع موقوف بلا رسم", needs_passport: false, is_active: false, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
+];
 const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
 const PROGRAM = {
   id: 7,
@@ -89,6 +113,7 @@ function college(years: unknown[] = [YEAR]): FakeServer {
   const server = serverFor(CHIEF);
   server.on("GET", "/college/years/", () => json(years));
   server.on("GET", "/college/departments/", () => json([IT, BA]));
+  server.on("GET", "/college/certificate-kinds/", () => json(KINDS));
   return server;
 }
 
@@ -755,5 +780,143 @@ describe("the exam fee", () => {
 
     expect(await screen.findByText("مبلغ الدولار غير مقبول.")).toBeVisible();
     expect(amountField(t("examFee.amount"), "USD")).toHaveValue("1");
+  });
+});
+
+describe("the kinds of certificate", () => {
+  const KIND_PATH = "/college/certificate-kinds/";
+
+  it("are reached from the college page, each with what it asks for and whether it is in use", async () => {
+    college();
+    const user = userEvent.setup();
+    renderApp("/college");
+
+    await user.click(await screen.findByRole("link", { name: t("certificateKinds.title") }));
+
+    const list = await screen.findByRole("list", { name: t("certificateKinds.list") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent?.split(t("certificateKinds.rename"))[0])).toEqual([
+      `كشف درجات${t("certificateKinds.withoutPassport")}`,
+      `شهادة تخرج${t("certificateKinds.withPassport")}`,
+      `إفادة قديمة${t("certificateKind.inactive")}${t("certificateKinds.withoutPassport")}`,
+      `نوع موقوف بلا رسم${t("certificateKind.inactive")}${t("certificateKinds.withoutPassport")}`,
+    ]);
+  });
+
+  it("are added with a tidy name and whether the passport is printed, and nothing is sent without a name", async () => {
+    const server = college();
+    server.on("POST", KIND_PATH, (call) => json({ ...KINDS[0], id: 9, ...(call.body as object) }, 201));
+    const user = userEvent.setup();
+    renderApp("/college/certificate-kinds");
+
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(t("certificateKinds.name")) }), "   ");
+    await user.click(screen.getByRole("button", { name: t("certificateKinds.addSubmit") }));
+    expect(await screen.findByText(t("certificateKinds.nameRequired"))).toBeVisible();
+    expect(server.callsTo("POST", KIND_PATH)).toEqual([]);
+
+    await user.type(screen.getByRole("textbox", { name: new RegExp(t("certificateKinds.name")) }), " إفادة   قيد ");
+    await user.click(screen.getByRole("checkbox", { name: t("certificateKinds.needsPassport") }));
+    await user.click(screen.getByRole("button", { name: t("certificateKinds.addSubmit") }));
+
+    expect(await screen.findByText(`${t("certificateKinds.added")} «إفادة قيد»`)).toBeVisible();
+    expect(server.callsTo("POST", KIND_PATH)[0]?.body).toEqual({ name: "إفادة قيد", needs_passport: true });
+    expect(screen.getByRole("checkbox", { name: t("certificateKinds.needsPassport") })).not.toBeChecked();
+  });
+
+  it("puts the server's word under the name when the kind exists", async () => {
+    const server = college();
+    server.on("POST", KIND_PATH, () =>
+      apiError(409, "CERTIFICATE_KIND_EXISTS", "يوجد نوع شهادة بهذا الاسم."),
+    );
+    const user = userEvent.setup();
+    renderApp("/college/certificate-kinds");
+
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(t("certificateKinds.name")) }), "كشف درجات");
+    await user.click(screen.getByRole("button", { name: t("certificateKinds.addSubmit") }));
+
+    expect(await screen.findByText("يوجد نوع شهادة بهذا الاسم.")).toBeVisible();
+  });
+
+  it("are renamed, asked or spared the passport, and put out of use, each sending only its change", async () => {
+    const server = college();
+    server.on("PATCH", `${KIND_PATH}2/`, (call) => json({ ...KINDS[1], ...(call.body as object) }));
+    const user = userEvent.setup();
+    renderApp("/college/certificate-kinds");
+
+    const row = (await screen.findByText("شهادة تخرج")).closest("li") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: t("certificateKinds.dropPassport") }));
+    await user.click(within(row).getByRole("button", { name: t("certificateKinds.stop") }));
+    await user.click(within(row).getByRole("button", { name: t("certificateKinds.rename") }));
+    const renamed = within(row).getByRole("textbox", { name: t("certificateKinds.newName") });
+    await user.clear(renamed);
+    await user.type(renamed, "شهادة  التخرج");
+    await user.click(within(row).getByRole("button", { name: t("certificateKinds.renameSubmit") }));
+
+    await waitFor(() => expect(server.callsTo("PATCH", `${KIND_PATH}2/`)).toHaveLength(3));
+    expect(server.callsTo("PATCH", `${KIND_PATH}2/`).map((call) => call.body)).toEqual([
+      { needs_passport: false },
+      { is_active: false },
+      { name: "شهادة التخرج" },
+    ]);
+  });
+});
+
+describe("the fee of each kind of certificate", () => {
+  it("is shown on the year for every kind in use, and a stopped kind that still has one", async () => {
+    college();
+    renderApp("/college/years/5");
+
+    const list = await screen.findByRole("list", { name: t("certificateFee.heading") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((row) => row.firstChild?.textContent)).toEqual([
+      "كشف درجات",
+      "شهادة تخرج",
+      "إفادة قديمة",
+    ]);
+    expect(rows[0]).toHaveTextContent("٢٠٬٠٠٠ ج.س");
+    expect(rows[1]).toHaveTextContent(t("certificateFee.none"));
+    expect(within(list).getByRole("link", { name: `${t("certificateFee.change")}: شهادة تخرج` })).toHaveAttribute(
+      "href",
+      "/college/years/5/certificate-fee/2",
+    );
+  });
+
+  it("offers no change on a closed year", async () => {
+    college([CLOSED]);
+    renderApp("/college/years/4");
+
+    const list = await screen.findByRole("list", { name: t("certificateFee.heading") });
+    expect(within(list).queryByRole("link")).toBeNull();
+  });
+
+  it("is set for its kind in both currencies, and the year says it was saved", async () => {
+    const server = college();
+    server.on("POST", "/college/years/5/certificate-fee/", () => json(YEAR));
+    const user = userEvent.setup();
+    renderApp("/college/years/5/certificate-fee/2");
+
+    expect(await screen.findByText(`${t("certificateFee.kind")}: شهادة تخرج`)).toBeVisible();
+    expect(screen.getByText(t("certificateFee.none"))).toBeVisible();
+    await user.type(amountField(t("certificateFee.amount"), "SDG"), "٢٥٬٠٠٠");
+    await user.type(amountField(t("certificateFee.amount"), "USD"), "25");
+    await user.click(screen.getByRole("button", { name: t("certificateFee.submit") }));
+
+    expect(await screen.findByText(t("certificateFee.saved"))).toBeVisible();
+    expect(server.callsTo("POST", "/college/years/5/certificate-fee/")[0]?.body).toEqual({
+      certificate_kind: 2,
+      amounts: [
+        { currency: "SDG", amount: "25000.00" },
+        { currency: "USD", amount: "25.00" },
+      ],
+      effective_from: null,
+    });
+  });
+
+  it("shows the fee in force for the kind before it is changed", async () => {
+    college();
+    renderApp("/college/years/5/certificate-fee/1");
+
+    expect(await screen.findByText(`${t("certificateFee.kind")}: كشف درجات`)).toBeVisible();
+    expect(screen.getByText("٢٠٬٠٠٠ ج.س")).toBeVisible();
   });
 });
