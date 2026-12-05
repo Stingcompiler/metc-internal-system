@@ -1,6 +1,7 @@
 """A certificate request at the registrar's desk: opened, corrected, sent to finance, cancelled."""
 
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -11,7 +12,8 @@ from apps.audit.models import AuditEvent
 from apps.certificates import services
 from apps.certificates.models import CertificateRequest, CertificateTransition
 from apps.college import services as college
-from apps.college.models import CertificateKind
+from apps.college.models import CertificateKind, FeeType
+from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.students.models import Enrollment
@@ -541,6 +543,16 @@ def test_a_request_past_its_fee_is_not_cancelled(
     request = submit(registrar, enrollment, transcript)
     for to in (Status.FINANCE_REVIEW, Status.CLEARED, Status.ACADEMIC_REVIEW, Status.ELIGIBLE):
         _step(request, registrar, to)
+    # Once its fee is due the request holds the charge raised for it.
+    request.fee_charge = Charge.objects.create(
+        enrollment=enrollment,
+        term=enrollment.admission_year.terms.get(half=1),
+        fee_type=FeeType.CERTIFICATE,
+        currency_id=enrollment.currency_id,
+        original=Decimal("40.00"),
+        net=Decimal("40.00"),
+        created_by=registrar,
+    )
     _step(request, registrar, Status.FEE_DUE)
 
     error = refused(
@@ -564,7 +576,7 @@ def _step(request: CertificateRequest, actor: User, to: str) -> None:
             actor=actor,
         )
         request.status = to
-        request.save(update_fields=["status"])
+        request.save(update_fields=["status", "fee_charge"])
 
 
 # Reading.

@@ -69,6 +69,15 @@ class CertificateRequest(models.Model):
     )
     created_at = models.DateTimeField("وقت الإعداد", default=timezone.now)
     cancel_reason = models.CharField("سبب الإلغاء", max_length=500, blank=True, default="")
+    fee_charge = models.OneToOneField(
+        "fees.Charge",
+        verbose_name="بند رسم الشهادة",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="certificate_request",
+        help_text="يُرفع مع أول إذن لرسم الشهادة، ولا يتغير بعده (الهجرة 0006).",
+    )
 
     # A request is still running until it is delivered, closed or cancelled.
     FINISHED: ClassVar[tuple[str, ...]] = (
@@ -126,6 +135,28 @@ class CertificateRequest(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(version__gte=1), name="certificates_request_version"
+            ),
+            # The fee is raised when its permit is issued, and from then on the request holds it.
+            models.CheckConstraint(
+                condition=Q(
+                    fee_charge__isnull=False,
+                    status__in=["fee_due", "ready_to_print", "printed", "delivered"],
+                )
+                | Q(
+                    fee_charge__isnull=True,
+                    status__in=[
+                        "submitted",
+                        "finance_review",
+                        "settlement",
+                        "cleared",
+                        "academic_review",
+                        "returned_to_registrar",
+                        "eligible",
+                        "closed_ineligible",
+                        "cancelled",
+                    ],
+                ),
+                name="certificates_request_fee_once_due",
             ),
         ]
 
