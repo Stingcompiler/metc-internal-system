@@ -5022,6 +5022,194 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/clearance/:
+    get:
+      operationId: reports_clearance
+      description: Finance's dues reviews of the days by outcome, and the certificate
+        fees at each stage.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم. دونه ودون «إلى»: اليوم.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: إلى يوم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Clearance'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/clearance/fees/:
+    get:
+      operationId: reports_clearance_fees
+      description: The requests behind one fee number of the clearance report, the
+        longest waiting first.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم. دونه ودون «إلى»: اليوم.'
+      - in: query
+        name: kind
+        schema:
+          type: integer
+        description: نوع الشهادة
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: stage
+        schema:
+          type: string
+          enum:
+          - confirmed
+          - unconfirmed
+          - unpaid
+        description: مرحلة الرسم. «أُكِّد» وحدها تتقيد بالأيام.
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: إلى يوم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClearanceFeeList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/clearance/reviews/:
+    get:
+      operationId: reports_clearance_reviews
+      description: The reviews behind one number of the clearance report, in the order
+        they were made.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم. دونه ودون «إلى»: اليوم.'
+      - in: query
+        name: kind
+        schema:
+          type: integer
+        description: نوع الشهادة
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: outcome
+        schema:
+          type: string
+          enum:
+          - cleared
+          - settlement
+        description: نتيجة المراجعة
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: إلى يوم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClearanceReviewList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/collection/:
     get:
       operationId: reports_collection
@@ -10453,6 +10641,193 @@ components:
       - paid
       - relief
       - remaining
+    Clearance:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        since:
+          type: string
+          format: date
+          nullable: true
+        until:
+          type: string
+          format: date
+          nullable: true
+        department:
+          type: integer
+          nullable: true
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClearanceCount'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClearanceCount'
+      required:
+      - department
+      - extracted_at
+      - rows
+      - since
+      - totals
+      - until
+    ClearanceCount:
+      type: object
+      properties:
+        kind:
+          type: integer
+          description: نوع الشهادة. صفر في المجموع.
+        kind_name:
+          type: string
+        currency:
+          type: string
+        cleared:
+          type: integer
+          description: مراجعات الأيام التي خلا فيها الطرف.
+        settlement:
+          type: integer
+          description: مراجعات الأيام التي وُجدت فيها مستحقات.
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما وُجد على الطلاب في تلك المراجعات.
+        unpaid:
+          type: integer
+          description: طلبات لم يُسدَّد رسمها كاملاً اليوم.
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما بقي من رسومها.
+        unconfirmed:
+          type: integer
+          description: طلبات سُدِّد رسمها ولم تؤكده المالية بعد.
+        unconfirmed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        confirmed:
+          type: integer
+          description: طلبات أكّدت المالية سداد رسمها في الأيام.
+        confirmed_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - cleared
+      - confirmed
+      - confirmed_amount
+      - currency
+      - kind
+      - kind_name
+      - owed
+      - remaining
+      - settlement
+      - unconfirmed
+      - unconfirmed_amount
+      - unpaid
+    ClearanceFee:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: الرقم
+        student:
+          $ref: '#/components/schemas/PermitStudent'
+        department_name:
+          type: string
+        kind_name:
+          type: string
+        currency:
+          type: string
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        since:
+          type: string
+          format: date-time
+          description: منذ متى ينتظر رسمه، أو متى أكّدت المالية سداده.
+      required:
+      - amount
+      - currency
+      - department_name
+      - id
+      - kind_name
+      - number
+      - remaining
+      - since
+      - student
+    ClearanceRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: الرقم
+        student:
+          $ref: '#/components/schemas/PermitStudent'
+        department_name:
+          type: string
+        kind_name:
+          type: string
+      required:
+      - department_name
+      - id
+      - kind_name
+      - number
+      - student
+    ClearanceReview:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        request:
+          $ref: '#/components/schemas/ClearanceRequest'
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/DuesReviewOutcomeEnum'
+          readOnly: true
+          title: النتيجة
+        outcome_label:
+          type: string
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        reviewed_by:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت المراجعة
+      required:
+      - currency
+      - id
+      - outcome
+      - outcome_label
+      - owed
+      - request
+      - reviewed_at
+      - reviewed_by
     CloseYear:
       type: object
       properties:
@@ -13235,6 +13610,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChangeBehind'
+    PaginatedClearanceFeeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClearanceFee'
+    PaginatedClearanceReviewList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClearanceReview'
     PaginatedCollectedBehindList:
       type: object
       required:
