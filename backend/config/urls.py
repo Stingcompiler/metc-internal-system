@@ -357,6 +357,7 @@ api_v1 = [
         reports_api.RegistrationsBehindView.as_view(),
         name="report-student-registrations",
     ),
+    path("reports/moves/", reports_api.MovesView.as_view(), name="report-moves"),
     path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),

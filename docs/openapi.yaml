@@ -4784,6 +4784,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/moves/:
+    get:
+      operationId: reports_moves
+      description: Who moved on in a year, who repeats, who waits on the review, and
+        who was suspended.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Moves'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/students/:
     get:
       operationId: reports_students
@@ -4824,6 +4857,17 @@ paths:
         student's name.
       parameters:
       - in: query
+        name: decision
+        schema:
+          type: string
+          enum:
+          - approved
+          - cancelled
+          - pending_review
+          - repeat
+          - suspended_academic
+        description: القرار الأكاديمي على القيد
+      - in: query
         name: department
         schema:
           type: integer
@@ -4834,6 +4878,15 @@ paths:
         description: عدد النتائج التي يجب إرجاعها في كل صفحة.
         schema:
           type: integer
+      - in: query
+        name: moved
+        schema:
+          type: string
+          enum:
+          - between_years
+          - repeat
+          - within_year
+        description: الترحيل الذي فتح القيد
       - name: offset
         required: false
         in: query
@@ -4863,7 +4916,12 @@ paths:
         name: term
         schema:
           type: integer
-        description: الفصل. دونه أحدث فصل دُرس.
+        description: الفصل. دونه ودون العام أحدث فصل دُرس.
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'العام: قيود فصليه، أو الفصل المسمّى منه'
       tags:
       - reports
       security:
@@ -9084,6 +9142,17 @@ components:
       - half_label
       - id
       - year_name
+    CountedYear:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          description: العام بأرقامه، مثل 2026-2027.
+      required:
+      - id
+      - name
     Currency:
       type: object
       properties:
@@ -10757,6 +10826,42 @@ components:
       description: |-
         * `direct` - direct
         * `review_first` - review_first
+    MoveCount:
+      type: object
+      properties:
+        department:
+          type: integer
+        department_name:
+          type: string
+        program:
+          type: integer
+        program_name:
+          type: string
+        moved_within:
+          type: integer
+          description: رُحِّلوا من الفصل الأول إلى الثاني.
+        moved_in:
+          type: integer
+          description: رُحِّلوا إلى العام من العام السابق، أياً كان ما قُرّر بعدها.
+        repeating:
+          type: integer
+          description: يعيدون المستوى.
+        pending_review:
+          type: integer
+          description: رُحِّلوا مباشرة وينتظرون المراجعة.
+        suspended:
+          type: integer
+          description: عُلِّقوا أكاديمياً عند هذا القيد.
+      required:
+      - department
+      - department_name
+      - moved_in
+      - moved_within
+      - pending_review
+      - program
+      - program_name
+      - repeating
+      - suspended
     Movement:
       type: object
       properties:
@@ -10834,6 +10939,46 @@ components:
       - document_type
       - id
       - session_id
+    Moves:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        year:
+          allOf:
+          - $ref: '#/components/schemas/CountedYear'
+          nullable: true
+          description: 'العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام.'
+        department:
+          type: integer
+          nullable: true
+          description: القسم المصفّى به.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MoveCount'
+        moved_within:
+          type: integer
+        moved_in:
+          type: integer
+        repeating:
+          type: integer
+        pending_review:
+          type: integer
+        suspended:
+          type: integer
+      required:
+      - department
+      - extracted_at
+      - moved_in
+      - moved_within
+      - pending_review
+      - repeating
+      - rows
+      - suspended
+      - year
     OfficeEnum:
       enum:
       - registry
@@ -12462,7 +12607,16 @@ components:
             * `fully_registered` - تم التسجيل
         payment_label:
           type: string
+        academic_decision:
+          allOf:
+          - $ref: '#/components/schemas/AcademicDecisionEnum'
+          readOnly: true
+          title: القرار الأكاديمي
+        academic_label:
+          type: string
       required:
+      - academic_decision
+      - academic_label
       - department_name
       - enrollment
       - id

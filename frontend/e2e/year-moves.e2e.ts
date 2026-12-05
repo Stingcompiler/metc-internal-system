@@ -64,6 +64,26 @@ test("the chief registrar moves the first term's students on, after seeing who a
   await expect(
     page.getByRole("list", { name: new RegExp(`^${text["promotion.moves"]}`) }),
   ).toHaveCount(0);
+
+  // The registry's report counts the move in its year, and the number opens the student.
+  await visit(page, "nav.reports");
+  const report = page.getByRole("region", { name: text["reports.moves"] });
+  await report.getByLabel(text["reports.year"]).selectOption({ label: "2026-2027" });
+  await expect(report.getByLabel(text["reports.filters"])).toContainText("2026-2027");
+  const within = report.getByRole("link", {
+    name: new RegExp(`^علوم الحاسوب · ${text["reports.moves.within"]}: `),
+  });
+  await expect(within).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await within.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: text["reports.registrationsBehind"] }),
+  ).toBeVisible();
+  await expect(page.getByLabel(text["reports.filters"])).toContainText(
+    text["reports.moves.within"],
+  );
+  await expect(page.getByRole("row", { name: /طالب الترحيل الاصطناعي/ })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
 });
 
 test("the chief registrar closes a year on a written reference, for good", async ({ page }) => {

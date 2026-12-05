@@ -32,6 +32,7 @@ import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { MovesReport } from "./MovesReport";
 import { StudentCountsReport } from "./StudentCountsReport";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
@@ -661,6 +662,7 @@ export function ReportsPage() {
         </Link>
       )}
       {readsStudents && <StudentCountsReport />}
+      {readsStudents && <MovesReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

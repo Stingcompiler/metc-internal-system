@@ -1444,6 +1444,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/moves/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Who moved on in a year, who repeats, who waits on the review, and who was suspended. */
+        get: operations["reports_moves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/students/": {
         parameters: {
             query?: never;
@@ -3079,6 +3096,11 @@ export interface components {
             year_name: string;
             half_label: string;
         };
+        CountedYear: {
+            id: number;
+            /** @description العام بأرقامه، مثل 2026-2027. */
+            name: string;
+        };
         Currency: {
             /**
              * الرمز
@@ -3889,6 +3911,22 @@ export interface components {
          * @enum {string}
          */
         ModeEnum: "direct" | "review_first";
+        MoveCount: {
+            department: number;
+            department_name: string;
+            program: number;
+            program_name: string;
+            /** @description رُحِّلوا من الفصل الأول إلى الثاني. */
+            moved_within: number;
+            /** @description رُحِّلوا إلى العام من العام السابق، أياً كان ما قُرّر بعدها. */
+            moved_in: number;
+            /** @description يعيدون المستوى. */
+            repeating: number;
+            /** @description رُحِّلوا مباشرة وينتظرون المراجعة. */
+            pending_review: number;
+            /** @description عُلِّقوا أكاديمياً عند هذا القيد. */
+            suspended: number;
+        };
         Movement: {
             readonly id: number;
             /**
@@ -3924,6 +3962,23 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
+        };
+        Moves: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /** @description العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام. */
+            year: components["schemas"]["CountedYear"] | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            rows: components["schemas"]["MoveCount"][];
+            moved_within: number;
+            moved_in: number;
+            repeating: number;
+            pending_review: number;
+            suspended: number;
         };
         /**
          * @description * `registry` - التسجيل
@@ -4739,6 +4794,9 @@ export interface components {
              */
             readonly payment_status: components["schemas"]["PaymentStatusEnum"];
             payment_label: string;
+            /** القرار الأكاديمي */
+            readonly academic_decision: components["schemas"]["AcademicDecisionEnum"];
+            academic_label: string;
         };
         RegistrationCorrect: {
             /**
@@ -10750,6 +10808,38 @@ export interface operations {
             };
         };
     };
+    reports_moves: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moves"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     reports_students: {
         parameters: {
             query?: {
@@ -10785,10 +10875,14 @@ export interface operations {
     reports_students_registrations: {
         parameters: {
             query?: {
+                /** @description القرار الأكاديمي على القيد */
+                decision?: "approved" | "cancelled" | "pending_review" | "repeat" | "suspended_academic";
                 /** @description القسم */
                 department?: number;
                 /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
                 limit?: number;
+                /** @description الترحيل الذي فتح القيد */
+                moved?: "between_years" | "repeat" | "within_year";
                 /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
                 offset?: number;
                 /** @description موقف التسجيل */
@@ -10797,8 +10891,10 @@ export interface operations {
                 program?: number;
                 /** @description الفصل الدراسي في البرنامج */
                 semester?: number;
-                /** @description الفصل. دونه أحدث فصل دُرس. */
+                /** @description الفصل. دونه ودون العام أحدث فصل دُرس. */
                 term?: number;
+                /** @description العام: قيود فصليه، أو الفصل المسمّى منه */
+                year?: number;
             };
             header?: never;
             path?: never;
