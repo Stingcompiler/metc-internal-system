@@ -15,9 +15,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.college.api import AmountSerializer
-from apps.college.models import Term
+from apps.college.models import FeeType, Term
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
+from apps.payments.models import Receipt, ReceiptPart
 from apps.permits.models import Permit, PermitBatchRow
 from apps.reports import services
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
@@ -1029,6 +1030,178 @@ class GraduatesBehindView(generics.ListAPIView[StatusDecision]):
             OpenApiParameter("owing", str, enum=["1"], description="من ما زال عليه دين فقط"),
         ],
         responses={200: GraduateBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class CollectedTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class CollectorTotalSerializer(serializers.Serializer[Any]):
+    collector = serializers.IntegerField()
+    collector_name = serializers.CharField()
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class FeeTotalSerializer(serializers.Serializer[Any]):
+    fee_type = serializers.CharField()
+    fee_label = serializers.CharField()
+    currency = serializers.CharField(help_text="عملة البند الذي سُدِّد.")
+    amount = MoneyField()
+
+
+class MethodTotalSerializer(serializers.Serializer[Any]):
+    method = serializers.CharField(help_text="cash أو bank")
+    method_label = serializers.CharField()
+    bank_account = serializers.IntegerField(allow_null=True)
+    bank_account_name = serializers.CharField(help_text="البنك واسم الحساب، وفارغ للنقد.")
+    currency = serializers.CharField(help_text="العملة التي دُفع بها الجزء.")
+    amount = MoneyField()
+
+
+class CurrencyAmountSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    amount = MoneyField()
+
+
+class CollectionSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    since = serializers.DateField(allow_null=True, help_text="من يوم العمل. دون الأيام: اليوم.")
+    until = serializers.DateField(allow_null=True, help_text="إلى يوم العمل.")
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    totals = CollectedTotalSerializer(many=True, help_text="الإيصالات ومجموعها لكل عملة.")
+    collectors = CollectorTotalSerializer(many=True)
+    fees = FeeTotalSerializer(many=True)
+    credited = CurrencyAmountSerializer(
+        many=True, help_text="ما زاد به التحويل على الإذن وصار رصيداً للطالب."
+    )
+    methods = MethodTotalSerializer(many=True)
+    change = CurrencyAmountSerializer(many=True, help_text="الباقي المردود من الخزينة.")
+
+
+def _days(request: Request) -> tuple[date | None, date | None]:
+    """The business days asked for; without either, today."""
+    since, until = _day(request, "from"), _day(request, "to")
+    if since is None and until is None:
+        today = timezone.localdate()
+        return today, today
+    return since, until
+
+
+class CollectionView(APIView):
+    """What the receipts of the days took in: by employee, by fee, and cash or bank."""
+
+    @extend_schema(
+        operation_id="reports_collection",
+        parameters=[
+            OpenApiParameter("from", date, description="من يوم العمل. دونه ودون «إلى»: اليوم."),
+            OpenApiParameter("to", date, description="إلى يوم العمل"),
+            OpenApiParameter("department", int, description="القسم"),
+        ],
+        responses={200: CollectionSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        since, until = _days(request)
+        department = _number(request, "department")
+        found = services.collection(
+            current_user(request), since=since, until=until, department_id=department
+        )
+        report = {
+            "extracted_at": timezone.now(),
+            "since": since,
+            "until": until,
+            "department": department,
+            **vars(found),
+        }
+        return Response(CollectionSerializer(report).data)
+
+
+class CollectedBehindSerializer(serializers.ModelSerializer[Receipt]):
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    received_by_name = serializers.CharField(source="received_by.full_name")
+    source_label = serializers.CharField(source="get_source_display")
+    total = MoneyField()
+    credited = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+
+    class Meta:
+        model = Receipt
+        fields = (
+            "id",
+            "number",
+            "business_date",
+            "posted_at",
+            "source",
+            "source_label",
+            "student",
+            "system_no",
+            "name_ar",
+            "program_name",
+            "received_by_name",
+            "total",
+            "credited",
+            "currency",
+        )
+        read_only_fields = fields
+
+
+FEE_TYPES = [str(fee) for fee in FeeType.values]
+METHODS = [str(method) for method in ReceiptPart.Method.values]
+
+
+class CollectedBehindView(generics.ListAPIView[Receipt]):
+    """The receipts behind one number of the day's collection, the latest first."""
+
+    serializer_class = CollectedBehindSerializer
+
+    def get_queryset(self) -> QuerySet[Receipt]:
+        params = self.request.query_params
+        since, until = _days(self.request)
+        fee = params.get("fee")
+        method = params.get("method")
+        currency = params.get("currency", "")
+        return services.collection_behind(
+            current_user(self.request),
+            since=since,
+            until=until,
+            department_id=_number(self.request, "department"),
+            collector_id=_number(self.request, "collector"),
+            fee=fee if fee in FEE_TYPES else None,
+            method=method if method in METHODS else None,
+            account_id=_number(self.request, "account"),
+            currency=currency.upper() if currency.isascii() and currency.isalpha() else None,
+            change=params.get("change") == "1",
+            credited=params.get("credited") == "1",
+        )
+
+    @extend_schema(
+        operation_id="reports_collection_receipts",
+        parameters=[
+            OpenApiParameter("from", date, description="من يوم العمل. دونه ودون «إلى»: اليوم."),
+            OpenApiParameter("to", date, description="إلى يوم العمل"),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("collector", int, description="المحصِّل"),
+            OpenApiParameter("fee", str, enum=FEE_TYPES, description="الرسم الذي سدّده الإيصال"),
+            OpenApiParameter("method", str, enum=METHODS, description="نقد أو تحويل"),
+            OpenApiParameter("account", int, description="الحساب البنكي الذي حُوِّل إليه"),
+            OpenApiParameter(
+                "currency",
+                str,
+                description="عملة الإيصال، أو عملة الجزء مع الطريقة، أو عملة الباقي معه",
+            ),
+            OpenApiParameter("change", str, enum=["1"], description="ما رُدَّ فيه باقٍ"),
+            OpenApiParameter("credited", str, enum=["1"], description="ما زاد منه رصيداً"),
+        ],
+        responses={200: CollectedBehindSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

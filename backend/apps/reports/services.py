@@ -15,6 +15,7 @@ from typing import Any
 from django.db.models import (
     Count,
     DecimalField,
+    Exists,
     F,
     Max,
     Min,
@@ -30,10 +31,11 @@ from django.utils import timezone
 from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
-from apps.college.models import AcademicYear, Term
+from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees.models import Charge, Discount
 from apps.identity.models import User
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
+from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
 from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
@@ -1053,3 +1055,227 @@ def graduates_behind(
     return found.select_related(
         "enrollment__student", "enrollment__program__department", "term__year"
     ).order_by("enrollment__student__name_ar", "id")
+
+
+# The day's collection: what finance took in, by who took it, for which fee, and how.
+
+
+def _collected(
+    user: User, *, since: date | None, until: date | None, department_id: int | None
+) -> QuerySet[Receipt]:
+    """Receipts of the departments the user collects for, of business days within the given
+    ones. A receipt is counted on its business day, the day its money came in, so a paper
+    receipt posted later is counted on the day it was written."""
+    found = Receipt.objects.filter(
+        enrollment__in=students.enrollments_within(policy.collection_scope(user)).values("pk")
+    )
+    if since is not None:
+        found = found.filter(business_date__gte=since)
+    if until is not None:
+        found = found.filter(business_date__lte=until)
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    return found
+
+
+@dataclass(frozen=True)
+class CollectedTotal:
+    """The receipts of the days in one currency, and what they took in."""
+
+    currency: str
+    receipts: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class CollectorTotal:
+    """What one employee collected in one currency."""
+
+    collector: int
+    collector_name: str
+    currency: str
+    receipts: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class FeeTotal:
+    """What the receipts settled of one fee, in the charge's currency."""
+
+    fee_type: str
+    fee_label: str
+    currency: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class MethodTotal:
+    """What came in cash, or by transfer into one bank account, in the currency it came in."""
+
+    method: str
+    method_label: str
+    bank_account: int | None
+    bank_account_name: str
+    currency: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class CurrencyAmount:
+    currency: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Collection:
+    totals: list[CollectedTotal]
+    collectors: list[CollectorTotal]
+    fees: list[FeeTotal]
+    credited: list[CurrencyAmount]
+    methods: list[MethodTotal]
+    change: list[CurrencyAmount]
+
+
+FEE_LABELS: Mapping[str, str] = dict(FeeType.choices)
+METHOD_LABELS: Mapping[str, str] = dict(ReceiptPart.Method.choices)
+
+
+def collection(
+    user: User,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    department_id: int | None = None,
+) -> Collection:
+    """What the receipts of the days took in, in each currency on its own.
+
+    By the employee who collected; by the fee each settled, with what a transfer paid
+    beyond its permit and went to the student's credit; and by how it came in: cash into
+    the box in the currency handed over, or a transfer into each bank account, with the
+    change handed back from the box. Amounts in two currencies are never added up.
+    """
+    receipts = _collected(user, since=since, until=until, department_id=department_id)
+    within = receipts.values("pk")
+    totals = [
+        CollectedTotal(str(row["currency_id"]), row["receipts"], row["amount"])
+        for row in receipts.order_by()
+        .values("currency_id")
+        .annotate(receipts=Count("id"), amount=Sum("total"))
+        .order_by("currency_id")
+    ]
+    collectors = [
+        CollectorTotal(
+            collector=row["received_by_id"],
+            collector_name=row["received_by__full_name"],
+            currency=str(row["currency_id"]),
+            receipts=row["receipts"],
+            amount=row["amount"],
+        )
+        for row in receipts.order_by()
+        .values("received_by_id", "received_by__full_name", "currency_id")
+        .annotate(receipts=Count("id"), amount=Sum("total"))
+        .order_by("received_by__full_name", "received_by_id", "currency_id")
+    ]
+    fees = [
+        FeeTotal(
+            fee_type=row["charge__fee_type"],
+            fee_label=FEE_LABELS.get(row["charge__fee_type"], row["charge__fee_type"]),
+            currency=str(row["charge__currency_id"]),
+            amount=row["amount"],
+        )
+        for row in Allocation.objects.filter(receipt__in=within)
+        .order_by()
+        .values("charge__fee_type", "charge__currency_id")
+        .annotate(amount=Sum("amount"))
+        .order_by("charge__fee_type", "charge__currency_id")
+    ]
+    credited = [
+        CurrencyAmount(str(row["currency_id"]), row["amount"])
+        for row in receipts.filter(credited__gt=0)
+        .order_by()
+        .values("currency_id")
+        .annotate(amount=Sum("credited"))
+        .order_by("currency_id")
+    ]
+    methods = [
+        MethodTotal(
+            method=row["method"],
+            method_label=METHOD_LABELS[row["method"]],
+            bank_account=row["bank_account_id"],
+            bank_account_name=(
+                f"{row['bank_account__bank_name']} · {row['bank_account__account_name']}"
+                if row["bank_account_id"]
+                else ""
+            ),
+            currency=str(row["currency_id"]),
+            amount=row["amount"],
+        )
+        for row in ReceiptPart.objects.filter(receipt__in=within)
+        .order_by()
+        .values(
+            "method",
+            "bank_account_id",
+            "bank_account__bank_name",
+            "bank_account__account_name",
+            "currency_id",
+        )
+        .annotate(amount=Sum("amount"))
+        .order_by("method", "bank_account__bank_name", "bank_account_id", "currency_id")
+    ]
+    change = [
+        CurrencyAmount(str(row["currency_id"]), row["amount"])
+        for row in ReceiptChange.objects.filter(receipt__in=within)
+        .order_by()
+        .values("currency_id")
+        .annotate(amount=Sum("amount"))
+        .order_by("currency_id")
+    ]
+    return Collection(totals, collectors, fees, credited, methods, change)
+
+
+def collection_behind(
+    user: User,
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    department_id: int | None = None,
+    collector_id: int | None = None,
+    fee: str | None = None,
+    method: str | None = None,
+    account_id: int | None = None,
+    currency: str | None = None,
+    change: bool = False,
+    credited: bool = False,
+) -> QuerySet[Receipt]:
+    """The receipts one number of the day's collection is made of, the latest first.
+
+    The currency is the receipt's, but the part's for a number by how it came in, and the
+    change's for the change handed back, since those are the currencies they are counted in.
+    """
+    found = _collected(user, since=since, until=until, department_id=department_id)
+    if collector_id is not None:
+        found = found.filter(received_by_id=collector_id)
+    if fee is not None:
+        settled = Allocation.objects.filter(receipt=OuterRef("pk"), charge__fee_type=fee)
+        found = found.filter(Exists(settled))
+    if method is not None or account_id is not None:
+        parts = ReceiptPart.objects.filter(receipt=OuterRef("pk"))
+        if method is not None:
+            parts = parts.filter(method=method)
+        if account_id is not None:
+            parts = parts.filter(bank_account_id=account_id)
+        if currency is not None:
+            parts = parts.filter(currency_id=currency)
+        found = found.filter(Exists(parts))
+    elif change:
+        handed = ReceiptChange.objects.filter(receipt=OuterRef("pk"))
+        if currency is not None:
+            handed = handed.filter(currency_id=currency)
+        found = found.filter(Exists(handed))
+    elif currency is not None:
+        found = found.filter(currency_id=currency)
+    if credited:
+        found = found.filter(credited__gt=0)
+    return found.select_related(
+        "enrollment__student", "enrollment__program", "received_by"
+    ).order_by("-business_date", "-number")

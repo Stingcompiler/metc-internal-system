@@ -4781,6 +4781,147 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/collection/:
+    get:
+      operationId: reports_collection
+      description: 'What the receipts of the days took in: by employee, by fee, and
+        cash or bank.'
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم العمل. دونه ودون «إلى»: اليوم.'
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: إلى يوم العمل
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/collection/receipts/:
+    get:
+      operationId: reports_collection_receipts
+      description: The receipts behind one number of the day's collection, the latest
+        first.
+      parameters:
+      - in: query
+        name: account
+        schema:
+          type: integer
+        description: الحساب البنكي الذي حُوِّل إليه
+      - in: query
+        name: change
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: ما رُدَّ فيه باقٍ
+      - in: query
+        name: collector
+        schema:
+          type: integer
+        description: المحصِّل
+      - in: query
+        name: credited
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: ما زاد منه رصيداً
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: عملة الإيصال، أو عملة الجزء مع الطريقة، أو عملة الباقي معه
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: fee
+        schema:
+          type: string
+          enum:
+          - certificate
+          - exam
+          - late_fine
+          - registration
+          - tuition
+          - withdrawal
+        description: الرسم الذي سدّده الإيصال
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'من يوم العمل. دونه ودون «إلى»: اليوم.'
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - in: query
+        name: method
+        schema:
+          type: string
+          enum:
+          - bank
+          - cash
+        description: نقد أو تحويل
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: إلى يوم العمل
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCollectedBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/discount-delegations/:
     get:
       operationId: reports_discount_delegations
@@ -9669,6 +9810,163 @@ components:
       - attempt_key
       - parts
       - permit_id
+    CollectedBehind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم الإيصال
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم العمل
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الترحيل
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          readOnly: true
+          title: المصدر
+        source_label:
+          type: string
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        program_name:
+          type: string
+        received_by_name:
+          type: string
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        credited:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+      required:
+      - business_date
+      - credited
+      - currency
+      - id
+      - name_ar
+      - number
+      - posted_at
+      - program_name
+      - received_by_name
+      - source
+      - source_label
+      - student
+      - system_no
+      - total
+    CollectedTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        receipts:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - receipts
+    Collection:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        since:
+          type: string
+          format: date
+          nullable: true
+          description: 'من يوم العمل. دون الأيام: اليوم.'
+        until:
+          type: string
+          format: date
+          nullable: true
+          description: إلى يوم العمل.
+        department:
+          type: integer
+          nullable: true
+          description: القسم المصفّى به.
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectedTotal'
+          description: الإيصالات ومجموعها لكل عملة.
+        collectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectorTotal'
+        fees:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeTotal'
+        credited:
+          type: array
+          items:
+            $ref: '#/components/schemas/CurrencyAmount'
+          description: ما زاد به التحويل على الإذن وصار رصيداً للطالب.
+        methods:
+          type: array
+          items:
+            $ref: '#/components/schemas/MethodTotal'
+        change:
+          type: array
+          items:
+            $ref: '#/components/schemas/CurrencyAmount'
+          description: الباقي المردود من الخزينة.
+      required:
+      - change
+      - collectors
+      - credited
+      - department
+      - extracted_at
+      - fees
+      - methods
+      - since
+      - totals
+      - until
+    CollectorTotal:
+      type: object
+      properties:
+        collector:
+          type: integer
+        collector_name:
+          type: string
+        currency:
+          type: string
+        receipts:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - collector
+      - collector_name
+      - currency
+      - receipts
     Contact:
       type: object
       properties:
@@ -9778,6 +10076,18 @@ components:
       required:
       - code
       - name
+    CurrencyAmount:
+      type: object
+      properties:
+        currency:
+          type: string
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
     DatabaseEnum:
       enum:
       - ok
@@ -11177,6 +11487,25 @@ components:
       description: |-
         * `from` - الحساب المحوِّل
         * `to` - الحساب المستلم
+    FeeTotal:
+      type: object
+      properties:
+        fee_type:
+          type: string
+        fee_label:
+          type: string
+        currency:
+          type: string
+          description: عملة البند الذي سُدِّد.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - fee_label
+      - fee_type
     FeeTypeEnum:
       enum:
       - registration
@@ -11575,6 +11904,34 @@ components:
       description: |-
         * `cash` - نقد
         * `bank` - تحويل بنكي
+    MethodTotal:
+      type: object
+      properties:
+        method:
+          type: string
+          description: cash أو bank
+        method_label:
+          type: string
+        bank_account:
+          type: integer
+          nullable: true
+        bank_account_name:
+          type: string
+          description: البنك واسم الحساب، وفارغ للنقد.
+        currency:
+          type: string
+          description: العملة التي دُفع بها الجزء.
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - bank_account
+      - bank_account_name
+      - currency
+      - method
+      - method_label
     MfaConfirm:
       type: object
       properties:
@@ -12011,6 +12368,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChangeBehind'
+    PaginatedCollectedBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectedBehind'
     PaginatedDelegationList:
       type: object
       required:

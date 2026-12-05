@@ -59,6 +59,7 @@ import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
 import { ChangesBehindPage } from "./pages/StatusChangesReport";
+import { CollectedBehindPage } from "./pages/CollectionReport";
 import { GraduatesBehindPage } from "./pages/GraduatesReport";
 import { ExcludedBehindPage, PermitsBehindPage } from "./pages/PermitsReport";
 import { StudentRegistrationsPage } from "./pages/StudentCountsReport";
@@ -158,6 +159,14 @@ export function App() {
           element={
             <Require anyOf={["students.read"]}>
               <GraduatesBehindPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/collection/receipts"
+          element={
+            <Require anyOf={["payments.collect"]}>
+              <CollectedBehindPage />
             </Require>
           }
         />

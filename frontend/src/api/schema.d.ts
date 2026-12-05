@@ -1427,6 +1427,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/collection/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the receipts of the days took in: by employee, by fee, and cash or bank. */
+        get: operations["reports_collection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/collection/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The receipts behind one number of the day's collection, the latest first. */
+        get: operations["reports_collection_receipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/discount-delegations/": {
         parameters: {
             query?: never;
@@ -3278,6 +3312,76 @@ export interface components {
             /** @description عملة الباقي المردود من النقد الزائد. عملة الأساس إن لم تُذكر. */
             change_currency?: string | null;
         };
+        CollectedBehind: {
+            readonly id: number;
+            /** رقم الإيصال */
+            readonly number: number;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            readonly business_date: string;
+            /**
+             * وقت الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string;
+            /** المصدر */
+            readonly source: components["schemas"]["SourceEnum"];
+            source_label: string;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            program_name: string;
+            received_by_name: string;
+            /** Format: decimal */
+            total: string;
+            /** Format: decimal */
+            credited: string;
+            currency: string;
+        };
+        CollectedTotal: {
+            currency: string;
+            receipts: number;
+            /** Format: decimal */
+            amount: string;
+        };
+        Collection: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /**
+             * Format: date
+             * @description من يوم العمل. دون الأيام: اليوم.
+             */
+            since: string | null;
+            /**
+             * Format: date
+             * @description إلى يوم العمل.
+             */
+            until: string | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            /** @description الإيصالات ومجموعها لكل عملة. */
+            totals: components["schemas"]["CollectedTotal"][];
+            collectors: components["schemas"]["CollectorTotal"][];
+            fees: components["schemas"]["FeeTotal"][];
+            /** @description ما زاد به التحويل على الإذن وصار رصيداً للطالب. */
+            credited: components["schemas"]["CurrencyAmount"][];
+            methods: components["schemas"]["MethodTotal"][];
+            /** @description الباقي المردود من الخزينة. */
+            change: components["schemas"]["CurrencyAmount"][];
+        };
+        CollectorTotal: {
+            collector: number;
+            collector_name: string;
+            currency: string;
+            receipts: number;
+            /** Format: decimal */
+            amount: string;
+        };
         Contact: {
             phone: string;
             email?: string;
@@ -3322,6 +3426,11 @@ export interface components {
              * @description العملة التي تُقوَّم بها بقية العملات.
              */
             is_base?: boolean;
+        };
+        CurrencyAmount: {
+            currency: string;
+            /** Format: decimal */
+            amount: string;
         };
         /**
          * @description * `ok` - ok
@@ -3977,6 +4086,14 @@ export interface components {
          * @enum {string}
          */
         FeeSideEnum: "from" | "to";
+        FeeTotal: {
+            fee_type: string;
+            fee_label: string;
+            /** @description عملة البند الذي سُدِّد. */
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+        };
         /**
          * @description * `registration` - رسم التسجيل
          *     * `tuition` - رسوم الدراسة
@@ -4176,6 +4293,18 @@ export interface components {
          * @enum {string}
          */
         MethodEnum: "cash" | "bank";
+        MethodTotal: {
+            /** @description cash أو bank */
+            method: string;
+            method_label: string;
+            bank_account: number | null;
+            /** @description البنك واسم الحساب، وفارغ للنقد. */
+            bank_account_name: string;
+            /** @description العملة التي دُفع بها الجزء. */
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+        };
         MfaConfirm: {
             code: string;
         };
@@ -4408,6 +4537,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ChangeBehind"][];
+        };
+        PaginatedCollectedBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CollectedBehind"][];
         };
         PaginatedDelegationList: {
             /** @example 123 */
@@ -11306,6 +11450,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CertificateTracking"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_collection: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description من يوم العمل. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description إلى يوم العمل */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_collection_receipts: {
+        parameters: {
+            query?: {
+                /** @description الحساب البنكي الذي حُوِّل إليه */
+                account?: number;
+                /** @description ما رُدَّ فيه باقٍ */
+                change?: "1";
+                /** @description المحصِّل */
+                collector?: number;
+                /** @description ما زاد منه رصيداً */
+                credited?: "1";
+                /** @description عملة الإيصال، أو عملة الجزء مع الطريقة، أو عملة الباقي معه */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description الرسم الذي سدّده الإيصال */
+                fee?: "certificate" | "exam" | "late_fine" | "registration" | "tuition" | "withdrawal";
+                /** @description من يوم العمل. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description نقد أو تحويل */
+                method?: "bank" | "cash";
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description إلى يوم العمل */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCollectedBehindList"];
                 };
             };
             403: {

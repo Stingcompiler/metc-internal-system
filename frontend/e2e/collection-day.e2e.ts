@@ -159,6 +159,25 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
     PEOPLE.accountant.name,
   );
 
+  // The day's collection counts it under the accountant, and opens the receipt behind it.
+  await counter.goto("/reports");
+  const collection = counter.getByRole("region", { name: text["reports.collection"] });
+  await expect(collection.getByLabel(text["reports.filters"])).toBeVisible();
+  const byCollector = collection.getByRole("table", { name: text["reports.byCollector"] });
+  await expect(byCollector).toContainText(PEOPLE.accountant.name);
+  await expect(
+    collection.getByRole("table", { name: text["reports.byMethod"] }),
+  ).toContainText(text["reports.cash"]);
+  expect(await violations(counter)).toEqual([]);
+  await byCollector.getByRole("link", { name: new RegExp(`^${PEOPLE.accountant.name}: `) }).click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: text["reports.collectedBehind"] }),
+  ).toBeVisible();
+  const receiptRow = counter.getByRole("row", { name: /هبة عثمان الحسن/ });
+  await expect(receiptRow).toContainText("٣٠٠٬٠٠٠ ج.س");
+  await expect(receiptRow).toContainText(PEOPLE.accountant.name);
+  expect(await violations(counter)).toEqual([]);
+
   // The registrar sees the permit collected and the term paid, from the registry's side.
   await page.reload();
   await expect(page.getByText(text["permit.collected"], { exact: true })).toBeVisible();
