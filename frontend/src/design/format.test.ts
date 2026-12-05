@@ -4,6 +4,7 @@ import {
   formatAmount,
   formatDate,
   formatPercent,
+  parsePercent,
   formatRate,
   parseAmount,
   parseRate,
@@ -23,6 +24,28 @@ describe("formatPercent", () => {
   ])("writes %s as %s", (percent, shown) => {
     expect(formatPercent(percent)).toBe(shown);
   });
+});
+
+describe("parsePercent", () => {
+  it.each([
+    ["25", "25.00"],
+    ["١٢٫٥", "12.50"],
+    ["12.5%", "12.50"],
+    ["٢٥٪", "25.00"],
+    ["007", "7.00"],
+    ["0.05", "0.05"],
+    ["100", "100.00"],
+    ["100.00", "100.00"],
+  ])("reads %s as %s", (typed, sent) => {
+    expect(parsePercent(typed)).toBe(sent);
+  });
+
+  it.each(["", "0", "0.00", "100.01", "150", "12.555", "abc", "-5", "1,5"])(
+    "refuses %s",
+    (typed) => {
+      expect(parsePercent(typed)).toBeNull();
+    },
+  );
 });
 
 describe("formatAmount", () => {

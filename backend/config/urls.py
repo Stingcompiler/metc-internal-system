@@ -426,6 +426,11 @@ api_v1 = [
         name="discount-delegations",
     ),
     path(
+        "access/discount-delegations/registrars/",
+        access_api.DelegableRegistrarsView.as_view(),
+        name="discount-delegation-registrars",
+    ),
+    path(
         "access/discount-delegations/<int:pk>/revoke/",
         access_api.DelegationRevokeView.as_view(),
         name="discount-delegation-revoke",

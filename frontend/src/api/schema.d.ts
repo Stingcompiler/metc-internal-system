@@ -70,6 +70,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/discount-delegations/registrars/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whom academic affairs may delegate discounts to: those who write student files. */
+        get: operations["discount_delegations_registrars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/grant-requests/": {
         parameters: {
             query?: never;
@@ -3103,6 +3120,12 @@ export interface components {
          * @enum {string}
          */
         DegreeLevelEnum: "diploma" | "bachelor" | "higher_diploma" | "master";
+        DelegableRegistrar: {
+            id: number;
+            full_name: string;
+            /** @description أقسام كتابته، وفارغة لمن يكتب في كل الأقسام. */
+            departments: string[];
+        };
         Delegation: {
             readonly id: number;
             readonly registrar: components["schemas"]["UserBrief"];
@@ -5473,6 +5496,33 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    discount_delegations_registrars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegableRegistrar"][];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

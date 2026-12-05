@@ -264,6 +264,33 @@ def can_delegate_discounts(user: User) -> bool:
     return any(has_role(user, role) for role in DELEGATES_DISCOUNTS)
 
 
+def delegable_registrars(user: User) -> list[tuple[User, list[str]]]:
+    """Whom the user may delegate discounts to, each with the departments they write in.
+
+    Empty for anyone who does not delegate. An empty list of departments means all of them.
+    The grant command checks again: this only fills the form.
+    """
+    if not user.is_active or not can_delegate_discounts(user):
+        return []
+    held = (
+        RoleAssignment.objects.active()
+        .filter(role__in=STUDENT_FILE_WRITERS)
+        .exclude(user=user)
+        .select_related("user", "department")
+        .order_by("user__full_name", "user_id", "department__name")
+    )
+    found: dict[int, tuple[User, list[str]]] = {}
+    every: set[int] = set()
+    for one in held:
+        found.setdefault(one.user_id, (one.user, []))
+        if one.department is None:
+            every.add(one.user_id)
+        else:
+            # One open assignment per person, role and department: the database sees to it.
+            found[one.user_id][1].append(one.department.name)
+    return [(person, [] if person.pk in every else names) for person, names in found.values()]
+
+
 def delegations_for(user: User) -> DiscountDelegationQuerySet:
     """Delegations the user may see: all to academic affairs and the chief registrar, else own."""
     delegations = DiscountDelegation.objects.select_related("registrar", "granted_by", "revoked_by")

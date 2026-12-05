@@ -242,6 +242,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/access/discount-delegations/registrars/:
+    get:
+      operationId: discount_delegations_registrars
+      description: 'Whom academic affairs may delegate discounts to: those who write
+        student files.'
+      tags:
+      - access
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DelegableRegistrar'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/access/grant-requests/:
     get:
       operationId: grant_requests_list
@@ -9093,6 +9117,22 @@ components:
         * `bachelor` - بكالوريوس
         * `higher_diploma` - دبلوم عالٍ
         * `master` - ماجستير
+    DelegableRegistrar:
+      type: object
+      properties:
+        id:
+          type: integer
+        full_name:
+          type: string
+        departments:
+          type: array
+          items:
+            type: string
+          description: أقسام كتابته، وفارغة لمن يكتب في كل الأقسام.
+      required:
+      - departments
+      - full_name
+      - id
     Delegation:
       type: object
       properties:

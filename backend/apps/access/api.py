@@ -22,6 +22,7 @@ from apps.identity import mfa
 from apps.identity.api import AccountSerializer, UserBriefSerializer, current_user
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer, PercentField
+from apps.kernel.errors import NotAllowed
 
 ERRORS = {
     400: ErrorSerializer,
@@ -405,6 +406,36 @@ class DelegationListCreateView(generics.ListAPIView[DiscountDelegation]):
             actor=current_user(request), **serializer.validated_data
         )
         return Response(DelegationSerializer(delegation).data, status=status.HTTP_201_CREATED)
+
+
+class DelegableRegistrarSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    full_name = serializers.CharField()
+    departments = serializers.ListField(
+        child=serializers.CharField(), help_text="أقسام كتابته، وفارغة لمن يكتب في كل الأقسام."
+    )
+
+
+class DelegableRegistrarsView(APIView):
+    """Whom academic affairs may delegate discounts to: those who write student files."""
+
+    @extend_schema(
+        operation_id="discount_delegations_registrars",
+        responses={200: DelegableRegistrarSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        if not policy.can_delegate_discounts(user):
+            raise NotAllowed(
+                "ROLE_REQUIRED",
+                "تفويض التخفيض تمنحه الشؤون العلمية.",
+                required_roles=list(policy.DELEGATES_DISCOUNTS),
+            )
+        rows = [
+            {"id": person.pk, "full_name": person.full_name, "departments": departments}
+            for person, departments in policy.delegable_registrars(user)
+        ]
+        return Response(DelegableRegistrarSerializer(rows, many=True).data)
 
 
 class DelegationRevokeView(APIView):

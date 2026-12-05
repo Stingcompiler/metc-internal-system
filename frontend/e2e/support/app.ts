@@ -26,6 +26,11 @@ export const PEOPLE = {
     name: "موظف الحسابات التجريبي",
     secondFactor: false,
   },
+  academic: {
+    email: "academic@demo.metc",
+    name: "موظف الشؤون العلمية التجريبي",
+    secondFactor: false,
+  },
   dean: { email: "dean@demo.metc", name: "العميد التجريبي", secondFactor: false },
   newcomer: { email: "newcomer@demo.metc", name: "موظف جديد بلا دور", secondFactor: false },
 } as const;
