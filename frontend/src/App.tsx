@@ -58,6 +58,7 @@ import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
+import { ChangesBehindPage } from "./pages/StatusChangesReport";
 import { StudentRegistrationsPage } from "./pages/StudentCountsReport";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
@@ -123,6 +124,14 @@ export function App() {
           element={
             <Require anyOf={["students.read"]}>
               <StudentRegistrationsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/status-changes/decisions"
+          element={
+            <Require anyOf={["students.read"]}>
+              <ChangesBehindPage />
             </Require>
           }
         />

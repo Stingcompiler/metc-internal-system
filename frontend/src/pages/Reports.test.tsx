@@ -418,6 +418,18 @@ describe("discount delegations", () => {
     );
   });
 
+  it("lets the keyboard reach a table wider than the screen, even with nothing in it to open", async () => {
+    reports(DELEGATOR);
+    renderApp("/reports");
+
+    const shown = await screen.findByRole("table", { name: t("reports.delegations") });
+    // A box that scrolls is a stop for the keyboard, named for its table.
+    const box = shown.parentElement as HTMLElement;
+    expect(box).toHaveClass("overflow-x-auto");
+    expect(box).toHaveAttribute("tabindex", "0");
+    expect(box).toHaveAccessibleName(t("reports.delegations"));
+  });
+
   it("asks again for those in force today only", async () => {
     const server = reports(DELEGATOR);
     server.on("GET", `${DELEGATIONS}?in_force=true`, () => json(delegations([IN_FORCE], true)));

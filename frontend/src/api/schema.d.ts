@@ -1461,6 +1461,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/status-changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Freezes and withdrawals approved within the days, by program, and the way back. */
+        get: operations["reports_status_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/status-changes/decisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The approved decisions behind one number of the freezes and withdrawals, latest first. */
+        get: operations["reports_status_changes_decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/students/": {
         parameters: {
             query?: never;
@@ -3012,6 +3046,35 @@ export interface components {
             name: string;
             readonly currency: string;
         };
+        ChangeBehind: {
+            readonly id: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            enrollment: number;
+            department_name: string;
+            program_name: string;
+            /** نوع القرار */
+            readonly kind: components["schemas"]["DecisionKindEnum"];
+            kind_label: string;
+            /** سبب الانسحاب */
+            readonly cause: components["schemas"]["CauseEnum"] | components["schemas"]["BlankEnum"];
+            cause_label: string;
+            /** @description الفصل الذي حُسب الرسم بحدّه. */
+            term: components["schemas"]["CountedTerm"] | null;
+            /** التوقيت */
+            readonly timing: components["schemas"]["TimingEnum"] | components["schemas"]["BlankEnum"];
+            timing_label: string;
+            /** السبب */
+            readonly reason: string;
+            /** المرجع */
+            readonly reference: string;
+            /**
+             * وقت الاعتماد
+             * Format: date-time
+             */
+            readonly approved_at: string | null;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -4099,6 +4162,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["CertificateRequest"][];
         };
+        PaginatedChangeBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ChangeBehind"][];
+        };
         PaginatedDelegationList: {
             /** @example 123 */
             count: number;
@@ -5042,6 +5120,50 @@ export interface components {
             /** الفصل */
             half: components["schemas"]["HalfEnum"];
             readonly half_label: string;
+        };
+        StatusChangeCount: {
+            department: number;
+            department_name: string;
+            program: number;
+            program_name: string;
+            /** @description جُمِّدوا. */
+            frozen: number;
+            /** @description فُكّ تجميدهم. */
+            unfrozen: number;
+            /** @description انسحبوا اختيارياً بعد سداد الرسم. */
+            voluntary: number;
+            /** @description وُثّق انسحابهم بسبب الوفاة. */
+            death: number;
+            /** @description وُثّق انسحابهم بسبب الانقطاع. */
+            dropout: number;
+            /** @description عادوا بعد الانسحاب. */
+            returned: number;
+        };
+        StatusChanges: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /**
+             * Format: date
+             * @description أول يوم من أيام الاعتماد.
+             */
+            since: string | null;
+            /**
+             * Format: date
+             * @description آخر يوم من أيام الاعتماد.
+             */
+            until: string | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            rows: components["schemas"]["StatusChangeCount"][];
+            frozen: number;
+            unfrozen: number;
+            voluntary: number;
+            death: number;
+            dropout: number;
+            returned: number;
         };
         StatusCount: {
             status: string;
@@ -10828,6 +10950,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Moves"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_status_changes: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description أول يوم من أيام الاعتماد */
+                from?: string;
+                /** @description آخر يوم من أيام الاعتماد */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChanges"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_status_changes_decisions: {
+        parameters: {
+            query?: {
+                /** @description التغيير المعدود */
+                change?: "death" | "dropout" | "frozen" | "returned" | "unfrozen" | "voluntary";
+                /** @description القسم */
+                department?: number;
+                /** @description أول يوم من أيام الاعتماد */
+                from?: string;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description البرنامج */
+                program?: number;
+                /** @description آخر يوم من أيام الاعتماد */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedChangeBehindList"];
                 };
             };
             403: {

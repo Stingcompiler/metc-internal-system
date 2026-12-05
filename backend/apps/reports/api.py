@@ -19,7 +19,7 @@ from apps.college.models import Term
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.reports import services
-from apps.students.models import PromotionDecision, TermRegistration
+from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
 
 
 def _number(request: Request, name: str) -> int | None:
@@ -446,3 +446,132 @@ class MovesView(APIView):
         ):
             report[column] = sum(getattr(row, column) for row in rows)
         return Response(MovesSerializer(report).data)
+
+
+class StatusChangeCountSerializer(serializers.Serializer[Any]):
+    department = serializers.IntegerField()
+    department_name = serializers.CharField()
+    program = serializers.IntegerField()
+    program_name = serializers.CharField()
+    frozen = serializers.IntegerField(help_text="جُمِّدوا.")
+    unfrozen = serializers.IntegerField(help_text="فُكّ تجميدهم.")
+    voluntary = serializers.IntegerField(help_text="انسحبوا اختيارياً بعد سداد الرسم.")
+    death = serializers.IntegerField(help_text="وُثّق انسحابهم بسبب الوفاة.")
+    dropout = serializers.IntegerField(help_text="وُثّق انسحابهم بسبب الانقطاع.")
+    returned = serializers.IntegerField(help_text="عادوا بعد الانسحاب.")
+
+
+STATUS_CHANGE_COLUMNS = tuple(services.STATUS_CHANGES)
+
+
+class StatusChangesSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    since = serializers.DateField(allow_null=True, help_text="أول يوم من أيام الاعتماد.")
+    until = serializers.DateField(allow_null=True, help_text="آخر يوم من أيام الاعتماد.")
+    department = serializers.IntegerField(allow_null=True, help_text="القسم المصفّى به.")
+    rows = StatusChangeCountSerializer(many=True)
+    frozen = serializers.IntegerField()
+    unfrozen = serializers.IntegerField()
+    voluntary = serializers.IntegerField()
+    death = serializers.IntegerField()
+    dropout = serializers.IntegerField()
+    returned = serializers.IntegerField()
+
+
+class StatusChangesView(APIView):
+    """Freezes and withdrawals approved within the days, by program, and the way back."""
+
+    @extend_schema(
+        operation_id="reports_status_changes",
+        parameters=[
+            OpenApiParameter("from", date, description="أول يوم من أيام الاعتماد"),
+            OpenApiParameter("to", date, description="آخر يوم من أيام الاعتماد"),
+            OpenApiParameter("department", int, description="القسم"),
+        ],
+        responses={200: StatusChangesSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        user = current_user(request)
+        since = _day(request, "from")
+        until = _day(request, "to")
+        department = _number(request, "department")
+        rows = services.status_changes(user, since=since, until=until, department_id=department)
+        report: dict[str, Any] = {
+            "extracted_at": timezone.now(),
+            "since": since,
+            "until": until,
+            "department": department,
+            "rows": rows,
+        }
+        for column in STATUS_CHANGE_COLUMNS:
+            report[column] = sum(getattr(row, column) for row in rows)
+        return Response(StatusChangesSerializer(report).data)
+
+
+class ChangeBehindSerializer(serializers.ModelSerializer[StatusDecision]):
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    enrollment = serializers.IntegerField(source="enrollment_id")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    kind_label = serializers.CharField(source="get_kind_display")
+    cause_label = serializers.CharField(source="get_cause_display")
+    term = CountedTermSerializer(allow_null=True, help_text="الفصل الذي حُسب الرسم بحدّه.")
+    timing_label = serializers.CharField(source="get_timing_display")
+
+    class Meta:
+        model = StatusDecision
+        fields = (
+            "id",
+            "student",
+            "system_no",
+            "name_ar",
+            "enrollment",
+            "department_name",
+            "program_name",
+            "kind",
+            "kind_label",
+            "cause",
+            "cause_label",
+            "term",
+            "timing",
+            "timing_label",
+            "reason",
+            "reference",
+            "approved_at",
+        )
+        read_only_fields = fields
+
+
+class ChangesBehindView(generics.ListAPIView[StatusDecision]):
+    """The approved decisions behind one number of the freezes and withdrawals, latest first."""
+
+    serializer_class = ChangeBehindSerializer
+
+    def get_queryset(self) -> QuerySet[StatusDecision]:
+        change = self.request.query_params.get("change")
+        return services.changes_behind(
+            current_user(self.request),
+            since=_day(self.request, "from"),
+            until=_day(self.request, "to"),
+            department_id=_number(self.request, "department"),
+            program_id=_number(self.request, "program"),
+            change=change if change in services.STATUS_CHANGES else None,
+        )
+
+    @extend_schema(
+        operation_id="reports_status_changes_decisions",
+        parameters=[
+            OpenApiParameter("from", date, description="أول يوم من أيام الاعتماد"),
+            OpenApiParameter("to", date, description="آخر يوم من أيام الاعتماد"),
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("program", int, description="البرنامج"),
+            OpenApiParameter(
+                "change", str, enum=list(STATUS_CHANGE_COLUMNS), description="التغيير المعدود"
+            ),
+        ],
+        responses={200: ChangeBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

@@ -41,6 +41,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
+import { TableScroll } from "../ui/TableScroll";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 
@@ -1064,7 +1065,7 @@ function Registrations({ request }: { request: CertificateRequestDetail }) {
       <h2 id="certificate-terms" className="m-0 text-lg font-semibold text-heading">
         {t("certificates.terms")}
       </h2>
-      <div className="overflow-x-auto">
+      <TableScroll label={t("certificates.terms")}>
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="text-start text-muted">
@@ -1089,7 +1090,7 @@ function Registrations({ request }: { request: CertificateRequestDetail }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </section>
   );
 }

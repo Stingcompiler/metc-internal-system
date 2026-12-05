@@ -746,6 +746,20 @@ RULES: tuple[Rule, ...] = (
         reach="قيود طلاب أقسامه فقط",
     ),
     Rule(
+        "report-status-changes",
+        "GET",
+        "التجميد والانسحاب بأسبابه والعودة، المعتمدة في أيام، لكل برنامج",
+        READS_STUDENT_FILES,
+        reach="قرارات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "report-status-change-decisions",
+        "GET",
+        "قرارات التجميد والانسحاب التي يتكوّن منها رقم، بالسبب والمرجع",
+        READS_STUDENT_FILES,
+        reach="قرارات طلاب أقسامه فقط",
+    ),
+    Rule(
         "report-discount-delegations",
         "GET",
         "تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة",

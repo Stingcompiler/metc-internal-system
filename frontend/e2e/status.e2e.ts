@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 
 const FIRST_TERM = "الفصل الأول 2026-2027";
@@ -127,4 +127,25 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   await expect(
     voluntary.getByRole("list", { name: text["decisions.permits"] }),
   ).toContainText("٣٠٬٠٠٠ ج.س");
+
+  // The registry's report counts the dropout and the return, and opens the dropout by name.
+  await visit(page, "nav.reports");
+  const changes = page.getByRole("region", { name: text["reports.statusChanges"] });
+  await expect(
+    changes.getByRole("link", { name: new RegExp(`^علوم الحاسوب · ${text["reports.changes.returned"]}: `) }),
+  ).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await changes
+    .getByRole("link", { name: new RegExp(`^علوم الحاسوب · ${text["reports.changes.dropout"]}: `) })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: text["reports.changesBehind"] }),
+  ).toBeVisible();
+  await expect(page.getByLabel(text["reports.filters"])).toContainText(text["reports.changes.dropout"]);
+  const row = page.getByRole("row", { name: /هالة عثمان إبراهيم/ });
+  await expect(row).toContainText("خطاب القسم الاصطناعي ٧");
+  await expect(row).toContainText("انقطع عن الدراسة");
+  expect(await violations(page)).toEqual([]);
+  await row.getByRole("link", { name: "هالة عثمان إبراهيم" }).click();
+  await expect(page).toHaveURL(file);
 });

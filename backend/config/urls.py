@@ -359,6 +359,16 @@ api_v1 = [
     ),
     path("reports/moves/", reports_api.MovesView.as_view(), name="report-moves"),
     path(
+        "reports/status-changes/",
+        reports_api.StatusChangesView.as_view(),
+        name="report-status-changes",
+    ),
+    path(
+        "reports/status-changes/decisions/",
+        reports_api.ChangesBehindView.as_view(),
+        name="report-status-change-decisions",
+    ),
+    path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),
         name="report-discount-delegations",
