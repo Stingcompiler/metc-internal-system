@@ -16,8 +16,10 @@ from rest_framework.views import APIView
 
 from apps.college.api import AmountSerializer
 from apps.college.models import FeeType, Term
+from apps.expenses.models import ExpenseVoucher
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
+from apps.kernel.errors import InvalidInput
 from apps.payments.models import EmergencyReceipt, Receipt, ReceiptPart
 from apps.permits.api import PermitStudentSerializer
 from apps.permits.models import Permit, PermitBatchRow
@@ -1576,3 +1578,125 @@ class UnsettledReceiptsView(APIView):
         report = {"extracted_at": timezone.now(), **vars(found)}
         context = {"today": timezone.localdate()}
         return Response(UnsettledReceiptReportSerializer(report, context=context).data)
+
+
+# The monthly budget.
+
+
+def _month(request: Request) -> date:
+    """The month asked for, as YYYY-MM; without one, this month."""
+    asked = request.query_params.get("month", "")
+    if not asked:
+        return timezone.localdate().replace(day=1)
+    try:
+        return date.fromisoformat(f"{asked}-01")
+    except ValueError:
+        raise InvalidInput("INVALID_MONTH", "الشهر يُكتب بالسنة والشهر، مثل 2026-12.") from None
+
+
+class BudgetLineSerializer(serializers.Serializer[Any]):
+    key = serializers.CharField(
+        help_text="الرسم، أو credited لما زاد رصيداً للطالب، أو نوع المصروف."
+    )
+    name = serializers.CharField(source="label")
+    currency = serializers.CharField()
+    amount = MoneyField()
+    base_amount = MoneyField(
+        allow_null=True,
+        help_text="بعملة الأساس، كل مستند بسعر ترحيله. فارغ إن خلا مستند من سعر.",
+    )
+    unrated = serializers.IntegerField(help_text="مستندات رُحّلت قبل اعتماد أي سعر لعملتها.")
+
+
+class BudgetTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    revenue = MoneyField()
+    spending = MoneyField()
+    net = MoneyField()
+
+
+class BudgetReportSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    since = serializers.DateField()
+    until = serializers.DateField()
+    base_currency = serializers.CharField()
+    revenue = BudgetLineSerializer(many=True)
+    spending = BudgetLineSerializer(many=True)
+    totals = BudgetTotalSerializer(many=True)
+    base_revenue = MoneyField(allow_null=True)
+    base_spending = MoneyField(allow_null=True)
+    base_net = MoneyField(allow_null=True)
+
+
+MONTH = OpenApiParameter(
+    "month", str, description="الشهر بالسنة والشهر، مثل 2026-12. دونه: هذا الشهر."
+)
+
+
+class BudgetView(APIView):
+    """The month's revenue by fee and spending by kind, each currency apart, and in pounds."""
+
+    @extend_schema(
+        operation_id="reports_budget",
+        parameters=[MONTH],
+        responses={200: BudgetReportSerializer, 400: ErrorSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        found = services.budget(current_user(request), month=_month(request))
+        return Response(
+            BudgetReportSerializer({"extracted_at": timezone.now(), **vars(found)}).data
+        )
+
+
+class BudgetVoucherSerializer(serializers.ModelSerializer[ExpenseVoucher]):
+    type_name = serializers.CharField(source="request.type.name", read_only=True)
+    purpose = serializers.CharField(source="request.purpose", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+
+    class Meta:
+        model = ExpenseVoucher
+        fields = (
+            "id",
+            "number",
+            "business_date",
+            "type_name",
+            "payee",
+            "purpose",
+            "currency",
+            "amount",
+            "approval_reference",
+        )
+        read_only_fields = fields
+
+
+class BudgetVouchersView(generics.ListAPIView[ExpenseVoucher]):
+    """The month's vouchers behind a number of its spending, in the order they were paid."""
+
+    serializer_class = BudgetVoucherSerializer
+
+    def get_queryset(self) -> QuerySet[ExpenseVoucher]:
+        found = services.budget_vouchers(current_user(self.request), month=_month(self.request))
+        kind = self.request.query_params.get("type", "")
+        if kind.isdigit():
+            found = found.filter(request__type_id=int(kind))
+        currency = self.request.query_params.get("currency", "")
+        if currency:
+            found = found.filter(currency_id=currency)
+        return found
+
+    @extend_schema(
+        operation_id="reports_budget_vouchers",
+        parameters=[
+            MONTH,
+            OpenApiParameter("type", int, description="نوع المصروف"),
+            OpenApiParameter("currency", str, description="العملة"),
+        ],
+        responses={
+            200: BudgetVoucherSerializer(many=True),
+            400: ErrorSerializer,
+            403: ErrorSerializer,
+        },
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

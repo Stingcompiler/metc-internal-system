@@ -21,6 +21,17 @@ export function formatDate(iso: string): string {
   return DATE.format(new Date(iso));
 }
 
+const MONTH = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
+  month: "long",
+  year: "numeric",
+  timeZone: "Africa/Khartoum",
+});
+
+/** A month by its name and year, from any of its days. */
+export function formatMonth(iso: string): string {
+  return MONTH.format(new Date(iso));
+}
+
 /** The given day plus some days, as a date input writes it: YYYY-MM-DD in local time. */
 export function dayAfter(days: number, from = new Date()): string {
   const day = new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);

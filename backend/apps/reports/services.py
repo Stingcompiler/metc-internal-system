@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from django.db.models import (
+    Case,
     Count,
     DecimalField,
     Exists,
@@ -25,13 +26,16 @@ from django.db.models import (
     QuerySet,
     Subquery,
     Sum,
+    When,
 )
+from django.db.models.functions import Round
 from django.utils import timezone
 
 from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
 from apps.college.models import AcademicYear, FeeType, Term
+from apps.expenses.models import ExpenseVoucher
 from apps.fees.models import Charge, CreditEntry, Discount
 from apps.identity.models import User
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
@@ -41,6 +45,7 @@ from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 from apps.treasury import services as treasury
+from apps.treasury.models import Currency, ExchangeRate
 
 
 @dataclass(frozen=True)
@@ -1641,3 +1646,195 @@ def unsettled_receipts(user: User) -> UnsettledReceipts:
         .order_by("outcome", "currency_id")
     ]
     return UnsettledReceipts(totals, list(unsettled.order_by("business_date", "paper_number")))
+
+
+# The monthly budget: the month's revenue from students by fee and its spending by kind,
+# each currency on its own, and what each is worth in the base currency at the rate in
+# force when its document was posted.
+
+
+@dataclass(frozen=True)
+class BudgetLine:
+    """One line of the month in one currency, and its worth in the base currency.
+
+    `base_amount` is None when a document of the line was posted before any rate was
+    approved for its currency; `unrated` counts those documents.
+    """
+
+    key: str
+    label: str
+    currency: str
+    amount: Decimal
+    base_amount: Decimal | None
+    unrated: int
+
+
+@dataclass(frozen=True)
+class BudgetTotal:
+    currency: str
+    revenue: Decimal
+    spending: Decimal
+    net: Decimal
+
+
+@dataclass(frozen=True)
+class Budget:
+    since: date
+    until: date
+    base_currency: str
+    revenue: list[BudgetLine]
+    spending: list[BudgetLine]
+    totals: list[BudgetTotal]
+    base_revenue: Decimal | None
+    base_spending: Decimal | None
+    base_net: Decimal | None
+
+
+CREDITED = "credited"
+CREDITED_LABEL = "زاد على الإذن رصيداً للطالب"
+
+
+def _rate_at(currency: str, moment: str) -> Subquery:
+    """The rate approved last for the row's currency up to the row's moment."""
+    return Subquery(
+        ExchangeRate.objects.filter(
+            currency_id=OuterRef(currency), effective_at__lte=OuterRef(moment)
+        )
+        .order_by("-effective_at", "-id")
+        .values("rate")[:1]
+    )
+
+
+def _worth(amount: str, currency: str, moment: str, base: str) -> Case:
+    """An amount's worth in the base currency, each document rounded to the cent."""
+    return Case(
+        When(**{currency: base}, then=F(amount)),
+        default=Round(F(amount) * _rate_at(currency, moment), 2),
+        output_field=MONEY,
+    )
+
+
+def _lines(rows: Any, key: str, label: Any, currency: str) -> list[BudgetLine]:
+    return [
+        BudgetLine(
+            key=str(row[key]),
+            label=label(row),
+            currency=str(row[currency]),
+            amount=row["amount"],
+            base_amount=None if row["unrated"] else row["base"],
+            unrated=row["unrated"],
+        )
+        for row in rows
+    ]
+
+
+def _summed() -> dict[str, Any]:
+    return {
+        "amount": Sum("amount_now"),
+        "base": Sum("base_now"),
+        "unrated": Count("pk", filter=Q(base_now__isnull=True)),
+    }
+
+
+def budget(user: User, *, month: date) -> Budget:
+    """The month's revenue and spending, by line, in each currency apart.
+
+    Revenue is what the month's receipts took in from students: what each settled of
+    every fee, and what a transfer paid beyond its permit as the student's credit, on the
+    receipt's business day. Spending is what each kind of expense paid out of the box, on
+    the voucher's day. Each line is also worth its amount in the base currency, every
+    document at the rate in force when it was posted; the base totals are only given when
+    every document of the month had a rate. Nothing from a later month changes a month.
+    """
+    policy.require_budget(user)
+    since = month.replace(day=1)
+    until = (since + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    base = Currency.objects.get(is_base=True).code
+    receipts = Receipt.objects.filter(business_date__gte=since, business_date__lte=until)
+    fees = (
+        Allocation.objects.filter(receipt__in=receipts.values("pk"))
+        .annotate(
+            amount_now=F("amount"),
+            base_now=_worth("amount", "charge__currency_id", "receipt__posted_at", base),
+        )
+        .order_by()
+        .values("charge__fee_type", "charge__currency_id")
+        .annotate(**_summed())
+        .order_by("charge__fee_type", "charge__currency_id")
+    )
+    credited = (
+        receipts.filter(credited__gt=0)
+        .annotate(
+            amount_now=F("credited"),
+            base_now=_worth("credited", "currency_id", "posted_at", base),
+        )
+        .order_by()
+        .values("currency_id")
+        .annotate(**_summed())
+        .order_by("currency_id")
+    )
+    vouchers = (
+        ExpenseVoucher.objects.filter(business_date__gte=since, business_date__lte=until)
+        .annotate(
+            amount_now=F("amount"),
+            base_now=_worth("amount", "currency_id", "paid_at", base),
+        )
+        .order_by()
+        .values("request__type_id", "request__type__name", "currency_id")
+        .annotate(**_summed())
+        .order_by("request__type__name", "request__type_id", "currency_id")
+    )
+    revenue = _lines(
+        fees,
+        "charge__fee_type",
+        lambda row: FEE_LABELS.get(row["charge__fee_type"], row["charge__fee_type"]),
+        "charge__currency_id",
+    ) + [
+        BudgetLine(
+            CREDITED, CREDITED_LABEL, line.currency, line.amount, line.base_amount, line.unrated
+        )
+        for line in _lines(credited, "currency_id", lambda row: "", "currency_id")
+    ]
+    spending = _lines(
+        vouchers, "request__type_id", lambda row: row["request__type__name"], "currency_id"
+    )
+    totals: dict[str, list[Decimal]] = {}
+    for line in revenue:
+        totals.setdefault(line.currency, [ZERO_MONEY, ZERO_MONEY])[0] += line.amount
+    for line in spending:
+        totals.setdefault(line.currency, [ZERO_MONEY, ZERO_MONEY])[1] += line.amount
+
+    def based(lines: list[BudgetLine]) -> Decimal | None:
+        if any(line.base_amount is None for line in lines):
+            return None
+        return sum((line.base_amount or ZERO_MONEY for line in lines), ZERO_MONEY)
+
+    base_revenue, base_spending = based(revenue), based(spending)
+    return Budget(
+        since=since,
+        until=until,
+        base_currency=base,
+        revenue=revenue,
+        spending=spending,
+        totals=[
+            BudgetTotal(currency, earned, spent, earned - spent)
+            for currency, (earned, spent) in sorted(totals.items())
+        ],
+        base_revenue=base_revenue,
+        base_spending=base_spending,
+        base_net=(
+            None if base_revenue is None or base_spending is None else base_revenue - base_spending
+        ),
+    )
+
+
+def budget_vouchers(user: User, *, month: date) -> QuerySet[ExpenseVoucher]:
+    """The month's vouchers behind its spending, in the order they were paid."""
+    policy.require_budget(user)
+    since = month.replace(day=1)
+    until = (since + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    return (
+        ExpenseVoucher.objects.filter(business_date__gte=since, business_date__lte=until)
+        .select_related("request__type")
+        .order_by("business_date", "number")
+    )

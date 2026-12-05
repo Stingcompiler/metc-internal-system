@@ -4814,6 +4814,96 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/budget/:
+    get:
+      operationId: reports_budget
+      description: The month's revenue by fee and spending by kind, each currency
+        apart, and in pounds.
+      parameters:
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: 'الشهر بالسنة والشهر، مثل 2026-12. دونه: هذا الشهر.'
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetReport'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/budget/vouchers/:
+    get:
+      operationId: reports_budget_vouchers
+      description: The month's vouchers behind a number of its spending, in the order
+        they were paid.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - in: query
+        name: month
+        schema:
+          type: string
+        description: 'الشهر بالسنة والشهر، مثل 2026-12. دونه: هذا الشهر.'
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: type
+        schema:
+          type: integer
+        description: نوع المصروف
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBudgetVoucherList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/cash-counts/:
     get:
       operationId: reports_cash_counts
@@ -8959,6 +9049,157 @@ components:
     BlankEnum:
       enum:
       - ''
+    BudgetLine:
+      type: object
+      properties:
+        key:
+          type: string
+          description: الرسم، أو credited لما زاد رصيداً للطالب، أو نوع المصروف.
+        name:
+          type: string
+        currency:
+          type: string
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        base_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: بعملة الأساس، كل مستند بسعر ترحيله. فارغ إن خلا مستند من سعر.
+        unrated:
+          type: integer
+          description: مستندات رُحّلت قبل اعتماد أي سعر لعملتها.
+      required:
+      - amount
+      - base_amount
+      - currency
+      - key
+      - name
+      - unrated
+    BudgetReport:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        since:
+          type: string
+          format: date
+        until:
+          type: string
+          format: date
+        base_currency:
+          type: string
+        revenue:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetLine'
+        spending:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetLine'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetTotal'
+        base_revenue:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        base_spending:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        base_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+      required:
+      - base_currency
+      - base_net
+      - base_revenue
+      - base_spending
+      - extracted_at
+      - revenue
+      - since
+      - spending
+      - totals
+      - until
+    BudgetTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        revenue:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        spending:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - currency
+      - net
+      - revenue
+      - spending
+    BudgetVoucher:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم السند
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم الصرف
+        type_name:
+          type: string
+          readOnly: true
+        payee:
+          type: string
+          readOnly: true
+          title: المستفيد
+        purpose:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        approval_reference:
+          type: string
+          readOnly: true
+          title: مرجع التصديق
+      required:
+      - amount
+      - approval_reference
+      - business_date
+      - currency
+      - id
+      - number
+      - payee
+      - purpose
+      - type_name
     Cancel:
       type: object
       properties:
@@ -12902,6 +13143,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BankWithdrawal'
+    PaginatedBudgetVoucherList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetVoucher'
     PaginatedCashSessionList:
       type: object
       required:

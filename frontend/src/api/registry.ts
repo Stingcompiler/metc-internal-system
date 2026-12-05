@@ -237,6 +237,22 @@ export function useUnsettledReceipts() {
   });
 }
 
+export type Budget = Schemas["BudgetReport"];
+export type BudgetVoucher = Schemas["BudgetVoucher"];
+
+/** The month's revenue by fee and spending by kind, each currency apart, and in the base. */
+export function useBudget(month: string) {
+  return useQuery({
+    queryKey: ["reports", "budget", month],
+    queryFn: () => api<Budget>(`/reports/budget/${month ? `?month=${month}` : ""}`),
+  });
+}
+
+/** Where one spending number of the budget opens: the vouchers it is made of. */
+export function budgetVouchers(filters: Record<string, string>): string {
+  return `/reports/budget/vouchers?${new URLSearchParams(filters).toString()}`;
+}
+
 /** Where one number of the arrears report opens: the students it is made of. */
 export function arrearsBehind(filters: Record<string, string>): string {
   return `/reports/arrears/students?${new URLSearchParams(filters).toString()}`;

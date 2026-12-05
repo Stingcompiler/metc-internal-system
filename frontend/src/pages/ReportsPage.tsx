@@ -38,6 +38,7 @@ import { CollectionReport } from "./CollectionReport";
 import { CreditsReport } from "./CreditsReport";
 import { CashCountsReport } from "./CashCountsReport";
 import { ArrearsReport } from "./ArrearsReport";
+import { BudgetReport } from "./BudgetReport";
 import { GraduatesReport } from "./GraduatesReport";
 import { MovesReport } from "./MovesReport";
 import { PendingDocumentsReport } from "./PendingDocumentsReport";
@@ -655,6 +656,7 @@ export function ReportsPage() {
   const readsStudents = can("students.read");
   const collects = can("payments.collect");
   const readsTreasury = can("treasury.read");
+  const readsBudget = can("reports.budget");
   const readsCertificates = readsStudents || decides;
 
   return (
@@ -687,6 +689,7 @@ export function ReportsPage() {
       {collects && <ArrearsReport />}
       {collects && <CreditsReport />}
       {collects && <UnsettledReceiptsReport />}
+      {readsBudget && <BudgetReport />}
       {readsCertificates && <CertificateTrackingReport />}
       {readsCertificates && <AcademicDecisionsReport />}
       {seesDelegations && <DelegationsReport />}

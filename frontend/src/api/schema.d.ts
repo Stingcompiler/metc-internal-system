@@ -1427,6 +1427,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/budget/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The month's revenue by fee and spending by kind, each currency apart, and in pounds. */
+        get: operations["reports_budget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/budget/vouchers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The month's vouchers behind a number of its spending, in the order they were paid. */
+        get: operations["reports_budget_vouchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/cash-counts/": {
         parameters: {
             query?: never;
@@ -2918,6 +2952,67 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        BudgetLine: {
+            /** @description الرسم، أو credited لما زاد رصيداً للطالب، أو نوع المصروف. */
+            key: string;
+            name: string;
+            currency: string;
+            /** Format: decimal */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description بعملة الأساس، كل مستند بسعر ترحيله. فارغ إن خلا مستند من سعر.
+             */
+            base_amount: string | null;
+            /** @description مستندات رُحّلت قبل اعتماد أي سعر لعملتها. */
+            unrated: number;
+        };
+        BudgetReport: {
+            /** Format: date-time */
+            extracted_at: string;
+            /** Format: date */
+            since: string;
+            /** Format: date */
+            until: string;
+            base_currency: string;
+            revenue: components["schemas"]["BudgetLine"][];
+            spending: components["schemas"]["BudgetLine"][];
+            totals: components["schemas"]["BudgetTotal"][];
+            /** Format: decimal */
+            base_revenue: string | null;
+            /** Format: decimal */
+            base_spending: string | null;
+            /** Format: decimal */
+            base_net: string | null;
+        };
+        BudgetTotal: {
+            currency: string;
+            /** Format: decimal */
+            revenue: string;
+            /** Format: decimal */
+            spending: string;
+            /** Format: decimal */
+            net: string;
+        };
+        BudgetVoucher: {
+            readonly id: number;
+            /** رقم السند */
+            readonly number: number;
+            /**
+             * يوم الصرف
+             * Format: date
+             */
+            readonly business_date: string;
+            readonly type_name: string;
+            /** المستفيد */
+            readonly payee: string;
+            readonly purpose: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** مرجع التصديق */
+            readonly approval_reference: string;
+        };
         Cancel: {
             reason: string;
         };
@@ -4736,6 +4831,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["BankWithdrawal"][];
+        };
+        PaginatedBudgetVoucherList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["BudgetVoucher"][];
         };
         PaginatedCashSessionList: {
             /** @example 123 */
@@ -11769,6 +11879,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedAwaitingPaymentList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_budget: {
+        parameters: {
+            query?: {
+                /** @description الشهر بالسنة والشهر، مثل 2026-12. دونه: هذا الشهر. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_budget_vouchers: {
+        parameters: {
+            query?: {
+                /** @description العملة */
+                currency?: string;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الشهر بالسنة والشهر، مثل 2026-12. دونه: هذا الشهر. */
+                month?: string;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description نوع المصروف */
+                type?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedBudgetVoucherList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             403: {

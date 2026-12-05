@@ -224,3 +224,22 @@ test("cash drawn from the bank is refused without its approval, and enters the b
   expect(await expected(page)).toBe(before + 30000);
   await signOut(page);
 });
+
+test("the monthly budget counts the voucher under its kind, and opens it", async ({ page }) => {
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/reports");
+  const budget = page.getByRole("region", { name: text["reports.budget"] });
+  const spending = budget.getByRole("table", { name: text["reports.spending"] });
+  const line = spending.getByRole("row").filter({ hasText: KIND });
+  await expect(line).toHaveText(`${KIND}١٢٬٠٠٠ ج.س١٢٬٠٠٠ ج.س`);
+  expect(await violations(page)).toEqual([]);
+
+  await line.getByRole("link", { name: `${KIND}: ١٢٬٠٠٠ ج.س` }).click();
+  await expect(page.getByRole("heading", { level: 1, name: text["reports.budgetVouchers"] })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText(`${text["reports.count"]}: ١`);
+  const voucher = page.getByRole("table", { name: text["reports.budgetVouchers"] }).getByRole("row").nth(1);
+  await expect(voucher).toContainText(APPROVAL);
+  await expect(voucher).toContainText("ورشة النيل للمولدات");
+  expect(await violations(page)).toEqual([]);
+  await signOut(page);
+});
