@@ -1427,6 +1427,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/cash-counts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Each day of the cash box in each currency, counted at opening and closing. */
+        get: operations["reports_cash_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/certificate-decisions/": {
         parameters: {
             query?: never;
@@ -2894,9 +2911,49 @@ export interface components {
             /** @description إلزامي إذا اختلف عن المتوقع. */
             explanation?: string;
         };
+        CashCountReport: {
+            /** Format: date-time */
+            extracted_at: string;
+            /** Format: date */
+            since: string;
+            /** Format: date */
+            until: string;
+            differences_only: boolean;
+            days: components["schemas"]["CashDay"][];
+            totals: components["schemas"]["CashTotal"][];
+        };
         CashCounts: {
             /** @description معدود الخزينة بكل عملة. */
             counts: components["schemas"]["CashCount"][];
+        };
+        CashDay: {
+            session: number;
+            /** Format: date */
+            business_date: string;
+            status: string;
+            currency: string;
+            /** Format: decimal */
+            opening_counted: string;
+            /** Format: decimal */
+            opening_difference: string;
+            opening_explanation: string;
+            /** Format: decimal */
+            cash_in: string;
+            /** Format: decimal */
+            cash_out: string;
+            /**
+             * Format: decimal
+             * @description الفتح المعدود والداخل ناقص الخارج: ما يجب أن يكون الآن أو عند الإقفال.
+             */
+            expected: string;
+            /**
+             * Format: decimal
+             * @description فارغ ليوم لم يُقفل.
+             */
+            closing_counted: string | null;
+            /** Format: decimal */
+            closing_difference: string | null;
+            closing_explanation: string;
         };
         CashFigures: {
             readonly currency: string;
@@ -2967,6 +3024,21 @@ export interface components {
          * @enum {string}
          */
         CashSessionStatusEnum: "open" | "closed";
+        CashTotal: {
+            currency: string;
+            days: number;
+            /** Format: decimal */
+            cash_in: string;
+            /** Format: decimal */
+            cash_out: string;
+            /** @description أيام اختلف فيها جرد الفتح أو الإقفال. */
+            differences: number;
+            /**
+             * Format: decimal
+             * @description مجموع فروق الفتح والإقفال.
+             */
+            difference: string;
+        };
         /**
          * @description * `` - —
          *     * `voluntary` - انسحاب اختياري
@@ -11630,6 +11702,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedAwaitingPaymentList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_cash_counts: {
+        parameters: {
+            query?: {
+                /** @description الأيام التي اختلف جردها */
+                differences?: "1";
+                /** @description من يوم العمل. دونه: أول الشهر. */
+                from?: string;
+                /** @description إلى يوم العمل. دونه: اليوم. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashCountReport"];
                 };
             };
             403: {

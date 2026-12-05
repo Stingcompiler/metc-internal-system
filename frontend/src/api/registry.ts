@@ -216,6 +216,17 @@ export function useArrears(filters: Record<string, string>) {
   });
 }
 
+export type CashCountReport = Schemas["CashCountReport"];
+
+/** Each day of the cash box in each currency, counted at opening and closing. */
+export function useCashCounts(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "cash-counts", query],
+    queryFn: () => api<CashCountReport>(`/reports/cash-counts/${query ? `?${query}` : ""}`),
+  });
+}
+
 /** Where one number of the arrears report opens: the students it is made of. */
 export function arrearsBehind(filters: Record<string, string>): string {
   return `/reports/arrears/students?${new URLSearchParams(filters).toString()}`;

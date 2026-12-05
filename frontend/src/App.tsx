@@ -111,7 +111,7 @@ export function App() {
         <Route
           path="/reports"
           element={
-            <Require anyOf={["students.read", "certificates.decide"]}>
+            <Require anyOf={["students.read", "certificates.decide", "treasury.read"]}>
               <ReportsPage />
             </Require>
           }
