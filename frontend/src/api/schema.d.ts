@@ -1376,6 +1376,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/awaiting-payment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Freezes and withdrawals asked for and not paid yet, the longest waiting first. */
+        get: operations["reports_awaiting_payment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/certificate-decisions/": {
         parameters: {
             query?: never;
@@ -2295,6 +2312,32 @@ export interface components {
             readonly revoked_by: components["schemas"]["UserBrief"] | null;
             /** سبب الإنهاء */
             revoke_reason?: string;
+        };
+        AwaitingPayment: {
+            readonly id: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            enrollment: number;
+            department_name: string;
+            program_name: string;
+            /** نوع القرار */
+            readonly kind: components["schemas"]["DecisionKindEnum"];
+            kind_label: string;
+            /** @description الفصل الذي حُسب الرسم بحدّه. */
+            term: components["schemas"]["CountedTerm"] | null;
+            /** التوقيت */
+            readonly timing: components["schemas"]["TimingEnum"] | components["schemas"]["BlankEnum"];
+            timing_label: string;
+            /** السبب */
+            readonly reason: string;
+            /**
+             * وقت الطلب
+             * Format: date-time
+             */
+            readonly requested_at: string;
+            requested_by_name: string;
+            readonly permit: components["schemas"]["WaitingPermit"] | null;
         };
         BankAccount: {
             readonly id: number;
@@ -4117,6 +4160,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Assignment"][];
         };
+        PaginatedAwaitingPaymentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["AwaitingPayment"][];
+        };
         PaginatedBankWithdrawalList: {
             /** @example 123 */
             count: number;
@@ -5416,6 +5474,21 @@ export interface components {
             readonly id: number;
             /** الاسم الكامل */
             full_name: string;
+        };
+        /** @description The permit a request waits on: what is asked for, and until when. */
+        WaitingPermit: {
+            id: number;
+            number: number;
+            /** Format: decimal */
+            total: string;
+            currency: string;
+            /**
+             * Format: date
+             * @description آخر يوم لتحصيل الإذن.
+             */
+            expires_on: string;
+            /** @description مضى آخر يوم للتحصيل: يُلغى الطلب أو يُستبدل إذنه. */
+            readonly expired: boolean;
         };
         Withdraw: {
             /** @description الحساب الذي سُحب منه النقد، بعملته. */
@@ -10802,6 +10875,42 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_awaiting_payment: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description تجميد أو انسحاب */
+                kind?: "freeze" | "withdrawal";
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAwaitingPaymentList"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

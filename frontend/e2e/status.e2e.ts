@@ -148,4 +148,16 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   expect(await violations(page)).toEqual([]);
   await row.getByRole("link", { name: "هالة عثمان إبراهيم" }).click();
   await expect(page).toHaveURL(file);
+
+  // The withdrawal by choice waits for its fee, and the registry sees it with its permit.
+  await visit(page, "nav.reports");
+  const awaiting = page.getByRole("region", { name: text["reports.awaiting"] });
+  const waiting = awaiting.getByRole("row", { name: /هالة عثمان إبراهيم/ });
+  await expect(waiting).toContainText("سفر للخارج");
+  await expect(waiting).toContainText("٣٠٬٠٠٠ ج.س");
+  await expect(waiting).toContainText(text["permit.issued"]);
+  expect(await violations(page)).toEqual([]);
+  await waiting.getByRole("link", { name: /^\d+$/ }).click();
+  await expect(page).toHaveURL(/\/permits\/\d+$/);
+  await expect(page.getByText("٣٠٬٠٠٠ ج.س").first()).toBeVisible();
 });

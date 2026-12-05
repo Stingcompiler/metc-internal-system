@@ -369,6 +369,11 @@ api_v1 = [
         name="report-status-change-decisions",
     ),
     path(
+        "reports/awaiting-payment/",
+        reports_api.AwaitingPaymentView.as_view(),
+        name="report-awaiting-payment",
+    ),
+    path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),
         name="report-discount-delegations",

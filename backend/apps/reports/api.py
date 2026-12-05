@@ -8,7 +8,7 @@ from typing import Any
 from django.db.models import QuerySet
 from django.http import Http404
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -572,6 +572,91 @@ class ChangesBehindView(generics.ListAPIView[StatusDecision]):
             ),
         ],
         responses={200: ChangeBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class WaitingPermitSerializer(serializers.Serializer[Any]):
+    """The permit a request waits on: what is asked for, and until when."""
+
+    id = serializers.IntegerField()
+    number = serializers.IntegerField()
+    total = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+    expires_on = serializers.DateField(help_text="آخر يوم لتحصيل الإذن.")
+    expired = serializers.SerializerMethodField(
+        help_text="مضى آخر يوم للتحصيل: يُلغى الطلب أو يُستبدل إذنه."
+    )
+
+    def get_expired(self, permit: Any) -> bool:
+        return bool(permit.expires_on < timezone.localdate())
+
+
+class AwaitingPaymentSerializer(serializers.ModelSerializer[StatusDecision]):
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    enrollment = serializers.IntegerField(source="enrollment_id")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    program_name = serializers.CharField(source="enrollment.program.name")
+    kind_label = serializers.CharField(source="get_kind_display")
+    term = CountedTermSerializer(allow_null=True, help_text="الفصل الذي حُسب الرسم بحدّه.")
+    timing_label = serializers.CharField(source="get_timing_display")
+    requested_by_name = serializers.CharField(source="requested_by.full_name")
+    permit = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StatusDecision
+        fields = (
+            "id",
+            "student",
+            "system_no",
+            "name_ar",
+            "enrollment",
+            "department_name",
+            "program_name",
+            "kind",
+            "kind_label",
+            "term",
+            "timing",
+            "timing_label",
+            "reason",
+            "requested_at",
+            "requested_by_name",
+            "permit",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(WaitingPermitSerializer(allow_null=True))
+    def get_permit(self, decision: StatusDecision) -> dict[str, Any] | None:
+        permits = getattr(decision, "open_permits", [])
+        return WaitingPermitSerializer(permits[0]).data if permits else None
+
+
+AWAITING_KINDS = [str(kind) for kind in services.AWAITING_KINDS]
+
+
+class AwaitingPaymentView(generics.ListAPIView[StatusDecision]):
+    """Freezes and withdrawals asked for and not paid yet, the longest waiting first."""
+
+    serializer_class = AwaitingPaymentSerializer
+
+    def get_queryset(self) -> QuerySet[StatusDecision]:
+        kind = self.request.query_params.get("kind")
+        return services.awaiting_payment(
+            current_user(self.request),
+            department_id=_number(self.request, "department"),
+            kind=kind if kind in AWAITING_KINDS else None,
+        )
+
+    @extend_schema(
+        operation_id="reports_awaiting_payment",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("kind", str, enum=AWAITING_KINDS, description="تجميد أو انسحاب"),
+        ],
+        responses={200: AwaitingPaymentSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

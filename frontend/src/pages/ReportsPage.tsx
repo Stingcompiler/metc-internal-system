@@ -33,6 +33,7 @@ import { Money } from "../ui/Money";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
+import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
 import { MovesReport } from "./MovesReport";
 import { StatusChangesReport } from "./StatusChangesReport";
 import { StudentCountsReport } from "./StudentCountsReport";
@@ -666,6 +667,7 @@ export function ReportsPage() {
       {readsStudents && <StudentCountsReport />}
       {readsStudents && <MovesReport />}
       {readsStudents && <StatusChangesReport />}
+      {readsStudents && <AwaitingPaymentReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

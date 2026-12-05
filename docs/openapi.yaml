@@ -4657,6 +4657,54 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/awaiting-payment/:
+    get:
+      operationId: reports_awaiting_payment
+      description: Freezes and withdrawals asked for and not paid yet, the longest
+        waiting first.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - freeze
+          - withdrawal
+        description: تجميد أو انسحاب
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAwaitingPaymentList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/certificate-decisions/:
     get:
       operationId: reports_certificate_decisions
@@ -7391,6 +7439,77 @@ components:
       - role
       - role_label
       - user
+    AwaitingPayment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        enrollment:
+          type: integer
+        department_name:
+          type: string
+        program_name:
+          type: string
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/DecisionKindEnum'
+          readOnly: true
+          title: نوع القرار
+        kind_label:
+          type: string
+        term:
+          allOf:
+          - $ref: '#/components/schemas/CountedTerm'
+          nullable: true
+          description: الفصل الذي حُسب الرسم بحدّه.
+        timing:
+          readOnly: true
+          title: التوقيت
+          oneOf:
+          - $ref: '#/components/schemas/TimingEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        timing_label:
+          type: string
+        reason:
+          type: string
+          readOnly: true
+          title: السبب
+        requested_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الطلب
+        requested_by_name:
+          type: string
+        permit:
+          allOf:
+          - $ref: '#/components/schemas/WaitingPermit'
+          nullable: true
+          readOnly: true
+      required:
+      - department_name
+      - enrollment
+      - id
+      - kind
+      - kind_label
+      - name_ar
+      - permit
+      - program_name
+      - reason
+      - requested_at
+      - requested_by_name
+      - student
+      - system_no
+      - term
+      - timing
+      - timing_label
     BankAccount:
       type: object
       properties:
@@ -11306,6 +11425,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Assignment'
+    PaginatedAwaitingPaymentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AwaitingPayment'
     PaginatedBankWithdrawalList:
       type: object
       required:
@@ -14013,6 +14155,35 @@ components:
       required:
       - full_name
       - id
+    WaitingPermit:
+      type: object
+      description: 'The permit a request waits on: what is asked for, and until when.'
+      properties:
+        id:
+          type: integer
+        number:
+          type: integer
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        expires_on:
+          type: string
+          format: date
+          description: آخر يوم لتحصيل الإذن.
+        expired:
+          type: boolean
+          readOnly: true
+          description: 'مضى آخر يوم للتحصيل: يُلغى الطلب أو يُستبدل إذنه.'
+      required:
+      - currency
+      - expired
+      - expires_on
+      - id
+      - number
+      - total
     Withdraw:
       type: object
       properties:
