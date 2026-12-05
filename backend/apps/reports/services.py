@@ -12,7 +12,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import Count, Max, Min, Q, QuerySet, Sum
+from django.db.models import Count, Max, Min, Prefetch, Q, QuerySet, Sum
 from django.utils import timezone
 
 from apps.access import policy
@@ -21,6 +21,7 @@ from apps.certificates.models import CertificateRequest, Office
 from apps.college.models import AcademicYear, Term
 from apps.fees.models import Discount
 from apps.identity.models import User
+from apps.permits.models import Permit
 from apps.students import services as students
 from apps.students.models import PromotionDecision, StatusDecision, TermRegistration
 
@@ -676,3 +677,38 @@ def changes_behind(
     return changes.select_related(
         "enrollment__student", "enrollment__program__department", "term__year"
     ).order_by("-approved_at", "-id")
+
+
+# What can wait for its payment: a freeze, or a withdrawal by choice.
+AWAITING_KINDS = (Change.FREEZE, Change.WITHDRAWAL)
+
+
+def awaiting_payment(
+    user: User, *, department_id: int | None = None, kind: str | None = None
+) -> QuerySet[StatusDecision]:
+    """Freezes and withdrawals asked for and not paid yet, the longest waiting first.
+
+    Each comes with the permit it waits on, in `open_permits`: the issued one, which a
+    replacement takes over. A request changes nothing until its permit is collected.
+    """
+    decisions = StatusDecision.objects.filter(
+        enrollment__in=students.enrollments_for(user).values("pk"),
+        state=StatusDecision.State.AWAITING_PAYMENT,
+    )
+    if department_id is not None:
+        decisions = decisions.filter(enrollment__program__department_id=department_id)
+    if kind is not None:
+        decisions = decisions.filter(kind=kind)
+    return (
+        decisions.select_related(
+            "enrollment__student", "enrollment__program__department", "term__year", "requested_by"
+        )
+        .prefetch_related(
+            Prefetch(
+                "permits",
+                queryset=Permit.objects.filter(status=Permit.Status.ISSUED).order_by("-id"),
+                to_attr="open_permits",
+            )
+        )
+        .order_by("requested_at", "id")
+    )

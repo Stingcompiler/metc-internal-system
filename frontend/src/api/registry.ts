@@ -95,3 +95,5 @@ export function useStatusChanges(filters: Record<string, string>) {
 export function changesBehind(filters: Record<string, string>): string {
   return `/reports/status-changes/decisions?${new URLSearchParams(filters).toString()}`;
 }
+
+export type AwaitingPayment = Schemas["AwaitingPayment"];
