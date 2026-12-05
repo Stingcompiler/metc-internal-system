@@ -1767,6 +1767,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/unsettled-receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paper receipts posted but not settled, with each one's age and who posted it. */
+        get: operations["reports_unsettled_receipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -6192,6 +6209,56 @@ export interface components {
          * @enum {string}
          */
         UiThemeEnum: "system" | "light" | "dark" | "warm";
+        UnsettledPaper: {
+            readonly id: number;
+            /** رقم الإيصال الورقي */
+            readonly paper_number: string;
+            /**
+             * يوم القبض
+             * Format: date
+             */
+            readonly business_date: string;
+            /** @description أيام منذ قُبض النقد. */
+            readonly age: number;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /** النتيجة */
+            readonly outcome: components["schemas"]["EmergencyReceiptOutcomeEnum"];
+            readonly outcome_label: string;
+            /** @description لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة. */
+            readonly reason: string;
+            readonly student: components["schemas"]["PermitStudent"] | null;
+            /** رقم الطالب في الورقة */
+            readonly written_student_no: string;
+            /** اسم الطالب في الورقة */
+            readonly written_name: string;
+            readonly posted_by: string;
+            /**
+             * وقت الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string;
+        };
+        UnsettledReceiptReport: {
+            /** Format: date-time */
+            extracted_at: string;
+            totals: components["schemas"]["UnsettledTotal"][];
+            papers: components["schemas"]["UnsettledPaper"][];
+        };
+        UnsettledTotal: {
+            outcome: components["schemas"]["EmergencyReceiptOutcomeEnum"];
+            readonly outcome_label: string;
+            currency: string;
+            papers: number;
+            /** Format: decimal */
+            amount: string;
+            /**
+             * Format: date
+             * @description يوم قبض أقدم إيصال فيها.
+             */
+            oldest: string;
+        };
         UserBrief: {
             readonly id: number;
             /** الاسم الكامل */
@@ -12417,6 +12484,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedRegistrationBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_unsettled_receipts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsettledReceiptReport"];
                 };
             };
             403: {

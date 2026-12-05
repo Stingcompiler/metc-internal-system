@@ -227,6 +227,16 @@ export function useCashCounts(filters: Record<string, string>) {
   });
 }
 
+export type UnsettledReceiptReport = Schemas["UnsettledReceiptReport"];
+
+/** Paper receipts posted but not settled, each with its age and who posted it. */
+export function useUnsettledReceipts() {
+  return useQuery({
+    queryKey: ["reports", "unsettled-receipts"],
+    queryFn: () => api<UnsettledReceiptReport>("/reports/unsettled-receipts/"),
+  });
+}
+
 /** Where one number of the arrears report opens: the students it is made of. */
 export function arrearsBehind(filters: Record<string, string>): string {
   return `/reports/arrears/students?${new URLSearchParams(filters).toString()}`;

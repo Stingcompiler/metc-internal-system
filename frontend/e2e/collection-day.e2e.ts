@@ -423,3 +423,29 @@ test("dollars pay a permit in pounds at the approved rate, and the rest goes bac
   await counter.context().close();
   await signOut(page);
 });
+
+test("a paper receipt naming no one is held, and finance's report of what is not settled holds it", async ({
+  page,
+}) => {
+  // Its cash is in the box, held until the student is known; the report gives its age and
+  // who posted it.
+  await signIn(page, PEOPLE.accountant);
+  await page.goto("/receipts/paper/new");
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.number"]}`) }).fill("PH-0001");
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.amount"]}`) }).fill("5000");
+  await page.getByRole("textbox", { name: text["paper.writtenName"] }).fill("دافع لا يعرفه النظام");
+  await page.getByRole("button", { name: text["paper.send"] }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("PH-0001");
+  await page.goto("/reports");
+  const unsettled = page.getByRole("region", { name: text["reports.unsettled"] });
+  const totals = unsettled.getByRole("table", { name: text["reports.unsettledTotals"] });
+  await expect(totals.getByRole("row")).toHaveCount(2);
+  await expect(totals.getByRole("row").nth(1)).toContainText(`${text["paper.held"]}ج.س١٥٬٠٠٠ ج.س`);
+  const paper = unsettled.getByRole("table", { name: text["reports.unsettled"] }).getByRole("row").nth(1);
+  await expect(paper).toContainText("PH-0001");
+  await expect(paper).toContainText("دافع لا يعرفه النظام");
+  await expect(paper).toContainText(text["paper.reasonStudentUnknown"]);
+  await expect(paper).toContainText(PEOPLE.accountant.name);
+  expect(await violations(page)).toEqual([]);
+  await signOut(page);
+});

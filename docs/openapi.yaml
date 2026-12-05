@@ -5773,6 +5773,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/unsettled-receipts/:
+    get:
+      operationId: reports_unsettled_receipts
+      description: Paper receipts posted but not settled, with each one's age and
+        who posted it.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsettledReceiptReport'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -15922,6 +15944,126 @@ components:
         * `light` - فاتح
         * `dark` - داكن
         * `warm` - دافئ
+    UnsettledPaper:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        paper_number:
+          type: string
+          readOnly: true
+          title: رقم الإيصال الورقي
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم القبض
+        age:
+          type: integer
+          readOnly: true
+          description: أيام منذ قُبض النقد.
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/EmergencyReceiptOutcomeEnum'
+          readOnly: true
+          title: النتيجة
+        outcome_label:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+          description: لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة.
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+          nullable: true
+        written_student_no:
+          type: string
+          readOnly: true
+          title: رقم الطالب في الورقة
+        written_name:
+          type: string
+          readOnly: true
+          title: اسم الطالب في الورقة
+        posted_by:
+          type: string
+          readOnly: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الترحيل
+      required:
+      - age
+      - amount
+      - business_date
+      - currency
+      - id
+      - outcome
+      - outcome_label
+      - paper_number
+      - posted_at
+      - posted_by
+      - reason
+      - student
+      - written_name
+      - written_student_no
+    UnsettledReceiptReport:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnsettledTotal'
+        papers:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnsettledPaper'
+      required:
+      - extracted_at
+      - papers
+      - totals
+    UnsettledTotal:
+      type: object
+      properties:
+        outcome:
+          $ref: '#/components/schemas/EmergencyReceiptOutcomeEnum'
+        outcome_label:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+        papers:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        oldest:
+          type: string
+          format: date
+          description: يوم قبض أقدم إيصال فيها.
+      required:
+      - amount
+      - currency
+      - oldest
+      - outcome
+      - outcome_label
+      - papers
     UserBrief:
       type: object
       properties:
