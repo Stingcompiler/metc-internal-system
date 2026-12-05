@@ -788,6 +788,13 @@ RULES: tuple[Rule, ...] = (
         reach="قيود طلاب أقسامه فقط",
     ),
     Rule(
+        "report-pending-documents",
+        "GET",
+        "الملفات بانتظار مستند القبول، الأقدم قبولاً أولاً، بالمستند الناقص",
+        READS_STUDENT_FILES,
+        reach="ملفات طلاب أقسامه فقط",
+    ),
+    Rule(
         "report-discount-delegations",
         "GET",
         "تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة",

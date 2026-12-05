@@ -389,6 +389,11 @@ api_v1 = [
         name="report-permits-excluded",
     ),
     path(
+        "reports/pending-documents/",
+        reports_api.PendingDocumentsView.as_view(),
+        name="report-pending-documents",
+    ),
+    path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),
         name="report-discount-delegations",
