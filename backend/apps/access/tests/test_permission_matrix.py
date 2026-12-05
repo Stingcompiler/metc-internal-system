@@ -766,6 +766,29 @@ class World:
             request.save(update_fields=["status", "fee_charge"])
         return request
 
+    def ready_request(self) -> CertificateRequest:
+        """A request whose fee finance confirmed paid, ready to print."""
+        request = self.paid_fee_request()
+        if request.status == "fee_due":
+            self._step(request, "ready_to_print", "finance")
+        return request
+
+    def printed_request(self) -> CertificateRequest:
+        """A request printed today, waiting to be delivered."""
+        request = self.ready_request()
+        if request.status == "ready_to_print":
+            CertificateTransition.objects.create(
+                request=request,
+                from_status="ready_to_print",
+                to_status="printed",
+                office="registry",
+                actor=self.preparer,
+            )
+            request.status = "printed"
+            request.printed_on = timezone.localdate()
+            request.save(update_fields=["status", "printed_on"])
+        return request
+
     def certificate_kind(self) -> CertificateKind:
         kind = CertificateKind.objects.first()
         if kind is not None:
@@ -1360,6 +1383,20 @@ CALLS: dict[tuple[str, str], Call] = {
     ("certificate-request-confirm-fee", "POST"): lambda w, a, c, _: c.post(
         _url("certificate-request-confirm-fee", pk=w.paid_fee_request().pk),
         {"attempt_key": "matrix-certificate-confirm-0001"},
+        format="json",
+    ),
+    ("certificate-request-record-print", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-record-print", pk=w.ready_request().pk),
+        {"printed_on": str(timezone.localdate()), "attempt_key": "matrix-certificate-print-0001"},
+        format="json",
+    ),
+    ("certificate-request-deliver", "POST"): lambda w, a, c, _: c.post(
+        _url("certificate-request-deliver", pk=w.printed_request().pk),
+        {
+            "delivered_on": str(timezone.localdate()),
+            "received_by": "أحمد إبراهيم",
+            "attempt_key": "matrix-certificate-deliver-0001",
+        },
         format="json",
     ),
     ("certificate-request-cancel", "POST"): lambda w, a, c, _: c.post(

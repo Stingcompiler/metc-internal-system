@@ -381,6 +381,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/certificates/requests/{id}/deliver/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The registrar records who received the certificate, and when. */
+        post: operations["certificate_requests_deliver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/certificates/requests/{id}/fee-permit/": {
         parameters: {
             query?: never;
@@ -392,6 +409,23 @@ export interface paths {
         put?: never;
         /** @description The registrar asks for the fee of an eligible request: a permit, or credit that covers it. */
         post: operations["certificate_requests_issue_fee_permit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/certificates/requests/{id}/record-print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The registrar records the day the certificate was printed outside. */
+        post: operations["certificate_requests_record_print"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2493,6 +2527,16 @@ export interface components {
          * @enum {string}
          */
         CertificateDecideOutcomeEnum: "eligible" | "incomplete" | "ineligible";
+        CertificateDelivery: {
+            /**
+             * Format: date
+             * @description يوم التسليم: من يوم الطباعة إلى اليوم.
+             */
+            delivered_on: string;
+            /** @description اسم من استلم الشهادة. */
+            received_by: string;
+            attempt_key: string;
+        };
         CertificateFee: {
             readonly certificate_kind: number;
             readonly name: string;
@@ -2529,6 +2573,19 @@ export interface components {
              * Format: date-time
              */
             readonly created_at: string;
+        };
+        CertificatePrint: {
+            /**
+             * Format: date
+             * @description يوم الطباعة: من تأكيد سداد الرسم إلى اليوم.
+             */
+            printed_on: string;
+            /**
+             * @description أين طُبعت أو مرجعها. اختيارية.
+             * @default
+             */
+            note: string;
+            attempt_key: string;
         };
         CertificateRefer: {
             version: number;
@@ -2592,6 +2649,23 @@ export interface components {
             readonly dues: components["schemas"]["DuesReview"] | null;
             /** سبب الإلغاء */
             readonly cancel_reason: string;
+            /**
+             * تاريخ الطباعة
+             * Format: date
+             */
+            readonly printed_on: string | null;
+            /**
+             * ملاحظة الطباعة
+             * @description أين طُبعت أو مرجعها، إن لزم.
+             */
+            readonly print_note: string;
+            /**
+             * تاريخ التسليم
+             * Format: date
+             */
+            readonly delivered_on: string | null;
+            /** اسم المستلم */
+            readonly received_by: string;
             readonly created_by: string;
             /**
              * وقت الإعداد
@@ -2638,6 +2712,23 @@ export interface components {
             readonly dues: components["schemas"]["DuesReview"] | null;
             /** سبب الإلغاء */
             readonly cancel_reason: string;
+            /**
+             * تاريخ الطباعة
+             * Format: date
+             */
+            readonly printed_on: string | null;
+            /**
+             * ملاحظة الطباعة
+             * @description أين طُبعت أو مرجعها، إن لزم.
+             */
+            readonly print_note: string;
+            /**
+             * تاريخ التسليم
+             * Format: date
+             */
+            readonly delivered_on: string | null;
+            /** اسم المستلم */
+            readonly received_by: string;
             readonly created_by: string;
             /**
              * وقت الإعداد
@@ -6227,6 +6318,71 @@ export interface operations {
             };
         };
     };
+    certificate_requests_deliver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateDelivery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     certificate_requests_issue_fee_permit: {
         parameters: {
             query?: never;
@@ -6239,6 +6395,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CertificateFeePermit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRequestDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    certificate_requests_record_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificatePrint"];
             };
         };
         responses: {

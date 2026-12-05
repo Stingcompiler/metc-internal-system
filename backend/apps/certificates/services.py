@@ -17,6 +17,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.utils import timezone
 
 from apps.access import policy
 from apps.audit import attempts
@@ -48,12 +49,15 @@ REFER_TO_ACADEMIC = "certificates.request.refer_to_academic"
 DECIDE = "certificates.request.decide"
 ISSUE_FEE_PERMIT = "certificates.request.issue_fee_permit"
 CONFIRM_FEE = "certificates.request.confirm_fee"
+RECORD_PRINT = "certificates.request.record_print"
+DELIVER = "certificates.request.deliver"
 CANCEL = "certificates.request.cancel"
 
 NAME_LENGTH = 150
 SPECIALISATION_LENGTH = 200
 PASSPORT_LENGTH = 40
 REASON_LENGTH = 500
+PRINT_NOTE_LENGTH = 200
 
 # Where the registrar may still correct what will be printed.
 EDITABLE = (Status.SUBMITTED, Status.RETURNED_TO_REGISTRAR)
@@ -263,8 +267,13 @@ def _move(
     action: str,
     summary: str,
     data: dict[str, Any] | None = None,
+    written: tuple[str, ...] = (),
 ) -> None:
-    """The one place a request changes status: the step, the status and the audit together."""
+    """The one place a request changes status: the step, the status and the audit together.
+
+    `written` names the fields the command set on the request for this step; they
+    are saved with the status, since the database holds the two in step.
+    """
     before = request.status
     CertificateTransition.objects.create(
         request=request,
@@ -275,7 +284,7 @@ def _move(
         reason=reason,
     )
     request.status = to
-    request.save(update_fields=["status", "cancel_reason", "fee_charge"])
+    request.save(update_fields=["status", *written])
     record(
         actor=actor,
         action=action,
@@ -475,6 +484,7 @@ def cancel_request(
         action=CANCEL,
         summary=f"ألغى طلب الشهادة {request.number}: {reason}",
         data={"reason": reason},
+        written=("cancel_reason",),
     )
     attempt.complete(request)
     return request
@@ -702,6 +712,7 @@ def issue_fee_permit(
                 "total": str(fee.charge.net),
                 "currency": fee.charge.currency_id,
             },
+            written=("fee_charge",),
         )
     attempt.complete(request)
     return request
@@ -736,6 +747,129 @@ def confirm_fee(*, actor: User, request_id: int, attempt_key: str) -> Certificat
         action=CONFIRM_FEE,
         summary=f"أكّد سداد رسم طلب الشهادة {request.number}، فهو جاهز للطباعة",
         data={"charge_id": charge.pk, "total": str(charge.net), "currency": charge.currency_id},
+    )
+    attempt.complete(request)
+    return request
+
+
+def _ready_on(request: CertificateRequest) -> date:
+    """The day finance confirmed the fee: nothing is printed before it."""
+    # The tracking always ends at the request's status, so the step is there.
+    step = CertificateTransition.objects.filter(
+        request=request, to_status=Status.READY_TO_PRINT
+    ).latest("id")
+    return timezone.localdate(step.at)
+
+
+def _refuse_future(day: date, what: str) -> None:
+    if day > timezone.localdate():
+        raise InvalidInput("DATE_IN_FUTURE", f"{what} لا يكون بعد اليوم.")
+
+
+@transaction.atomic
+def record_print(
+    *, actor: User, request_id: int, printed_on: date, note: str, attempt_key: str
+) -> CertificateRequest:
+    """The registrar records that the certificate was printed outside, on which day.
+
+    Only once its fee was confirmed paid, and on a day from then to today. What is
+    recorded is kept as written.
+    """
+    policy.student_files_scope(actor, write=True)
+    note = _one_line(note)
+    if len(note) > PRINT_NOTE_LENGTH:
+        raise InvalidInput(
+            "NOTE_TOO_LONG",
+            f"الملاحظة {PRINT_NOTE_LENGTH} حرف على الأكثر.",
+            limit=PRINT_NOTE_LENGTH,
+        )
+    _refuse_future(printed_on, "تاريخ الطباعة")
+    attempt = attempts.claim(
+        actor=actor,
+        command=RECORD_PRINT,
+        key=attempt_key,
+        payload={"request_id": request_id, "printed_on": printed_on.isoformat(), "note": note},
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, (Status.READY_TO_PRINT,), "تُوثَّق طباعته")
+    ready = _ready_on(request)
+    if printed_on < ready:
+        raise InvalidInput(
+            "PRINTED_BEFORE_READY",
+            f"تأكد سداد رسم الطلب في {ready.isoformat()}، فلا يُطبع قبله.",
+            ready_on=ready.isoformat(),
+        )
+    request.printed_on = printed_on
+    request.print_note = note
+    _move(
+        request,
+        actor=actor,
+        to=Status.PRINTED,
+        office=Office.REGISTRY,
+        action=RECORD_PRINT,
+        summary=f"وثّق طباعة طلب الشهادة {request.number} في {printed_on.isoformat()}",
+        data={"printed_on": printed_on.isoformat(), "note": note},
+        written=("printed_on", "print_note"),
+    )
+    attempt.complete(request)
+    return request
+
+
+@transaction.atomic
+def record_delivery(
+    *, actor: User, request_id: int, delivered_on: date, received_by: str, attempt_key: str
+) -> CertificateRequest:
+    """The registrar records who received the printed certificate, and on which day.
+
+    The request is then delivered, and finished: nothing on it changes again.
+    """
+    policy.student_files_scope(actor, write=True)
+    received_by = _one_line(received_by)
+    if not received_by:
+        raise InvalidInput("RECEIVER_REQUIRED", "اكتب اسم من استلم الشهادة.")
+    if len(received_by) > NAME_LENGTH:
+        raise InvalidInput(
+            "RECEIVER_TOO_LONG", f"الاسم {NAME_LENGTH} حرفاً على الأكثر.", limit=NAME_LENGTH
+        )
+    _refuse_future(delivered_on, "تاريخ التسليم")
+    attempt = attempts.claim(
+        actor=actor,
+        command=DELIVER,
+        key=attempt_key,
+        payload={
+            "request_id": request_id,
+            "delivered_on": delivered_on.isoformat(),
+            "received_by": received_by,
+        },
+    )
+    if attempt.replayed:
+        replayed: CertificateRequest = attempt.result()
+        return replayed
+    request = _locked(actor, request_id)
+    _refuse_state(request, (Status.PRINTED,), "تُسلَّم")
+    # The database holds a day on every printed request.
+    if request.printed_on is not None and delivered_on < request.printed_on:
+        raise InvalidInput(
+            "DELIVERED_BEFORE_PRINTED",
+            f"طُبعت الشهادة في {request.printed_on.isoformat()}، فلا تُسلَّم قبله.",
+            printed_on=request.printed_on.isoformat(),
+        )
+    request.delivered_on = delivered_on
+    request.received_by = received_by
+    _move(
+        request,
+        actor=actor,
+        to=Status.DELIVERED,
+        office=Office.REGISTRY,
+        action=DELIVER,
+        summary=(
+            f"سلّم طلب الشهادة {request.number} إلى {received_by} في {delivered_on.isoformat()}"
+        ),
+        data={"delivered_on": delivered_on.isoformat(), "received_by": received_by},
+        written=("delivered_on", "received_by"),
     )
     attempt.complete(request)
     return request
