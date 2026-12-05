@@ -18,7 +18,8 @@ from apps.college.api import AmountSerializer
 from apps.college.models import FeeType, Term
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
-from apps.payments.models import Receipt, ReceiptPart
+from apps.payments.models import EmergencyReceipt, Receipt, ReceiptPart
+from apps.permits.api import PermitStudentSerializer
 from apps.permits.models import Permit, PermitBatchRow
 from apps.reports import services
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
@@ -1504,3 +1505,74 @@ class CashCountsView(APIView):
             **vars(found),
         }
         return Response(CashCountReportSerializer(report).data)
+
+
+# Paper receipts posted but not settled.
+
+
+class UnsettledTotalSerializer(serializers.Serializer[Any]):
+    outcome = serializers.ChoiceField(choices=EmergencyReceipt.Outcome.choices)
+    outcome_label = serializers.SerializerMethodField()
+    currency = serializers.CharField()
+    papers = serializers.IntegerField()
+    amount = MoneyField()
+    oldest = serializers.DateField(help_text="يوم قبض أقدم إيصال فيها.")
+
+    def get_outcome_label(self, row: services.UnsettledTotal) -> str:
+        return str(EmergencyReceipt.Outcome(row.outcome).label)
+
+
+class UnsettledPaperSerializer(serializers.ModelSerializer[EmergencyReceipt]):
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    age = serializers.SerializerMethodField(help_text="أيام منذ قُبض النقد.")
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    reason = serializers.CharField(
+        read_only=True, help_text="لماذا لم يُخصَّص للإذن، رمزاً تسمّيه الواجهة."
+    )
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True, allow_null=True)
+    posted_by = serializers.CharField(source="posted_by.full_name", read_only=True)
+
+    class Meta:
+        model = EmergencyReceipt
+        fields = (
+            "id",
+            "paper_number",
+            "business_date",
+            "age",
+            "currency",
+            "amount",
+            "outcome",
+            "outcome_label",
+            "reason",
+            "student",
+            "written_student_no",
+            "written_name",
+            "posted_by",
+            "posted_at",
+        )
+        read_only_fields = fields
+
+    def get_age(self, paper: EmergencyReceipt) -> int:
+        today: date = self.context["today"]
+        return (today - paper.business_date).days
+
+
+class UnsettledReceiptReportSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    totals = UnsettledTotalSerializer(many=True)
+    papers = UnsettledPaperSerializer(many=True)
+
+
+class UnsettledReceiptsView(APIView):
+    """Paper receipts posted but not settled, with each one's age and who posted it."""
+
+    @extend_schema(
+        operation_id="reports_unsettled_receipts",
+        responses={200: UnsettledReceiptReportSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        found = services.unsettled_receipts(current_user(request))
+        report = {"extracted_at": timezone.now(), **vars(found)}
+        context = {"today": timezone.localdate()}
+        return Response(UnsettledReceiptReportSerializer(report, context=context).data)

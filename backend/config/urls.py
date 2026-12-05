@@ -406,6 +406,11 @@ api_v1 = [
         name="report-collection-receipts",
     ),
     path("reports/cash-counts/", reports_api.CashCountsView.as_view(), name="report-cash-counts"),
+    path(
+        "reports/unsettled-receipts/",
+        reports_api.UnsettledReceiptsView.as_view(),
+        name="report-unsettled-receipts",
+    ),
     path("reports/arrears/", reports_api.ArrearsView.as_view(), name="report-arrears"),
     path(
         "reports/arrears/students/",

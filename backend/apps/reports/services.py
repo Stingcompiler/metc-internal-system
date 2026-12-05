@@ -35,7 +35,8 @@ from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees.models import Charge, CreditEntry, Discount
 from apps.identity.models import User
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
-from apps.payments.models import Allocation, Receipt, ReceiptChange, ReceiptPart
+from apps.payments import services as payments
+from apps.payments.models import Allocation, EmergencyReceipt, Receipt, ReceiptChange, ReceiptPart
 from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
@@ -1592,3 +1593,51 @@ def cash_counts(
         [day for day in days if day.differs] if differences_only else days,
         [CashTotal(currency, *total) for currency, total in sorted(totals.items())],
     )
+
+
+# Paper receipts posted but not settled: the student's credit held for review, or money
+# held until the student is known.
+
+
+@dataclass(frozen=True)
+class UnsettledTotal:
+    """One outcome in one currency: how many papers, their money, and the oldest day."""
+
+    outcome: str
+    currency: str
+    papers: int
+    amount: Decimal
+    oldest: date
+
+
+@dataclass(frozen=True)
+class UnsettledReceipts:
+    totals: list[UnsettledTotal]
+    papers: list[EmergencyReceipt]
+
+
+def unsettled_receipts(user: User) -> UnsettledReceipts:
+    """Posted paper receipts that did not collect their permit, the oldest first.
+
+    The cash is in the box already; what is left is to settle it, by a counter document
+    that will point to the paper. Each paper's age is counted from the day its cash was
+    taken, and whoever posted it answers for it. The papers are those of the user's
+    departments and those whose student is not known yet, as on the paper receipts list.
+    """
+    unsettled = payments.emergency_receipts_for(user).exclude(
+        outcome=EmergencyReceipt.Outcome.ALLOCATED
+    )
+    totals = [
+        UnsettledTotal(
+            outcome=row["outcome"],
+            currency=str(row["currency_id"]),
+            papers=row["papers"],
+            amount=row["amount"],
+            oldest=row["oldest"],
+        )
+        for row in unsettled.order_by()
+        .values("outcome", "currency_id")
+        .annotate(papers=Count("id"), amount=Sum("amount"), oldest=Min("business_date"))
+        .order_by("outcome", "currency_id")
+    ]
+    return UnsettledReceipts(totals, list(unsettled.order_by("business_date", "paper_number")))
