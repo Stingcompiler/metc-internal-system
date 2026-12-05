@@ -132,6 +132,10 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
             "version",
             "dues",
             "cancel_reason",
+            "printed_on",
+            "print_note",
+            "delivered_on",
+            "received_by",
             "created_by",
             "created_at",
         )
@@ -306,6 +310,27 @@ class CertificateFeePermitSerializer(serializers.Serializer[Any]):
         help_text="الفصل الذي يُرفع عليه الرسم، في عام مفتوح. لا يُطلب عند إعادة إصدار إذن أُلغي.",
     )
     expires_on = serializers.DateField(help_text="آخر يوم للتحصيل.")
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class CertificatePrintSerializer(serializers.Serializer[Any]):
+    printed_on = serializers.DateField(help_text="يوم الطباعة: من تأكيد سداد الرسم إلى اليوم.")
+    note = serializers.CharField(
+        max_length=2000,
+        required=False,
+        allow_blank=True,
+        default="",
+        trim_whitespace=False,
+        help_text="أين طُبعت أو مرجعها. اختيارية.",
+    )
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class CertificateDeliverySerializer(serializers.Serializer[Any]):
+    delivered_on = serializers.DateField(help_text="يوم التسليم: من يوم الطباعة إلى اليوم.")
+    received_by = serializers.CharField(
+        max_length=2000, trim_whitespace=False, help_text="اسم من استلم الشهادة."
+    )
     attempt_key = serializers.CharField(max_length=80)
 
 
@@ -521,6 +546,38 @@ class CertificateRequestConfirmFeeView(APIView):
         serializer = CertificateReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         written = services.confirm_fee(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestRecordPrintView(APIView):
+    """The registrar records the day the certificate was printed outside."""
+
+    @extend_schema(
+        operation_id="certificate_requests_record_print",
+        request=CertificatePrintSerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, _registry)
+        serializer = CertificatePrintSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.record_print(actor=actor, request_id=pk, **serializer.validated_data)
+        return _shown(actor, written)
+
+
+class CertificateRequestDeliverView(APIView):
+    """The registrar records who received the certificate, and when."""
+
+    @extend_schema(
+        operation_id="certificate_requests_deliver",
+        request=CertificateDeliverySerializer,
+        responses={200: CertificateRequestDetailSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = _visible(request, pk, _registry)
+        serializer = CertificateDeliverySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        written = services.record_delivery(actor=actor, request_id=pk, **serializer.validated_data)
         return _shown(actor, written)
 
 

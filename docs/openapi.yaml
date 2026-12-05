@@ -1150,6 +1150,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/certificates/requests/{id}/deliver/:
+    post:
+      operationId: certificate_requests_deliver
+      description: The registrar records who received the certificate, and when.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificateDelivery'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/certificates/requests/{id}/fee-permit/:
     post:
       operationId: certificate_requests_issue_fee_permit
@@ -1168,6 +1225,63 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CertificateFeePermit'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CertificateRequestDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/certificates/requests/{id}/record-print/:
+    post:
+      operationId: certificate_requests_record_print
+      description: The registrar records the day the certificate was printed outside.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - certificates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CertificatePrint'
         required: true
       security:
       - jwtAuth: []
@@ -7681,6 +7795,24 @@ components:
         * `eligible` - eligible
         * `incomplete` - incomplete
         * `ineligible` - ineligible
+    CertificateDelivery:
+      type: object
+      properties:
+        delivered_on:
+          type: string
+          format: date
+          description: 'يوم التسليم: من يوم الطباعة إلى اليوم.'
+        received_by:
+          type: string
+          description: اسم من استلم الشهادة.
+          maxLength: 2000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - delivered_on
+      - received_by
     CertificateFee:
       type: object
       properties:
@@ -7768,6 +7900,24 @@ components:
       - is_active
       - name
       - needs_passport
+    CertificatePrint:
+      type: object
+      properties:
+        printed_on:
+          type: string
+          format: date
+          description: 'يوم الطباعة: من تأكيد سداد الرسم إلى اليوم.'
+        note:
+          type: string
+          default: ''
+          description: أين طُبعت أو مرجعها. اختيارية.
+          maxLength: 2000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - printed_on
     CertificateRefer:
       type: object
       properties:
@@ -7917,6 +8067,27 @@ components:
           type: string
           readOnly: true
           title: سبب الإلغاء
+        printed_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: تاريخ الطباعة
+        print_note:
+          type: string
+          readOnly: true
+          title: ملاحظة الطباعة
+          description: أين طُبعت أو مرجعها، إن لزم.
+        delivered_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: تاريخ التسليم
+        received_by:
+          type: string
+          readOnly: true
+          title: اسم المستلم
         created_by:
           type: string
           readOnly: true
@@ -7931,6 +8102,7 @@ components:
       - cancel_reason
       - created_at
       - created_by
+      - delivered_on
       - department
       - dues
       - enrollment
@@ -7942,7 +8114,10 @@ components:
       - needs_passport
       - number
       - passport_no
+      - print_note
+      - printed_on
       - program
+      - received_by
       - specialisation
       - status
       - status_label
@@ -8039,6 +8214,27 @@ components:
           type: string
           readOnly: true
           title: سبب الإلغاء
+        printed_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: تاريخ الطباعة
+        print_note:
+          type: string
+          readOnly: true
+          title: ملاحظة الطباعة
+          description: أين طُبعت أو مرجعها، إن لزم.
+        delivered_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+          title: تاريخ التسليم
+        received_by:
+          type: string
+          readOnly: true
+          title: اسم المستلم
         created_by:
           type: string
           readOnly: true
@@ -8070,6 +8266,7 @@ components:
       - cancel_reason
       - created_at
       - created_by
+      - delivered_on
       - department
       - dues
       - enrollment
@@ -8082,7 +8279,10 @@ components:
       - needs_passport
       - number
       - passport_no
+      - print_note
+      - printed_on
       - program
+      - received_by
       - registrations
       - specialisation
       - status

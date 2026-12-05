@@ -78,6 +78,16 @@ class CertificateRequest(models.Model):
         related_name="certificate_request",
         help_text="يُرفع مع أول إذن لرسم الشهادة، ولا يتغير بعده (الهجرة 0006).",
     )
+    printed_on = models.DateField("تاريخ الطباعة", null=True, blank=True)
+    print_note = models.CharField(
+        "ملاحظة الطباعة",
+        max_length=200,
+        blank=True,
+        default="",
+        help_text="أين طُبعت أو مرجعها، إن لزم.",
+    )
+    delivered_on = models.DateField("تاريخ التسليم", null=True, blank=True)
+    received_by = models.CharField("اسم المستلم", max_length=150, blank=True, default="")
 
     # A request is still running until it is delivered, closed or cancelled.
     FINISHED: ClassVar[tuple[str, ...]] = (
@@ -157,6 +167,32 @@ class CertificateRequest(models.Model):
                     ],
                 ),
                 name="certificates_request_fee_once_due",
+            ),
+            # Printing is recorded when the request is printed, and stays with it after.
+            models.CheckConstraint(
+                condition=(
+                    Q(status__in=["printed", "delivered"], printed_on__isnull=False)
+                    | (
+                        ~Q(status__in=["printed", "delivered"])
+                        & Q(printed_on__isnull=True, print_note="")
+                    )
+                )
+                & Q(print_note=Trim("print_note")),
+                name="certificates_request_printed_once_printed",
+            ),
+            # A delivered request names who received it and when, not before it was printed.
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        status="delivered",
+                        delivered_on__isnull=False,
+                        delivered_on__gte=models.F("printed_on"),
+                    )
+                    & ~Q(received_by="")
+                    & Q(received_by=Trim("received_by"))
+                )
+                | (~Q(status="delivered") & Q(delivered_on__isnull=True, received_by="")),
+                name="certificates_request_delivered_to_someone",
             ),
         ]
 

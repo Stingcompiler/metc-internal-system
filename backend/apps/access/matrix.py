@@ -775,6 +775,20 @@ RULES: tuple[Rule, ...] = (
         reach="طلبات طلاب أقسامه التي تنتظر سداد رسمها",
     ),
     Rule(
+        "certificate-request-record-print",
+        "POST",
+        "توثيق طباعة الشهادة خارجياً ويومها، بعد تأكيد سداد رسمها",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
+        "certificate-request-deliver",
+        "POST",
+        "توثيق تسليم الشهادة المطبوعة: اسم المستلم ويوم التسليم",
+        WRITES_STUDENT_FILES,
+        reach="طلبات طلاب أقسامه، وغيرها يُجاب كأنه غير موجود",
+    ),
+    Rule(
         "certificate-request-cancel",
         "POST",
         "إلغاء طلب شهادة بسبب، قبل صدور إذن رسمها",
