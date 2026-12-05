@@ -1359,6 +1359,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/certificate-decisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Academic affairs' decisions by kind and department, and every return with its reason. */
+        get: operations["reports_certificate_decisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/certificates/": {
         parameters: {
             query?: never;
@@ -1921,6 +1938,30 @@ export interface components {
          * @enum {string}
          */
         AcademicDecisionEnum: "pending_review" | "approved" | "repeat" | "suspended_academic" | "cancelled";
+        AcademicDecisions: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            kind: number | null;
+            department: number | null;
+            /**
+             * Format: date
+             * @description أول يوم من أيام القرارات.
+             */
+            since: string | null;
+            /**
+             * Format: date
+             * @description آخر يوم من أيام القرارات.
+             */
+            until: string | null;
+            counts: components["schemas"]["DecisionCount"][];
+            /** @description أحدث الإعادات أولاً، حتى ٢٠٠. */
+            returns: components["schemas"]["CertificateReturn"][];
+            /** @description كل الإعادات في الفترة. */
+            returns_total: number;
+        };
         Account: {
             readonly id: number;
             /**
@@ -2785,6 +2826,20 @@ export interface components {
          * @enum {string}
          */
         CertificateRequestStatusEnum: "submitted" | "finance_review" | "settlement" | "cleared" | "academic_review" | "returned_to_registrar" | "eligible" | "fee_due" | "ready_to_print" | "printed" | "delivered" | "closed_ineligible" | "cancelled";
+        CertificateReturn: {
+            request: number;
+            number: number;
+            name_ar: string;
+            kind_name: string;
+            department_name: string;
+            /** @description ما طلبته الشؤون العلمية لاستكمال الطلب. */
+            reason: string;
+            /** Format: date-time */
+            at: string;
+            /** @description حالة الطلب الآن. */
+            status: string;
+            status_label: string;
+        };
         CertificateReview: {
             attempt_key: string;
         };
@@ -2955,6 +3010,18 @@ export interface components {
         DatabaseEnum: "ok" | "unreachable";
         Deactivate: {
             reason: string;
+        };
+        DecisionCount: {
+            kind: number;
+            kind_name: string;
+            department: number;
+            department_name: string;
+            /** @description طلبات قُرّرت أهليتها. */
+            eligible: number;
+            /** @description طلبات أُعيدت للاستكمال. */
+            incomplete: number;
+            /** @description طلبات قُرّر عدم أهليتها. */
+            ineligible: number;
         };
         /**
          * @description * `freeze` - تجميد
@@ -5977,6 +6044,12 @@ export interface operations {
     certificate_requests_list: {
         parameters: {
             query?: {
+                /** @description قرار من يوم (YYYY-MM-DD) */
+                decided_from?: string;
+                /** @description قرار إلى يوم (YYYY-MM-DD) */
+                decided_to?: string;
+                /** @description ما قررته الشؤون العلمية في الطلب، ولو تغيّرت حالته بعد ذلك */
+                decision?: "eligible" | "incomplete" | "ineligible";
                 /** @description قسم الطالب */
                 department?: number;
                 /** @description طلبات التحاق واحد */
@@ -10284,6 +10357,42 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_certificate_decisions: {
+        parameters: {
+            query?: {
+                /** @description قسم الطالب */
+                department?: number;
+                /** @description من يوم (YYYY-MM-DD) */
+                from?: string;
+                /** @description نوع الشهادة */
+                kind?: number;
+                /** @description إلى يوم (YYYY-MM-DD) */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademicDecisions"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

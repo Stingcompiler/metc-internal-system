@@ -5,6 +5,7 @@ from apps.certificates.tests.conftest import (
     ba_enrollment,
     ba_registrar,
     enrollment,
+    finance_manager,
     graduation,
     transcript,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "ba_registrar",
     "chief",
     "enrollment",
+    "finance_manager",
     "graduation",
     "program",
     "registrar",

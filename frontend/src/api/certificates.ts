@@ -96,3 +96,32 @@ export function trackedList(status: string, filters: Record<string, string>): st
   const query = new URLSearchParams({ status, ...filters, order: "waiting" });
   return `/certificates?${query.toString()}`;
 }
+
+export type AcademicDecisions = Schemas["AcademicDecisions"];
+export type DecisionOutcome = "eligible" | "incomplete" | "ineligible";
+export const DECISION_OUTCOMES: DecisionOutcome[] = ["eligible", "incomplete", "ineligible"];
+
+export function useAcademicDecisions(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "certificate-decisions", query],
+    queryFn: () =>
+      api<AcademicDecisions>(`/reports/certificate-decisions/${query ? `?${query}` : ""}`),
+  });
+}
+
+/**
+ * The list a decision count opens: the requests academic affairs decided that way, of that
+ * kind and department, on the report's days, whatever their status is now.
+ */
+export function decidedList(
+  outcome: DecisionOutcome,
+  filters: { kind?: string; department?: string; from?: string; to?: string },
+): string {
+  const query = new URLSearchParams({ decision: outcome });
+  if (filters.kind) query.set("kind", filters.kind);
+  if (filters.department) query.set("department", filters.department);
+  if (filters.from) query.set("decided_from", filters.from);
+  if (filters.to) query.set("decided_to", filters.to);
+  return `/certificates?${query.toString()}`;
+}

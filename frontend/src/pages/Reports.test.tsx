@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { formatDateTime } from "../design/format";
+import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
@@ -32,6 +32,32 @@ const STATUSES: Status[] = [
   { status: "delivered", status_label: "سُلِّمت", waits_on: "", waits_on_label: "", count: 4, oldest_since: "2026-10-01T08:00:00Z" },
 ];
 
+const DECISIONS = "/reports/certificate-decisions/";
+
+function decisions(overrides: Record<string, unknown> = {}) {
+  return {
+    extracted_at: EXTRACTED,
+    kind: null,
+    department: null,
+    since: null,
+    until: null,
+    counts: [
+      { kind: 2, kind_name: "شهادة تخرج", department: 8, department_name: "إدارة الأعمال", eligible: 0, incomplete: 0, ineligible: 1 },
+      { kind: 1, kind_name: "كشف درجات", department: 7, department_name: "تقانة المعلومات", eligible: 3, incomplete: 2, ineligible: 0 },
+    ],
+    returns: [
+      { request: 41, number: 12, name_ar: "منى أحمد علي", kind_name: "كشف درجات", department_name: "تقانة المعلومات", reason: "ينقص كشف الفصل الثاني", at: "2026-12-03T09:00:00Z", status: "academic_review", status_label: "بانتظار الاعتماد العلمي" },
+      { request: 40, number: 11, name_ar: "عمر يوسف", kind_name: "كشف درجات", department_name: "تقانة المعلومات", reason: "الاسم بالإنجليزية لا يطابق الجواز", at: "2026-12-01T09:00:00Z", status: "returned_to_registrar", status_label: "أُعيد للاستكمال" },
+    ],
+    returns_total: 2,
+    ...overrides,
+  };
+}
+
+async function decisionsTable() {
+  return screen.findByRole("table", { name: t("reports.decisions") });
+}
+
 function report(kind: number | null = null, department: number | null = null, statuses = STATUSES) {
   return { extracted_at: EXTRACTED, kind, department, statuses };
 }
@@ -41,7 +67,12 @@ function reports(permissions: string[]): FakeServer {
   server.on("GET", "/college/certificate-kinds/", () => json(KINDS));
   server.on("GET", "/college/departments/", () => json(DEPARTMENTS));
   server.on("GET", REPORT, () => json(report()));
+  server.on("GET", DECISIONS, () => json(decisions()));
   return server;
+}
+
+function tracking() {
+  return screen.getByRole("region", { name: t("reports.certificates") });
 }
 
 async function table() {
@@ -78,7 +109,7 @@ describe("the certificate tracking report", () => {
     expect(within(rowOf(shown, "بانتظار خلو الطرف")).queryByRole("link")).toBeNull();
     expect(rowOf(shown, t("reports.total"))).toHaveTextContent("٩");
 
-    const line = screen.getByLabelText(t("reports.filters"));
+    const line = within(tracking()).getByLabelText(t("reports.filters"));
     expect(line).toHaveTextContent(t("reports.allKinds"));
     expect(line).toHaveTextContent(t("reports.allDepartments"));
     expect(line).toHaveTextContent(formatDateTime(EXTRACTED));
@@ -94,13 +125,13 @@ describe("the certificate tracking report", () => {
     renderApp("/reports");
     await table();
 
-    await user.selectOptions(screen.getByLabelText(t("certificates.kind")), "شهادة تخرج");
-    await user.selectOptions(screen.getByLabelText(t("reports.department")), "إدارة الأعمال");
+    await user.selectOptions(within(tracking()).getByLabelText(t("certificates.kind")), "شهادة تخرج");
+    await user.selectOptions(within(tracking()).getByLabelText(t("reports.department")), "إدارة الأعمال");
 
     const link = await screen.findByRole("link", { name: "قيد إعداد المسجل: ١" });
     expect(link).toHaveAttribute("href", "/certificates?status=submitted&kind=2&department=8&order=waiting");
     expect(rowOf(await table(), t("reports.total"))).toHaveTextContent("١");
-    const line = screen.getByLabelText(t("reports.filters"));
+    const line = within(tracking()).getByLabelText(t("reports.filters"));
     expect(line).toHaveTextContent("شهادة تخرج");
     expect(line).toHaveTextContent("إدارة الأعمال");
     expect(server.callsTo("GET", `${REPORT}?kind=2&department=8`)).toHaveLength(1);
@@ -131,7 +162,7 @@ describe("the certificate tracking report", () => {
     await user.click(screen.getByRole("button", { name: t("reports.print") }));
     expect(print).toHaveBeenCalledOnce();
     // The choices stay on screen; the printed line says what they were.
-    expect(screen.getByLabelText(t("certificates.kind")).closest("[data-print='hide']")).not.toBeNull();
+    expect(within(tracking()).getByLabelText(t("certificates.kind")).closest("[data-print='hide']")).not.toBeNull();
     print.mockRestore();
   });
 
@@ -148,6 +179,92 @@ describe("the certificate tracking report", () => {
     const nav = await screen.findByRole("navigation", { name: t("nav.label") });
     expect(within(nav).queryByRole("link", { name: t("nav.reports") })).toBeNull();
     expect(screen.queryByRole("heading", { level: 1, name: t("reports.title") })).toBeNull();
+  });
+});
+
+describe("academic affairs' decisions", () => {
+  it("counts each decision by kind and department, each count opening its requests", async () => {
+    reports(ACADEMIC);
+    renderApp("/reports");
+
+    const shown = await decisionsTable();
+    const it = rowOf(shown, "كشف درجات");
+    expect(it).toHaveTextContent("تقانة المعلومات");
+    expect(
+      within(it).getByRole("link", { name: `كشف درجات · تقانة المعلومات · ${t("certificates.outcome.incomplete")}: ٢` }),
+    ).toHaveAttribute("href", "/certificates?decision=incomplete&kind=1&department=7");
+    // Nothing decided that way, nothing to open.
+    expect(within(it).queryByRole("link", { name: new RegExp(t("certificates.outcome.ineligible")) })).toBeNull();
+    const total = rowOf(shown, t("reports.total"));
+    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.eligible")}: ٣` })).toHaveAttribute(
+      "href",
+      "/certificates?decision=eligible",
+    );
+    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.ineligible")}: ١` })).toBeInTheDocument();
+
+    const returns = screen.getByRole("list", { name: t("reports.returns") });
+    const [first, second] = within(returns).getAllByRole("listitem") as [HTMLElement, HTMLElement];
+    expect(first).toHaveTextContent("ينقص كشف الفصل الثاني");
+    expect(first).toHaveTextContent(formatDateTime("2026-12-03T09:00:00Z"));
+    expect(first).toHaveTextContent("بانتظار الاعتماد العلمي");
+    expect(within(first).getByRole("link")).toHaveAttribute("href", "/certificates/41");
+    expect(second).toHaveTextContent("الاسم بالإنجليزية لا يطابق الجواز");
+    expect(screen.queryByText(t("reports.returnsShown"), { exact: false })).toBeNull();
+
+    const lines = screen.getAllByLabelText(t("reports.filters"));
+    expect(lines[1]).toHaveTextContent(`${t("reports.days")}: ${t("reports.allDays")}`);
+  });
+
+  it("asks again for the chosen days and carries them to the list", async () => {
+    const server = reports(ACADEMIC);
+    server.on("GET", `${DECISIONS}?kind=1&from=2026-12-01&to=2026-12-04`, () =>
+      json(decisions({ kind: 1, since: "2026-12-01", until: "2026-12-04" })),
+    );
+    server.on("GET", `${DECISIONS}?kind=1`, () => json(decisions({ kind: 1 })));
+    server.on("GET", `${DECISIONS}?kind=1&from=2026-12-01`, () => json(decisions({ kind: 1 })));
+    const user = userEvent.setup();
+    renderApp("/reports");
+    await decisionsTable();
+    const section = screen.getByRole("region", { name: t("reports.decisions") });
+
+    await user.selectOptions(within(section).getByLabelText(t("certificates.kind")), "كشف درجات");
+    await user.type(within(section).getByLabelText(t("reports.from")), "2026-12-01");
+    await user.type(within(section).getByLabelText(t("reports.to")), "2026-12-04");
+
+    await waitFor(() =>
+      expect(server.callsTo("GET", `${DECISIONS}?kind=1&from=2026-12-01&to=2026-12-04`)).toHaveLength(1),
+    );
+    const total = rowOf(await decisionsTable(), t("reports.total"));
+    expect(
+      within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.incomplete")}: ٢` }),
+    ).toHaveAttribute(
+      "href",
+      "/certificates?decision=incomplete&kind=1&decided_from=2026-12-01&decided_to=2026-12-04",
+    );
+    const line = within(section).getByLabelText(t("reports.filters"));
+    expect(line).toHaveTextContent(formatDate("2026-12-01"));
+    expect(line).toHaveTextContent(formatDate("2026-12-04"));
+  });
+
+  it("says how many returns there were when only the latest are listed", async () => {
+    const server = reports(ACADEMIC);
+    server.on("GET", DECISIONS, () => json(decisions({ returns_total: 250 })));
+    renderApp("/reports");
+    await decisionsTable();
+
+    expect(
+      screen.getByText(`${t("reports.returnsShown")} ٢ ${t("reports.returnsOf")} ٢٥٠`),
+    ).toBeInTheDocument();
+  });
+
+  it("says so when nothing was decided", async () => {
+    const server = reports(ACADEMIC);
+    server.on("GET", DECISIONS, () => json(decisions({ counts: [], returns: [], returns_total: 0 })));
+    renderApp("/reports");
+
+    expect(await screen.findByText(t("reports.noDecisions"))).toBeInTheDocument();
+    expect(screen.getByText(t("reports.noReturns"))).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: t("reports.decisions") })).toBeNull();
   });
 });
 
@@ -184,6 +301,25 @@ describe("the list a report opens", () => {
     );
     expect(screen.queryByText(t("certificates.fromReportWaiting"), { exact: false })).toBeNull();
     expect(screen.getByLabelText(t("certificates.shown"))).toHaveValue("all");
+  });
+
+  it("names the decision and its days when opened from the decisions report", async () => {
+    const server = reports(ACADEMIC);
+    serveList(
+      server,
+      "/certificates/requests/",
+      [REQUEST],
+      "kind=1&department=7&decision=incomplete&decided_from=2026-12-01",
+    );
+    renderApp("/certificates?decision=incomplete&kind=1&department=7&decided_from=2026-12-01");
+
+    await screen.findByRole("list", { name: t("certificates.list") });
+    expect(
+      screen.getByText(
+        `${t("certificates.fromDecision")} «${t("certificates.outcome.incomplete")}» (${formatDate("2026-12-01")} – …).`,
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("keeps the other filters when the status is changed by hand", async () => {

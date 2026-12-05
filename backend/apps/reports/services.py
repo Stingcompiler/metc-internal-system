@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from django.db.models import Count, Min
+from django.db.models import Count, Min, Q
 
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
@@ -60,3 +60,111 @@ def certificate_tracking(
             )
         )
     return rows
+
+
+Status = CertificateRequest.Status
+
+#: The returns listed with their reasons: the latest this many, out of how many there were.
+RETURNS_SHOWN = 200
+
+
+@dataclass(frozen=True)
+class DecisionCount:
+    """How many requests of one kind, in one department, academic affairs decided each way."""
+
+    kind: int
+    kind_name: str
+    department: int
+    department_name: str
+    eligible: int
+    incomplete: int
+    ineligible: int
+
+
+@dataclass(frozen=True)
+class Return:
+    """A request academic affairs sent back to the registrar, with what it asked for and when."""
+
+    request: int
+    number: int
+    name_ar: str
+    kind_name: str
+    department_name: str
+    reason: str
+    at: datetime
+    status: str
+    status_label: str
+
+
+@dataclass(frozen=True)
+class Decisions:
+    counts: list[DecisionCount]
+    returns: list[Return]
+    returns_total: int
+
+
+def academic_decisions(
+    user: User,
+    *,
+    kind_id: int | None = None,
+    department_id: int | None = None,
+    since: date | None = None,
+    until: date | None = None,
+) -> Decisions:
+    """Academic affairs' decisions on the requests the user reads, by kind and department.
+
+    Each count is of requests, so it matches the list it opens: a request returned twice
+    is one returned request. Every return is listed with its reason and day, the latest first.
+    """
+    requests = certificates.requests_for(user).order_by().values("pk")
+    steps = certificates.academic_steps(since=since, until=until).filter(request__in=requests)
+    if kind_id is not None:
+        steps = steps.filter(request__kind_id=kind_id)
+    if department_id is not None:
+        steps = steps.filter(request__enrollment__program__department_id=department_id)
+
+    def requests_decided(outcome: str) -> Count:
+        return Count("request", distinct=True, filter=Q(to_status=certificates.OUTCOMES[outcome]))
+
+    counts = [
+        DecisionCount(
+            kind=row["request__kind_id"],
+            kind_name=row["request__kind__name"],
+            department=row["request__enrollment__program__department_id"],
+            department_name=row["request__enrollment__program__department__name"],
+            eligible=row["eligible"],
+            incomplete=row["incomplete"],
+            ineligible=row["ineligible"],
+        )
+        for row in steps.values(
+            "request__kind_id",
+            "request__kind__name",
+            "request__enrollment__program__department_id",
+            "request__enrollment__program__department__name",
+        )
+        .annotate(
+            eligible=requests_decided("eligible"),
+            incomplete=requests_decided("incomplete"),
+            ineligible=requests_decided("ineligible"),
+        )
+        .order_by("request__kind__name", "request__enrollment__program__department__name")
+    ]
+
+    returned = steps.filter(to_status=Status.RETURNED_TO_REGISTRAR)
+    returns = [
+        Return(
+            request=step.request_id,
+            number=step.request.number,
+            name_ar=step.request.name_ar,
+            kind_name=step.request.kind.name,
+            department_name=step.request.enrollment.program.department.name,
+            reason=step.reason,
+            at=step.at,
+            status=step.request.status,
+            status_label=step.request.get_status_display(),
+        )
+        for step in returned.select_related(
+            "request__kind", "request__enrollment__program__department"
+        ).order_by("-at", "-id")[:RETURNS_SHOWN]
+    ]
+    return Decisions(counts=counts, returns=returns, returns_total=returned.count())

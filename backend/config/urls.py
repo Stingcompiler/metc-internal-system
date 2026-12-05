@@ -346,6 +346,11 @@ api_v1 = [
         reports_api.CertificateTrackingView.as_view(),
         name="report-certificates",
     ),
+    path(
+        "reports/certificate-decisions/",
+        reports_api.AcademicDecisionsView.as_view(),
+        name="report-certificate-decisions",
+    ),
     path("expenses/types/", expenses_api.ExpenseTypeListCreateView.as_view(), name="expense-types"),
     path(
         "expenses/types/<int:pk>/",
