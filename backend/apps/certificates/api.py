@@ -7,7 +7,7 @@ rules: the role is checked in the command, the scope in the queryset.
 from collections.abc import Callable
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import F, QuerySet
 from django.http import Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import generics, serializers, status
@@ -97,6 +97,11 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
         help_text="المكتب الذي تنتظره الخطوة التالية. فارغ للطلب المنتهي."
     )
     waits_on_label = serializers.SerializerMethodField()
+    waiting_since = serializers.DateTimeField(
+        read_only=True,
+        allow_null=True,
+        help_text="منذ متى الطلب في حالته: وقت آخر خطوة أدخلته فيها.",
+    )
     dues = serializers.SerializerMethodField(
         help_text="آخر مراجعة للمستحقات من المالية. فارغ قبل أول مراجعة."
     )
@@ -129,6 +134,7 @@ class CertificateRequestSerializer(serializers.ModelSerializer[CertificateReques
             "status_label",
             "waits_on",
             "waits_on_label",
+            "waiting_since",
             "version",
             "dues",
             "cancel_reason",
@@ -377,9 +383,18 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
         wanted = self.request.query_params.get("status", "")
         if wanted:
             requests = requests.filter(status=wanted)
-        enrollment = self.request.query_params.get("enrollment", "")
+        params = self.request.query_params
+        enrollment = params.get("enrollment", "")
         if enrollment.isdigit():
             requests = requests.filter(enrollment_id=int(enrollment))
+        kind = params.get("kind", "")
+        if kind.isdigit():
+            requests = requests.filter(kind_id=int(kind))
+        department = params.get("department", "")
+        if department.isdigit():
+            requests = requests.filter(enrollment__program__department_id=int(department))
+        if params.get("order") == "waiting":
+            requests = requests.order_by(F("waiting_since").asc(), "number")
         return requests
 
     @extend_schema(
@@ -392,6 +407,14 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
                 description="حالة الطلب",
             ),
             OpenApiParameter("enrollment", int, description="طلبات التحاق واحد"),
+            OpenApiParameter("kind", int, description="نوع الشهادة"),
+            OpenApiParameter("department", int, description="قسم الطالب"),
+            OpenApiParameter(
+                "order",
+                str,
+                enum=["waiting"],
+                description="waiting: الأطول انتظاراً في حالته أولاً، بدل الأحدث رقماً",
+            ),
         ],
         responses={200: CertificateRequestSerializer(many=True), 403: ErrorSerializer},
     )

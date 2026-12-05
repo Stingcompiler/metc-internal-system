@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet, Subquery
 from django.utils import timezone
 
 from apps.access import policy
@@ -119,8 +119,17 @@ def _referred_to_academic() -> Exists:
     )
 
 
+def _waiting_since() -> Subquery:
+    """When the request came into the status it is in: its latest step there."""
+    return Subquery(
+        CertificateTransition.objects.filter(request=OuterRef("pk"), to_status=OuterRef("status"))
+        .order_by("-id")
+        .values("at")[:1]
+    )
+
+
 def requests_for(user: User) -> QuerySet[CertificateRequest]:
-    """Requests the user reads, the latest first.
+    """Requests the user reads, the latest first, each with when it came into its status.
 
     Those of the departments whose student files the user reads, and for academic
     affairs every request ever referred to it, in any department.
@@ -136,6 +145,7 @@ def requests_for(user: User) -> QuerySet[CertificateRequest]:
             "fee_charge__term__year",
         )
         .prefetch_related("dues_reviews__reviewed_by")
+        .annotate(waiting_since=_waiting_since())
         .order_by("-number")
     )
     within = Q(pk__in=[])

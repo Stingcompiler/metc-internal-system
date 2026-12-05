@@ -71,6 +71,20 @@
     outline-offset: 2px;
   }
 
+  /* Printed: the page alone, on A4, without the menus or anything to press. */
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  @media print {
+    nav,
+    button,
+    [data-print="hide"] {
+      display: none !important;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * {
       transition-duration: 0.01ms !important;

@@ -9,6 +9,7 @@ from apps.fees import api as fees_api
 from apps.identity import api as identity_api
 from apps.payments import api as payments_api
 from apps.permits import api as permits_api
+from apps.reports import api as reports_api
 from apps.students import api as students_api
 from apps.treasury import api as treasury_api
 from config.health import health
@@ -339,6 +340,11 @@ api_v1 = [
         "certificates/requests/<int:pk>/cancel/",
         certificates_api.CertificateRequestCancelView.as_view(),
         name="certificate-request-cancel",
+    ),
+    path(
+        "reports/certificates/",
+        reports_api.CertificateTrackingView.as_view(),
+        name="report-certificates",
     ),
     path("expenses/types/", expenses_api.ExpenseTypeListCreateView.as_view(), name="expense-types"),
     path(

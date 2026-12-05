@@ -36,6 +36,7 @@ test("on a wide screen every page has its own place and nothing hides under «mo
         "nav.students",
         "nav.permits",
         "nav.certificates",
+        "nav.reports",
         "nav.college",
         "nav.accounts",
         "nav.grants",
