@@ -151,3 +151,21 @@ export function excludedBehind(filters: Record<string, string>): string {
 }
 
 export type PendingDocuments = Schemas["PendingDocuments"];
+
+export type Graduates = Schemas["Graduates"];
+export type GraduateCount = Schemas["GraduateCount"];
+export type GraduateBehind = Schemas["GraduateBehind"];
+
+/** A year's graduates by program, and how many of them still owe. */
+export function useGraduates(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "graduates", query],
+    queryFn: () => api<Graduates>(`/reports/graduates/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the graduates report opens: the graduates it is made of. */
+export function graduatesBehind(filters: Record<string, string>): string {
+  return `/reports/graduates/list?${new URLSearchParams(filters).toString()}`;
+}

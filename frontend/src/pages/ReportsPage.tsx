@@ -34,6 +34,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
 import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
+import { GraduatesReport } from "./GraduatesReport";
 import { MovesReport } from "./MovesReport";
 import { PendingDocumentsReport } from "./PendingDocumentsReport";
 import { PermitsReport } from "./PermitsReport";
@@ -672,6 +673,7 @@ export function ReportsPage() {
       {readsStudents && <AwaitingPaymentReport />}
       {readsStudents && <PermitsReport />}
       {readsStudents && <PendingDocumentsReport />}
+      {readsStudents && <GraduatesReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

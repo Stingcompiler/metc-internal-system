@@ -4832,6 +4832,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/graduates/:
+    get:
+      operationId: reports_graduates
+      description: A year's graduates by program, and how many of them still owe.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graduates'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/graduates/list/:
+    get:
+      operationId: reports_graduates_list
+      description: The graduates behind one number of the graduates report, by name.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: owing
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: من ما زال عليه دين فقط
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: البرنامج
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: العام. دونه أحدث عام دُرس.
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedGraduateBehindList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/moves/:
     get:
       operationId: reports_moves
@@ -11131,6 +11219,116 @@ components:
       - expires_on
       - reason
       - term_id
+    GraduateBehind:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment:
+          type: integer
+        student:
+          type: integer
+        system_no:
+          type: string
+        university_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        program_name:
+          type: string
+        term:
+          allOf:
+          - $ref: '#/components/schemas/CountedTerm'
+          description: الفصل الذي أغلقه التخرج.
+        reference:
+          type: string
+          readOnly: true
+          title: المرجع
+        approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت الاعتماد
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما زال على الالتحاق اليوم، بعملته.
+        currency:
+          type: string
+      required:
+      - approved_at
+      - currency
+      - department_name
+      - enrollment
+      - id
+      - name_ar
+      - owed
+      - program_name
+      - reference
+      - student
+      - system_no
+      - term
+      - university_no
+    GraduateCount:
+      type: object
+      properties:
+        department:
+          type: integer
+        department_name:
+          type: string
+        program:
+          type: integer
+        program_name:
+          type: string
+        graduates:
+          type: integer
+          description: تخرجوا في فصول العام.
+        owing:
+          type: integer
+          description: منهم من ما زال عليه دين اليوم.
+      required:
+      - department
+      - department_name
+      - graduates
+      - owing
+      - program
+      - program_name
+    Graduates:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        year:
+          allOf:
+          - $ref: '#/components/schemas/CountedYear'
+          nullable: true
+          description: 'العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام.'
+        department:
+          type: integer
+          nullable: true
+          description: القسم المصفّى به.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraduateCount'
+        graduates:
+          type: integer
+        owing:
+          type: integer
+      required:
+      - department
+      - extracted_at
+      - graduates
+      - owing
+      - rows
+      - year
     GrantRequest:
       type: object
       properties:
@@ -11928,6 +12126,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExpenseVoucher'
+    PaginatedGraduateBehindList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GraduateBehind'
     PaginatedGrantRequestList:
       type: object
       required:

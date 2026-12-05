@@ -12,15 +12,28 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from django.db.models import Count, Max, Min, Prefetch, Q, QuerySet, Sum
+from django.db.models import (
+    Count,
+    DecimalField,
+    F,
+    Max,
+    Min,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+)
 from django.utils import timezone
 
 from apps.access import policy
 from apps.certificates import services as certificates
 from apps.certificates.models import CertificateRequest, Office
 from apps.college.models import AcademicYear, Term
-from apps.fees.models import Discount
+from apps.fees.models import Charge, Discount
 from apps.identity.models import User
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.permits.models import Permit, PermitBatchRow
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
@@ -937,3 +950,106 @@ def pending_documents(user: User, *, department_id: int | None = None) -> QueryS
     if department_id is not None:
         found = found.filter(program__department_id=department_id)
     return found.select_related("student").order_by("created_at", "id")
+
+
+# The graduates: who a year's graduations closed, and who of them still owes.
+
+MONEY = DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+
+
+def _owed_now() -> Subquery:
+    """What the decision's enrollment still owes on every charge raised, in its currency."""
+    owed = (
+        Charge.objects.filter(enrollment=OuterRef("enrollment"))
+        .order_by()
+        .values("enrollment")
+        .annotate(total=Sum(F("net") - F("paid")))
+        .values("total")
+    )
+    # A graduate studied the last semester, so charges were raised on the enrollment.
+    return Subquery(owed, output_field=MONEY)
+
+
+def _graduations_read_by(
+    user: User,
+    year: AcademicYear | None,
+    *,
+    department_id: int | None,
+    program_id: int | None = None,
+) -> QuerySet[StatusDecision]:
+    """The graduations documented in the year's terms, in the departments whose student
+    files the user reads, each carrying `owed`: what its enrollment still owes now."""
+    found = StatusDecision.objects.filter(
+        enrollment__in=students.enrollments_for(user).values("pk"),
+        kind=Change.GRADUATION,
+        state=StatusDecision.State.APPROVED,
+    )
+    # No year studied yet is nothing graduated, still refused to whoever reads no file.
+    found = found.none() if year is None else found.filter(term__year=year)
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    if program_id is not None:
+        found = found.filter(enrollment__program_id=program_id)
+    return found.annotate(owed=_owed_now())
+
+
+@dataclass(frozen=True)
+class GraduateCount:
+    """One program's graduates of a year, and how many of them still owe."""
+
+    department: int
+    department_name: str
+    program: int
+    program_name: str
+    graduates: int
+    owing: int
+
+
+def graduate_counts(
+    user: User, year: AcademicYear | None, *, department_id: int | None = None
+) -> list[GraduateCount]:
+    """Each program's graduates of the year, by the term each graduation closed.
+
+    A graduate who still owes stays owing: graduation lifts nothing (plan §3), so the
+    number of those who do is read beside them. A program with none is left out.
+    """
+    found = (
+        _graduations_read_by(user, year, department_id=department_id)
+        .order_by()
+        .values(
+            "enrollment__program__department_id",
+            "enrollment__program__department__name",
+            "enrollment__program_id",
+            "enrollment__program__name",
+        )
+        .annotate(graduates=Count("id"), owing=Count("id", filter=Q(owed__gt=0)))
+        .order_by("enrollment__program__department__name", "enrollment__program__name")
+    )
+    return [
+        GraduateCount(
+            department=row["enrollment__program__department_id"],
+            department_name=row["enrollment__program__department__name"],
+            program=row["enrollment__program_id"],
+            program_name=row["enrollment__program__name"],
+            graduates=row["graduates"],
+            owing=row["owing"],
+        )
+        for row in found
+    ]
+
+
+def graduates_behind(
+    user: User,
+    year: AcademicYear | None,
+    *,
+    department_id: int | None = None,
+    program_id: int | None = None,
+    owing: bool = False,
+) -> QuerySet[StatusDecision]:
+    """The graduations one number of the graduates report is made of, by student name."""
+    found = _graduations_read_by(user, year, department_id=department_id, program_id=program_id)
+    if owing:
+        found = found.filter(Q(owed__gt=0))
+    return found.select_related(
+        "enrollment__student", "enrollment__program__department", "term__year"
+    ).order_by("enrollment__student__name_ar", "id")

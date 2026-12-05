@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import type { RefObject } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
 import { useYears } from "../api/college";
 import { formatCount } from "../design/format";
+import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
+import { Button } from "../ui/Button";
 import { Latin } from "../ui/Facts";
 
 /** What the registry's reports share: their cells, their filters, and their numbers. */
@@ -65,4 +68,34 @@ export function useYearChoices() {
   return [...(years.data ?? [])]
     .sort((one, other) => other.start_year - one.start_year)
     .map((year) => ({ id: String(year.id), name: year.name }));
+}
+
+/** The filters a page behind a number carries, read from its address. */
+export function useFilters(names: readonly string[]): Record<string, string> {
+  const [params] = useSearchParams();
+  const filters: Record<string, string> = {};
+  for (const name of names) {
+    const value = params.get(name);
+    if (value) filters[name] = value;
+  }
+  return filters;
+}
+
+/** A page behind a number: the way back to the reports, its heading, and printing it. */
+export function BehindHeading({ title, focus }: { title: string; focus: RefObject<HTMLHeadingElement | null> }) {
+  return (
+    <>
+      <Link to="/reports" className="text-base text-link" data-print="hide">
+        {t("reports.backToReports")}
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 ref={focus} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+          {title}
+        </h1>
+        <Button variant="secondary" onClick={() => window.print()}>
+          {t("reports.print")}
+        </Button>
+      </div>
+    </>
+  );
 }

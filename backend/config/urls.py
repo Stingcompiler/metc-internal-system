@@ -393,6 +393,12 @@ api_v1 = [
         reports_api.PendingDocumentsView.as_view(),
         name="report-pending-documents",
     ),
+    path("reports/graduates/", reports_api.GraduatesView.as_view(), name="report-graduates"),
+    path(
+        "reports/graduates/list/",
+        reports_api.GraduatesBehindView.as_view(),
+        name="report-graduates-list",
+    ),
     path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),

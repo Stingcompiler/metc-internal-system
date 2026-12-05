@@ -1461,6 +1461,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/graduates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A year's graduates by program, and how many of them still owe. */
+        get: operations["reports_graduates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/graduates/list/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The graduates behind one number of the graduates report, by name. */
+        get: operations["reports_graduates_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/moves/": {
         parameters: {
             query?: never;
@@ -3966,6 +4000,55 @@ export interface components {
             reference: string;
             attempt_key: string;
         };
+        GraduateBehind: {
+            readonly id: number;
+            enrollment: number;
+            student: number;
+            system_no: string;
+            university_no: string;
+            name_ar: string;
+            department_name: string;
+            program_name: string;
+            /** @description الفصل الذي أغلقه التخرج. */
+            term: components["schemas"]["CountedTerm"];
+            /** المرجع */
+            readonly reference: string;
+            /**
+             * وقت الاعتماد
+             * Format: date-time
+             */
+            readonly approved_at: string | null;
+            /**
+             * Format: decimal
+             * @description ما زال على الالتحاق اليوم، بعملته.
+             */
+            owed: string;
+            currency: string;
+        };
+        GraduateCount: {
+            department: number;
+            department_name: string;
+            program: number;
+            program_name: string;
+            /** @description تخرجوا في فصول العام. */
+            graduates: number;
+            /** @description منهم من ما زال عليه دين اليوم. */
+            owing: number;
+        };
+        Graduates: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /** @description العام المعدود: المطلوب، وإلا أحدث عام دُرس في الأقسام. */
+            year: components["schemas"]["CountedYear"] | null;
+            /** @description القسم المصفّى به. */
+            department: number | null;
+            rows: components["schemas"]["GraduateCount"][];
+            graduates: number;
+            owing: number;
+        };
         GrantRequest: {
             readonly id: number;
             readonly target_user: components["schemas"]["UserBrief"];
@@ -4400,6 +4483,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["ExpenseVoucher"][];
+        };
+        PaginatedGraduateBehindList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["GraduateBehind"][];
         };
         PaginatedGrantRequestList: {
             /** @example 123 */
@@ -11262,6 +11360,78 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_graduates: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Graduates"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_graduates_list: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description من ما زال عليه دين فقط */
+                owing?: "1";
+                /** @description البرنامج */
+                program?: number;
+                /** @description العام. دونه أحدث عام دُرس. */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedGraduateBehindList"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

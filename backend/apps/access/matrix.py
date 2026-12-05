@@ -795,6 +795,20 @@ RULES: tuple[Rule, ...] = (
         reach="ملفات طلاب أقسامه فقط",
     ),
     Rule(
+        "report-graduates",
+        "GET",
+        "خريجو العام حسب البرنامج، ومن ما زال عليه دين منهم",
+        READS_STUDENT_FILES,
+        reach="ملفات طلاب أقسامه فقط",
+    ),
+    Rule(
+        "report-graduates-list",
+        "GET",
+        "الخريجون خلف رقم في تقرير الخريجين، بما بقي على كلٍّ اليوم",
+        READS_STUDENT_FILES,
+        reach="ملفات طلاب أقسامه فقط",
+    ),
+    Rule(
         "report-discount-delegations",
         "GET",
         "تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة",
