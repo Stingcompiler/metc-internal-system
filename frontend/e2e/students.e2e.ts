@@ -126,12 +126,12 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
 
   // Five places: four pages and the way to the rest.
   await expect(nav(page).getByRole("link")).toHaveCount(4);
-  for (const kept of ["nav.home", "nav.students", "nav.permits", "nav.college"] as const) {
+  for (const kept of ["nav.home", "nav.students", "nav.permits", "nav.certificates"] as const) {
     await expect(nav(page).getByRole("link", { name: text[kept] })).toBeVisible();
   }
   const sheet = await openMore(page);
   await expect(sheet.getByRole("link")).toHaveText(
-    (["nav.accounts", "nav.grants", "nav.security"] as const).map((key) => text[key]),
+    (["nav.college", "nav.accounts", "nav.grants", "nav.security"] as const).map((key) => text[key]),
   );
   expect(await violations(page)).toEqual([]);
 

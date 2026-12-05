@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { nav, PEOPLE, signIn, text, violations } from "./support/app";
+import { nav, PEOPLE, signIn, text, violations, visit } from "./support/app";
 
 /** An amount field is named by its label and its currency together. */
 function amount(page: Page, label: string, currency: "SDG" | "USD") {
@@ -10,7 +10,7 @@ function amount(page: Page, label: string, currency: "SDG" | "USD") {
 
 test("the chief registrar opens a year and prices a program for its cohort", async ({ page }) => {
   await signIn(page, PEOPLE.chief);
-  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await visit(page, "nav.college");
   await expect(page.getByRole("link", { name: /2026-2027/ })).toContainText("١٠٠٬٠٠٠ ج.س");
   expect(await violations(page)).toEqual([]);
 
@@ -39,7 +39,7 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await expect(page.getByText(text["year.created"])).toHaveCount(0);
 
   // The same year cannot be opened twice; the refusal leads to the one that exists.
-  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await visit(page, "nav.college");
   await page.getByRole("link", { name: text["years.new"] }).click();
   await page.getByLabel(text["yearNew.startYear"]).fill("2027");
   await amount(page, text["yearNew.fee"], "SDG").fill("2");
@@ -76,7 +76,7 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await expect(withdrawal).toContainText("٢٠ دولار");
 
   // The seeded program without a tariff gets one for the new cohort.
-  await nav(page).getByRole("link", { name: text["nav.college"] }).click();
+  await visit(page, "nav.college");
   await page.getByRole("link", { name: text["years.programs"] }).click();
   await page.getByLabel(text["programs.department"]).selectOption({ label: "الهندسة الكهربائية" });
   await page.getByRole("link", { name: /الهندسة الكهربائية/ }).click();

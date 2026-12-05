@@ -18,7 +18,7 @@ def test_me_lists_what_the_interface_may_offer(
     client_for: ClientFor, make_user: MakeUser, assign: Assign
 ) -> None:
     admin, approver, chief, clerk, teller, nobody = (make_user() for _ in range(6))
-    cashier, finance = make_user(), make_user()
+    cashier, finance, academic = make_user(), make_user(), make_user()
     assign(admin, Role.SYSTEM_ADMIN)
     assign(cashier, Role.TREASURY_OPERATOR)
     assign(finance, Role.FINANCE_MANAGER)
@@ -26,6 +26,7 @@ def test_me_lists_what_the_interface_may_offer(
     assign(chief, Role.CHIEF_REGISTRAR)
     assign(clerk, Role.REGISTRAR)
     assign(teller, Role.ACCOUNTANT)
+    assign(academic, Role.ACADEMIC_AFFAIRS)
 
     def permissions(user) -> set[str]:  # type: ignore[no-untyped-def]
         return set(client_for(user).get(ME).json()["permissions"])
@@ -65,6 +66,7 @@ def test_me_lists_what_the_interface_may_offer(
         "expenses.types",
         "expenses.approve",
     }
+    assert permissions(academic) == {"certificates.decide", "discounts.delegate"}
     assert permissions(nobody) == set()
 
 

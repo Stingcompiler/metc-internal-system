@@ -13,6 +13,12 @@ import { BankWithdrawalPage } from "./pages/BankWithdrawalPage";
 import { BankTransferPage } from "./pages/BankTransferPage";
 import { DepositPage } from "./pages/DepositPage";
 import { CollectPage } from "./pages/CollectPage";
+import {
+  CertificateRequestEditPage,
+  CertificateRequestNewPage,
+  CertificateRequestPage,
+  CertificateRequestsPage,
+} from "./pages/CertificateRequestPages";
 import { ExpensesPage } from "./pages/ExpensesPage";
 import {
   ExpenseRequestEditPage,
@@ -92,6 +98,38 @@ export function App() {
       <Route element={signedIn ? <AppShell /> : <Navigate to="/login" replace />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/security" element={<SecurityPage />} />
+        <Route
+          path="/certificates"
+          element={
+            <Require anyOf={["students.read", "certificates.decide"]}>
+              <CertificateRequestsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/certificates/new"
+          element={
+            <Require anyOf={["students.write"]}>
+              <CertificateRequestNewPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/certificates/:id"
+          element={
+            <Require anyOf={["students.read", "certificates.decide"]}>
+              <CertificateRequestPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/certificates/:id/edit"
+          element={
+            <Require anyOf={["students.write"]}>
+              <CertificateRequestEditPage />
+            </Require>
+          }
+        />
         <Route
           path="/accounts"
           element={
