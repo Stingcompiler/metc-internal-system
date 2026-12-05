@@ -1215,7 +1215,7 @@ class CreditCountSerializer(serializers.Serializer[Any]):
     amount = MoneyField()
 
 
-class CreditTotalSerializer(serializers.Serializer[Any]):
+class StudentsTotalSerializer(serializers.Serializer[Any]):
     currency = serializers.CharField()
     students = serializers.IntegerField()
     amount = MoneyField()
@@ -1225,7 +1225,7 @@ class CreditsSerializer(serializers.Serializer[Any]):
     extracted_at = serializers.DateTimeField()
     department = serializers.IntegerField(allow_null=True)
     rows = CreditCountSerializer(many=True)
-    totals = CreditTotalSerializer(many=True)
+    totals = StudentsTotalSerializer(many=True)
 
 
 class CreditsView(APIView):
@@ -1299,6 +1299,142 @@ class CreditsBehindView(generics.ListAPIView[Enrollment]):
             OpenApiParameter("currency", str, description="عملة الرصيد"),
         ],
         responses={200: CreditBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class ArrearsCountSerializer(serializers.Serializer[Any]):
+    fee_type = serializers.CharField()
+    fee_label = serializers.CharField()
+    currency = serializers.CharField()
+    students = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class ArrearsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    department = serializers.IntegerField(allow_null=True)
+    status = serializers.CharField(allow_null=True)
+    fees = ArrearsCountSerializer(many=True)
+    totals = StudentsTotalSerializer(many=True)
+
+
+def _status(request: Request) -> str | None:
+    status = request.query_params.get("status")
+    return status if status in ADMIN_STATUSES else None
+
+
+def _currency(request: Request) -> str | None:
+    currency = request.query_params.get("currency", "")
+    return currency.upper() if currency.isascii() and currency.isalpha() else None
+
+
+class ArrearsView(APIView):
+    """What students owe today on every charge due, by fee, in each currency apart."""
+
+    @extend_schema(
+        operation_id="reports_arrears",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("status", str, enum=ADMIN_STATUSES, description="وضع الطالب"),
+        ],
+        responses={200: ArrearsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        department = _number(request, "department")
+        status = _status(request)
+        found = services.arrears(current_user(request), department_id=department, status=status)
+        report = {
+            "extracted_at": timezone.now(),
+            "department": department,
+            "status": status,
+            **vars(found),
+        }
+        return Response(ArrearsSerializer(report).data)
+
+
+class OwingSinceSerializer(serializers.Serializer[Any]):
+    """The oldest term a student still owes for, its year and half apart."""
+
+    id = serializers.IntegerField(source="since_term")
+    year_name = serializers.SerializerMethodField()
+    half_label = serializers.SerializerMethodField()
+
+    def get_year_name(self, enrollment: Enrollment) -> str:
+        start: int = enrollment.since_year  # type: ignore[attr-defined]
+        return f"{start}-{start + 1}"
+
+    def get_half_label(self, enrollment: Enrollment) -> str:
+        return str(Term.Half(enrollment.since_half).label)  # type: ignore[attr-defined]
+
+
+class ArrearsBehindSerializer(serializers.ModelSerializer[Enrollment]):
+    enrollment = serializers.IntegerField(source="id")
+    system_no = serializers.CharField(source="student.system_no")
+    name_ar = serializers.CharField(source="student.name_ar")
+    department_name = serializers.CharField(source="program.department.name")
+    program_name = serializers.CharField(source="program.name")
+    admin_status_label = serializers.CharField(source="get_admin_status_display")
+    owed = MoneyField()
+    currency = serializers.CharField(source="currency_id")
+    fee_label = serializers.SerializerMethodField(
+        help_text="The fee the debt is narrowed to, or empty for every fee."
+    )
+    since = OwingSinceSerializer(source="*")
+
+    def get_fee_label(self, enrollment: Enrollment) -> str:
+        return services.FEE_LABELS.get(self.context.get("fee") or "", "")
+
+    class Meta:
+        model = Enrollment
+        fields = (
+            "enrollment",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "program_name",
+            "admin_status",
+            "admin_status_label",
+            "owed",
+            "currency",
+            "fee_label",
+            "since",
+        )
+        read_only_fields = fields
+
+
+class ArrearsBehindView(generics.ListAPIView[Enrollment]):
+    """The students behind one number of the arrears report, the largest debt first."""
+
+    serializer_class = ArrearsBehindSerializer
+
+    def _fee(self) -> str | None:
+        fee = self.request.query_params.get("fee")
+        return fee if fee in FEE_TYPES else None
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        return {**super().get_serializer_context(), "fee": self._fee()}
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        return services.arrears_behind(
+            current_user(self.request),
+            department_id=_number(self.request, "department"),
+            status=_status(self.request),
+            fee=self._fee(),
+            currency=_currency(self.request),
+        )
+
+    @extend_schema(
+        operation_id="reports_arrears_students",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("status", str, enum=ADMIN_STATUSES, description="وضع الطالب"),
+            OpenApiParameter("fee", str, enum=FEE_TYPES, description="الرسم"),
+            OpenApiParameter("currency", str, description="عملة الدَّين"),
+        ],
+        responses={200: ArrearsBehindSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)

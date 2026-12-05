@@ -1323,7 +1323,7 @@ class CreditCount:
 
 
 @dataclass(frozen=True)
-class CreditTotal:
+class StudentsTotal:
     currency: str
     students: int
     amount: Decimal
@@ -1332,7 +1332,7 @@ class CreditTotal:
 @dataclass(frozen=True)
 class Credits:
     rows: list[CreditCount]
-    totals: list[CreditTotal]
+    totals: list[StudentsTotal]
 
 
 def credits(user: User, *, department_id: int | None = None) -> Credits:
@@ -1362,7 +1362,7 @@ def credits(user: User, *, department_id: int | None = None) -> Credits:
         total[1] += count.amount
     return Credits(
         counted,
-        [CreditTotal(currency, total[0], total[1]) for currency, total in sorted(totals.items())],
+        [StudentsTotal(currency, total[0], total[1]) for currency, total in sorted(totals.items())],
     )
 
 
@@ -1389,4 +1389,109 @@ def credits_behind(
         found.annotate(last_moved_at=Subquery(last))
         .select_related("student", "program__department")
         .order_by(F("held").desc(), "student__name_ar", "id")
+    )
+
+
+# Arrears: what students still owe on every charge raised, as the clearance reads it.
+
+
+def _owing_charges(
+    user: User, *, department_id: int | None, status: str | None
+) -> QuerySet[Charge]:
+    """Charges of the enrollments the user collects for with something left to pay, and due.
+
+    A term's registration and tuition shares are due once the student is registered in it:
+    registering for the first term raises the second's too, so the year can be paid in
+    advance, and those wait. Every other fee is due once raised.
+    """
+    registered = TermRegistration.objects.filter(
+        enrollment=OuterRef("enrollment"), term=OuterRef("term")
+    )
+    shares = [FeeType.REGISTRATION, FeeType.TUITION]
+    found = Charge.objects.filter(
+        Q(Exists(registered)) | ~Q(fee_type__in=shares),
+        enrollment__in=students.enrollments_within(policy.collection_scope(user)).values("pk"),
+        net__gt=F("paid"),
+    )
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    if status is not None:
+        found = found.filter(enrollment__admin_status=status)
+    return found
+
+
+@dataclass(frozen=True)
+class ArrearsCount:
+    """What the students owe of one fee in one currency, and how many owe it."""
+
+    fee_type: str
+    fee_label: str
+    currency: str
+    students: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Arrears:
+    fees: list[ArrearsCount]
+    totals: list[StudentsTotal]
+
+
+def arrears(user: User, *, department_id: int | None = None, status: str | None = None) -> Arrears:
+    """What students owe today on every charge due, by fee and in each currency apart.
+
+    Nothing is written off or waived, so a debt stays whatever became of the student; the
+    standing narrows it. A credit the student holds is not taken off, as in the clearance:
+    it pays a charge only through its own command.
+    """
+    owing = _owing_charges(user, department_id=department_id, status=status).order_by()
+    fees = [
+        ArrearsCount(
+            fee_type=row["fee_type"],
+            fee_label=FEE_LABELS.get(row["fee_type"], row["fee_type"]),
+            currency=str(row["currency_id"]),
+            students=row["students"],
+            amount=row["amount"],
+        )
+        for row in owing.values("fee_type", "currency_id")
+        .annotate(students=Count("enrollment", distinct=True), amount=Sum(F("net") - F("paid")))
+        .order_by("currency_id", "fee_type")
+    ]
+    totals = [
+        StudentsTotal(str(row["currency_id"]), row["students"], row["amount"])
+        for row in owing.values("currency_id")
+        .annotate(students=Count("enrollment", distinct=True), amount=Sum(F("net") - F("paid")))
+        .order_by("currency_id")
+    ]
+    return Arrears(fees, totals)
+
+
+def arrears_behind(
+    user: User,
+    *,
+    department_id: int | None = None,
+    status: str | None = None,
+    fee: str | None = None,
+    currency: str | None = None,
+) -> QuerySet[Enrollment]:
+    """The students one number of the arrears report is made of, the largest debt first,
+    with what they owe of it and the oldest term they still owe for."""
+    owing = _owing_charges(user, department_id=department_id, status=status)
+    if fee is not None:
+        owing = owing.filter(fee_type=fee)
+    if currency is not None:
+        owing = owing.filter(currency_id=currency)
+    theirs = owing.filter(enrollment=OuterRef("pk")).order_by()
+    owed = theirs.values("enrollment").annotate(total=Sum(F("net") - F("paid"))).values("total")
+    oldest = theirs.order_by("term__year__start_year", "term__half", "term_id")
+    return (
+        Enrollment.objects.filter(pk__in=owing.values("enrollment"))
+        .annotate(
+            owed=Subquery(owed, output_field=MONEY),
+            since_term=Subquery(oldest.values("term_id")[:1]),
+            since_year=Subquery(oldest.values("term__year__start_year")[:1]),
+            since_half=Subquery(oldest.values("term__half")[:1]),
+        )
+        .select_related("student", "program__department")
+        .order_by(F("owed").desc(), "student__name_ar", "id")
     )

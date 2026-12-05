@@ -348,6 +348,21 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
   const holder = counter.getByRole("row").filter({ hasText: "هالة عبد المنعم" });
   await expect(holder).toContainText("٥٠٬٠٠٠ ج.س");
   expect(await violations(counter)).toEqual([]);
+
+  // The student whose transfer was refused still owes the term, among the active debtors.
+  await counter.goto("/reports");
+  const arrears = counter.getByRole("region", { name: text["reports.arrears"] });
+  await arrears.getByLabel(text["reports.standing"]).selectOption("active");
+  await expect(arrears.getByLabel(text["reports.filters"])).toContainText(
+    `${text["reports.standing"]}: ${text["reports.activeStanding"]}`,
+  );
+  await arrears.getByRole("link", { name: new RegExp(`^${text["reports.total"]} · ج\\.س: `) }).click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: text["reports.arrearsBehind"] }),
+  ).toBeVisible();
+  const debtor = counter.getByRole("row").filter({ hasText: "معتز عبد المنعم" });
+  await expect(debtor).toContainText("٣٠٠٬٠٠٠ ج.س");
+  expect(await violations(counter)).toEqual([]);
   await counter.context().close();
   await signOut(page);
 });

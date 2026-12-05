@@ -203,3 +203,20 @@ export function useCredits(filters: Record<string, string>) {
 export function creditsBehind(filters: Record<string, string>): string {
   return `/reports/credits/students?${new URLSearchParams(filters).toString()}`;
 }
+
+export type Arrears = Schemas["Arrears"];
+export type ArrearsBehind = Schemas["ArrearsBehind"];
+
+/** What students owe today on every charge due, by fee, in each currency apart. */
+export function useArrears(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "arrears", query],
+    queryFn: () => api<Arrears>(`/reports/arrears/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the arrears report opens: the students it is made of. */
+export function arrearsBehind(filters: Record<string, string>): string {
+  return `/reports/arrears/students?${new URLSearchParams(filters).toString()}`;
+}
