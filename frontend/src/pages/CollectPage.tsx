@@ -395,7 +395,9 @@ function CollectForm({
       {lost && sent !== null ? (
         <PendingAttempt checking={collect.isPending} onCheck={() => collect.mutate(sent)} />
       ) : (
-        <Button type="submit" busy={collect.isPending}>
+        // Money in the other currency waits for its rate: a press before it arrives would
+        // be dropped without a word, so the button says it is busy until then.
+        <Button type="submit" busy={collect.isPending || (needsRate && quote.isPending)}>
           {t("collect.submit")}
         </Button>
       )}
