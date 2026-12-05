@@ -34,6 +34,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
 import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
+import { CollectionReport } from "./CollectionReport";
 import { GraduatesReport } from "./GraduatesReport";
 import { MovesReport } from "./MovesReport";
 import { PendingDocumentsReport } from "./PendingDocumentsReport";
@@ -648,6 +649,7 @@ export function ReportsPage() {
   const decides = can("certificates.decide");
   const seesDelegations = can("discounts.delegate") || can("students.write");
   const readsStudents = can("students.read");
+  const collects = can("payments.collect");
 
   return (
     <>
@@ -674,6 +676,7 @@ export function ReportsPage() {
       {readsStudents && <PermitsReport />}
       {readsStudents && <PendingDocumentsReport />}
       {readsStudents && <GraduatesReport />}
+      {collects && <CollectionReport />}
       <CertificateTrackingReport />
       <AcademicDecisionsReport />
       {seesDelegations && <DelegationsReport />}

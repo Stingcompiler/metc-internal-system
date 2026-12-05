@@ -399,6 +399,12 @@ api_v1 = [
         reports_api.GraduatesBehindView.as_view(),
         name="report-graduates-list",
     ),
+    path("reports/collection/", reports_api.CollectionView.as_view(), name="report-collection"),
+    path(
+        "reports/collection/receipts/",
+        reports_api.CollectedBehindView.as_view(),
+        name="report-collection-receipts",
+    ),
     path(
         "reports/discount-delegations/",
         reports_api.DelegationsReportView.as_view(),

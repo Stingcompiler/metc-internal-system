@@ -169,3 +169,20 @@ export function useGraduates(filters: Record<string, string>) {
 export function graduatesBehind(filters: Record<string, string>): string {
   return `/reports/graduates/list?${new URLSearchParams(filters).toString()}`;
 }
+
+export type Collection = Schemas["Collection"];
+export type CollectedBehind = Schemas["CollectedBehind"];
+
+/** What the receipts of the business days took in: by employee, by fee, and cash or bank. */
+export function useCollection(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "collection", query],
+    queryFn: () => api<Collection>(`/reports/collection/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one number of the collection report opens: the receipts it is made of. */
+export function collectedBehind(filters: Record<string, string>): string {
+  return `/reports/collection/receipts?${new URLSearchParams(filters).toString()}`;
+}
