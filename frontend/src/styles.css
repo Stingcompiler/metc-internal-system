@@ -42,6 +42,7 @@
 
   --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
 
+  --breakpoint-tablet: 640px;
   --breakpoint-wide: 1100px;
 
   --radius-field: 4px;

@@ -115,6 +115,50 @@ describe("a bar with more pages than places", () => {
   });
 });
 
+describe("the places' icons", () => {
+  it("draws one beside each name, the «more» button's included, and hides it from a screen reader", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const nav = await bar();
+    const more = await within(nav).findByRole("button", { name: t("nav.more") });
+    const places = [...within(nav).getAllByRole("link"), more];
+    expect(places).toHaveLength(10);
+    for (const place of places) {
+      const icons = place.querySelectorAll("svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("aria-hidden", "true");
+      // The name is still written: the icon helps, it never stands in for the word.
+      expect(place.textContent).not.toBe("");
+    }
+  });
+
+  it("draws them in «more» too, with the name still written", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: t("nav.more") }));
+    const sheet = await screen.findByRole("dialog", { name: t("nav.more") });
+    for (const link of within(sheet).getAllByRole("link")) {
+      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      expect(link.textContent).not.toBe("");
+    }
+  });
+});
+
+describe("the account in the header", () => {
+  it("names who is signed in and signs out from a button that says so", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const header = await screen.findByRole("banner");
+    expect(within(header).getByText(t("app.name"))).toBeInTheDocument();
+    const out = within(header).getByRole("button", { name: t("home.signOut") });
+    expect(out.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
 describe("a bar with a place for every page", () => {
   it("shows five pages directly and no «more»", async () => {
     // Everything but the student files: exactly five.

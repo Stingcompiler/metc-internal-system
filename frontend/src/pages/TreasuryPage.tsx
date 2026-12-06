@@ -1,3 +1,4 @@
+import { ArrowRightLeft, Landmark } from "lucide-react";
 import { Link } from "react-router";
 
 import { usePagedList } from "../api/paging";
@@ -10,6 +11,7 @@ import { Alert } from "../ui/Alert";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
+import { Tile, Tiles } from "../ui/Tiles";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 const ACTION =
@@ -99,13 +101,15 @@ export function TreasuryPage() {
         {t("cash.title")}
       </h1>
       <Today />
-      <nav aria-label={t("cash.more")} className="flex flex-wrap gap-x-6 gap-y-2">
-        <Link to="/treasury/rates" className="text-base text-link">
-          {t("cash.rates")}
-        </Link>
-        <Link to="/treasury/banks" className="text-base text-link">
-          {t("cash.banks")}
-        </Link>
+      <nav aria-label={t("cash.more")}>
+        <Tiles>
+          <Tile to="/treasury/rates" icon={ArrowRightLeft}>
+            {t("cash.rates")}
+          </Tile>
+          <Tile to="/treasury/banks" icon={Landmark}>
+            {t("cash.banks")}
+          </Tile>
+        </Tiles>
       </nav>
 
       <h2 className="m-0 text-lg font-semibold text-heading">{t("cash.sessions")}</h2>

@@ -1,4 +1,25 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import {
+  Award,
+  ChartColumn,
+  Ellipsis,
+  FileSpreadsheet,
+  FileText,
+  GraduationCap,
+  HandCoins,
+  House,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Receipt,
+  School,
+  UserCheck,
+  UserCog,
+  Users,
+  Vault,
+  type LucideIcon,
+} from "lucide-react";
+
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
@@ -13,46 +34,81 @@ import { ConfirmDialog } from "./ConfirmDialog";
 interface NavItem {
   to: string;
   label: MessageKey;
+  /** Drawn beside the label, never instead of it. */
+  icon: LucideIcon;
   /** Shown when the user holds any of these. Omitted for pages open to everyone. */
   anyOf?: Permission[];
 }
 
 // Daily work first: when a phone's bar runs out of places, the last ones move under "more".
 const NAV: NavItem[] = [
-  { to: "/", label: "nav.home" },
-  { to: "/students", label: "nav.students", anyOf: ["students.read"] },
-  { to: "/permits", label: "nav.permits", anyOf: ["students.read"] },
+  { to: "/", label: "nav.home", icon: House },
+  { to: "/students", label: "nav.students", icon: Users, anyOf: ["students.read"] },
+  { to: "/permits", label: "nav.permits", icon: FileText, anyOf: ["students.read"] },
   {
     to: "/certificates",
     label: "nav.certificates",
+    icon: Award,
     anyOf: ["students.read", "certificates.decide"],
   },
-  { to: "/treasury", label: "nav.treasury", anyOf: ["treasury.read"] },
-  { to: "/receipts", label: "nav.receipts", anyOf: ["payments.collect"] },
-  { to: "/expenses", label: "nav.expenses", anyOf: ["expenses.spend"] },
+  { to: "/treasury", label: "nav.treasury", icon: Vault, anyOf: ["treasury.read"] },
+  { to: "/receipts", label: "nav.receipts", icon: Receipt, anyOf: ["payments.collect"] },
+  { to: "/expenses", label: "nav.expenses", icon: HandCoins, anyOf: ["expenses.spend"] },
   {
     to: "/reports",
     label: "nav.reports",
+    icon: ChartColumn,
     anyOf: ["students.read", "certificates.decide", "treasury.read"],
   },
-  { to: "/delegations", label: "nav.delegations", anyOf: ["discounts.delegate"] },
-  { to: "/college", label: "nav.college", anyOf: ["college.manage"] },
-  { to: "/imports", label: "nav.imports", anyOf: ["imports.read"] },
-  { to: "/accounts", label: "nav.accounts", anyOf: ["accounts.browse"] },
-  { to: "/grants", label: "nav.grants", anyOf: ["grants.request", "grants.decide"] },
-  { to: "/security", label: "nav.security" },
+  {
+    to: "/delegations",
+    label: "nav.delegations",
+    icon: UserCheck,
+    anyOf: ["discounts.delegate"],
+  },
+  { to: "/college", label: "nav.college", icon: School, anyOf: ["college.manage"] },
+  { to: "/imports", label: "nav.imports", icon: FileSpreadsheet, anyOf: ["imports.read"] },
+  { to: "/accounts", label: "nav.accounts", icon: UserCog, anyOf: ["accounts.browse"] },
+  {
+    to: "/grants",
+    label: "nav.grants",
+    icon: KeyRound,
+    anyOf: ["grants.request", "grants.decide"],
+  },
+  { to: "/security", label: "nav.security", icon: LockKeyhole },
 ];
 
 /** A phone's bottom bar holds this many places and no more. */
 const BAR_PLACES = 5;
 
+// A phone's place is an icon over its name; a wide screen's is a row with the icon first.
 const PLACE =
-  "min-h-14 flex-1 items-center justify-center px-2 text-center text-sm no-underline " +
-  "wide:min-h-11 wide:flex-none wide:justify-start wide:rounded-control wide:px-3 wide:text-base";
+  "relative min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 " +
+  "text-center text-xs leading-tight no-underline " +
+  "wide:min-h-11 wide:flex-none wide:flex-row wide:justify-start wide:gap-3 " +
+  "wide:rounded-control wide:px-3 wide:text-start wide:text-base";
+// The page open now: bold and in the link colour on a phone; on a wide screen the
+// raised background with the accent bar on its leading edge.
 const LINK =
   `${PLACE} text-muted aria-[current=page]:font-bold aria-[current=page]:text-link ` +
-  "wide:text-sidebar-text wide:aria-[current=page]:bg-sidebar-active " +
-  "wide:aria-[current=page]:text-on-sidebar-active";
+  "wide:text-sidebar-text wide:hover:bg-sidebar-active/60 " +
+  "wide:aria-[current=page]:bg-sidebar-active wide:aria-[current=page]:text-on-sidebar-active " +
+  "wide:aria-[current=page]:before:absolute wide:aria-[current=page]:before:inset-y-2 " +
+  "wide:aria-[current=page]:before:start-0 wide:aria-[current=page]:before:w-1 " +
+  "wide:aria-[current=page]:before:rounded-pill wide:aria-[current=page]:before:bg-accent";
+const ICON = "size-6 shrink-0 wide:size-5";
+
+function Place({ item }: { item: NavItem }) {
+  const Icon = item.icon;
+  return (
+    <>
+      <Icon aria-hidden className={ICON} strokeWidth={1.75} />
+      <span className="max-w-full truncate wide:overflow-visible wide:whitespace-normal">
+        {t(item.label)}
+      </span>
+    </>
+  );
+}
 
 function leadsTo(item: NavItem, pathname: string): boolean {
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
@@ -90,67 +146,95 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink wide:grid wide:grid-cols-[14rem_1fr]">
-      <nav
-        aria-label={t("nav.label")}
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface wide:static wide:flex-col wide:gap-1 wide:border-t-0 wide:bg-sidebar wide:p-3"
-      >
-        {kept.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === "/"} className={`flex ${LINK}`}>
-            {t(item.label)}
-          </NavLink>
-        ))}
-        {rest.map((item) => (
-          <NavLink key={item.to} to={item.to} className={`hidden wide:flex ${LINK}`}>
-            {t(item.label)}
-          </NavLink>
-        ))}
-        {rest.length > 0 && (
-          <Dialog.Root open={moreOpen} onOpenChange={setMoreOpen}>
-            <Dialog.Trigger
-              className={`flex cursor-pointer border-0 bg-transparent wide:hidden ${PLACE} ${
-                inRest ? "font-bold text-link" : "text-muted"
-              }`}
-            >
-              {t("nav.more")}
-            </Dialog.Trigger>
-            <Dialog.Portal>
-              <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
-              <Dialog.Content
-                dir="rtl"
-                aria-describedby={undefined}
-                className="fixed inset-x-0 bottom-0 z-30 grid gap-3 rounded-t-control border-t border-line bg-surface-raised p-4 text-ink"
+      <aside className="wide:sticky wide:top-0 wide:flex wide:h-screen wide:flex-col wide:overflow-y-auto wide:bg-sidebar">
+        <div className="hidden items-center gap-3 border-b border-sidebar-active px-4 py-4 wide:flex">
+          <span className="grid size-10 shrink-0 place-items-center rounded-control bg-accent text-sidebar">
+            <GraduationCap aria-hidden className="size-6" strokeWidth={1.75} />
+          </span>
+          <span className="text-sm font-bold leading-snug text-on-sidebar-active">
+            {t("app.name")}
+          </span>
+        </div>
+        <nav
+          aria-label={t("nav.label")}
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface wide:static wide:flex-col wide:gap-1 wide:border-t-0 wide:bg-sidebar wide:p-3"
+        >
+          {kept.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.to === "/"} className={`flex ${LINK}`}>
+              <Place item={item} />
+            </NavLink>
+          ))}
+          {rest.map((item) => (
+            <NavLink key={item.to} to={item.to} className={`hidden wide:flex ${LINK}`}>
+              <Place item={item} />
+            </NavLink>
+          ))}
+          {rest.length > 0 && (
+            <Dialog.Root open={moreOpen} onOpenChange={setMoreOpen}>
+              <Dialog.Trigger
+                className={`flex cursor-pointer border-0 bg-transparent wide:hidden ${PLACE} ${
+                  inRest ? "font-bold text-link" : "text-muted"
+                }`}
               >
-                <Dialog.Title className="m-0 text-lg font-bold text-heading">
-                  {t("nav.more")}
-                </Dialog.Title>
-                <ul className="m-0 grid list-none gap-1 p-0">
-                  {rest.map((item) => (
-                    <li key={item.to}>
-                      <NavLink
-                        to={item.to}
-                        onClick={() => setMoreOpen(false)}
-                        className="flex min-h-11 items-center rounded-control px-3 text-base text-ink no-underline aria-[current=page]:font-bold aria-[current=page]:text-link"
-                      >
-                        {t(item.label)}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-                <Dialog.Close asChild>
-                  <Button variant="secondary">{t("common.close")}</Button>
-                </Dialog.Close>
-              </Dialog.Content>
-            </Dialog.Portal>
-          </Dialog.Root>
-        )}
-      </nav>
-      <div className="pb-20 wide:pb-0">
-        <header className="flex flex-wrap items-center justify-between gap-3 bg-sidebar px-4 py-3 text-sidebar-text">
-          <div>
-            <p className="m-0 text-lg font-bold text-on-sidebar-active">{t("app.name")}</p>
-            <p className="m-0 text-sm">{account.full_name}</p>
+                <Ellipsis aria-hidden className={ICON} strokeWidth={1.75} />
+                <span>{t("nav.more")}</span>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
+                <Dialog.Content
+                  dir="rtl"
+                  aria-describedby={undefined}
+                  className="fixed inset-x-0 bottom-0 z-30 grid gap-3 rounded-t-control border-t border-line bg-surface-raised p-4 text-ink"
+                >
+                  <Dialog.Title className="m-0 text-lg font-bold text-heading">
+                    {t("nav.more")}
+                  </Dialog.Title>
+                  <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
+                    {rest.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <li key={item.to}>
+                          <NavLink
+                            to={item.to}
+                            onClick={() => setMoreOpen(false)}
+                            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-control border border-line bg-surface p-2 text-center text-sm text-ink no-underline aria-[current=page]:border-link aria-[current=page]:font-bold aria-[current=page]:text-link"
+                          >
+                            <Icon aria-hidden className="size-6" strokeWidth={1.75} />
+                            <span>{t(item.label)}</span>
+                          </NavLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <Dialog.Close asChild>
+                    <Button variant="secondary">{t("common.close")}</Button>
+                  </Dialog.Close>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          )}
+        </nav>
+      </aside>
+      <div className="min-w-0 pb-20 wide:pb-0">
+        <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text wide:border-b wide:border-line wide:bg-surface wide:px-8 wide:py-3 wide:text-ink">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden
+              className="hidden size-9 shrink-0 place-items-center rounded-pill bg-info-bg text-base font-bold text-info-text wide:grid"
+            >
+              {account.full_name.trim().charAt(0)}
+            </span>
+            <div className="min-w-0">
+              <p className="m-0 truncate text-base font-bold text-on-sidebar-active wide:hidden">
+                {t("app.name")}
+              </p>
+              <p className="m-0 truncate text-sm wide:text-base wide:font-semibold wide:text-heading">
+                {account.full_name}
+              </p>
+            </div>
           </div>
-          <Button variant="secondary" onClick={() => void leave()}>
+          <Button variant="secondary" className="shrink-0" onClick={() => void leave()}>
+            <LogOut aria-hidden className="size-5 -scale-x-100" strokeWidth={1.75} />
             {t("home.signOut")}
           </Button>
           <ConfirmDialog
@@ -163,7 +247,7 @@ export function AppShell() {
             onConfirm={() => void signOut()}
           />
         </header>
-        <main className="mx-auto grid max-w-3xl gap-4 p-4">
+        <main className="mx-auto grid w-full max-w-[1600px] content-start gap-4 p-4 tablet:p-6 wide:gap-5 wide:px-8 wide:py-6">
           {mustSetUp ? <SecurityPage /> : <Outlet />}
         </main>
       </div>
