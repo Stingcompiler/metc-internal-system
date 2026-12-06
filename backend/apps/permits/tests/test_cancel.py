@@ -1,6 +1,7 @@
 """Cancelling a permit: it stays on record with its reason, and is cancelled once."""
 
 import threading
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
@@ -113,8 +114,10 @@ def test_cancelling_again_changes_nothing_and_says_so(registrar: User, permit: P
 
 
 @pytest.mark.django_db
-def test_a_collected_permit_is_not_cancelled(registrar: User, permit: Permit) -> None:
-    Permit.objects.filter(pk=permit.pk).update(status="collected")
+def test_a_collected_permit_is_not_cancelled(
+    registrar: User, permit: Permit, collect_whole: Callable[[Permit], Permit]
+) -> None:
+    collect_whole(permit)
 
     with pytest.raises(InvalidState) as refusal:
         cancel(registrar, permit)

@@ -225,7 +225,11 @@ def test_a_permit_is_cancelled_with_a_reason_or_not_at_all(
 @pytest.mark.django_db
 @pytest.mark.parametrize("ended", ["collected", "cancelled"])
 def test_a_permit_that_left_issued_is_not_changed_again(
-    registrar: User, registered: Enrollment, first_term: Term, ended: str
+    registrar: User,
+    registered: Enrollment,
+    first_term: Term,
+    collect_whole: Callable[[Permit], Permit],
+    ended: str,
 ) -> None:
     permit = issue(registrar, registered, first_term)
     rows = Permit.objects.filter(pk=permit.pk)
@@ -235,7 +239,10 @@ def test_a_permit_that_left_issued_is_not_changed_again(
         "cancelled_by": registrar,
         "cancelled_at": timezone.now(),
     }
-    rows.update(**(cancelling if ended == "cancelled" else {"status": "collected"}))
+    if ended == "cancelled":
+        rows.update(**cancelling)
+    else:
+        collect_whole(permit)
 
     assert refused(
         lambda: rows.update(status="issued", cancel_reason="", cancelled_by=None, cancelled_at=None)
