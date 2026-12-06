@@ -13,6 +13,7 @@
   - [المرحلة الخامسة، الخزينة والبنوك والمطابقة](docs/phase-reports/phase-5.md)
   - [المرحلة السادسة، المنصرفات](docs/phase-reports/phase-6.md)
   - [المرحلة السابعة، الشهادات وتقارير المكاتب](docs/phase-reports/phase-7.md)
+  - [المرحلة الثامنة، الاعتمادية وجاهزية التشغيل](docs/phase-reports/phase-8.md)
 
 ## التشغيل محلياً
 
