@@ -24,6 +24,7 @@ from apps.audit.services import record
 from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
+from apps.kernel.letters import by_name
 from apps.treasury import services as treasury
 from apps.treasury.models import Currency, MoneyMovement
 
@@ -33,7 +34,7 @@ NAME_LENGTH = 120
 def expense_types_for(user: User) -> models.QuerySet[ExpenseType]:
     """Every kind of expense, those in use first. Read by whoever prepares spending."""
     policy.require_spending(user)
-    return ExpenseType.objects.order_by("-is_active", "name", "id")
+    return ExpenseType.objects.order_by("-is_active", *by_name("name"), "id")
 
 
 def _checked_name(name: str) -> str:

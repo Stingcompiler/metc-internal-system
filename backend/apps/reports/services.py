@@ -44,6 +44,7 @@ from apps.college.models import AcademicYear, FeeType, Term
 from apps.expenses.models import ExpenseVoucher
 from apps.fees.models import Charge, CreditEntry, Discount
 from apps.identity.models import User
+from apps.kernel.letters import by_name, name_key
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments import services as payments
 from apps.payments.models import Allocation, EmergencyReceipt, Receipt, ReceiptChange, ReceiptPart
@@ -190,7 +191,10 @@ def academic_decisions(
             incomplete=requests_decided("incomplete"),
             ineligible=requests_decided("ineligible"),
         )
-        .order_by("request__kind__name", "request__enrollment__program__department__name")
+        .order_by(
+            *by_name("request__kind__name"),
+            *by_name("request__enrollment__program__department__name"),
+        )
     ]
 
     returned = steps.filter(to_status=Status.RETURNED_TO_REGISTRAR)
@@ -492,7 +496,7 @@ def registrations_behind(
         registrations = registrations.filter(promoted_from__method=moved)
     return registrations.select_related(
         "enrollment__student", "enrollment__program__department"
-    ).order_by("enrollment__student__name_ar", "id")
+    ).order_by(*by_name("enrollment__student__name_ar"), "id")
 
 
 # The registry's moves (plan §7): who moved on, who repeats, who waits on the review,
@@ -570,7 +574,10 @@ def moves(
             | Q(pending_review__gt=0)
             | Q(suspended__gt=0)
         )
-        .order_by("enrollment__program__department__name", "enrollment__program__name")
+        .order_by(
+            *by_name("enrollment__program__department__name"),
+            *by_name("enrollment__program__name"),
+        )
     )
     return [
         MoveCount(
@@ -675,7 +682,10 @@ def status_changes(
             dropout=Count("id", filter=STATUS_CHANGES["dropout"]),
             returned=Count("id", filter=STATUS_CHANGES["returned"]),
         )
-        .order_by("enrollment__program__department__name", "enrollment__program__name")
+        .order_by(
+            *by_name("enrollment__program__department__name"),
+            *by_name("enrollment__program__name"),
+        )
     )
     return [
         StatusChangeCount(
@@ -831,7 +841,10 @@ def permit_counts(
             cancelled=Count("id", filter=states["cancelled"]),
             replaced=Count("id", filter=states["replaced"]),
         )
-        .order_by("enrollment__program__department__name", "enrollment__program__name")
+        .order_by(
+            *by_name("enrollment__program__department__name"),
+            *by_name("enrollment__program__name"),
+        )
     )
     return [
         PermitCount(
@@ -1046,7 +1059,10 @@ def graduate_counts(
             "enrollment__program__name",
         )
         .annotate(graduates=Count("id"), owing=Count("id", filter=Q(owed__gt=0)))
-        .order_by("enrollment__program__department__name", "enrollment__program__name")
+        .order_by(
+            *by_name("enrollment__program__department__name"),
+            *by_name("enrollment__program__name"),
+        )
     )
     return [
         GraduateCount(
@@ -1075,7 +1091,7 @@ def graduates_behind(
         found = found.filter(Q(owed__gt=0))
     return found.select_related(
         "enrollment__student", "enrollment__program__department", "term__year"
-    ).order_by("enrollment__student__name_ar", "id")
+    ).order_by(*by_name("enrollment__student__name_ar"), "id")
 
 
 # The day's collection: what finance took in, by who took it, for which fee, and how.
@@ -1195,7 +1211,7 @@ def collection(
         for row in receipts.order_by()
         .values("received_by_id", "received_by__full_name", "currency_id")
         .annotate(receipts=Count("id"), amount=Sum("total"))
-        .order_by("received_by__full_name", "received_by_id", "currency_id")
+        .order_by(*by_name("received_by__full_name"), "received_by_id", "currency_id")
     ]
     fees = [
         FeeTotal(
@@ -1241,7 +1257,7 @@ def collection(
             "currency_id",
         )
         .annotate(amount=Sum("amount"))
-        .order_by("method", "bank_account__bank_name", "bank_account_id", "currency_id")
+        .order_by("method", *by_name("bank_account__bank_name"), "bank_account_id", "currency_id")
     ]
     change = [
         CurrencyAmount(str(row["currency_id"]), row["amount"])
@@ -1547,7 +1563,7 @@ def credits_behind(
     return (
         found.annotate(last_moved_at=Subquery(last))
         .select_related("student", "program__department")
-        .order_by(F("held").desc(), "student__name_ar", "id")
+        .order_by(F("held").desc(), *by_name("student__name_ar"), "id")
     )
 
 
@@ -1652,7 +1668,7 @@ def arrears_behind(
             since_half=Subquery(oldest.values("term__half")[:1]),
         )
         .select_related("student", "program__department")
-        .order_by(F("owed").desc(), "student__name_ar", "id")
+        .order_by(F("owed").desc(), *by_name("student__name_ar"), "id")
     )
 
 
@@ -1946,11 +1962,10 @@ def budget(user: User, *, month: date) -> Budget:
         )
         for line in _lines(credited, "currency_id", lambda row: "", "currency_id")
     ]
-    # Kinds by name in the order of their letters, not the database's collation, which
-    # differs from one server to another.
+    # Kinds by name in the order of their letters (apps.kernel.letters).
     spending = sorted(
         _lines(vouchers, "request__type_id", lambda row: row["request__type__name"], "currency_id"),
-        key=lambda line: (line.label, int(line.key), line.currency),
+        key=lambda line: (name_key(line.label), int(line.key), line.currency),
     )
     totals: dict[str, list[Decimal]] = {}
     for line in revenue:
@@ -2137,7 +2152,9 @@ def clearance(
             found[stage] += fee["count"]
             found[field] += fee["amount"]
 
-    ordered = sorted(cells.items(), key=lambda item: (item[0][1], names[item[0][0]], item[0][0]))
+    ordered = sorted(
+        cells.items(), key=lambda item: (item[0][1], name_key(names[item[0][0]]), item[0][0])
+    )
     counted = [
         ClearanceCount(kind, names[kind], currency, **row) for (kind, currency), row in ordered
     ]
@@ -2651,14 +2668,14 @@ def paid_ahead(
         )
         for one in grouped.values()
     ]
-    # Names in the order of their letters, not the database's collation.
+    # Names in the order of their letters (apps.kernel.letters).
     return sorted(
         rows,
         key=lambda row: (
             row.term.year.start_year,
             row.term.half,
             row.term.pk,
-            row.enrollment.student.name_ar,
+            name_key(row.enrollment.student.name_ar),
             row.enrollment.pk,
         ),
     )

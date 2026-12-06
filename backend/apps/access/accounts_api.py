@@ -20,6 +20,7 @@ from apps.identity.api import SessionSerializer, current_user, session_response
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer
 from apps.kernel.errors import NotAllowed
+from apps.kernel.letters import by_name
 
 ERRORS = {
     400: ErrorSerializer,
@@ -89,7 +90,7 @@ class AccountListCreateView(generics.ListAPIView[User]):
             raise NotAllowed("CANNOT_BROWSE_ACCOUNTS", "قائمة الحسابات لمن يدير الأدوار.")
         accounts_found = User.objects.annotate(
             has_second_factor=Exists(TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True))
-        ).order_by("full_name", "id")
+        ).order_by(*by_name("full_name"), "id")
         term = (self.request.query_params.get("search") or "").strip()
         if term:
             accounts_found = accounts_found.filter(
