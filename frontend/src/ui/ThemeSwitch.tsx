@@ -36,7 +36,7 @@ export function ThemeSwitch({ onChoose }: ThemeSwitchProps) {
   return (
     <fieldset className="m-0 border-0 p-0">
       <legend className="mb-2 p-0 text-sm text-muted">{t("theme.label")}</legend>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {THEME_PREFERENCES.map((option) => (
           <label
             key={option}

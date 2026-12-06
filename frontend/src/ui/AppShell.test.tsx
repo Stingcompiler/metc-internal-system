@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { t } from "../i18n";
-import { renderApp, serverFor } from "../test/app";
+import { ADMIN, renderApp, serverFor } from "../test/app";
 import { json } from "../test/server";
 
 // The chief registrar reaches six pages: one more than a phone's bar has places for.
@@ -158,6 +158,63 @@ describe("the account in the header", () => {
     expect(header.querySelector("[data-shield]")).toHaveAttribute("aria-hidden", "true");
     const out = within(header).getByRole("button", { name: t("home.signOut") });
     expect(out.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("the account menu", () => {
+  it("opens from the employee's name with the look of the interface and the account's security", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    const header = await screen.findByRole("banner");
+    const name = within(header).getByRole("button", { name: ADMIN.full_name });
+    expect(name).toHaveAttribute("aria-expanded", "false");
+    expect(name).toHaveAttribute("aria-haspopup", "dialog");
+    await user.click(name);
+
+    const menu = await screen.findByRole("dialog", { name: t("accountMenu.title") });
+    expect(within(menu).getByText(ADMIN.email)).toBeInTheDocument();
+    for (const key of ["theme.system", "theme.light", "theme.dark", "theme.warm"] as const) {
+      expect(within(menu).getByRole("radio", { name: t(key) })).toBeInTheDocument();
+    }
+    expect(within(menu).getByRole("link", { name: t("nav.security") })).toHaveAttribute(
+      "href",
+      "/security",
+    );
+  });
+
+  it("closes with Escape and gives the focus back to the name", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    const name = await screen.findByRole("button", { name: ADMIN.full_name });
+    await user.click(name);
+    await screen.findByRole("dialog", { name: t("accountMenu.title") });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(name).toHaveFocus();
+  });
+
+  it("closes on the way to the account's security", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: ADMIN.full_name }));
+    const menu = await screen.findByRole("dialog", { name: t("accountMenu.title") });
+    await user.click(within(menu).getByRole("link", { name: t("nav.security") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("leaves the look of the interface off the home page", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    await screen.findByRole("button", { name: ADMIN.full_name });
+    expect(screen.queryByRole("radio", { name: t("theme.dark") })).not.toBeInTheDocument();
+    expect(screen.queryByText(t("theme.label"))).not.toBeInTheDocument();
   });
 });
 
