@@ -76,5 +76,9 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // A test that fills a long form takes under a second alone and up to five when every
+    // file runs at once. It may wait five seconds for a page (src/test/setup.ts), so it
+    // is given longer than one wait.
+    testTimeout: 20_000,
   },
 });
