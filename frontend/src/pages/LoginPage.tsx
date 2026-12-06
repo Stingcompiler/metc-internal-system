@@ -54,7 +54,8 @@ export function LoginPage() {
   const wrongCode = failure?.code === "INVALID_MFA_CODE";
 
   return (
-    <PageFrame title={t("login.title")} lead={t("login.lead")} footer={<ServerStatus />}>
+    <PageFrame title={t("login.title")} lead={t("login.lead")}>
+      <ServerStatus />
       {passwordSaved && !failure && <Alert tone="success">{t("login.passwordSaved")}</Alert>}
       {failure && !wrongCode && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>

@@ -68,11 +68,12 @@ test("every tab icon the page names is served, and the ICO sits at the root wher
   expect(ico.readUInt16LE(4)).toBe(3);
 });
 
-test("on a short wide screen the banner keeps its names clear of its corner, and the sign-in side has room for each part", async ({
+test("on a short wide screen the banner keeps its names clear of its corner, and the sign-in side holds only what is needed", async ({
   page,
 }) => {
   // A laptop at 110%: wide enough for the banner panel, little height.
   await page.setViewportSize({ width: 1270, height: 655 });
+  const answered = page.waitForResponse((response) => response.url().endsWith("/api/v1/health/"));
   await page.goto("/login");
 
   const banner = page.getByRole("banner");
@@ -92,11 +93,10 @@ test("on a short wide screen the banner keeps its names clear of its corner, and
   await expect(way).toBeVisible();
   const form = (await page.locator("form").boundingBox())!;
   const link = (await way.boundingBox())!;
-  const card = (await drawn.boundingBox())!;
   expect(link.y).toBeGreaterThan(form.y + form.height);
 
-  // The server's state is at the foot of the screen, apart from the form.
-  const status = (await page.getByRole("heading", { name: text["server.title"] }).boundingBox())!;
-  expect(status.y).toBeGreaterThan(card.y + card.height + 32);
-  expect(page.viewportSize()!.height - (status.y + status.height)).toBeLessThan(64);
+  // The server answers, so the page says nothing about it.
+  expect((await answered).ok()).toBe(true);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText(text["server.offline"])).toHaveCount(0);
 });

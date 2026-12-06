@@ -14,7 +14,7 @@ test("the sign-in page passes the automated accessibility checks in every theme"
   for (const theme of THEMES) {
     await page.addInitScript((key) => window.localStorage.setItem("metc.theme", key), theme.key);
     await page.goto("/login");
-    await expect(page.getByText(text["server.online"])).toBeVisible();
+    await expect(page.getByLabel(text["login.email"], { exact: true })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme.key);
 
     expect(await violations(page), `sign-in page, ${theme.key} theme`).toEqual([]);
