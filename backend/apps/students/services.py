@@ -12,6 +12,7 @@ names the file already there.
 import re
 from collections.abc import Iterable
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -410,6 +411,193 @@ def admit_student(
         },
     )
     return student
+
+
+IMPORT = "students.student.import"
+
+
+def open_imported_file(
+    *,
+    actor: User,
+    program_id: int,
+    admission_year_id: int,
+    study_start_year_id: int,
+    identity: dict[str, Any],
+    contact: dict[str, str],
+    prior_certificate_type_id: int,
+    prior_certificate_date: date,
+    tuition_annual_base: Decimal,
+    entry_discount: Decimal,
+    registrations: list[tuple[int, int]],
+    admission_path: str = Enrollment.Path.REGULAR,
+    prior_qualification: str = "",
+    entry_level_no: int = FIRST_LEVEL,
+    entry_decision_reference: str = "",
+) -> Enrollment:
+    """Open the file of a student the college already had, as its records stood at start-up.
+
+    The terms the student studied are given as (term, semester) pairs, written
+    as historical registrations; the next one the system opens follows the
+    latest. The year of admission may be closed, and the annual tuition is the
+    one the college charged the student, not a tariff in the system. The
+    student is active: any other standing is recorded afterwards by its own
+    decision, on its own reference.
+
+    Called by the import's posting command, inside its transaction: that command
+    holds the permission, the approvals and the audit of the batch. The file
+    gets its system number here, as an admission does.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    identity = _identity(identity)
+    contact = _contact(contact)
+    if not identity["birth_date"] < prior_certificate_date <= timezone.localdate():
+        raise InvalidInput(
+            "CERTIFICATE_DATE_OUT_OF_RANGE",
+            "تاريخ الشهادة السابقة يكون بعد الميلاد ولا يتجاوز اليوم.",
+        )
+    if admission_path not in Enrollment.Path.values:
+        raise InvalidInput("UNKNOWN_ADMISSION_PATH", "مسار الالتحاق غير معروف.")
+    prior_qualification = tidy(prior_qualification)
+    entry_decision_reference = tidy(entry_decision_reference)
+    if admission_path == Enrollment.Path.REGULAR and entry_level_no != FIRST_LEVEL:
+        raise InvalidInput(
+            "ENTRY_LEVEL_NEEDS_A_DECISION",
+            "القبول الجديد يبدأ من المستوى الأول. مستوى أعلى يكون للمحوَّل أو طالب التجسير.",
+        )
+    if admission_path != Enrollment.Path.REGULAR and not (
+        prior_qualification and entry_decision_reference
+    ):
+        raise InvalidInput(
+            "TRANSFER_NOT_DOCUMENTED",
+            "اكتب المؤهل السابق ومرجع القرار للمحوَّل وطالب التجسير.",
+        )
+    if not (tuition_annual_base > 0 and 0 <= entry_discount <= tuition_annual_base):
+        raise InvalidInput(
+            "TUITION_INVALID",
+            "رسوم الدراسة السنوية أكبر من صفر، وتخفيض الدخول بين صفر وهي.",
+        )
+    try:
+        program = _programs_within(scope).select_related("department").get(pk=program_id)
+    except Program.DoesNotExist:
+        raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود أو خارج أقسامك.") from None
+    highest_level = min(LAST_LEVEL, (program.last_semester_no + 1) // 2)
+    if not FIRST_LEVEL <= entry_level_no <= highest_level:
+        raise InvalidInput(
+            "ENTRY_LEVEL_OUT_OF_RANGE",
+            f"مستوى الدخول في هذا البرنامج من {FIRST_LEVEL} إلى {highest_level}.",
+            highest_level=highest_level,
+        )
+    years = AcademicYear.objects.in_bulk([admission_year_id, study_start_year_id])
+    admission_year = years.get(admission_year_id)
+    study_start_year = years.get(study_start_year_id)
+    if admission_year is None or study_start_year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.")
+    if study_start_year.start_year < admission_year.start_year:
+        raise InvalidInput("STUDY_BEFORE_ADMISSION", "عام بدء الدراسة لا يسبق عام القبول.")
+    certificate = PriorCertificateType.objects.filter(
+        pk=prior_certificate_type_id, is_active=True
+    ).first()
+    if certificate is None:
+        raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
+
+    terms = Term.objects.select_related("year").in_bulk([term for term, _ in registrations])
+    if len(terms) != len(registrations) or len({term for term, _ in registrations}) != len(
+        registrations
+    ):
+        raise InvalidInput("TERMS_INVALID", "كل فصل درسه الطالب موجود في النظام، ويُذكر مرة واحدة.")
+    studied = sorted(
+        ((terms[term], semester) for term, semester in registrations),
+        key=lambda pair: (pair[0].year.start_year, pair[0].half),
+    )
+    for term, semester in studied:
+        if term.year.start_year < study_start_year.start_year:
+            raise InvalidInput(
+                "TERM_BEFORE_STUDY_START",
+                f"الطالب بدأ دراسته في العام {study_start_year.name}، "
+                f"فلا يُقيَّد في {term.year.name}.",
+            )
+        if not FIRST_SEMESTER <= semester <= program.last_semester_no:
+            raise InvalidInput(
+                "SEMESTER_OUT_OF_RANGE",
+                f"فصول هذا البرنامج من {FIRST_SEMESTER} إلى {program.last_semester_no}.",
+                last_semester_no=program.last_semester_no,
+            )
+        if (semester % 2 == 1) != (term.half == Term.Half.FIRST):
+            raise InvalidInput(
+                "SEMESTER_TERM_MISMATCH",
+                "الفصول الفردية تُدرس في الفصل الأول من العام، والزوجية في الثاني.",
+            )
+    semesters = [semester for _, semester in studied]
+    if semesters != sorted(semesters):
+        raise InvalidInput("SEMESTERS_GO_BACK", "الفصول الدراسية لا تتراجع مع تقدم الأعوام.")
+
+    _refuse_a_twin(identity, scope=scope)
+    department = program.department
+    serial = next_number("student", department.code)
+    try:
+        with transaction.atomic():
+            student = Student.objects.create(
+                system_no=f"{department.code}-{serial:05d}",
+                name_search=_name_search(identity),
+                prior_certificate_type=certificate,
+                prior_certificate_date=prior_certificate_date,
+                created_by=actor,
+                **identity,
+                **contact,
+            )
+    except IntegrityError:
+        _refuse_a_twin(identity, scope=scope)
+        raise
+    enrollment = Enrollment.objects.create(
+        student=student,
+        program=program,
+        admission_year=admission_year,
+        study_start_year=study_start_year,
+        admission_path=admission_path,
+        prior_qualification=prior_qualification,
+        entry_level_no=entry_level_no,
+        entry_decision_reference=entry_decision_reference,
+        currency_id=certificate.currency_id,
+        tuition_annual_base=tuition_annual_base,
+        entry_discount=entry_discount,
+        tuition_annual_net=tuition_annual_base - entry_discount,
+        created_by=actor,
+    )
+    TermRegistration.objects.bulk_create(
+        TermRegistration(
+            enrollment=enrollment,
+            term=term,
+            level_no=(semester + 1) // 2,
+            semester_no=semester,
+            kind=TermRegistration.Kind.HISTORICAL,
+            academic_decision=TermRegistration.Academic.APPROVED,
+            created_by=actor,
+        )
+        for term, semester in studied
+    )
+    record(
+        actor=actor,
+        action=IMPORT,
+        summary=(
+            f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}» "
+            "من بيانات بدء التشغيل"
+        ),
+        target=student,
+        data={
+            "enrollment_id": enrollment.pk,
+            "program_id": program.pk,
+            "department": department.code,
+            "admission_year": admission_year.name,
+            "study_start_year": study_start_year.name,
+            "currency": certificate.currency_id,
+            "tuition_annual": str(enrollment.tuition_annual_net),
+            "terms": [
+                {"year": term.year.name, "half": term.half, "semester_no": semester}
+                for term, semester in studied
+            ],
+        },
+    )
+    return enrollment
 
 
 def _programs_within(scope: set[int] | None) -> QuerySet[Program]:
