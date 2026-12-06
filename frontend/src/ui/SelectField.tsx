@@ -1,4 +1,8 @@
+import { ChevronDown } from "lucide-react";
 import type { ReactNode, SelectHTMLAttributes } from "react";
+
+import { FieldNotes } from "./FieldNotes";
+import { CONTROL, HALF, LABEL, describedBy } from "./fieldStyle";
 
 interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   id: string;
@@ -8,34 +12,30 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   children: ReactNode;
 }
 
+/** A choice from a list, with the system's own arrow at the field's far end. */
 export function SelectField({ id, label, hint, error, children, ...select }: SelectFieldProps) {
-  const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-ink">
+    <div data-field={HALF}>
+      <label htmlFor={id} className={LABEL}>
         {label}
       </label>
-      <select
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className="block min-h-11 w-full rounded-field border border-field-border bg-surface px-3 text-field text-ink"
-        {...select}
-      >
-        {children}
-      </select>
-      {hint && (
-        <p id={hintId} className="m-0 mt-1 text-sm text-muted">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} className="m-0 mt-1 text-sm text-danger-text">
-          {error}
-        </p>
-      )}
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(id, hint, error)}
+          className={`${CONTROL} cursor-pointer appearance-none pe-10`}
+          {...select}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          aria-hidden
+          className="pointer-events-none absolute end-3 top-1/2 size-5 -translate-y-1/2 text-muted"
+          strokeWidth={1.75}
+        />
+      </div>
+      <FieldNotes id={id} hint={hint} error={error} />
     </div>
   );
 }

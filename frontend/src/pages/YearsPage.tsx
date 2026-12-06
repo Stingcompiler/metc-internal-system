@@ -1,3 +1,4 @@
+import { Award, BookOpen } from "lucide-react";
 import { Link } from "react-router";
 
 import { useYears } from "../api/college";
@@ -5,6 +6,7 @@ import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
+import { Tile, Tiles } from "../ui/Tiles";
 
 const PRIMARY_LINK =
   "inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
@@ -21,14 +23,14 @@ export function YearsPage() {
         </Link>
       </div>
       <p className="m-0 text-base text-muted">{t("years.intro")}</p>
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
-        <Link to="/college/programs" className="text-base text-link">
+      <Tiles>
+        <Tile to="/college/programs" icon={BookOpen}>
           {t("years.programs")}
-        </Link>
-        <Link to="/college/certificate-kinds" className="text-base text-link">
+        </Tile>
+        <Tile to="/college/certificate-kinds" icon={Award}>
           {t("certificateKinds.title")}
-        </Link>
-      </div>
+        </Tile>
+      </Tiles>
 
       {years.error && <Alert tone="danger">{years.error.message}</Alert>}
       {years.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}

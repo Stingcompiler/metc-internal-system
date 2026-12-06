@@ -26,8 +26,12 @@ export function HomePage() {
   const failed = me.error ?? departments.error;
 
   return (
-    <>
-      {failed && <Alert tone="danger">{failed.message}</Alert>}
+    <div className="grid content-start gap-4 tablet:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-5">
+      {failed && (
+        <div className="col-span-full">
+          <Alert tone="danger">{failed.message}</Alert>
+        </div>
+      )}
 
       <section className="rounded-control border border-line bg-surface p-4">
         <h1 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.roles")}</h1>
@@ -83,6 +87,6 @@ export function HomePage() {
       <section className="rounded-control border border-line bg-surface p-4">
         <ThemeSwitch onChoose={saveTheme} />
       </section>
-    </>
+    </div>
   );
 }

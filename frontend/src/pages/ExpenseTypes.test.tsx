@@ -57,6 +57,13 @@ const rowOf = async (name: string) =>
     .getAllByRole("listitem")
     .find((item) => item.textContent?.startsWith(name)) as HTMLElement;
 
+const TITLES = [
+  "expenseRequests.title",
+  "expenseRequests.new",
+  "expenseVouchers.title",
+  "expenseTypes.title",
+] as const;
+
 describe("expense types", () => {
   it("is reached from the expenses item, for those who spend", async () => {
     office(KEEPER, [kind(1, "وقود")]);
@@ -67,6 +74,29 @@ describe("expense types", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: t("expenseTypes.title") })).toBeVisible();
     expect(await list()).toHaveTextContent("وقود");
+  });
+
+  it("offers the expenses places as tiles, each named by its title alone", async () => {
+    office(KEEPER);
+    renderApp("/expenses");
+
+    const main = await screen.findByRole("main");
+    await within(main).findByRole("heading", { level: 1, name: t("expenses.title") });
+    const tiles = within(main).getAllByRole("link");
+    expect(tiles.map((tile) => tile.getAttribute("href"))).toEqual([
+      "/expenses/requests",
+      "/expenses/requests/new",
+      "/expenses/vouchers",
+      "/expenses/types",
+    ]);
+    // The icon is drawn and hidden from a screen reader, so each link reads as its title.
+    expect(tiles.map((tile) => tile.textContent)).toEqual(TITLES.map((title) => t(title)));
+    for (const tile of tiles) {
+      expect(tile.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+    TITLES.forEach((title) => {
+      expect(within(main).getByRole("link", { name: t(title) })).toBeInTheDocument();
+    });
   });
 
   it("is not offered to those who do not spend", async () => {

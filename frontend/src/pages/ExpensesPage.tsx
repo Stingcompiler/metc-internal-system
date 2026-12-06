@@ -1,7 +1,8 @@
-import { Link } from "react-router";
+import { FilePlus, FileText, Receipt, Tags } from "lucide-react";
 
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
+import { Tile, Tiles } from "../ui/Tiles";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
 
@@ -17,23 +18,27 @@ export function ExpensesPage() {
           {t("expenses.requests")}
         </h2>
         <p className="m-0 text-sm text-muted">{t("expenses.requestsIntro")}</p>
-        <Link to="/expenses/requests" className="text-base text-link">
-          {t("expenseRequests.title")}
-        </Link>
-        <Link to="/expenses/requests/new" className="text-base text-link">
-          {t("expenseRequests.new")}
-        </Link>
-        <Link to="/expenses/vouchers" className="text-base text-link">
-          {t("expenseVouchers.title")}
-        </Link>
+        <Tiles>
+          <Tile to="/expenses/requests" icon={FileText}>
+            {t("expenseRequests.title")}
+          </Tile>
+          <Tile to="/expenses/requests/new" icon={FilePlus}>
+            {t("expenseRequests.new")}
+          </Tile>
+          <Tile to="/expenses/vouchers" icon={Receipt}>
+            {t("expenseVouchers.title")}
+          </Tile>
+        </Tiles>
       </section>
       <section aria-labelledby="expenses-setup" className={CARD}>
         <h2 id="expenses-setup" className="m-0 text-lg font-semibold text-heading">
           {t("expenses.setup")}
         </h2>
-        <Link to="/expenses/types" className="text-base text-link">
-          {t("expenseTypes.title")}
-        </Link>
+        <Tiles>
+          <Tile to="/expenses/types" icon={Tags}>
+            {t("expenseTypes.title")}
+          </Tile>
+        </Tiles>
         {!can("expenses.types") && (
           <p className="m-0 text-sm text-muted">{t("expenseTypes.readOnly")}</p>
         )}

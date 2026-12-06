@@ -50,11 +50,11 @@ describe("a bar with more pages than places", () => {
       expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
     }
     for (const moved of ["nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const) {
-      // Out of the phone's bar, back in the side list of a wide screen.
-      expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "wide:flex");
+      // Out of the phone's bar, back on a tablet's rail and in a wide screen's side list.
+      expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "tablet:flex");
     }
-    // The reverse for the button: on a wide screen there is nothing left to open.
-    expect(more).toHaveClass("wide:hidden");
+    // The reverse for the button: from a tablet up there is nothing left to open.
+    expect(more).toHaveClass("tablet:hidden");
     expect(more).not.toHaveClass("hidden");
   });
 
@@ -112,6 +112,50 @@ describe("a bar with more pages than places", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+  });
+});
+
+describe("the places' icons", () => {
+  it("draws one beside each name, the «more» button's included, and hides it from a screen reader", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const nav = await bar();
+    const more = await within(nav).findByRole("button", { name: t("nav.more") });
+    const places = [...within(nav).getAllByRole("link"), more];
+    expect(places).toHaveLength(10);
+    for (const place of places) {
+      const icons = place.querySelectorAll("svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("aria-hidden", "true");
+      // The name is still written: the icon helps, it never stands in for the word.
+      expect(place.textContent).not.toBe("");
+    }
+  });
+
+  it("draws them in «more» too, with the name still written", async () => {
+    serverFor(CHIEF);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("button", { name: t("nav.more") }));
+    const sheet = await screen.findByRole("dialog", { name: t("nav.more") });
+    for (const link of within(sheet).getAllByRole("link")) {
+      expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      expect(link.textContent).not.toBe("");
+    }
+  });
+});
+
+describe("the account in the header", () => {
+  it("names who is signed in and signs out from a button that says so", async () => {
+    serverFor(CHIEF);
+    renderApp("/");
+
+    const header = await screen.findByRole("banner");
+    expect(within(header).getByText(t("app.name"))).toBeInTheDocument();
+    const out = within(header).getByRole("button", { name: t("home.signOut") });
+    expect(out.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 });
 

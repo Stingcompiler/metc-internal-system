@@ -27,8 +27,14 @@ export default defineConfig({
   projects: [
     {
       name: "phone",
-      testIgnore: "**/*.desktop.e2e.ts",
+      testIgnore: ["**/*.desktop.e2e.ts", "**/*.tablet.e2e.ts"],
       use: { ...devices["Pixel 7"] },
+    },
+    {
+      // Between the phone and the wide screen: an upright tablet.
+      name: "tablet",
+      testMatch: "**/*.tablet.e2e.ts",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 820, height: 1180 } },
     },
     {
       name: "desktop",

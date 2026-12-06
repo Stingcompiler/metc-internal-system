@@ -42,6 +42,7 @@
 
   --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
 
+  --breakpoint-tablet: 640px;
   --breakpoint-wide: 1100px;
 
   --radius-field: 4px;
@@ -54,6 +55,7 @@
   --text-field: 16px;
   --text-lg: 18px;
   --text-xl: 21px;
+  --text-2xl: 26px;
 }
 
 @layer base {
@@ -90,5 +92,25 @@
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
     }
+  }
+}
+
+/*
+ * Short fields pair up two to a row when the form is wide enough for both, and everything
+ * else (long text, a check box, an alert, the buttons, a preview) takes the whole row. The
+ * width that decides is the form's own, not the screen's: the narrow sign-in card keeps
+ * one column on a wide screen. Two columns at most, each 20rem at least. A field says
+ * which it is with `data-field`. The rule applies to the form, or to whatever grid in it
+ * holds the fields directly (the fieldset that locks them while a command is in flight).
+ * A box that sets its own columns keeps them: utilities come after this layer.
+ */
+@layer components {
+  :where(form, form *):has(> [data-field="half"]) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(20rem, calc(50% - 12px))), 1fr));
+    column-gap: 24px;
+  }
+
+  :where(form, form *):has(> [data-field="half"]) > :not([data-field="half"]) {
+    grid-column: 1 / -1;
   }
 }
