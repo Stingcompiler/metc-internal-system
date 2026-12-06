@@ -13,6 +13,7 @@ import { dayAfter, parseAmount } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { CheckField } from "../ui/CheckField";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
@@ -40,7 +41,19 @@ function IssueForm({ enrollment, statement }: { enrollment: Enrollment; statemen
   const [amount, setAmount] = useState("");
   const [expiresOn, setExpiresOn] = useState(dayAfter(DAYS_TO_COLLECT));
   const [problems, setProblems] = useState<Problems>({});
+  const [advance, setAdvance] = useState(false);
   const chosen = terms.find((entry) => String(entry.term.id) === termId);
+  // From a year's first term, the second can be paid with it in one go.
+  const ahead =
+    chosen?.term.half === 1
+      ? statement.terms.find(
+          (entry) =>
+            entry.term.year_id === chosen.term.year_id &&
+            entry.term.half === 2 &&
+            entry.remaining !== "0.00",
+        )
+      : undefined;
+  const advancing = advance && ahead !== undefined;
 
   const issue = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
@@ -69,6 +82,7 @@ function IssueForm({ enrollment, statement }: { enrollment: Enrollment; statemen
         term_id: Number(termId),
         expires_on: expiresOn,
         amount: parsed,
+        advance: advancing,
         attempt_key: attemptKey,
       });
     }
@@ -113,6 +127,20 @@ function IssueForm({ enrollment, statement }: { enrollment: Enrollment; statemen
         {chosen && (
           <p className="m-0 text-base">
             {t("issue.remaining")}: <Money amount={chosen.remaining} currency={statement.currency} />
+          </p>
+        )}
+        {ahead && (
+          <CheckField
+            id="issue-advance"
+            label={t("issue.advance")}
+            checked={advance}
+            onChange={(event) => setAdvance(event.target.checked)}
+          />
+        )}
+        {advancing && (
+          <p className="m-0 text-base">
+            {t("issue.remainingAhead")}:{" "}
+            <Money amount={ahead.remaining} currency={statement.currency} />
           </p>
         )}
         <MoneyField

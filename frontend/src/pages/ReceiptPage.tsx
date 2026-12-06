@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, formatRate, sumAmounts } from "../design/fo
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { Button } from "../ui/Button";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { useArrival } from "../ui/useArrival";
@@ -37,10 +38,22 @@ export function ReceiptPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
-        {t("receipt.title")} <Latin>{found.number}</Latin>
-      </h1>
-      {collected && <Alert tone="success">{t("receipt.collectedDone")}</Alert>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-xl font-bold text-heading">
+          {t("receipt.title")} <Latin>{found.number}</Latin>
+        </h1>
+        {/* A reprint is the same receipt, under the same number. */}
+        <span data-print="hide">
+          <Button variant="secondary" onClick={() => window.print()}>
+            {t("receipt.print")}
+          </Button>
+        </span>
+      </div>
+      {collected && (
+        <div data-print="hide">
+          <Alert tone="success">{t("receipt.collectedDone")}</Alert>
+        </div>
+      )}
 
       <section aria-labelledby="receipt-facts" className={CARD}>
         <h2 id="receipt-facts" className="m-0 text-lg font-semibold text-heading">
@@ -160,7 +173,7 @@ export function ReceiptPage() {
         </p>
       </section>
 
-      <Link to="/receipts" className="text-base text-link">
+      <Link to="/receipts" className="text-base text-link" data-print="hide">
         {t("receipts.title")}
       </Link>
     </>

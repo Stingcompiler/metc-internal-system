@@ -1,24 +1,126 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { api, ApiError } from "../api/client";
-import { PERMIT_STATE, permitKey, usePermit } from "../api/permits";
+import { PERMIT_STATE, permitKey, useAttemptKey, usePermit } from "../api/permits";
 import { usePermitReceipt } from "../api/receipts";
 import type { Permit } from "../api/permits";
-import { formatDate, formatDateTime } from "../design/format";
+import { dayAfter, formatDate, formatDateTime, parseAmount } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
+import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
+import { MoneyField } from "../ui/MoneyField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+
+/** A replacement is given a week to be collected unless the registrar says otherwise. */
+const DAYS_TO_COLLECT = 7;
+
+interface ReplaceProblems {
+  reason?: string;
+  amount?: string;
+  expires?: string;
+}
+
+/**
+ * A new permit in place of this one: for an instalment, a discount since it was issued, or a
+ * last day gone by. The original stays, replaced, with why.
+ */
+function ReplacePermit({ permit }: { permit: Permit }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const attemptKey = useAttemptKey();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [amount, setAmount] = useState("");
+  const [expiresOn, setExpiresOn] = useState(dayAfter(DAYS_TO_COLLECT));
+  const [problems, setProblems] = useState<ReplaceProblems>({});
+  const replace = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api<Permit>(`/permits/${permit.id}/replace/`, { method: "POST", body }),
+    onSuccess: async (replacement) => {
+      queryClient.setQueryData(permitKey(replacement.id), replacement);
+      await queryClient.invalidateQueries({ queryKey: ["permits"] });
+      setOpen(false);
+      await navigate(`/permits/${replacement.id}`, { state: { replaced: true } });
+    },
+  });
+  const failure = replace.error instanceof ApiError ? replace.error : null;
+  const onField = Boolean(
+    failure?.fieldErrors.reason || failure?.fieldErrors.amount || failure?.fieldErrors.expires_on,
+  );
+
+  function confirm() {
+    const typed = amount.trim();
+    const parsed = typed ? parseAmount(typed) : null;
+    const found: ReplaceProblems = {};
+    if (!reason.trim()) found.reason = t("field.required");
+    if (typed && parsed === null) found.amount = t("money.invalid");
+    if (!expiresOn) found.expires = t("field.required");
+    setProblems(found);
+    if (Object.keys(found).length === 0) {
+      replace.mutate({
+        reason: reason.trim(),
+        expires_on: expiresOn,
+        amount: parsed,
+        attempt_key: attemptKey,
+      });
+    }
+  }
+
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        {t("permit.replace")}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`${t("permit.replace")} ${permit.number}`}
+        description={t("permit.replaceDescription")}
+        confirmLabel={t("permit.replace")}
+        busy={replace.isPending}
+        error={failure && !onField ? failure.message : null}
+        onConfirm={confirm}
+      >
+        <TextAreaField
+          id="permit-replace-reason"
+          label={t("permit.replaceReason")}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          error={problems.reason ?? failure?.fieldErrors.reason?.[0]}
+        />
+        <MoneyField
+          id="permit-replace-amount"
+          label={`${t("issue.amount")} (${t("common.optional")})`}
+          currency={permit.currency}
+          hint={t("permit.replaceAmountHint")}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          error={problems.amount ?? failure?.fieldErrors.amount?.[0]}
+        />
+        <Field
+          id="permit-replace-expires"
+          type="date"
+          label={t("issue.expiresOn")}
+          min={dayAfter(0)}
+          value={expiresOn}
+          onChange={(event) => setExpiresOn(event.target.value)}
+          error={problems.expires ?? failure?.fieldErrors.expires_on?.[0]}
+        />
+      </ConfirmDialog>
+    </>
+  );
+}
 
 function CancelPermit({ permit }: { permit: Permit }) {
   const queryClient = useQueryClient();
@@ -87,7 +189,7 @@ function PaidBy({ permitId }: { permitId: number }) {
 
 export function PermitPage() {
   const id = Number(useParams().id);
-  const { issued } = useArrival<"issued">();
+  const { issued, replaced } = useArrival<"issued" | "replaced">();
   const { can } = usePermissions();
   const permit = usePermit(id);
 
@@ -120,6 +222,7 @@ export function PermitPage() {
         <StatusBadge status={PERMIT_STATE[found.state]} />
       </div>
       {issued && <Alert tone="success">{t("permit.issuedDone")}</Alert>}
+      {replaced && <Alert tone="success">{t("permit.replacedDone")}</Alert>}
       {found.state === "expired" && <Alert tone="warning">{t("permit.expiredHint")}</Alert>}
       {found.replaced_by && (
         <Alert tone="info">
@@ -207,9 +310,10 @@ export function PermitPage() {
         </Link>
       )}
       {found.state === "collected" && can("payments.collect") && <PaidBy permitId={found.id} />}
-      {open && can("students.write") && !ofRequest && (
+      {open && can("students.write") && (
         <div className="flex flex-wrap gap-2">
-          <CancelPermit permit={found} />
+          <ReplacePermit permit={found} />
+          {!ofRequest && <CancelPermit permit={found} />}
         </div>
       )}
       {open && ofRequest && (
