@@ -82,3 +82,13 @@ describe("contrastRatio", () => {
     expect(() => contrastRatio("#fff", "#000000")).toThrow();
   });
 });
+
+describe("the installed app's icon", () => {
+  it("draws in the light theme's primary colours and no other", () => {
+    const icon = readFileSync(resolve(process.cwd(), "public/icon.svg"), "utf8");
+    const light = tokensOf("light");
+    const used = new Set(icon.match(/#[0-9a-f]{6}/gi)?.map((hex) => hex.toLowerCase()));
+
+    expect([...used].sort()).toEqual([light.primary, light["on-primary"]].sort());
+  });
+});

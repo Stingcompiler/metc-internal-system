@@ -1,6 +1,8 @@
 import { Navigate, Outlet, Route, Routes } from "react-router";
 
 import { t } from "./i18n";
+import { ConnectionNotice } from "./ui/ConnectionNotice";
+import { UpdateNotice } from "./ui/UpdateNotice";
 import { AccountDetailPage } from "./pages/AccountDetailPage";
 import { AccountNewPage } from "./pages/AccountNewPage";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -106,7 +108,10 @@ export function App() {
 
   const signedIn = session.status === "signed-in";
   return (
-    <Routes>
+    <>
+      <UpdateNotice />
+      <ConnectionNotice />
+      <Routes>
       <Route path="/login" element={signedIn ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/set-password" element={<SetPasswordPage />} />
       <Route element={signedIn ? <AppShell /> : <Navigate to="/login" replace />}>
@@ -511,6 +516,7 @@ export function App() {
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }

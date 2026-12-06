@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The app's mark: an open book in the tokens' light-theme --primary and --on-primary. -->
+  <rect width="512" height="512" rx="96" fill="#115098"/>
+  <path d="M256 168c-34-26-82-38-136-36v220c54-2 102 10 136 36z" fill="#ffffff"/>
+  <path d="M256 168c34-26 82-38 136-36v220c-54-2-102 10-136 36z" fill="#ffffff" fill-opacity="0.82"/>
+  <path d="M256 168v220" stroke="#115098" stroke-width="10"/>
+</svg>
