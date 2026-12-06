@@ -8,6 +8,7 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { PageFrame } from "../ui/PageFrame";
+import { PasswordField } from "../ui/PasswordField";
 
 /**
  * The setup link carries the address and code after the "#", which browsers
@@ -87,22 +88,18 @@ export function SetPasswordPage() {
           onChange={(event) => setCode(event.target.value)}
           error={fieldError("code")}
         />
-        <Field
+        <PasswordField
           id="setup-password"
           label={t("setPassword.password")}
           hint={t("setPassword.passwordHint")}
-          type="password"
-          dir="ltr"
           autoComplete="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={fieldError("password")}
         />
-        <Field
+        <PasswordField
           id="setup-confirm"
           label={t("setPassword.confirm")}
-          type="password"
-          dir="ltr"
           autoComplete="new-password"
           value={confirm}
           onChange={(event) => setConfirm(event.target.value)}
