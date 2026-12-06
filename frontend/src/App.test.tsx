@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -61,7 +61,34 @@ describe("session start", () => {
     renderApp();
 
     expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
-    expect(await screen.findByText(t("server.online"))).toBeInTheDocument();
+  });
+
+  it("says nothing of the server while it answers", async () => {
+    const server = signedOutServer();
+    renderApp();
+
+    await screen.findByRole("heading", { name: t("login.title") });
+    await waitFor(() => expect(server.callsTo("GET", "/health/")).not.toHaveLength(0));
+    await waitFor(() => expect(screen.queryByText(t("server.offline"))).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("warns above the form when the server is out of reach, and asks again on request", async () => {
+    const server = signedOutServer();
+    server.on("GET", "/health/", () => json({}, 503));
+    renderApp();
+
+    const warning = await screen.findByRole("alert");
+    expect(warning).toHaveTextContent(t("server.offline"));
+    expect(warning).toHaveTextContent(t("server.offlineHint"));
+    // Above the form: it is why a sign-in fails, read before trying.
+    expect(warning.compareDocumentPosition(screen.getByLabelText(t("login.email")))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+    await userEvent.setup().click(within(warning).getByRole("button", { name: t("server.retry") }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   it("restores the session from the cookie after a reload", async () => {

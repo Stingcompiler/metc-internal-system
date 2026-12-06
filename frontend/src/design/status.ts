@@ -4,9 +4,6 @@ export type Tone = "success" | "info" | "warning" | "danger" | "neutral";
 
 /** Single source for how a state is worded and coloured. New states are added here. */
 export const STATUS = {
-  "server.checking": { label: "server.checking", tone: "info" },
-  "server.online": { label: "server.online", tone: "success" },
-  "server.offline": { label: "server.offline", tone: "danger" },
   "account.active": { label: "account.active", tone: "success" },
   "account.inactive": { label: "account.inactive", tone: "neutral" },
   "account.noPassword": { label: "account.noPassword", tone: "warning" },

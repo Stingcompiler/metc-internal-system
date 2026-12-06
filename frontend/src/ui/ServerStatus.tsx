@@ -1,36 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { fetchHealth } from "../api/health";
-import type { StatusKey } from "../design/status";
 import { t } from "../i18n";
+import { Alert } from "./Alert";
 import { Button } from "./Button";
-import { StatusBadge } from "./StatusBadge";
 
-/** Tells an employee whether a failed sign-in is their password or the connection. */
+/**
+ * Tells an employee that a sign-in can fail because of the connection, not their password.
+ * While the server answers it says nothing: a word on every visit is one more thing to read.
+ */
 export function ServerStatus() {
   const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
 
-  let status: StatusKey = "server.checking";
-  if (health.isSuccess) {
-    status = "server.online";
-  } else if (health.isError) {
-    status = "server.offline";
+  if (!health.isError) {
+    return null;
   }
-
   return (
-    <section aria-live="polite">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="m-0 text-sm font-semibold text-muted">{t("server.title")}</h2>
-        <StatusBadge status={status} />
-      </div>
-      {health.isError && (
-        <div className="mt-2">
-          <p className="m-0 text-sm text-muted">{t("server.offlineHint")}</p>
-          <Button variant="secondary" className="mt-2" onClick={() => void health.refetch()}>
-            {t("server.retry")}
-          </Button>
-        </div>
-      )}
-    </section>
+    <Alert tone="danger">
+      <p className="m-0 font-semibold">{t("server.offline")}</p>
+      <p className="m-0 mt-1">{t("server.offlineHint")}</p>
+      <Button
+        variant="secondary"
+        className="mt-2"
+        busy={health.isFetching}
+        onClick={() => void health.refetch()}
+      >
+        {t("server.retry")}
+      </Button>
+    </Alert>
   );
 }
