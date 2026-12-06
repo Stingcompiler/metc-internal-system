@@ -1,5 +1,8 @@
 import type { TextareaHTMLAttributes } from "react";
 
+import { FieldNotes } from "./FieldNotes";
+import { AREA, FULL, LABEL, describedBy } from "./fieldStyle";
+
 interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   id: string;
   label: string;
@@ -7,33 +10,22 @@ interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement>
   error?: string;
 }
 
+/** Long text: it takes the whole row of a form, and the employee may make it taller. */
 export function TextAreaField({ id, label, hint, error, ...area }: TextAreaFieldProps) {
-  const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-ink">
+    <div data-field={FULL}>
+      <label htmlFor={id} className={LABEL}>
         {label}
       </label>
       <textarea
         id={id}
         rows={3}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
-        className="block w-full rounded-field border border-field-border bg-surface px-3 py-2 text-field text-ink"
+        aria-describedby={describedBy(id, hint, error)}
+        className={AREA}
         {...area}
       />
-      {hint && (
-        <p id={hintId} className="m-0 mt-1 text-sm text-muted">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} className="m-0 mt-1 text-sm text-danger-text">
-          {error}
-        </p>
-      )}
+      <FieldNotes id={id} hint={hint} error={error} />
     </div>
   );
 }
