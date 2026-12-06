@@ -319,3 +319,25 @@ def test_over_http_with_the_term_and_the_registrations_a_page_at_a_time(
     assert client_for(accountant).get(REPORT, {"term": first_term.pk}).json()["students"] == 4
     assert client_for(academic).get(REPORT).status_code == 403
     assert client_for(academic).get(BEHIND).status_code == 403
+
+
+@pytest.mark.django_db
+def test_names_come_in_the_order_of_their_letters_whatever_the_hamza(
+    registrar: User, enrollment: Enrollment, first_term: Term
+) -> None:
+    year, program = enrollment.admission_year, enrollment.program
+    for number, name in [
+        ("S3300011", "إسماعيل الطيب"),
+        ("S3300012", "آدم يوسف"),
+        ("S3300013", "ابتسام علي"),
+        ("S3300014", "إبتسام علي"),
+    ]:
+        study(registrar, student(registrar, program, year, number, name), first_term, 1)
+
+    # Alef with or without its hamza is one letter; two spellings of one name sit together.
+    assert names(services.registrations_behind(registrar, first_term)) == [
+        "إبتسام علي",
+        "ابتسام علي",
+        "آدم يوسف",
+        "إسماعيل الطيب",
+    ]

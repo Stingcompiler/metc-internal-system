@@ -33,6 +33,7 @@ from apps.college.models import (
 )
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.letters import by_name
 
 Amounts = Mapping[str, Decimal]
 
@@ -577,7 +578,7 @@ CERTIFICATE_KIND_NAME_LENGTH = 120
 
 def certificate_kinds() -> QuerySet[CertificateKind]:
     """Every kind of certificate, those in use first. Shared by the whole college."""
-    return CertificateKind.objects.order_by("-is_active", "name", "id")
+    return CertificateKind.objects.order_by("-is_active", *by_name("name"), "id")
 
 
 def _certificate_kind_name(name: str) -> str:
@@ -698,7 +699,7 @@ def certificate_fees(
     kinds = (
         CertificateKind.objects.filter(fee_rates__year=year, fee_rates__effective_from__lte=day)
         .distinct()
-        .order_by("name", "id")
+        .order_by(*by_name("name"), "id")
     )
     return [(kind, certificate_fee(year, kind, on=day)) for kind in kinds]
 
