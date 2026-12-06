@@ -5,7 +5,13 @@
 - [خطة البناء](METC-Build-Plan.md): ماذا يفعل النظام، وهي المرجع عند أي تعارض.
 - [تصميم النظام](docs/01-system-design.md) · [نظام التصميم](docs/02-design-system.md) · [الأدوات](docs/03-tooling.md) · [مصفوفة الصلاحيات](docs/04-permission-matrix.md)
 - [تعليمات العمل](CLAUDE.md): دورة البناء والفحص والدمج لكل مرحلة.
-- تقارير المراحل: [المرحلة الثانية، الأساس التقني](docs/phase-reports/phase-2.md).
+- تقارير المراحل:
+  - [المرحلة الثانية، الأساس التقني](docs/phase-reports/phase-2.md)
+  - [المرحلة الثالثة، أول دورة مالية كاملة](docs/phase-reports/phase-3.md)
+  - [المرحلة الرابعة، التسجيل والترحيل والحالات الخاصة](docs/phase-reports/phase-4.md)
+  - [المرحلة الخامسة، الخزينة والبنوك والمطابقة](docs/phase-reports/phase-5.md)
+  - [المرحلة السادسة، المنصرفات](docs/phase-reports/phase-6.md)
+  - [المرحلة السابعة، الشهادات وتقارير المكاتب](docs/phase-reports/phase-7.md)
 
 ## التشغيل محلياً
 
