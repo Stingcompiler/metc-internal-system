@@ -166,6 +166,12 @@ describe("the start-up import", () => {
     expect(screen.queryByRole("form", { name: t("imports.upload") })).not.toBeInTheDocument();
   });
 
+  it("offers the blank template to the finance manager too, to check what is filled", async () => {
+    serving(FINANCE);
+    renderApp("/imports");
+    expect(await screen.findByRole("button", { name: t("imports.template") })).toBeInTheDocument();
+  });
+
   it("sends the file with its source document and opens the batch", async () => {
     const server = serving(CHIEF);
     server.on("POST", "/imports/", () => json(DETAIL, 201));

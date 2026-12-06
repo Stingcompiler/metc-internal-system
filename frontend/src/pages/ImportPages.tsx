@@ -43,14 +43,36 @@ const GROUP_LABEL: Record<Difference["group"], MessageKey> = {
   cash: "imports.group.cash",
 };
 
-/** The template to fill, and the filled file sent with the records it was taken from. */
+/** The blank template, for whoever fills it and whoever checks what was filled. */
+function TemplateDownload() {
+  const [failed, setFailed] = useState<string>();
+  return (
+    <div className="grid gap-2">
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setFailed(undefined);
+            downloadTemplate().catch((error: unknown) =>
+              setFailed(error instanceof Error ? error.message : t("error.unexpected")),
+            );
+          }}
+        >
+          {t("imports.template")}
+        </Button>
+      </div>
+      {failed && <Alert tone="danger">{failed}</Alert>}
+    </div>
+  );
+}
+
+/** The filled file, sent with the records it was taken from. */
 function UploadForm() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [reference, setReference] = useState("");
   const [problems, setProblems] = useState<{ file?: string; reference?: string }>({});
-  const [downloadFailed, setDownloadFailed] = useState<string>();
 
   const upload = useMutation({
     mutationFn: (form: FormData) =>
@@ -83,20 +105,6 @@ function UploadForm() {
         {t("imports.upload")}
       </h2>
       <p className="m-0 text-base text-muted">{t("imports.uploadHint")}</p>
-      <div>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setDownloadFailed(undefined);
-            downloadTemplate().catch((error: unknown) =>
-              setDownloadFailed(error instanceof Error ? error.message : t("error.unexpected")),
-            );
-          }}
-        >
-          {t("imports.template")}
-        </Button>
-      </div>
-      {downloadFailed && <Alert tone="danger">{downloadFailed}</Alert>}
       {failure && <Alert tone="danger">{failure.message}</Alert>}
       <Field
         id="imports-file"
@@ -133,6 +141,7 @@ export function ImportsPage() {
     <>
       <h1 className="m-0 text-xl font-bold text-heading">{t("imports.title")}</h1>
       <p className="m-0 text-base text-muted">{t("imports.intro")}</p>
+      <TemplateDownload />
       {can("imports.run") && <UploadForm />}
       <section aria-labelledby="imports-batches" className={CARD}>
         <h2 id="imports-batches" className="m-0 text-lg font-semibold text-heading">
