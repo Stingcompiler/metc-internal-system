@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.db import connection
 
 from apps.access import seed, volume
 from apps.fees.models import Charge
@@ -69,3 +70,14 @@ def test_every_request_measured_is_answered(demo: None) -> None:
     rows = [line for line in out.getvalue().splitlines() if line.count("|") == 4][1:]
     assert len(rows) == 12
     assert all(" | 200 | " in row for row in rows), rows
+
+
+@pytest.mark.django_db
+def test_measuring_leaves_the_connection_as_it_found_it(demo: None) -> None:
+    volume.fill(1)
+    connection.force_debug_cursor = False
+
+    call_command("measure", rounds=1, stdout=StringIO())
+
+    # Left on, it would log every later query and skew the query counts other tests take.
+    assert connection.force_debug_cursor is False

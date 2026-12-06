@@ -7,7 +7,8 @@ from typing import Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import connection, reset_queries
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -73,12 +74,11 @@ class Command(BaseCommand):
         times = []
         status = 0
         queries = 0
-        # Count the queries of each answer, as debug mode does.
-        connection.force_debug_cursor = True
         for _ in range(rounds):
-            reset_queries()
-            started = time.perf_counter()
-            status = client.get(path).status_code
-            times.append((time.perf_counter() - started) * 1000)
-            queries = len(connection.queries)
+            # Counts the answer's queries and leaves the connection as it found it.
+            with CaptureQueriesContext(connection) as captured:
+                started = time.perf_counter()
+                status = client.get(path).status_code
+                times.append((time.perf_counter() - started) * 1000)
+            queries = len(captured)
         return status, times, queries
