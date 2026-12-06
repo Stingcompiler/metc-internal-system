@@ -10,6 +10,7 @@ import { formatCount } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -33,12 +34,11 @@ export function ProgramsPage() {
         <h1 ref={programs.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
           {t("programs.title")}
         </h1>
-        <Link
-          to="/college/programs/new"
-          className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+        <ButtonLink
+          to="/college/programs/new" variant="primary"
         >
           {t("programs.new")}
-        </Link>
+        </ButtonLink>
       </div>
 
       <SelectField

@@ -32,6 +32,7 @@ import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
@@ -1107,9 +1108,9 @@ function Actions({ request }: { request: CertificateRequestDetail }) {
   return (
     <>
       {writes && isEditable(request) && (
-        <Link to={`/certificates/${request.id}/edit`} className="text-base text-link">
+        <ButtonLink to={`/certificates/${request.id}/edit`}>
           {t("certificates.change")}
-        </Link>
+        </ButtonLink>
       )}
       {writes && status === "submitted" && (
         <Step

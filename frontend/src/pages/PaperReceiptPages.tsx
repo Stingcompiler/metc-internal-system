@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
@@ -18,8 +19,6 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 card";
-const ACTION =
-  "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 
 type Shown = "unsettled" | "all";
 
@@ -51,9 +50,9 @@ export function PaperReceiptsPage() {
         {t("paper.title")}
       </h1>
       <p className="m-0 text-muted">{t("paper.intro")}</p>
-      <Link to="/receipts/paper/new" className={ACTION}>
+      <ButtonLink to="/receipts/paper/new" variant="primary">
         {t("paper.post")}
-      </Link>
+      </ButtonLink>
       <SelectField
         id="paper-shown"
         label={t("paper.shown")}

@@ -32,6 +32,7 @@ import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
@@ -44,8 +45,6 @@ import { useArrival } from "../ui/useArrival";
 import { ExpenseRequestForm, PURPOSE_LENGTH, tidy } from "./ExpenseRequestForm";
 
 const CARD = "grid gap-3 card";
-const ACTION =
-  "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 const REFERENCE_LENGTH = 120;
 
 type Shown = "awaiting_approval" | "approved" | "all";
@@ -69,9 +68,9 @@ export function ExpenseRequestsPage() {
         {t("expenseRequests.title")}
       </h1>
       <p className="m-0 text-muted">{t("expenseRequests.intro")}</p>
-      <Link to="/expenses/requests/new" className={ACTION}>
+      <ButtonLink to="/expenses/requests/new" variant="primary">
         {t("expenseRequests.new")}
-      </Link>
+      </ButtonLink>
       <SelectField
         id="requests-shown"
         label={t("expenseRequests.shown")}
@@ -630,9 +629,9 @@ export function ExpenseRequestPage() {
         <p className="m-0 text-muted">{t("expenseRequests.approvalByManager")}</p>
       )}
       {isOpen(found) && (
-        <Link to={`/expenses/requests/${found.id}/edit`} className="text-base text-link">
+        <ButtonLink to={`/expenses/requests/${found.id}/edit`}>
           {t("expenseRequests.change")}
-        </Link>
+        </ButtonLink>
       )}
       {found.status === "awaiting_approval" && can("expenses.approve") && (
         <ApprovalForm key={found.version} request={found} />

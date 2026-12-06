@@ -13,6 +13,7 @@ import { dayAfter, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
@@ -23,8 +24,6 @@ import { TextAreaField } from "../ui/TextAreaField";
 import { creditCovers } from "./SpendCredit";
 import { StudentFormPage } from "./StudentFormPage";
 
-const ACTION =
-  "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
 const FORM = "grid gap-4 card";
 
 /** An exam permit is given a week to be collected unless the registrar says otherwise. */
@@ -115,9 +114,9 @@ export function ExamineeSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("examinee.heading")}</h3>
         {canMark && (
-          <Link to={`${forms}/examinee`} className={ACTION}>
+          <ButtonLink to={`${forms}/examinee`}>
             {t("examinee.mark")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       {rows.length === 0 && <p className="m-0 text-muted">{t("examinee.none")}</p>}
@@ -152,9 +151,9 @@ export function ExamineeSection({
               <div className="flex flex-wrap gap-2">
                 {/* The permit wants an active student whose admission papers are complete. */}
                 {active && enrollment.docs_status !== "pending" && (
-                  <Link to={`${forms}/exam-permit`} className={ACTION}>
+                  <ButtonLink to={`${forms}/exam-permit`}>
                     {t("examinee.issuePermit")}
-                  </Link>
+                  </ButtonLink>
                 )}
                 <EndExaminee studentId={studentId} examinee={row} />
               </div>

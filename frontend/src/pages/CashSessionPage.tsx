@@ -15,6 +15,7 @@ import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts } from "../ui/Facts";
 import { currencyName, Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
@@ -22,8 +23,6 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 card";
-const SECONDARY =
-  "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
 
 /** A difference is shown with what explains it; none is shown as none. */
 export function Counted({
@@ -325,15 +324,15 @@ export function CashSessionPage() {
 
       {isOpen && can("treasury.keep") && (
         <div className="flex flex-wrap gap-3">
-          <Link to="/treasury/deposits/new" className={SECONDARY}>
+          <ButtonLink to="/treasury/deposits/new">
             {t("cash.deposit")}
-          </Link>
-          <Link to="/treasury/withdrawals/new" className={SECONDARY}>
+          </ButtonLink>
+          <ButtonLink to="/treasury/withdrawals/new">
             {t("cash.withdraw")}
-          </Link>
-          <Link to={`/treasury/sessions/${found.id}/close`} className={SECONDARY}>
+          </ButtonLink>
+          <ButtonLink to={`/treasury/sessions/${found.id}/close`}>
             {t("cash.closeBox")}
-          </Link>
+          </ButtonLink>
         </div>
       )}
 

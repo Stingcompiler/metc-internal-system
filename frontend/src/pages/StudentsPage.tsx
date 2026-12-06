@@ -14,6 +14,7 @@ import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
@@ -75,12 +76,11 @@ export function StudentsPage() {
           {t("students.title")}
         </h1>
         {can("students.write") && (
-          <Link
-            to="/students/new"
-            className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+          <ButtonLink
+            to="/students/new" variant="primary"
           >
             {t("students.new")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
 

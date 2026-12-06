@@ -1,3 +1,4 @@
+import { CalendarRange, ChevronsUp, FileStack, Lock } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { useCertificateKinds } from "../api/certificates";
@@ -6,9 +7,11 @@ import type { Year } from "../api/college";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
+import { Tile, Tiles } from "../ui/Tiles";
 import { useArrival } from "../ui/useArrival";
 import { FeeAmounts } from "./YearFeePage";
 
@@ -70,13 +73,12 @@ function CertificateFees({ year, open }: { year: Year; open: boolean }) {
               <span className="font-semibold">{kind.name}</span>
               <FeeAmounts amounts={priced.get(kind.id)?.amounts ?? []} none="certificateFee.none" />
               {open && (
-                <Link
+                <ButtonLink
                   to={`/college/years/${year.id}/certificate-fee/${kind.id}`}
-                  className="text-base text-link"
                   aria-label={`${t("certificateFee.change")}: ${kind.name}`}
                 >
                   {t("certificateFee.change")}
-                </Link>
+                </ButtonLink>
               )}
             </li>
           ))}
@@ -157,9 +159,9 @@ export function YearDetailPage() {
           ))}
         </p>
         {open && (
-          <Link to={`/college/years/${year.id}/fee`} className="text-base text-link">
+          <ButtonLink to={`/college/years/${year.id}/fee`}>
             {t("year.changeFee")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 
@@ -172,9 +174,9 @@ export function YearDetailPage() {
         </h2>
         <FeeAmounts amounts={year.exam_fee} none="examFee.none" />
         {open && (
-          <Link to={`/college/years/${year.id}/exam-fee`} className="text-base text-link">
+          <ButtonLink to={`/college/years/${year.id}/exam-fee`}>
             {t("examFee.change")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 
@@ -187,9 +189,9 @@ export function YearDetailPage() {
         </h2>
         <WithdrawalFeeFacts year={year} />
         {open && (
-          <Link to={`/college/years/${year.id}/withdrawal-fee`} className="text-base text-link">
+          <ButtonLink to={`/college/years/${year.id}/withdrawal-fee`}>
             {t("withdrawalFee.change")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 
@@ -214,13 +216,12 @@ export function YearDetailPage() {
                 {t("year.cutoff")}: <Day iso={term.effective_cutoff} />
               </span>
               {open && (
-                <Link
+                <ButtonLink
                   to={`/college/years/${year.id}/terms/${term.half}`}
-                  className="text-base text-link"
                   aria-label={`${t("year.setDates")}: ${term.half_label}`}
                 >
                   {t("year.setDates")}
-                </Link>
+                </ButtonLink>
               )}
             </li>
           ))}
@@ -235,18 +236,20 @@ export function YearDetailPage() {
           <h2 id="year-actions" className="m-0 text-lg font-semibold text-heading">
             {t("year.actions")}
           </h2>
-          <Link to={`/college/years/${year.id}/promotion`} className="text-base text-link">
-            {t("promotion.title")}
-          </Link>
-          <Link to={`/college/years/${year.id}/promotion-between`} className="text-base text-link">
-            {t("between.title")}
-          </Link>
-          <Link to={`/college/years/${year.id}/permit-batches`} className="text-base text-link">
-            {t("batch.title")}
-          </Link>
-          <Link to={`/college/years/${year.id}/close`} className="text-base text-link">
-            {t("close.title")}
-          </Link>
+          <Tiles>
+            <Tile to={`/college/years/${year.id}/promotion`} icon={ChevronsUp}>
+              {t("promotion.title")}
+            </Tile>
+            <Tile to={`/college/years/${year.id}/promotion-between`} icon={CalendarRange}>
+              {t("between.title")}
+            </Tile>
+            <Tile to={`/college/years/${year.id}/permit-batches`} icon={FileStack}>
+              {t("batch.title")}
+            </Tile>
+            <Tile to={`/college/years/${year.id}/close`} icon={Lock}>
+              {t("close.title")}
+            </Tile>
+          </Tiles>
         </section>
       )}
 

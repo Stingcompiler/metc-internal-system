@@ -59,6 +59,15 @@ describe("source conventions", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("draws a link that starts a task with ButtonLink, not by hand", () => {
+    // Copied button classes drift: some had no hover, some no focus, and one page's
+    // copy lost its frame and read as plain text.
+    const offenders = files
+      .filter(({ text }) => /inline-flex min-h-11 items-center[^"]*rounded-control/.test(text))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
   it("keeps Arabic interface text in i18n/ar.json", () => {
     const offenders = files
       .filter(({ text }) => /[\u0600-\u06FF]/.test(text))

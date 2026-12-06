@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+
 
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
@@ -12,6 +12,7 @@ import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -112,12 +113,11 @@ export function GrantsPage() {
           {t("grants.title")}
         </h1>
         {can("grants.request") && (
-          <Link
-            to="/grants/new"
-            className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+          <ButtonLink
+            to="/grants/new" variant="primary"
           >
             {t("grants.new")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       {created && <Alert tone="success">{t("grants.created")}</Alert>}

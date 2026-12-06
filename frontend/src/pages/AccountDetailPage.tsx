@@ -12,6 +12,7 @@ import { usePermissions } from "../session/useMe";
 import { AccountBadges } from "../ui/AccountBadges";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { CopyField } from "../ui/CopyField";
 import { Pager } from "../ui/Pager";
@@ -168,9 +169,9 @@ export function AccountDetailPage() {
           </div>
         </dl>
         {can("grants.request") && person.is_active && (
-          <Link to={`/grants/new?user=${person.id}`} className="text-base text-link">
+          <ButtonLink to={`/grants/new?user=${person.id}`}>
             {t("accountDetail.requestGrant")}
-          </Link>
+          </ButtonLink>
         )}
         {manage && (
           <div className="flex flex-wrap gap-2">

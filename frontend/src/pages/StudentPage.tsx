@@ -13,6 +13,7 @@ import { formatCount, formatDate } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
@@ -171,21 +172,20 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         </Fact>
       </Facts>
       {writes && (
-        <Link to={`${forms}/docs`} className="text-base text-link">
+        <ButtonLink to={`${forms}/docs`}>
           {t("enrollment.updateDocs")}
-        </Link>
+        </ButtonLink>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("statement.title")}</h3>
         {/* Only an active enrollment takes a new registration. */}
         {writes && admin === null && (
-          <Link
+          <ButtonLink
             to={`${forms}/register`}
-            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
           >
             {t("enrollment.register")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
@@ -218,9 +218,9 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
               {writes &&
                 entry.registration !== null &&
                 entry.registration.id === correctableId && (
-                <Link to={`${forms}/registration-correction`} className="text-base text-link">
+                <ButtonLink to={`${forms}/registration-correction`}>
                   {t("registrationCorrection.open")}
-                </Link>
+                </ButtonLink>
               )}
             </>
           )}
@@ -231,12 +231,11 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
         {/* A permit is issued for an active student or a graduate whose admission papers are complete. */}
         {writes && payable && !pending && (
-          <Link
+          <ButtonLink
             to={`${forms}/permit`}
-            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
           >
             {t("enrollment.issuePermit")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       <EnrollmentPermits enrollmentId={enrollment.id} />
@@ -281,12 +280,11 @@ function EnrollmentCertificates({
         </h3>
         {/* Any enrollment may ask: a graduate or one who left asks for a transcript too. */}
         {writes && (
-          <Link
+          <ButtonLink
             to={`/certificates/new?student=${studentId}&enrollment=${enrollmentId}`}
-            className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
           >
             {t("certificates.new")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
@@ -388,9 +386,9 @@ export function StudentPage() {
           </Fact>
         </Facts>
         {writes && (
-          <Link to={`/students/${student.id}/correction`} className="text-base text-link">
+          <ButtonLink to={`/students/${student.id}/correction`}>
             {t("student.correct")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 
@@ -417,9 +415,9 @@ export function StudentPage() {
           </Fact>
         </Facts>
         {writes && (
-          <Link to={`/students/${student.id}/contact`} className="text-base text-link">
+          <ButtonLink to={`/students/${student.id}/contact`}>
             {t("student.editContact")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 

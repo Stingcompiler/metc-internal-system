@@ -4,12 +4,11 @@ import { Link } from "react-router";
 import { useYears } from "../api/college";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 import { Tile, Tiles } from "../ui/Tiles";
 
-const PRIMARY_LINK =
-  "inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 
 export function YearsPage() {
   const years = useYears();
@@ -18,9 +17,9 @@ export function YearsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 text-xl font-bold text-heading">{t("years.title")}</h1>
-        <Link to="/college/years/new" className={PRIMARY_LINK}>
+        <ButtonLink to="/college/years/new" variant="primary">
           {t("years.new")}
-        </Link>
+        </ButtonLink>
       </div>
       <p className="m-0 text-base text-muted">{t("years.intro")}</p>
       <Tiles>
