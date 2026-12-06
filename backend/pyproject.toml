@@ -5,6 +5,7 @@ description = "METC internal system: registration, student finance, treasury and
 requires-python = ">=3.13"
 dependencies = [
     "argon2-cffi>=25.1.0",
+    "defusedxml>=0.7.1",
     "dj-database-url>=3.1.2",
     "django>=5.2,<5.3",
     "django-otp>=1.7.5",
@@ -12,6 +13,7 @@ dependencies = [
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
     "gunicorn>=23",
+    "openpyxl>=3.1.5",
     "psycopg[binary]>=3.3.9",
 ]
 
@@ -62,4 +64,5 @@ dev = [
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "ruff>=0.17.6",
+    "types-openpyxl>=3.1.5.20261204",
 ]

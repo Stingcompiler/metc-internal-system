@@ -3585,6 +3585,174 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/imports/:
+    get:
+      operationId: imports_list
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImportBatch'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: imports_upload
+      description: يقرأ القالب ويفحص كل سطر ويحفظه دفعة بما وُجد. لا يكتب في ملف طالب.
+      tags:
+      - imports
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Upload'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatchDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/imports/{id}/:
+    get:
+      operationId: imports_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatchDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/imports/template/:
+    get:
+      operationId: imports_template
+      description: قالب بيانات بدء التشغيل فارغاً، بورقة إرشادات.
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/emergency-receipts/:
     get:
       operationId: emergency_receipts_list
@@ -13248,6 +13416,19 @@ components:
         * `exam` - رسوم الامتحانات
         * `certificate` - رسم الشهادة
         * `late_fine` - غرامة التأخير
+    Finding:
+      type: object
+      properties:
+        column:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+      required:
+      - code
+      - column
+      - message
     Freeze:
       type: object
       properties:
@@ -13546,6 +13727,158 @@ components:
       description: |-
         * `national_id` - الرقم الوطني
         * `passport` - جواز السفر
+    ImportBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+          title: اسم الملف
+        file_sha256:
+          type: string
+          readOnly: true
+          title: بصمة الملف
+        reference:
+          type: string
+          readOnly: true
+          title: مستند المصدر
+          description: السجلات التي أُخذ منها القالب وتاريخها، ويحمله كل رصيد افتتاحي
+            يُرحَّل منه.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ImportBatchStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        uploaded_by:
+          type: string
+          readOnly: true
+        uploaded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الرفع
+      required:
+      - file_name
+      - file_sha256
+      - id
+      - reference
+      - status
+      - status_label
+      - uploaded_at
+      - uploaded_by
+    ImportBatchDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+          title: اسم الملف
+        file_sha256:
+          type: string
+          readOnly: true
+          title: بصمة الملف
+        reference:
+          type: string
+          readOnly: true
+          title: مستند المصدر
+          description: السجلات التي أُخذ منها القالب وتاريخها، ويحمله كل رصيد افتتاحي
+            يُرحَّل منه.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ImportBatchStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        uploaded_by:
+          type: string
+          readOnly: true
+        uploaded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الرفع
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/Summary'
+          readOnly: true
+        flagged:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRow'
+          readOnly: true
+          description: الأسطر التي فيها خطأ أو تنبيه، بترتيب الملف. السطر ٠ للورقة
+            كلها.
+      required:
+      - file_name
+      - file_sha256
+      - flagged
+      - id
+      - reference
+      - status
+      - status_label
+      - summary
+      - uploaded_at
+      - uploaded_by
+    ImportBatchStatusEnum:
+      enum:
+      - problems
+      - ready
+      type: string
+      description: |-
+        * `problems` - فيه أخطاء
+        * `ready` - جاهز للتجربة
+    ImportRow:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        sheet:
+          allOf:
+          - $ref: '#/components/schemas/SheetEnum'
+          readOnly: true
+          title: الورقة
+        sheet_label:
+          type: string
+          readOnly: true
+        row_no:
+          type: integer
+          readOnly: true
+          title: رقم السطر
+          description: كما في الملف، والعناوين سطر ١.
+        key:
+          type: string
+          readOnly: true
+          title: المفتاح
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+          readOnly: true
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+          readOnly: true
+      required:
+      - id
+      - key
+      - problems
+      - row_no
+      - sheet
+      - sheet_label
+      - warnings
     InstalmentPermit:
       type: object
       properties:
@@ -16604,6 +16937,18 @@ components:
       required:
       - code
       - valid_for_hours
+    SheetEnum:
+      enum:
+      - students
+      - charges
+      - banks
+      - cash
+      type: string
+      description: |-
+        * `students` - الطلاب
+        * `charges` - المستحقات
+        * `banks` - البنوك
+        * `cash` - الخزينة
     SourceEnum:
       enum:
       - direct
@@ -17196,6 +17541,28 @@ components:
       - amount
       - currency
       - students
+    Summary:
+      type: object
+      properties:
+        rows:
+          type: object
+          additionalProperties:
+            type: integer
+          description: عدد الأسطر في كل ورقة.
+        with_problems:
+          type: integer
+        with_warnings:
+          type: integer
+        students_by_department:
+          type: object
+          additionalProperties:
+            type: integer
+          description: عدد الطلاب في الملف لكل رمز قسم.
+      required:
+      - rows
+      - students_by_department
+      - with_problems
+      - with_warnings
     SuspendAfterMove:
       type: object
       properties:
@@ -17586,6 +17953,20 @@ components:
       - outcome
       - outcome_label
       - papers
+    Upload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+          description: القالب مملوءاً، xlsx.
+        reference:
+          type: string
+          description: السجلات التي أُخذ منها القالب وتاريخها.
+          maxLength: 200
+      required:
+      - file
+      - reference
     UserBrief:
       type: object
       properties:

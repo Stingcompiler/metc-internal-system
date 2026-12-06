@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
 from django_otp.plugins.otp_totp.models import TOTPDevice
@@ -46,6 +47,8 @@ from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
+from apps.imports import template as import_template
+from apps.imports.models import ImportBatch
 from apps.payments import services as payment_services
 from apps.payments.models import Allocation, EmergencyReceipt, PaidMove, Receipt, ReceiptPart
 from apps.permits import services as permit_services
@@ -424,6 +427,17 @@ class World:
             semester_no=1,
             expires_on="2099-12-31",
             started_by=self.preparer,
+        )
+
+    def import_batch(self) -> ImportBatch:
+        """A batch uploaded from the blank template, so it can be read."""
+        existing = ImportBatch.objects.first()
+        return existing or ImportBatch.objects.create(
+            file_name="قالب.xlsx",
+            file_sha256="0" * 64,
+            reference="سجلات للاختبار",
+            status=ImportBatch.Status.READY,
+            uploaded_by=self.preparer,
         )
 
     def delegate(self, registrar: User) -> DiscountDelegation:
@@ -1630,6 +1644,17 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("account-activate", "POST"): _reactivate,
     ("account-reset-second-factor", "POST"): _reset_second_factor,
+    ("import-template", "GET"): lambda w, a, c, _: c.get(_url("import-template")),
+    ("import-batches", "GET"): lambda w, a, c, _: c.get(_url("import-batches")),
+    ("import-batches", "POST"): lambda w, a, c, _: c.post(
+        _url("import-batches"),
+        {
+            "file": SimpleUploadedFile("قالب.xlsx", import_template.build()),
+            "reference": "سجلات للاختبار",
+        },
+        format="multipart",
+    ),
+    ("import-batch", "GET"): lambda w, a, c, _: c.get(_url("import-batch", pk=w.import_batch().pk)),
 }
 
 PROTECTED: tuple[Rule, ...] = tuple(rule for rule in RULES if rule.access != PUBLIC)
