@@ -54,60 +54,58 @@ export function LoginPage() {
   const wrongCode = failure?.code === "INVALID_MFA_CODE";
 
   return (
-    <PageFrame title={t("login.title")}>
+    <PageFrame title={t("login.title")} lead={t("login.lead")} footer={<ServerStatus />}>
       {passwordSaved && !failure && <Alert tone="success">{t("login.passwordSaved")}</Alert>}
       {failure && !wrongCode && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>
       )}
-      <form
-        onSubmit={(event) => void submit(event)}
-        noValidate
-        className="grid gap-4 card wide:[--card-p:1.5rem]"
-      >
-        <Field
-          id="login-email"
-          label={t("login.email")}
-          type="email"
-          dir="ltr"
-          autoComplete="username"
-          inputMode="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          error={fieldError("email")}
-        />
-        <Field
-          id="login-password"
-          label={t("login.password")}
-          type="password"
-          dir="ltr"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          error={fieldError("password")}
-        />
-        {needsOtp && (
+      <div className="grid gap-4 card wide:[--card-p:1.5rem]">
+        <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-4">
           <Field
-            id="login-otp"
-            label={t("login.otp")}
-            hint={t("login.otpHint")}
+            id="login-email"
+            label={t("login.email")}
+            type="email"
             dir="ltr"
-            autoComplete="one-time-code"
-            inputMode="text"
-            autoFocus
-            value={otp}
-            onChange={(event) => setOtp(event.target.value)}
-            error={missing.otp ? t("field.required") : wrongCode ? failure?.message : undefined}
+            autoComplete="username"
+            inputMode="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            error={fieldError("email")}
           />
-        )}
-        <Button type="submit" busy={busy}>
-          {t("login.submit")}
-        </Button>
-      </form>
-      <Link to="/set-password" className="text-base text-link">
-        {t("login.setPasswordLink")}
-      </Link>
-      <div className="card">
-        <ServerStatus />
+          <Field
+            id="login-password"
+            label={t("login.password")}
+            type="password"
+            dir="ltr"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            error={fieldError("password")}
+          />
+          {needsOtp && (
+            <Field
+              id="login-otp"
+              label={t("login.otp")}
+              hint={t("login.otpHint")}
+              dir="ltr"
+              autoComplete="one-time-code"
+              inputMode="text"
+              autoFocus
+              value={otp}
+              onChange={(event) => setOtp(event.target.value)}
+              error={missing.otp ? t("field.required") : wrongCode ? failure?.message : undefined}
+            />
+          )}
+          <Button type="submit" busy={busy}>
+            {t("login.submit")}
+          </Button>
+        </form>
+        {/* The other way in, for an employee given a code instead of a password. */}
+        <p className="m-0 border-t border-line pt-4 text-center">
+          <Link to="/set-password" className="text-base text-link">
+            {t("login.setPasswordLink")}
+          </Link>
+        </p>
       </div>
     </PageFrame>
   );

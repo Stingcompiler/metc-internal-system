@@ -23,6 +23,7 @@
   "error.unexpected": "تعذّر تنفيذ الطلب. أعد المحاولة.",
   "session.loading": "جارٍ التحقق من الجلسة",
   "login.title": "تسجيل الدخول",
+  "login.lead": "ادخل ببريدك في الكلية وكلمة مرورك.",
   "login.email": "البريد الإلكتروني",
   "login.password": "كلمة المرور",
   "login.submit": "تسجيل الدخول",

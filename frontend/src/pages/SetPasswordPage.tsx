@@ -59,8 +59,7 @@ export function SetPasswordPage() {
   const fieldError = (name: string) => problems[name] ?? failure?.fieldErrors[name]?.[0];
 
   return (
-    <PageFrame title={t("setPassword.title")}>
-      <p className="m-0 text-base text-muted">{t("setPassword.intro")}</p>
+    <PageFrame title={t("setPassword.title")} lead={t("setPassword.intro")}>
       {failure && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>
       )}

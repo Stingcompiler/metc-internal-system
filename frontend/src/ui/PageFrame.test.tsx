@@ -46,4 +46,23 @@ describe("the frame of the pages without a session", () => {
     );
     expect(within(screen.getByRole("banner")).queryByRole("heading")).toBeNull();
   });
+
+  it("says under the title what the page asks for, and puts its footer after what the page holds", () => {
+    render(
+      <PageFrame title="Sign in" lead="Your email and password." footer={<p>server</p>}>
+        <p>form</p>
+      </PageFrame>,
+    );
+
+    const main = screen.getByRole("main");
+    const heading = within(main).getByRole("heading", { level: 1, name: "Sign in" });
+    const lead = within(main).getByText("Your email and password.");
+    const form = within(main).getByText("form");
+    const footer = within(main).getByText("server");
+    expect(heading.compareDocumentPosition(lead)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(lead.compareDocumentPosition(form)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(form.compareDocumentPosition(footer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The footer stands apart from the page's own column, not inside it with the form.
+    expect(form.parentElement!.contains(footer)).toBe(false);
+  });
 });

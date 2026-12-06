@@ -67,3 +67,36 @@ test("every tab icon the page names is served, and the ICO sits at the root wher
   expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
   expect(ico.readUInt16LE(4)).toBe(3);
 });
+
+test("on a short wide screen the banner keeps its names clear of its corner, and the sign-in side has room for each part", async ({
+  page,
+}) => {
+  // A laptop at 110%: wide enough for the banner panel, little height.
+  await page.setViewportSize({ width: 1270, height: 655 });
+  await page.goto("/login");
+
+  const banner = page.getByRole("banner");
+  const box = (await banner.boundingBox())!;
+  const corner = banner.locator("svg").last();
+  const foot = (await corner.boundingBox())!;
+  const words = (await banner.getByText(text["app.description"]).boundingBox())!;
+  // The names and what the system is end above the corner, never under it.
+  expect(words.y + words.height).toBeLessThanOrEqual(foot.y);
+  // The corner grows with the screen: its white edge runs most of the way across the panel.
+  const edge = (await corner.locator("path").first().boundingBox())!;
+  expect(edge.width).toBeGreaterThan(box.width * 0.75);
+
+  // The way in with a code is in the card, under its button, not loose under it.
+  const drawn = page.locator(".card").filter({ has: page.locator("form") });
+  const way = drawn.getByRole("link", { name: text["login.setPasswordLink"] });
+  await expect(way).toBeVisible();
+  const form = (await page.locator("form").boundingBox())!;
+  const link = (await way.boundingBox())!;
+  const card = (await drawn.boundingBox())!;
+  expect(link.y).toBeGreaterThan(form.y + form.height);
+
+  // The server's state is at the foot of the screen, apart from the form.
+  const status = (await page.getByRole("heading", { name: text["server.title"] }).boundingBox())!;
+  expect(status.y).toBeGreaterThan(card.y + card.height + 32);
+  expect(page.viewportSize()!.height - (status.y + status.height)).toBeLessThan(64);
+});
