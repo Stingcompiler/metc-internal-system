@@ -119,9 +119,9 @@ function leadsTo(item: NavItem, pathname: string): boolean {
 
 /**
  * Bottom bar on a phone, a rail of icons over names on a tablet, a side list on a wide
- * screen. Items depend on the user's permissions. The rail and the list show them all;
- * the bar shows five places, and when there are more items than places the fifth opens
- * the rest.
+ * screen. Items depend on the user's permissions, and are drawn with the page once those
+ * are known. The rail and the list show them all; the bar shows five places, and when there
+ * are more items than places the fifth opens the rest.
  */
 export function AppShell() {
   const account = useAccount();
@@ -140,9 +140,13 @@ export function AppShell() {
     }
     await signOut();
   }
+  // What the account may do decides the places and the page. Until the answer is here neither
+  // is drawn: a place or a card drawn early moves when the rest is put in beside or above it.
+  const known = !me.isPending;
   // A privileged role without a second factor can do nothing else, so nothing else is shown.
   const mustSetUp = Boolean(me.data?.mfa_required && !me.data.mfa_enabled);
-  const items = mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
+  const items =
+    !known || mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
   const crowded = items.length > BAR_PLACES;
   const kept = crowded ? items.slice(0, BAR_PLACES - 1) : items;
   const rest = crowded ? items.slice(BAR_PLACES - 1) : [];
@@ -243,7 +247,15 @@ export function AppShell() {
           />
         </header>
         <main className="mx-auto grid w-full max-w-[1600px] content-start gap-4 p-4 tablet:p-6 wide:gap-5 wide:px-8 wide:py-6">
-          {mustSetUp ? <SecurityPage /> : <Outlet />}
+          {!known ? (
+            <p className="m-0 text-muted" role="status">
+              {t("common.loading")}
+            </p>
+          ) : mustSetUp ? (
+            <SecurityPage />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>

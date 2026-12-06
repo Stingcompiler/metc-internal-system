@@ -31,7 +31,6 @@ export function HomePage() {
 
       <section className="grid content-start gap-3 card">
         <h1 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.roles")}</h1>
-        {me.isPending && <p className="m-0 text-muted">{t("home.loading")}</p>}
         {me.data?.roles.length === 0 && <p className="m-0 text-muted">{t("home.noRoles")}</p>}
         <ul className="m-0 grid list-none gap-2 p-0">
           {me.data?.roles.map((role) => (

@@ -125,7 +125,9 @@ describe("signing in", () => {
 
     expect(await screen.findByText(AMNA.full_name)).toBeInTheDocument();
     expect(await screen.findByText("مسجل القسم")).toBeInTheDocument();
-    expect(await screen.findAllByText(IT.name)).toHaveLength(2);
+    // Once under the role and once in the list of departments, which is asked for when the page
+    // is drawn and so arrives a moment after the role.
+    await waitFor(() => expect(screen.getAllByText(IT.name)).toHaveLength(2));
     expect(server.callsTo("POST", "/auth/login/")[0]?.body).toEqual({
       email: "amna@example.com",
       password: "a-long-passphrase",

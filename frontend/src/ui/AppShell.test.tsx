@@ -243,3 +243,60 @@ describe("a bar with a place for every page", () => {
     expect(screen.queryByRole("button", { name: t("nav.more") })).not.toBeInTheDocument();
   });
 });
+
+/** A server whose answer about the account waits until the test lets it go, as on a slow line. */
+function slowAccount(me: { mfa_enabled?: boolean; mfa_required?: boolean } = {}) {
+  const server = serverFor(CHIEF, undefined, me);
+  let arrive!: () => void;
+  const held = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  server.on("GET", "/auth/me/", async () => {
+    await held;
+    return json({
+      user: ADMIN,
+      roles: [],
+      permissions: CHIEF,
+      mfa_enabled: false,
+      mfa_required: false,
+      ...me,
+    });
+  });
+  return { server, arrive };
+}
+
+describe("before the account's permissions arrive", () => {
+  it("draws no page and no places, then draws the page whole, its tasks above the roles", async () => {
+    const { arrive } = slowAccount();
+    renderApp("/");
+
+    const nav = await bar();
+    await screen.findByRole("button", { name: t("home.signOut") });
+    // A place or a card drawn now would move when the rest is put in beside or above it.
+    expect(within(nav).queryAllByRole("link")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: t("home.roles") })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(t("common.loading"));
+
+    arrive();
+    await screen.findByRole("heading", { name: t("home.roles") });
+    // The tasks are there in the same drawing: nothing is put in above the roles afterwards.
+    expect(screen.getByRole("heading", { name: t("home.tasks") })).toBeInTheDocument();
+    expect(within(nav).getAllByRole("link").length).toBeGreaterThan(2);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows no page to someone who may yet owe the second factor", async () => {
+    const { server, arrive } = slowAccount({ mfa_required: true, mfa_enabled: false });
+    server.on("GET", "/auth/mfa/", () => json({ enabled: false }));
+    renderApp("/");
+
+    await bar();
+    await screen.findByRole("button", { name: t("home.signOut") });
+    expect(screen.queryByRole("heading", { name: t("home.roles") })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(t("common.loading"));
+
+    arrive();
+    await screen.findByRole("heading", { name: t("mfa.title") });
+    expect(screen.queryByRole("heading", { name: t("home.roles") })).not.toBeInTheDocument();
+  });
+});
