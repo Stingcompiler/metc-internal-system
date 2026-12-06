@@ -37,6 +37,7 @@ import { AwaitingPaymentReport } from "./AwaitingPaymentReport";
 import { ClearanceReport } from "./ClearanceReport";
 import { InstalmentsReport } from "./InstalmentsReport";
 import { TransfersReport } from "./TransfersReport";
+import { CollectionComparison } from "./CollectionComparison";
 import { CollectionReport } from "./CollectionReport";
 import { CreditsReport } from "./CreditsReport";
 import { CashCountsReport } from "./CashCountsReport";
@@ -688,6 +689,7 @@ export function ReportsPage() {
       {readsStudents && <PendingDocumentsReport />}
       {readsStudents && <GraduatesReport />}
       {collects && <CollectionReport />}
+      {collects && <CollectionComparison />}
       {readsTreasury && <CashCountsReport />}
       {readsTreasury && <TransfersReport />}
       {collects && <ArrearsReport />}

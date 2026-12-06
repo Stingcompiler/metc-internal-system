@@ -401,6 +401,11 @@ api_v1 = [
     ),
     path("reports/collection/", reports_api.CollectionView.as_view(), name="report-collection"),
     path(
+        "reports/collection/comparison/",
+        reports_api.CollectionComparisonView.as_view(),
+        name="report-collection-comparison",
+    ),
+    path(
         "reports/collection/receipts/",
         reports_api.CollectedBehindView.as_view(),
         name="report-collection-receipts",

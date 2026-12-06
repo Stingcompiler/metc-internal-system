@@ -1580,6 +1580,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/collection/comparison/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Collection compared by year and department, each currency apart. */
+        get: operations["reports_collection_comparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/collection/receipts/": {
         parameters: {
             query?: never;
@@ -3936,9 +3953,54 @@ export interface components {
             /** @description الباقي المردود من الخزينة. */
             change: components["schemas"]["CurrencyAmount"][];
         };
+        CollectionComparison: {
+            /** Format: date-time */
+            extracted_at: string;
+            department: number | null;
+            base_currency: string;
+            /** @description الأعوام التي حُصِّل فيها، الأقدم أولاً. */
+            years: components["schemas"]["ComparedYear"][];
+            departments: components["schemas"]["ComparedDepartment"][];
+            /** @description ما حصّله كل قسم في كل عام بكل عملة. */
+            cells: components["schemas"]["ComparedCell"][];
+            /** @description مجموع كل عام بكل عملة. */
+            totals: components["schemas"]["ComparedYearTotal"][];
+            base_totals: components["schemas"]["ComparedBaseTotal"][];
+        };
         CollectorTotal: {
             collector: number;
             collector_name: string;
+            currency: string;
+            receipts: number;
+            /** Format: decimal */
+            amount: string;
+        };
+        ComparedBaseTotal: {
+            year: number;
+            /**
+             * Format: decimal
+             * @description بالعملة الأساسية بسعر وقت الترحيل. فارغ إن نقص سعر.
+             */
+            amount: string | null;
+        };
+        ComparedCell: {
+            year: number;
+            department: number;
+            currency: string;
+            receipts: number;
+            /** Format: decimal */
+            amount: string;
+        };
+        ComparedDepartment: {
+            id: number;
+            name: string;
+        };
+        ComparedYear: {
+            id: number;
+            name: string;
+        };
+        ComparedYearTotal: {
+            year: number;
             currency: string;
             receipts: number;
             /** Format: decimal */
@@ -12715,6 +12777,36 @@ export interface operations {
             };
         };
     };
+    reports_collection_comparison: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionComparison"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     reports_collection_receipts: {
         parameters: {
             query?: {
@@ -12742,6 +12834,8 @@ export interface operations {
                 offset?: number;
                 /** @description إلى يوم العمل */
                 to?: string;
+                /** @description عام الإذن الذي حُصِّل به الإيصال. معه دون الأيام: كل أيام العام. */
+                year?: number;
             };
             header?: never;
             path?: never;
