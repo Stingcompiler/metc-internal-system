@@ -886,6 +886,27 @@ RULES: tuple[Rule, ...] = (
         reach="طلبات طلاب أقسامه",
     ),
     Rule(
+        "report-instalments",
+        "GET",
+        "الأقساط والدفعات المقدمة: الأذونات الحية لنصيبي الفصل بموعد آخر يومها، وما دُفع قبل القيد",
+        COLLECTS,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
+        "report-instalments-permits",
+        "GET",
+        "الأذونات خلف رقم في تقرير الأقساط",
+        COLLECTS,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
+        "report-instalments-advance",
+        "GET",
+        "الطلاب خلف رقم في الدفعات المقدمة",
+        COLLECTS,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
         "report-arrears",
         "GET",
         "متأخرات الطلاب اليوم حسب الرسم، لكل عملة، بفلتر وضع الطالب",

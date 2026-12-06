@@ -423,6 +423,17 @@ api_v1 = [
         reports_api.MovedMoneyView.as_view(),
         name="report-transfers-list",
     ),
+    path("reports/instalments/", reports_api.InstalmentsView.as_view(), name="report-instalments"),
+    path(
+        "reports/instalments/permits/",
+        reports_api.InstalmentPermitsView.as_view(),
+        name="report-instalments-permits",
+    ),
+    path(
+        "reports/instalments/advance/",
+        reports_api.PaidAheadView.as_view(),
+        name="report-instalments-advance",
+    ),
     path("reports/clearance/", reports_api.ClearanceView.as_view(), name="report-clearance"),
     path(
         "reports/clearance/reviews/",

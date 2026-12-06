@@ -1699,6 +1699,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/instalments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Live permits for a term's shares by how soon they are due, and payments ahead by term. */
+        get: operations["reports_instalments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/instalments/advance/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The students behind one number of advance payments, by term and then by name. */
+        get: operations["reports_instalments_advance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/instalments/permits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The live permits behind one number of the instalments report, the nearest first. */
+        get: operations["reports_instalments_permits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/moves/": {
         parameters: {
             query?: never;
@@ -2644,6 +2695,31 @@ export interface components {
             /** @default true */
             docs_complete: boolean;
             docs_note?: string;
+        };
+        AdvanceCount: {
+            term: components["schemas"]["CountedTerm"];
+            currency: string;
+            students: number;
+            /**
+             * Format: decimal
+             * @description ما دُفع على نصيبي الفصل قبل القيد فيه.
+             */
+            amount: string;
+        };
+        AdvancePaid: {
+            enrollment: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            term: components["schemas"]["CountedTerm"];
+            currency: string;
+            /** Format: decimal */
+            registration: string;
+            /** Format: decimal */
+            tuition: string;
+            /** Format: decimal */
+            paid: string;
         };
         Allocation: {
             readonly charge_id: number;
@@ -4211,6 +4287,24 @@ export interface components {
          * @enum {string}
          */
         DocsStatusEnum: "complete" | "pending";
+        DueCount: {
+            window: components["schemas"]["WindowEnum"];
+            window_label: string;
+            currency: string;
+            permits: number;
+            /**
+             * Format: decimal
+             * @description مجموع الأذونات الحية.
+             */
+            amount: string;
+            /** @description منها ما يترك من بنوده شيئاً بعده: قسط. */
+            instalments: number;
+            /**
+             * Format: decimal
+             * @description ما يبقى على بنود الأقساط بعد تحصيلها.
+             */
+            left_after: string;
+        };
         DuesReview: {
             /** النتيجة */
             readonly outcome: components["schemas"]["DuesReviewOutcomeEnum"];
@@ -4768,6 +4862,45 @@ export interface components {
          * @enum {string}
          */
         IdDocumentKindEnum: "national_id" | "passport";
+        InstalmentPermit: {
+            readonly id: number;
+            /**
+             * رقم الإذن
+             * Format: int64
+             */
+            number: number;
+            kind_label: string;
+            enrollment: number;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            department_name: string;
+            currency: string;
+            /** Format: decimal */
+            total: string;
+            /**
+             * Format: decimal
+             * @description ما بقي اليوم على البنود التي يسمّيها الإذن.
+             */
+            remaining: string;
+            /**
+             * آخر يوم للتحصيل
+             * Format: date
+             */
+            expires_on: string;
+            window: components["schemas"]["WindowEnum"];
+            readonly window_label: string;
+        };
+        Instalments: {
+            /** Format: date-time */
+            extracted_at: string;
+            /** Format: date */
+            today: string;
+            department: number | null;
+            due: components["schemas"]["DueCount"][];
+            advance: components["schemas"]["AdvanceCount"][];
+            advance_totals: components["schemas"]["StudentsTotal"][];
+        };
         Issue: {
             enrollment_id: number;
             term_id: number;
@@ -5020,6 +5153,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["AccountTransfer"][];
+        };
+        PaginatedAdvancePaidList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["AdvancePaid"][];
         };
         PaginatedArrearsBehindList: {
             /** @example 123 */
@@ -5305,6 +5453,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["GrantRequest"][];
+        };
+        PaginatedInstalmentPermitList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["InstalmentPermit"][];
         };
         PaginatedMovedMoneyList: {
             /** @example 123 */
@@ -6693,6 +6856,13 @@ export interface components {
             /** @description مضى آخر يوم للتحصيل: يُلغى الطلب أو يُستبدل إذنه. */
             readonly expired: boolean;
         };
+        /**
+         * @description * `overdue` - overdue
+         *     * `week` - week
+         *     * `later` - later
+         * @enum {string}
+         */
+        WindowEnum: "overdue" | "week" | "later";
         Withdraw: {
             /** @description الحساب الذي سُحب منه النقد، بعملته. */
             bank_account_id: number;
@@ -12776,6 +12946,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedGraduateBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_instalments: {
+        parameters: {
+            query?: {
+                /** @description القسم */
+                department?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instalments"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_instalments_advance: {
+        parameters: {
+            query?: {
+                /** @description العملة */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description الفصل */
+                term?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAdvancePaidList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_instalments_permits: {
+        parameters: {
+            query?: {
+                /** @description العملة */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description الأقساط وحدها */
+                partial?: "1";
+                /** @description موعد آخر يوم */
+                window?: "later" | "overdue" | "week";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInstalmentPermitList"];
                 };
             };
             403: {
