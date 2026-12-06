@@ -456,6 +456,32 @@ def test_the_permit_of_a_request_is_replaced_for_the_same_fee_and_still_approves
     assert decision.state == "approved"
 
 
+@pytest.mark.django_db
+def test_the_permit_of_a_withdrawal_is_not_replaced_by_a_smaller_one(
+    registrar: User, accountant: User, registered: Enrollment, priced: Term, box: CashSession
+) -> None:
+    """A smaller replacement, once collected, approved the withdrawal with its fee part paid
+    (review finding F-021)."""
+    decision = withdraw(registrar, registered, priced)
+    original = the_permit(decision)
+
+    def smaller() -> Permit:
+        return services.replace_permit(
+            actor=registrar,
+            permit_id=original.pk,
+            reason="قسط",
+            expires_on=next_week(),
+            attempt_key="replace-attempt-key-0002",
+            amount=Decimal("5.00"),
+        )
+
+    assert refusal(smaller) == "REQUEST_PERMIT_IN_FULL"
+    assert (the_permit(decision), the_permit(decision).total) == (original, Decimal("20.00"))
+    decision.refresh_from_db()
+    registered.refresh_from_db()
+    assert (decision.state, registered.admin_status) == ("awaiting_payment", "active")
+
+
 # Recorded on death or dropout, without payment.
 
 

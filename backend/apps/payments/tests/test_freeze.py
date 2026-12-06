@@ -426,6 +426,34 @@ def test_the_freeze_permit_is_replaced_for_its_own_request_and_still_approves_it
     assert registered.admin_status == "frozen"
 
 
+@pytest.mark.django_db
+def test_the_freeze_permit_is_not_replaced_by_a_smaller_one(
+    registrar: User, accountant: User, registered: Enrollment, ahead: Term, box: CashSession
+) -> None:
+    """A smaller replacement, once collected, froze the student for part of what the freeze asks
+    (review finding F-021)."""
+    decision = freeze(registrar, registered, ahead)
+    original = the_permit(decision)
+
+    def smaller() -> Permit:
+        return services.replace_permit(
+            actor=registrar,
+            permit_id=original.pk,
+            reason="قسط",
+            expires_on=next_week() + timedelta(days=7),
+            attempt_key="replace-freeze-key-02",
+            amount=D("10.00"),
+        )
+
+    assert refusal(smaller) == "REQUEST_PERMIT_IN_FULL"
+    # The permit stands as issued, for the 100 the freeze asks, and the request waits for it.
+    assert (the_permit(decision), the_permit(decision).total) == (original, D("100.00"))
+    decision.refresh_from_db()
+    registered.refresh_from_db()
+    assert (decision.state, registered.admin_status) == ("awaiting_payment", "active")
+    assert not AuditEvent.objects.filter(action="permits.replace").exists()
+
+
 # Lifting the freeze.
 
 

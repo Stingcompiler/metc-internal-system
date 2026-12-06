@@ -824,7 +824,9 @@ def replace_permit(
     For an instalment, a discount granted after the permit, or a permit that
     expired. The original stays, marked replaced with the reason; the
     replacement is of the same kind, for the same terms, with a new last day,
-    and for what remains of them now or a smaller amount.
+    and for what remains of them now or a smaller amount. A settlement, a
+    certificate's fee and the permit of a freeze or a withdrawal are for all
+    they ask: collecting them is what clears the student or approves the request.
     """
     writable = students.enrollments_to_write(actor)
     reason = reason.strip()
@@ -877,6 +879,14 @@ def replace_permit(
             "CERTIFICATE_FEE_IN_FULL", "إذن رسم الشهادة بكامل الرسم، ولا يُستبدل بمبلغ أقل."
         )
     of_request = original.decision_id is not None
+    # A freeze or a withdrawal is approved when its permit is collected, so the permit asks
+    # for all the request asks. A smaller one would approve it with the rest unpaid.
+    if original.decision is not None and amount is not None:
+        raise InvalidInput(
+            "REQUEST_PERMIT_IN_FULL",
+            f"إذن طلب {original.decision.get_kind_display()} بكامل ما يطلبه الطلب، "
+            "ولا يُستبدل بمبلغ أقل.",
+        )
     if not (settlement or certificate):
         _check_enrollment(enrollment, docs=not of_request, graduate=not of_request)
     _check_expiry(expires_on)
