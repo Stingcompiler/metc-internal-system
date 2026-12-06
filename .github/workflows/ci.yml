@@ -15,7 +15,9 @@ concurrency:
 jobs:
   backend:
     name: Backend
-    runs-on: ubuntu-latest
+    # Pinned: the release carries postgresql-client-16, the server's own tools. ubuntu-latest
+    # moved to one that does not.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -76,7 +78,8 @@ jobs:
 
   e2e:
     name: End to end
-    runs-on: ubuntu-latest
+    # Pinned with the backend job, for postgresql-client-16.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
