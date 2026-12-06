@@ -83,10 +83,10 @@ describe("the day's collection", () => {
       `${t("reports.businessDays")}: ${formatDate(DAY)} · ${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.extractedAt")}: ${formatDateTime(EXTRACTED)}`,
     );
     const [pounds, dollars] = rowsOf(t("reports.collection"));
-    expect(pounds).toHaveTextContent(/^ج\.س٢٧٠٠٬٠٠٠ ج\.س$/);
-    expect(dollars).toHaveTextContent(/^دولار١٣٥٠ دولار$/);
+    expect(pounds).toHaveTextContent(/^ج\.س2700,000 ج\.س$/);
+    expect(dollars).toHaveTextContent(/^دولار1350 دولار$/);
     expect(
-      within(pounds as HTMLElement).getByRole("link", { name: `${t("reports.receipts")} · ج.س: ٢` }),
+      within(pounds as HTMLElement).getByRole("link", { name: `${t("reports.receipts")} · ج.س: 2` }),
     ).toHaveAttribute("href", `${BEHIND}&currency=SDG`);
   });
 
@@ -96,19 +96,19 @@ describe("the day's collection", () => {
     await shown();
 
     const [manager, accountant] = rowsOf(t("reports.byCollector"));
-    expect(manager).toHaveTextContent(/^المدير المالي١٣٥٠ دولار$/);
-    expect(within(accountant as HTMLElement).getByRole("link", { name: "محاسب تقانة المعلومات: ٧٠٠٬٠٠٠ ج.س" })).toHaveAttribute(
+    expect(manager).toHaveTextContent(/^المدير المالي1350 دولار$/);
+    expect(within(accountant as HTMLElement).getByRole("link", { name: "محاسب تقانة المعلومات: 700,000 ج.س" })).toHaveAttribute(
       "href",
       `${BEHIND}&collector=9&currency=SDG`,
     );
 
     const [registration, tuition, credited] = rowsOf(t("reports.byFee"));
-    expect(registration).toHaveTextContent(/^رسم التسجيل١٠٠٬٠٠٠ ج\.س$/);
-    expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة: ٣٠٠ دولار" })).toHaveAttribute(
+    expect(registration).toHaveTextContent(/^رسم التسجيل100,000 ج\.س$/);
+    expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة: 300 دولار" })).toHaveAttribute(
       "href",
       `${BEHIND}&fee=tuition&currency=USD`,
     );
-    expect(credited).toHaveTextContent(`${t("reports.credited")}١٠ دولار`);
+    expect(credited).toHaveTextContent(`${t("reports.credited")}10 دولار`);
     expect(within(credited as HTMLElement).getByRole("link")).toHaveAttribute("href", `${BEHIND}&credited=1&currency=USD`);
   });
 
@@ -118,14 +118,14 @@ describe("the day's collection", () => {
     await shown();
 
     const [bank, cash, change] = rowsOf(t("reports.byMethod"));
-    expect(bank).toHaveTextContent(/^بنك الخرطوم · حساب الدولار٣٦٠ دولار$/);
+    expect(bank).toHaveTextContent(/^بنك الخرطوم · حساب الدولار360 دولار$/);
     expect(within(bank as HTMLElement).getByRole("link")).toHaveAttribute(
       "href",
       `${BEHIND}&method=bank&currency=USD&account=3`,
     );
-    expect(cash).toHaveTextContent(`${t("reports.cash")}٦٠٢٬٥٠٠ ج.س`);
+    expect(cash).toHaveTextContent(`${t("reports.cash")}602,500 ج.س`);
     expect(within(cash as HTMLElement).getByRole("link")).toHaveAttribute("href", `${BEHIND}&method=cash&currency=SDG`);
-    expect(change).toHaveTextContent(`${t("reports.changeHandedBack")}٢٬٥٠٠ ج.س`);
+    expect(change).toHaveTextContent(`${t("reports.changeHandedBack")}2,500 ج.س`);
     expect(within(change as HTMLElement).getByRole("link")).toHaveAttribute("href", `${BEHIND}&change=1&currency=SDG`);
   });
 
@@ -194,7 +194,7 @@ const RECEIPT = {
   source_label: "مباشر",
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   program_name: "علوم الحاسوب",
   received_by_name: "المدير المالي",
   total: "350.00",
@@ -214,12 +214,12 @@ describe("the receipts behind a number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.businessDays")}: ${formatDate(DAY)}`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ٢`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 2`);
     const [row, paper] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(row as HTMLElement).getByRole("link", { name: "260041" })).toHaveAttribute("href", "/receipts/41");
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(row).toHaveTextContent("المدير المالي");
-    expect(row).toHaveTextContent(`٣٥٠ دولار${t("reports.credited")}: ١٠ دولار`);
+    expect(row).toHaveTextContent(`350 دولار${t("reports.credited")}: 10 دولار`);
     expect(row).not.toHaveTextContent(t("reports.paperReceipt"));
     expect(paper).toHaveTextContent(`${formatDate(DAY)} · ${t("reports.paperReceipt")}`);
     expect(paper).not.toHaveTextContent(t("reports.credited"));

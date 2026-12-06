@@ -149,7 +149,7 @@ describe("the status decisions in the file", () => {
     // Neither a term nor a timing: a recorded withdrawal says nothing of either.
     expect(within(death).queryByText(t("decisions.timing"))).toBeNull();
     expect(within(death).queryByText("—")).toBeNull();
-    expect(within(death).getByText("خطاب الأسرة ١٢")).toBeVisible();
+    expect(within(death).getByText("خطاب الأسرة 12")).toBeVisible();
     expect(within(death).queryByRole("button", { name: t("decisions.cancel") })).toBeNull();
   });
 
@@ -309,7 +309,7 @@ describe("asking for a withdrawal", () => {
       t("withdraw.cause.voluntary"),
     );
     const told = screen.getByText(new RegExp(t("withdraw.credit")));
-    expect(told).toHaveTextContent("٣٠٬٠٠٠");
+    expect(told).toHaveTextContent("30,000");
     expect(told).toHaveTextContent(t("withdraw.creditRule"));
     await user.type(screen.getByLabelText(t("decisions.reason")), "سفر");
     await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
@@ -331,13 +331,13 @@ describe("asking for a withdrawal", () => {
     expect(await screen.findByText(t("field.required"))).toBeVisible();
     expect(posts(server, "/students/enrollments/9/withdrawal/")).toEqual([]);
 
-    await user.type(screen.getByLabelText(t("decisions.reference")), "خطاب الأسرة ١٢");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "خطاب الأسرة 12");
     await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
 
     expect(await screen.findByText(t("decisions.decided"))).toBeVisible();
     expect(posts(server, "/students/enrollments/9/withdrawal/")[0]).toMatchObject({
       cause: "death",
-      reference: "خطاب الأسرة ١٢",
+      reference: "خطاب الأسرة 12",
       term_id: null,
       expires_on: null,
     });
@@ -449,12 +449,12 @@ describe.each([
     expect(await screen.findByText(t("field.required"))).toBeVisible();
     expect(posts(server, `/students/enrollments/9/${command}/`)).toEqual([]);
 
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٣");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 3");
     await user.click(screen.getByRole("button", { name: t(submit) }));
 
     expect(await screen.findByText(t("decisions.decided"))).toBeVisible();
     expect(posts(server, `/students/enrollments/9/${command}/`)).toEqual([
-      { reason: "انتهت الظروف", reference: "قرار ٣" },
+      { reason: "انتهت الظروف", reference: "قرار 3" },
     ]);
   });
 });
@@ -488,7 +488,7 @@ const GRADUATION = {
   cause_label: "—",
   term: TERM_2,
   reason: "أكمل متطلبات البرنامج",
-  reference: "قرار ٤",
+  reference: "قرار 4",
 };
 
 describe("documenting a graduation", () => {
@@ -504,10 +504,10 @@ describe("documenting a graduation", () => {
 
     expect(await screen.findByText(t("graduate.term"))).toBeVisible();
     expect(screen.getByText("الفصل الثاني")).toBeVisible();
-    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("٨");
-    expect(screen.getByText(t("program.lastSemester")).nextSibling).toHaveTextContent("٨");
+    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("8");
+    expect(screen.getByText(t("program.lastSemester")).nextSibling).toHaveTextContent("8");
     expect(screen.getByText(t("graduate.remaining")).nextSibling).toHaveTextContent(
-      "٥٥٠٬٠٠٠ ج.س",
+      "550,000 ج.س",
     );
     expect(screen.getByText(t("graduate.debt"))).toBeVisible();
     await user.type(screen.getByLabelText(t("decisions.reason")), "أكمل متطلبات البرنامج");
@@ -515,16 +515,16 @@ describe("documenting a graduation", () => {
     expect(await screen.findByText(t("field.required"))).toBeVisible();
     expect(posts(server, "/students/enrollments/9/graduate/")).toEqual([]);
 
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٤");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 4");
     await user.click(screen.getByRole("button", { name: t("graduate.submit") }));
 
     expect(await screen.findByText(t("decisions.decided"))).toBeVisible();
     expect(posts(server, "/students/enrollments/9/graduate/")).toEqual([
-      { reason: "أكمل متطلبات البرنامج", reference: "قرار ٤" },
+      { reason: "أكمل متطلبات البرنامج", reference: "قرار 4" },
     ]);
     const area = await statusArea();
     const graduation = await within(area).findByRole("article", { name: "تخرج" });
-    expect(within(graduation).getByText("قرار ٤")).toBeVisible();
+    expect(within(graduation).getByText("قرار 4")).toBeVisible();
     expect(within(area).getByText(t("enrollment.graduated"))).toBeVisible();
   });
 
@@ -533,7 +533,7 @@ describe("documenting a graduation", () => {
     renderApp("/students/3/enrollments/9/graduate");
 
     expect(await screen.findByText(t("graduate.notLast"))).toBeVisible();
-    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("٣");
+    expect(screen.getByText(t("graduate.semester")).nextSibling).toHaveTextContent("3");
     expect(screen.queryByRole("button", { name: t("graduate.submit") })).toBeNull();
   });
 
@@ -562,7 +562,7 @@ describe("documenting a graduation", () => {
     renderApp("/students/3/enrollments/9/graduate");
 
     await user.type(await screen.findByLabelText(t("decisions.reason")), "أكمل");
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٤");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 4");
     await user.click(screen.getByRole("button", { name: t("graduate.submit") }));
 
     expect(await screen.findByText("للطالب طلب بانتظار السداد.")).toBeVisible();
@@ -605,7 +605,7 @@ const MOVED = {
       admission_path_label: "تحويل",
       prior_qualification: "تحويل داخلي من «علوم الحاسوب»",
       entry_level_no: 2,
-      entry_decision_reference: "قرار تحويل ٧",
+      entry_decision_reference: "قرار تحويل 7",
       tuition_annual_base: "400000.00",
       tuition_annual_net: "400000.00",
       transferred_from: 9,
@@ -647,13 +647,13 @@ describe("transferring to another program", () => {
     await user.selectOptions(program, "نظم المعلومات · إدارة الأعمال");
     // The new program's price for the student's cohort, in their currency.
     const price = await screen.findByText(t("transfer.tariff"));
-    expect(price.parentElement).toHaveTextContent("٦٠٠٬٠٠٠ ج.س");
+    expect(price.parentElement).toHaveTextContent("600,000 ج.س");
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
     expect(await screen.findByText(t("field.required"))).toBeVisible();
     expect(posts(server, TRANSFERS)).toEqual([]);
 
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار تحويل ٧");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار تحويل 7");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
 
     expect(await screen.findByText(t("transfer.done"))).toBeVisible();
@@ -663,7 +663,7 @@ describe("transferring to another program", () => {
       program_id: 10,
       term_id: 12,
       reason: "رغبة الطالب",
-      reference: "قرار تحويل ٧",
+      reference: "قرار تحويل 7",
     });
     expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
 
@@ -680,7 +680,7 @@ describe("transferring to another program", () => {
     );
     // The credit the move left over, in the enrollment's currency.
     const credit = await within(fresh).findByText(t("statement.credit"));
-    expect(credit.parentElement).toHaveTextContent("٥٠٬٠٠٠ ج.س");
+    expect(credit.parentElement).toHaveTextContent("50,000 ج.س");
   });
 
   it("transfers to no program without a price for the student's cohort and currency", async () => {
@@ -694,7 +694,7 @@ describe("transferring to another program", () => {
     );
     expect(await screen.findByText(t("transfer.noTariff"))).toBeVisible();
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٧");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
 
     // Said once beside the choice and once on it, and nothing is sent.
@@ -732,7 +732,7 @@ describe("transferring to another program", () => {
     );
     await screen.findByText(t("transfer.tariff"));
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
-    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار ٧");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
     expect(await screen.findByText("العام 2026-2027 مقفل، فلا يُحوَّل فيه طالب.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));

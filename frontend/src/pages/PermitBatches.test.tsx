@@ -181,10 +181,10 @@ describe("the semester's permit batch", () => {
     const toIssue = await screen.findByRole("list", { name: new RegExp(`^${t("batch.toIssue")}`) });
     const [first, second] = within(toIssue).getAllByRole("listitem");
     expect(first).toHaveTextContent("طالب 1");
-    expect(first).toHaveTextContent(`${t("batch.amount")}: ٣٥٠ دولار`);
+    expect(first).toHaveTextContent(`${t("batch.amount")}: 350 دولار`);
     expect(first).not.toHaveTextContent(t("batch.credit"));
-    expect(second).toHaveTextContent(`${t("batch.amount")}: ٢٥٠ دولار`);
-    expect(second).toHaveTextContent(`${t("batch.credit")}: ١٠٠ دولار`);
+    expect(second).toHaveTextContent(`${t("batch.amount")}: 250 دولار`);
+    expect(second).toHaveTextContent(`${t("batch.credit")}: 100 دولار`);
     const left = screen.getByRole("list", { name: new RegExp(`^${t("batch.excluded")}`) });
     expect(left).toHaveTextContent("طالب 3");
     expect(left).toHaveTextContent("لا متبقٍّ على الطالب في هذا الفصل.");
@@ -230,7 +230,7 @@ describe("the semester's permit batch", () => {
     const issued = screen.getByRole("list", { name: new RegExp(`^${t("batch.issuedRows")}`) });
     const permits = within(issued).getAllByRole("link");
     expect(permits.map((link) => link.getAttribute("href"))).toEqual(["/permits/41", "/permits/42"]);
-    expect(issued).toHaveTextContent("٣٥٠ دولار");
+    expect(issued).toHaveTextContent("350 دولار");
     const left = screen.getByRole("list", { name: new RegExp(`^${t("batch.excluded")}`) });
     expect(left).toHaveTextContent("لا متبقٍّ على الطالب في هذا الفصل.");
     expect(screen.getByRole("region", { name: t("batch.details") })).toHaveTextContent(t("batch.done"));

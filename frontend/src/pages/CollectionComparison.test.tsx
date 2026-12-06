@@ -81,12 +81,12 @@ describe("collection compared by year and department", () => {
       `${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.extractedAt")}: ${formatDateTime(EXTRACTED)}`,
     );
     const pounds = within(report).getByRole("figure", { name: `${POUNDS} · ${t("reports.comparisonBars")}` });
-    expect(pounds).toHaveTextContent("2025-2026٣٥٠٬٠٠٠ ج.س2026-2027٩٥٠٬٠٠٠ ج.س");
+    expect(pounds).toHaveTextContent("2025-2026350,000 ج.س2026-2027950,000 ج.س");
     expect(width(within(pounds).getByTestId(`bar-SDG-${OLD.id}`))).toBe(`${(350000 / 950000) * 100}%`);
     expect(width(within(pounds).getByTestId(`bar-SDG-${NOW.id}`))).toBe("100%");
     // Dollars are drawn against dollars alone: the one year is the whole bar.
     const dollars = within(report).getByRole("figure", { name: `${DOLLARS} · ${t("reports.comparisonBars")}` });
-    expect(dollars).toHaveTextContent("2026-2027٣٥٠ دولار");
+    expect(dollars).toHaveTextContent("2026-2027350 دولار");
     expect(width(within(dollars).getByTestId(`bar-USD-${NOW.id}`))).toBe("100%");
   });
 
@@ -103,21 +103,21 @@ describe("collection compared by year and department", () => {
     ]);
     const [business, it, total] = within(pounds).getAllByRole("row").slice(1) as [HTMLElement, HTMLElement, HTMLElement];
     expect(within(business).getByRole("rowheader")).toHaveTextContent(BA.name);
-    expect(business).toHaveTextContent(`${BA.name}—٢٥٠٬٠٠٠ ج.س`);
-    expect(it).toHaveTextContent(`${IT.name}٣٥٠٬٠٠٠ ج.س٧٠٠٬٠٠٠ ج.س`);
-    expect(total).toHaveTextContent(`${t("reports.total")}٣٥٠٬٠٠٠ ج.س٩٥٠٬٠٠٠ ج.س`);
+    expect(business).toHaveTextContent(`${BA.name}—250,000 ج.س`);
+    expect(it).toHaveTextContent(`${IT.name}350,000 ج.س700,000 ج.س`);
+    expect(total).toHaveTextContent(`${t("reports.total")}350,000 ج.س950,000 ج.س`);
     expect(
-      within(it).getByRole("link", { name: `${IT.name} · 2025-2026: ٣٥٠٬٠٠٠ ج.س` }),
+      within(it).getByRole("link", { name: `${IT.name} · 2025-2026: 350,000 ج.س` }),
     ).toHaveAttribute("href", `/reports/collection/receipts?year=${OLD.id}&department=${IT.id}&currency=SDG`);
     expect(
-      within(total).getByRole("link", { name: `${t("reports.total")} · 2026-2027: ٩٥٠٬٠٠٠ ج.س` }),
+      within(total).getByRole("link", { name: `${t("reports.total")} · 2026-2027: 950,000 ج.س` }),
     ).toHaveAttribute("href", `/reports/collection/receipts?year=${NOW.id}&currency=SDG`);
 
     // The dollar table has only the department that took dollars, and a dash for the year without.
     const dollars = within(report).getByRole("table", { name: DOLLARS });
     const rows = within(dollars).getAllByRole("row").slice(1) as HTMLElement[];
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent(`${IT.name}—٣٥٠ دولار`);
+    expect(rows[0]).toHaveTextContent(`${IT.name}—350 دولار`);
   });
 
   it("weighs every year in pounds, and says so when a receipt of the year had no rate", async () => {
@@ -126,7 +126,7 @@ describe("collection compared by year and department", () => {
     const report = await shown();
 
     const base = within(report).getByRole("figure", { name: `${t("reports.comparisonInBase")} ج.س` });
-    expect(base).toHaveTextContent(`2025-2026${t("reports.noRateYear")}2026-2027١٬٨٢٥٬٠٠٠ ج.س`);
+    expect(base).toHaveTextContent(`2025-2026${t("reports.noRateYear")}2026-20271,825,000 ج.س`);
     expect(width(within(base).getByTestId(`bar-base-${OLD.id}`))).toBe("0%");
     expect(width(within(base).getByTestId(`bar-base-${NOW.id}`))).toBe("100%");
     expect(within(report).getByText(t("reports.comparisonBaseNote"))).toBeVisible();
@@ -148,7 +148,7 @@ describe("collection compared by year and department", () => {
     );
     const pounds = within(report).getByRole("table", { name: POUNDS });
     expect(
-      within(pounds).getByRole("link", { name: `${t("reports.total")} · 2025-2026: ٣٥٠٬٠٠٠ ج.س` }),
+      within(pounds).getByRole("link", { name: `${t("reports.total")} · 2025-2026: 350,000 ج.س` }),
     ).toHaveAttribute("href", `/reports/collection/receipts?department=${BA.id}&year=${OLD.id}&currency=SDG`);
   });
 

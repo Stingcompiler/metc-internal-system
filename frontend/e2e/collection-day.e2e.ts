@@ -82,10 +82,10 @@ test("the accountant opens the box with what is counted, and a difference stays 
   await today.getByRole("link", { name: text["cash.openBox"] }).click();
   const pounds = page.getByRole("group", { name: "ج.س" });
   const dollars = page.getByRole("group", { name: "دولار" });
-  await expect(pounds).toContainText(`${text["cash.expected"]}: ٠ ج.س`);
+  await expect(pounds).toContainText(`${text["cash.expected"]}: 0 ج.س`);
   await pounds.getByRole("textbox", { name: new RegExp(text["cash.counted"]) }).fill("2500");
   await dollars.getByRole("textbox", { name: new RegExp(text["cash.counted"]) }).fill("0");
-  await expect(pounds).toContainText(`${text["cash.difference"]}: ٢٬٥٠٠ ج.س`);
+  await expect(pounds).toContainText(`${text["cash.difference"]}: 2,500 ج.س`);
 
   // A difference is not sent without its reason.
   await page.getByRole("button", { name: text["cash.openBox"] }).click();
@@ -97,7 +97,7 @@ test("the accountant opens the box with what is counted, and a difference stays 
   await expect(page.getByText(text["cash.openedDone"])).toBeVisible();
   const held = page.getByRole("region", { name: "ج.س" });
   await expect(held).toContainText("فكّة أودعها المدير المالي");
-  await expect(held).toContainText(`${text["cash.expectedNow"]}٢٬٥٠٠ ج.س`);
+  await expect(held).toContainText(`${text["cash.expectedNow"]}2,500 ج.س`);
   await expect(page.getByText(text["cash.noMovements"])).toBeVisible();
   expect(await violations(page)).toEqual([]);
 
@@ -114,7 +114,7 @@ test("the accountant opens the box with what is counted, and a difference stays 
   const days = count.getByRole("table", { name: text["reports.cashCounts"] });
   await expect(days.getByRole("row")).toHaveCount(2);
   const counted = days.getByRole("row").nth(1);
-  await expect(counted).toContainText(`${text["cash.difference"]}: ٢٬٥٠٠ ج.س · فكّة أودعها المدير المالي`);
+  await expect(counted).toContainText(`${text["cash.difference"]}: 2,500 ج.س · فكّة أودعها المدير المالي`);
   await expect(counted).toContainText(text["reports.stillOpen"]);
   expect(await violations(page)).toEqual([]);
 });
@@ -133,11 +133,11 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
   // The plan's tariff: 500,000 a year and 100,000 to register, half of each a term.
   const lines = page.getByRole("region", { name: text["permit.lines"] }).getByRole("listitem");
   await expect(page.getByRole("region", { name: text["permit.details"] })).toContainText(
-    "٣٠٠٬٠٠٠ ج.س",
+    "300,000 ج.س",
   );
   await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toContainText("٥٠٬٠٠٠ ج.س");
-  await expect(lines.nth(1)).toContainText("٢٥٠٬٠٠٠ ج.س");
+  await expect(lines.nth(0)).toContainText("50,000 ج.س");
+  await expect(lines.nth(1)).toContainText("250,000 ج.س");
   // Collecting is not the registry's.
   await expect(page.getByRole("link", { name: text["permit.collect"] })).toHaveCount(0);
 
@@ -154,19 +154,19 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
 
   await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
   const details = counter.getByRole("region", { name: text["receipt.details"] });
-  await expect(details).toContainText("٣٠٠٬٠٠٠ ج.س");
+  await expect(details).toContainText("300,000 ج.س");
   await expect(details).toContainText(PEOPLE.accountant.name);
   const paid = counter.getByRole("region", { name: text["receipt.allocations"] });
   await expect(paid.getByRole("listitem")).toHaveCount(2);
   // The first term is paid; the second, raised with it, is still owed.
-  await expect(paid).toContainText(`${text["receipt.remainingNow"]}: ٣٠٠٬٠٠٠ ج.س`);
+  await expect(paid).toContainText(`${text["receipt.remainingNow"]}: 300,000 ج.س`);
   expect(await violations(counter)).toEqual([]);
 
   // The cash is in today's box: what was counted at opening and the receipt.
   await details.locator('a[href^="/treasury/sessions/"]').click();
   const pounds = counter.getByRole("region", { name: "ج.س" });
-  await expect(pounds).toContainText(`${text["cash.in"]}٣٠٠٬٠٠٠ ج.س`);
-  await expect(pounds).toContainText(`${text["cash.expectedNow"]}٣٠٢٬٥٠٠ ج.س`);
+  await expect(pounds).toContainText(`${text["cash.in"]}300,000 ج.س`);
+  await expect(pounds).toContainText(`${text["cash.expectedNow"]}302,500 ج.س`);
   await expect(counter.getByRole("list", { name: text["cash.ledger"] })).toContainText(
     PEOPLE.accountant.name,
   );
@@ -186,7 +186,7 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
     counter.getByRole("heading", { level: 1, name: text["reports.collectedBehind"] }),
   ).toBeVisible();
   const receiptRow = counter.getByRole("row", { name: /هبة عثمان الحسن/ });
-  await expect(receiptRow).toContainText("٣٠٠٬٠٠٠ ج.س");
+  await expect(receiptRow).toContainText("300,000 ج.س");
   await expect(receiptRow).toContainText(PEOPLE.accountant.name);
   expect(await violations(counter)).toEqual([]);
 
@@ -207,7 +207,7 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
   await expect(counter.getByLabel(text["reports.filters"])).toHaveText(
     `${text["reports.year"]}: 2026-2027`,
   );
-  await expect(counter.getByRole("row", { name: /هبة عثمان الحسن/ })).toContainText("٣٠٠٬٠٠٠ ج.س");
+  await expect(counter.getByRole("row", { name: /هبة عثمان الحسن/ })).toContainText("300,000 ج.س");
 
   // The registrar sees the permit collected and the term paid, from the registry's side.
   await page.reload();
@@ -403,13 +403,13 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
 
   // The student sent 350,000 for a permit of 300,000: 50,000 stays as credit.
   await byTransfer(first, "350000");
-  await expect(counter.getByRole("status")).toContainText("٥٠٬٠٠٠ ج.س");
+  await expect(counter.getByRole("status")).toContainText("50,000 ج.س");
   expect(await violations(counter)).toEqual([]);
   await counter.getByRole("button", { name: text["collect.submit"] }).click();
   await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
   const parts = counter.getByRole("region", { name: text["receipt.parts"] });
   await expect(parts).toContainText(`${text["receipt.reference"]} FT-E2E-0001`);
-  await expect(parts).toContainText(`${text["receipt.credited"]}: ٥٠٬٠٠٠ ج.س`);
+  await expect(parts).toContainText(`${text["receipt.credited"]}: 50,000 ج.س`);
   const taken = new URL(counter.url()).pathname;
 
   // The same transfer brought for another student is refused, and leads to its receipt.
@@ -426,7 +426,7 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
     counter.getByRole("heading", { level: 1, name: text["reports.creditsBehind"] }),
   ).toBeVisible();
   const holder = counter.getByRole("row").filter({ hasText: "هالة عبد المنعم" });
-  await expect(holder).toContainText("٥٠٬٠٠٠ ج.س");
+  await expect(holder).toContainText("50,000 ج.س");
   expect(await violations(counter)).toEqual([]);
 
   // The student whose transfer was refused still owes the term, among the active debtors.
@@ -441,7 +441,7 @@ test("a transfer pays a permit into its account, the rest is credit, and its ref
     counter.getByRole("heading", { level: 1, name: text["reports.arrearsBehind"] }),
   ).toBeVisible();
   const debtor = counter.getByRole("row").filter({ hasText: "معتز عبد المنعم" });
-  await expect(debtor).toContainText("٣٠٠٬٠٠٠ ج.س");
+  await expect(debtor).toContainText("300,000 ج.س");
   expect(await violations(counter)).toEqual([]);
   await counter.context().close();
   await signOut(page);
@@ -477,17 +477,17 @@ test("dollars pay a permit in pounds at the approved rate, and the rest goes bac
   await counter.getByRole("textbox", { name: new RegExp(text["collect.cashOther"]) }).fill("121");
   // The permit's 300,000 pounds are 120 dollars: the 121st goes back as 2,500 pounds.
   await expect(counter.getByRole("note", { name: text["collect.rate"] })).toContainText(
-    "١٢٠ دولار",
+    "120 دولار",
   );
   await expect(counter.getByRole("status")).toContainText(
-    `${text["collect.change"]}: ٢٬٥٠٠ ج.س`,
+    `${text["collect.change"]}: 2,500 ج.س`,
   );
   expect(await violations(counter)).toEqual([]);
   await counter.getByRole("button", { name: text["collect.submit"] }).click();
   await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
   const parts = counter.getByRole("region", { name: text["receipt.parts"] });
-  await expect(parts).toContainText("١٢١ دولار");
-  await expect(parts).toContainText(`${text["receipt.change"]}: ٢٬٥٠٠ ج.س`);
+  await expect(parts).toContainText("121 دولار");
+  await expect(parts).toContainText(`${text["receipt.change"]}: 2,500 ج.س`);
   await counter.context().close();
   await signOut(page);
 });
@@ -508,7 +508,7 @@ test("a paper receipt naming no one is held, and finance's report of what is not
   const unsettled = page.getByRole("region", { name: text["reports.unsettled"] });
   const totals = unsettled.getByRole("table", { name: text["reports.unsettledTotals"] });
   await expect(totals.getByRole("row")).toHaveCount(2);
-  await expect(totals.getByRole("row").nth(1)).toContainText(`${text["paper.held"]}ج.س١٥٬٠٠٠ ج.س`);
+  await expect(totals.getByRole("row").nth(1)).toContainText(`${text["paper.held"]}ج.س15,000 ج.س`);
   const paper = unsettled.getByRole("table", { name: text["reports.unsettled"] }).getByRole("row").nth(1);
   await expect(paper).toContainText("PH-0001");
   await expect(paper).toContainText("دافع لا يعرفه النظام");

@@ -83,22 +83,22 @@ describe("the moves report", () => {
     const rows = within(report).getAllByRole("row") as HTMLElement[];
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent("المحاسبة");
-    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٠", "١", "٠", "١", "٠"]);
+    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0", "1", "0", "1", "0"]);
     // A zero opens nothing.
     expect(within(rows[1] as HTMLElement).getAllByRole("link")).toHaveLength(2);
 
     const science = rows[2] as HTMLElement;
     const opens = (label: string, count: string) =>
       within(science).getByRole("link", { name: `علوم الحاسوب · ${label}: ${count}` }).getAttribute("href");
-    expect(opens(t("reports.moves.within"), "٣")).toBe("/reports/students/registrations?year=6&program=7&moved=within_year");
-    expect(opens(t("reports.moves.in"), "٤")).toBe("/reports/students/registrations?year=6&program=7&moved=between_years");
-    expect(opens(t("reports.moves.repeating"), "١")).toBe("/reports/students/registrations?year=6&program=7&decision=repeat");
-    expect(opens(t("reports.moves.pending"), "٢")).toBe("/reports/students/registrations?year=6&program=7&decision=pending_review");
-    expect(opens(t("reports.moves.suspended"), "١")).toBe("/reports/students/registrations?year=6&program=7&decision=suspended_academic");
+    expect(opens(t("reports.moves.within"), "3")).toBe("/reports/students/registrations?year=6&program=7&moved=within_year");
+    expect(opens(t("reports.moves.in"), "4")).toBe("/reports/students/registrations?year=6&program=7&moved=between_years");
+    expect(opens(t("reports.moves.repeating"), "1")).toBe("/reports/students/registrations?year=6&program=7&decision=repeat");
+    expect(opens(t("reports.moves.pending"), "2")).toBe("/reports/students/registrations?year=6&program=7&decision=pending_review");
+    expect(opens(t("reports.moves.suspended"), "1")).toBe("/reports/students/registrations?year=6&program=7&decision=suspended_academic");
 
     const totals = rows[3] as HTMLElement;
-    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٣", "٥", "١", "٣", "١"]);
-    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.moves.in")}: ٥` })).toHaveAttribute(
+    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["3", "5", "1", "3", "1"]);
+    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.moves.in")}: 5` })).toHaveAttribute(
       "href",
       "/reports/students/registrations?year=6&moved=between_years",
     );
@@ -129,7 +129,7 @@ describe("the moves report", () => {
     await waitFor(() => expect(line).toHaveTextContent(`${t("reports.year")}: 2026-2027`));
     expect(line).toHaveTextContent(`${t("reports.department")}: ${IT.name}`);
     expect(
-      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.moves.repeating")}: ١` }),
+      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.moves.repeating")}: 1` }),
     ).toHaveAttribute("href", "/reports/students/registrations?year=5&department=1&program=7&decision=repeat");
   });
 
@@ -173,7 +173,7 @@ describe("the registrations behind a move", () => {
           id: 1,
           student: 101,
           system_no: "METC-2026-0001",
-          name_ar: "طالب تجريبي ١",
+          name_ar: "طالب تجريبي 1",
           enrollment: 201,
           department_name: IT.name,
           program_name: "علوم الحاسوب",

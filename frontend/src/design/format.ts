@@ -1,18 +1,18 @@
-const DATE_TIME = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
+const DATE_TIME = new Intl.DateTimeFormat("ar-SD-u-nu-latn", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Africa/Khartoum",
 });
 
 // A written date names its month, as the design system asks: day, month name, year.
-const DATE = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
+const DATE = new Intl.DateTimeFormat("ar-SD-u-nu-latn", {
   day: "numeric",
   month: "long",
   year: "numeric",
   timeZone: "Africa/Khartoum",
 });
 
-/** Stored in UTC, shown in Khartoum time with Arabic-Indic digits. */
+/** Stored in UTC, shown in Khartoum time with Western digits. */
 export function formatDateTime(iso: string): string {
   return DATE_TIME.format(new Date(iso));
 }
@@ -21,7 +21,7 @@ export function formatDate(iso: string): string {
   return DATE.format(new Date(iso));
 }
 
-const MONTH = new Intl.DateTimeFormat("ar-SD-u-nu-arab", {
+const MONTH = new Intl.DateTimeFormat("ar-SD-u-nu-latn", {
   month: "long",
   year: "numeric",
   timeZone: "Africa/Khartoum",
@@ -39,23 +39,19 @@ export function dayAfter(days: number, from = new Date()): string {
   return `${day.getFullYear()}-${month}-${String(day.getDate()).padStart(2, "0")}`;
 }
 
-const COUNT = new Intl.NumberFormat("ar-SD-u-nu-arab");
+const COUNT = new Intl.NumberFormat("ar-SD-u-nu-latn");
 
 export function formatCount(value: number): string {
   return COUNT.format(value);
 }
 
-// Arabic-Indic digits and separators by code point, so no interface text sits in this file.
+// Numbers are shown in Western digits: "1,250.50" and "12.5%". What an employee types
+// may still use Arabic-Indic digits and separators, written here by code point so no
+// interface text sits in this file.
 const ARABIC_ZERO = 0x0660;
-const THOUSANDS = String.fromCharCode(0x066c);
-const DECIMAL = String.fromCharCode(0x066b);
-const PERCENT = String.fromCharCode(0x066a);
-
-function arabicDigits(text: string): string {
-  return text.replace(/[0-9]/g, (digit) =>
-    String.fromCharCode(ARABIC_ZERO + digit.charCodeAt(0) - 48),
-  );
-}
+const ARABIC_THOUSANDS = String.fromCharCode(0x066c);
+const ARABIC_DECIMAL = String.fromCharCode(0x066b);
+const ARABIC_PERCENT = String.fromCharCode(0x066a);
 
 function latinDigits(text: string): string {
   return Array.from(text, (character) => {
@@ -65,25 +61,24 @@ function latinDigits(text: string): string {
 }
 
 /**
- * An amount as the API sends it ("625000.00") in Arabic-Indic digits with a thousands
- * separator. Cents are shown only when there are any. The text is never turned into a
+ * An amount as the API sends it ("625000.00") in Western digits with a thousands
+ * separator: "625,000". Cents are shown only when there are any. The text is never turned into a
  * number on the way: a float has no place near money.
  */
 export function formatAmount(amount: string): string {
   const [whole = "0", fraction = ""] = amount.split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const cents = fraction.padEnd(2, "0").slice(0, 2);
-  return arabicDigits(cents === "00" ? grouped : `${grouped}${DECIMAL}${cents}`);
+  return cents === "00" ? grouped : `${grouped}.${cents}`;
 }
 
 /**
- * A percent as the API sends it ("12.50") in Arabic-Indic digits and the Arabic percent
- * sign. Like an amount, it stays text: "25.00" is shown as twenty-five.
+ * A percent as the API sends it ("12.50") in Western digits and the percent sign: "12.5%". Like an amount, it stays text: "25.00" is shown as twenty-five.
  */
 export function formatPercent(percent: string): string {
   const [whole = "0", fraction = ""] = percent.split(".");
   const kept = fraction.replace(/0+$/, "");
-  return `${arabicDigits(kept ? `${whole}${DECIMAL}${kept}` : whole)}${PERCENT}`;
+  return `${kept ? `${whole}.${kept}` : whole}%`;
 }
 
 /**
@@ -92,8 +87,8 @@ export function formatPercent(percent: string): string {
  */
 export function parseAmount(input: string): string | null {
   const plain = latinDigits(input.trim())
-    .replace(new RegExp(`[${THOUSANDS},\\s]`, "g"), "")
-    .replace(DECIMAL, ".");
+    .replace(new RegExp(`[${ARABIC_THOUSANDS},\\s]`, "g"), "")
+    .replace(ARABIC_DECIMAL, ".");
   if (!/^[0-9]{1,16}(\.[0-9]{1,2})?$/.test(plain)) {
     return null;
   }
@@ -102,14 +97,14 @@ export function parseAmount(input: string): string | null {
 }
 
 /**
- * A rate as the API sends it ("2500.250000") in Arabic-Indic digits with a thousands
+ * A rate as the API sends it ("2500.250000") in Western digits with a thousands
  * separator, without the trailing zeros of its six places. Never turned into a number.
  */
 export function formatRate(rate: string): string {
   const [whole = "0", fraction = ""] = rate.split(".");
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const kept = fraction.replace(/0+$/, "");
-  return arabicDigits(kept ? `${grouped}${DECIMAL}${kept}` : grouped);
+  return kept ? `${grouped}.${kept}` : grouped;
 }
 
 /**
@@ -119,8 +114,8 @@ export function formatRate(rate: string): string {
  */
 export function parseRate(input: string): string | null {
   const plain = latinDigits(input.trim())
-    .replace(new RegExp(`[${THOUSANDS},\\s]`, "g"), "")
-    .replace(DECIMAL, ".");
+    .replace(new RegExp(`[${ARABIC_THOUSANDS},\\s]`, "g"), "")
+    .replace(ARABIC_DECIMAL, ".");
   if (!/^[0-9]{1,12}(\.[0-9]{1,6})?$/.test(plain) || !/[1-9]/.test(plain)) {
     return null;
   }
@@ -135,8 +130,8 @@ export function parseRate(input: string): string | null {
  */
 export function parsePercent(input: string): string | null {
   const plain = latinDigits(input.trim())
-    .replace(new RegExp(`[${PERCENT}%\\s]+$`), "")
-    .replace(DECIMAL, ".");
+    .replace(new RegExp(`[${ARABIC_PERCENT}%\\s]+$`), "")
+    .replace(ARABIC_DECIMAL, ".");
   if (!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(plain) || !/[1-9]/.test(plain)) {
     return null;
   }

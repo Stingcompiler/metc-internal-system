@@ -24,7 +24,7 @@ const KIND = `صيانة المولد ${STAMP}`;
 const BANK = "بنك الصرف";
 const ACCOUNT = `حساب التشغيل ${STAMP}`;
 const CHEQUE = `شيك ${STAMP}`;
-const APPROVAL = `ع/${STAMP}/٤٠`;
+const APPROVAL = `ع/${STAMP}/40`;
 
 /** The request, by its address, once prepared. */
 let request = "";
@@ -40,12 +40,16 @@ async function signedIn(page: Page, person: (typeof PEOPLE)[keyof typeof PEOPLE]
   return { Authorization: authorization, "X-Requested-With": "XMLHttpRequest" };
 }
 
-/** The first number as the screens write it, Arabic digits and separators, read back. */
+/**
+ * The first number as the screens write it, read back: Western digits with "," for
+ * thousands, and Arabic-Indic digits and separators folded too, should a screen still
+ * write them.
+ */
 function read(shown: string): number {
   const latin = shown
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[٬,]/g, "")
-    .replace(/٫/g, ".");
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u066c,]/g, "")
+    .replace(/\u066b/g, ".");
   const found = /\d+(\.\d+)?/.exec(latin);
   if (!found) {
     throw new Error(`no number in «${shown}»`);
@@ -180,7 +184,7 @@ test("cash drawn from the bank is refused without its approval, and enters the b
   await page
     .getByRole("combobox", { name: text["bankWithdraw.account"] })
     .selectOption({ label: `${BANK} · ${ACCOUNT} · ج.س` });
-  await expect(page.getByRole("note", { name: text["bankWithdraw.available"] })).toContainText("٥٠٬٠٠٠");
+  await expect(page.getByRole("note", { name: text["bankWithdraw.available"] })).toContainText("50,000");
   await page.getByRole("textbox", { name: new RegExp(`^${text["bankWithdraw.amount"]}`) }).fill("30000");
   await page.getByRole("textbox", { name: text["bankWithdraw.reference"] }).fill(CHEQUE);
   const approval = page.getByRole("textbox", { name: text["bankWithdraw.approval"] });
@@ -231,12 +235,12 @@ test("the monthly budget counts the voucher under its kind, and opens it", async
   const budget = page.getByRole("region", { name: text["reports.budget"] });
   const spending = budget.getByRole("table", { name: text["reports.spending"] });
   const line = spending.getByRole("row").filter({ hasText: KIND });
-  await expect(line).toHaveText(`${KIND}١٢٬٠٠٠ ج.س١٢٬٠٠٠ ج.س`);
+  await expect(line).toHaveText(`${KIND}12,000 ج.س12,000 ج.س`);
   expect(await violations(page)).toEqual([]);
 
-  await line.getByRole("link", { name: `${KIND}: ١٢٬٠٠٠ ج.س` }).click();
+  await line.getByRole("link", { name: `${KIND}: 12,000 ج.س` }).click();
   await expect(page.getByRole("heading", { level: 1, name: text["reports.budgetVouchers"] })).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText(`${text["reports.count"]}: ١`);
+  await expect(page.getByRole("status")).toHaveText(`${text["reports.count"]}: 1`);
   const voucher = page.getByRole("table", { name: text["reports.budgetVouchers"] }).getByRole("row").nth(1);
   await expect(voucher).toContainText(APPROVAL);
   await expect(voucher).toContainText("ورشة النيل للمولدات");

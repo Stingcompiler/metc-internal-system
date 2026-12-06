@@ -678,7 +678,7 @@ def discount_tuition(
         raise InvalidInput("REASON_REQUIRED", "اكتب سبب التخفيض.")
     if percent != percent.quantize(_PERCENT) or not 0 < percent <= 100:
         raise InvalidInput(
-            "PERCENT_INVALID", "التخفيض نسبة أكبر من صفر وحتى ١٠٠، بخانتين عشريتين على الأكثر."
+            "PERCENT_INVALID", "التخفيض نسبة أكبر من صفر وحتى 100، بخانتين عشريتين على الأكثر."
         )
     attempt = attempts.claim(
         actor=actor,

@@ -132,16 +132,16 @@ describe("the statement of a bank account", () => {
     expect(screen.getByLabelText(t("bankStatement.end"))).toHaveValue(today);
     const figures = screen.getByRole("region", { name: /^من/ });
     expect(within(figures).getByText(t("bankStatement.openingBalance")).nextSibling).toHaveTextContent(
-      /^٠ ج\.س$/,
+      /^0 ج\.س$/,
     );
     expect(within(figures).getByText(t("bankStatement.closingBalance")).nextSibling).toHaveTextContent(
-      /^١٬٨٣٨٬٥٠١ ج\.س$/,
+      /^1,838,501 ج\.س$/,
     );
     expect(within(figures).getByText(t("bankStatement.totalIn")).nextSibling).toHaveTextContent(
-      /^٢٬١٤٠٬٠٠١ ج\.س$/,
+      /^2,140,001 ج\.س$/,
     );
     expect(within(figures).getByText(t("bankStatement.totalOut")).nextSibling).toHaveTextContent(
-      /^٣٠١٬٥٠٠ ج\.س$/,
+      /^301,500 ج\.س$/,
     );
   });
 
@@ -162,7 +162,7 @@ describe("the statement of a bank account", () => {
       HTMLElement,
     ];
     expect(opening).toHaveTextContent(t("bankStatement.opening"));
-    expect(opening).toHaveTextContent("٣٠ نوفمبر ٢٠٢٦");
+    expect(opening).toHaveTextContent("30 نوفمبر 2026");
     expect(opening).toHaveTextContent(`${t("bankStatement.reference")} كشف 30 نوفمبر`);
     expect(receipt).toHaveTextContent(`${t("receipt.title")} 2417`);
     expect(receipt).toHaveTextContent("FT-TRIAL0001");
@@ -174,10 +174,10 @@ describe("the statement of a bank account", () => {
       `${t("bankStatement.receivedFrom")} بنك فيصل · حساب الدولار (USD)`,
     );
     // What came in and what went out, each with the balance after it.
-    expect(within(receipt).getByLabelText(t("bankStatement.in"))).toHaveTextContent(/^\+٤٠٬٠٠٠ ج\.س$/);
-    expect(within(sent).getByLabelText(t("bankStatement.out"))).toHaveTextContent(/^−٣٠٠٬٠٠٠ ج\.س$/);
-    expect(sent).toHaveTextContent(`${t("bankStatement.after")} ١٬٢٤٠٬٠٠٠ ج.س`);
-    expect(fee).toHaveTextContent(`${t("bankStatement.after")} ١٬٢٣٨٬٥٠٠ ج.س`);
+    expect(within(receipt).getByLabelText(t("bankStatement.in"))).toHaveTextContent(/^\+40,000 ج\.س$/);
+    expect(within(sent).getByLabelText(t("bankStatement.out"))).toHaveTextContent(/^−300,000 ج\.س$/);
+    expect(sent).toHaveTextContent(`${t("bankStatement.after")} 1,240,000 ج.س`);
+    expect(fee).toHaveTextContent(`${t("bankStatement.after")} 1,238,500 ج.س`);
   });
 
   it("marks what the bank enters later as pending reconciliation, and only that", async () => {
@@ -224,8 +224,8 @@ describe("the statement of a bank account", () => {
     await user.type(end, "2026-11-30");
     await user.click(screen.getByRole("button", { name: t("bankStatement.show") }));
 
-    expect(await screen.findByRole("heading", { level: 2, name: /١ نوفمبر ٢٠٢٦/ })).toHaveTextContent(
-      `${t("bankStatement.from")} ١ نوفمبر ٢٠٢٦ ${t("bankStatement.to")} ٣٠ نوفمبر ٢٠٢٦`,
+    expect(await screen.findByRole("heading", { level: 2, name: /1 نوفمبر 2026/ })).toHaveTextContent(
+      `${t("bankStatement.from")} 1 نوفمبر 2026 ${t("bankStatement.to")} 30 نوفمبر 2026`,
     );
     expect(server.callsTo("GET", asked("2026-11-01", "2026-11-30"))).toHaveLength(1);
     expect(rows()).toHaveLength(1);

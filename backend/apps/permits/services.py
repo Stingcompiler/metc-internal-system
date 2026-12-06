@@ -1695,7 +1695,7 @@ def _year_for_batch(year_id: int, *, lock: bool) -> AcademicYear:
 
 def _check_semester(semester_no: int) -> None:
     if semester_no < 1:
-        raise InvalidInput("SEMESTER_INVALID", "الفصل الدراسي رقم من ١ فأكثر.")
+        raise InvalidInput("SEMESTER_INVALID", "الفصل الدراسي رقم من 1 فأكثر.")
 
 
 def batch_preview(actor: User, year_id: int, semester_no: int) -> BatchPreview:

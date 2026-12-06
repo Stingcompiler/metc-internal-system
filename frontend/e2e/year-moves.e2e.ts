@@ -112,14 +112,14 @@ test("the chief registrar closes a year on a written reference, for good", async
   // The reference is asked for before anything is confirmed.
   await page.getByRole("button", { name: text["close.submit"] }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByLabel(text["close.reference"]).fill("محضر مجلس الكلية الاصطناعي ٣");
+  await page.getByLabel(text["close.reference"]).fill("محضر مجلس الكلية الاصطناعي 3");
   await page.getByRole("button", { name: text["close.submit"] }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(text["close.confirm"]);
   await dialog.getByRole("button", { name: text["close.submit"] }).click();
 
   await expect(page.getByText(text["year.closedDone"])).toBeVisible();
-  await expect(page.getByText("محضر مجلس الكلية الاصطناعي ٣")).toBeVisible();
+  await expect(page.getByText("محضر مجلس الكلية الاصطناعي 3")).toBeVisible();
   await expect(page.getByRole("region", { name: text["year.actions"] })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 

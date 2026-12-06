@@ -24,7 +24,7 @@ const IN_FORCE = {
   max_percent: "30.00",
   valid_from: "2026-12-01",
   valid_to: "2026-12-31",
-  reference: "قرار ١٢",
+  reference: "قرار 12",
   granted_by_name: "عميد الشؤون العلمية",
   state: "in_force",
   revoked_at: null,
@@ -76,7 +76,7 @@ describe("granting a delegation", () => {
           max_percent: "12.50",
           valid_from: dayAfter(0),
           valid_to: "2027-01-31",
-          reference: "قرار ٢٠",
+          reference: "قرار 20",
           granted_by: { id: 1, full_name: "عميد الشؤون العلمية" },
           granted_at: "2026-12-05T10:00:00Z",
           in_force: true,
@@ -99,7 +99,7 @@ describe("granting a delegation", () => {
     await user.type(within(form()).getByLabelText(t("delegations.ceiling")), "١٢٫٥");
     expect(within(form()).getByLabelText(t("delegations.from"))).toHaveValue(dayAfter(0));
     await user.type(within(form()).getByLabelText(t("delegations.to")), "2027-01-31");
-    await user.type(within(form()).getByLabelText(t("delegations.reference")), "  قرار ٢٠ ");
+    await user.type(within(form()).getByLabelText(t("delegations.reference")), "  قرار 20 ");
     await user.click(within(form()).getByRole("button", { name: t("delegations.submit") }));
 
     await waitFor(() => expect(server.callsTo("POST", GRANT)).toHaveLength(1));
@@ -108,10 +108,10 @@ describe("granting a delegation", () => {
       max_percent: "12.50",
       valid_from: dayAfter(0),
       valid_to: "2027-01-31",
-      reference: "قرار ٢٠",
+      reference: "قرار 20",
     });
     expect(
-      await within(form()).findByText(`${t("delegations.granted")}سارة المسجلة ${t("delegations.upTo")} ١٢٫٥٪`),
+      await within(form()).findByText(`${t("delegations.granted")}سارة المسجلة ${t("delegations.upTo")} 12.5%`),
     ).toBeInTheDocument();
     // The list is read again with the new delegation in it.
     await waitFor(() => expect(server.callsTo("GET", LIST).length).toBeGreaterThan(1));
@@ -167,11 +167,11 @@ describe("the delegations and their withdrawal", () => {
     renderApp("/delegations");
 
     const current = await screen.findByRole("listitem", { name: /سارة المسجلة/ });
-    expect(current).toHaveTextContent("٣٠٪");
+    expect(current).toHaveTextContent("30%");
     expect(current).toHaveTextContent(`${formatDate("2026-12-01")} – ${formatDate("2026-12-31")}`);
-    expect(current).toHaveTextContent("قرار ١٢");
+    expect(current).toHaveTextContent("قرار 12");
     expect(current).toHaveTextContent(t("delegation.in_force"));
-    expect(within(current).getByRole("link", { name: "٢" })).toHaveAttribute("href", "/reports/delegations/5");
+    expect(within(current).getByRole("link", { name: "2" })).toHaveAttribute("href", "/reports/delegations/5");
 
     const withdrawn = rowOf(/خالد المسجل/);
     expect(withdrawn).toHaveTextContent(t("delegation.revoked"));

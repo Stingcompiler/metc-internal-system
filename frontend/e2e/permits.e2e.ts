@@ -44,7 +44,7 @@ test("a registrar issues a permit for part of a term, cancels it with a reason, 
   await enrollment.getByRole("link", { name: text["enrollment.issuePermit"] }).click();
   await expect(page.getByLabel(text["issue.term"], { exact: true })).toHaveValue(/^\d+$/);
   await expect(page.getByText(new RegExp(`^${text["issue.remaining"]}:`))).toContainText(
-    "٣٥٠ دولار",
+    "350 دولار",
   );
   expect(await violations(page)).toEqual([]);
   await page.goto(file);
@@ -54,14 +54,14 @@ test("a registrar issues a permit for part of a term, cancels it with a reason, 
   await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: /^إذن توريد \d+$/ })).toBeVisible();
   const details = page.getByRole("region", { name: text["permit.details"] });
-  await expect(details).toContainText("١٠٠ دولار");
+  await expect(details).toContainText("100 دولار");
   await expect(details).toContainText("سارة محمد عثمان");
   const lines = page.getByRole("region", { name: text["permit.lines"] }).getByRole("listitem");
   await expect(lines).toHaveCount(2);
   await expect(lines.nth(0)).toContainText("رسم التسجيل");
-  await expect(lines.nth(0)).toContainText("٥٠ دولار");
+  await expect(lines.nth(0)).toContainText("50 دولار");
   await expect(lines.nth(1)).toContainText("رسوم الدراسة");
-  await expect(lines.nth(1)).toContainText("٥٠ دولار");
+  await expect(lines.nth(1)).toContainText("50 دولار");
   await expect(page.getByText(text["permit.issued"], { exact: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   const permit = page.url();
@@ -94,7 +94,7 @@ test("a registrar issues a permit for part of a term, cancels it with a reason, 
   await page.goto(file);
   await issue(page, enrollment);
   await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
-  await expect(details).toContainText("٣٥٠ دولار");
+  await expect(details).toContainText("350 دولار");
   await expect(page).not.toHaveURL(permit);
   await page.goto(file);
   await expect(listed.getByRole("link")).toHaveCount(2);
@@ -151,8 +151,8 @@ test("a permit for part of a term is an instalment, and finance finds it among t
     .getByRole("table", { name: text["reports.duePermitsBehind"] })
     .getByRole("row")
     .filter({ hasText: name });
-  await expect(row).toContainText("١٢٠ دولار");
-  await expect(row).toContainText("٣٥٠ دولار");
+  await expect(row).toContainText("120 دولار");
+  await expect(row).toContainText("350 دولار");
   expect(await violations(page)).toEqual([]);
   await row.getByRole("rowheader").getByRole("link").click();
   await expect(page).toHaveURL(permit);
@@ -181,13 +181,13 @@ test("a permit for both terms is issued from the first, and replaced by an insta
   await enrollment.getByRole("link", { name: text["enrollment.issuePermit"] }).click();
   await page.getByRole("checkbox", { name: text["issue.advance"] }).check();
   await expect(page.getByText(new RegExp(`^${text["issue.remainingAhead"]}:`))).toContainText(
-    "٣٥٠ دولار",
+    "350 دولار",
   );
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["issue.submit"] }).click();
   await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
   const details = page.getByRole("region", { name: text["permit.details"] });
-  await expect(details).toContainText("٧٠٠ دولار");
+  await expect(details).toContainText("700 دولار");
   const lines = page.getByRole("region", { name: text["permit.lines"] }).getByRole("listitem");
   await expect(lines).toHaveCount(4);
   await expect(lines.nth(0)).toContainText("الفصل الأول");
@@ -203,7 +203,7 @@ test("a permit for both terms is issued from the first, and replaced by an insta
   await dialog.getByRole("button", { name: text["permit.replace"] }).click();
   await expect(page.getByText(text["permit.replacedDone"])).toBeVisible();
   await expect(page).not.toHaveURL(original);
-  await expect(details).toContainText("٤٠٠ دولار");
+  await expect(details).toContainText("400 دولار");
   const replacement = page.url();
   await details.getByRole("link", { name: /^\d+$/ }).click();
   await expect(page).toHaveURL(original);

@@ -111,38 +111,38 @@ describe("the student counts", () => {
     expect(rows[3]).toHaveTextContent("علوم الحاسوب");
 
     const registered = within(report).getByRole("link", {
-      name: `علوم الحاسوب · ${t("reports.semester")} ١ · ${t("payment.registered")}: ١`,
+      name: `علوم الحاسوب · ${t("reports.semester")} 1 · ${t("payment.registered")}: 1`,
     });
     expect(registered).toHaveAttribute(
       "href",
       "/reports/students/registrations?term=9&program=7&semester=1&payment=registered",
     );
-    expect(within(report).getByRole("link", { name: `علوم الحاسوب · ${t("reports.semester")} ١: ٣` })).toHaveAttribute(
+    expect(within(report).getByRole("link", { name: `علوم الحاسوب · ${t("reports.semester")} 1: 3` })).toHaveAttribute(
       "href",
       "/reports/students/registrations?term=9&program=7&semester=1",
     );
     // A zero opens nothing.
-    expect(within(rows[1] as HTMLElement).getAllByRole("link").map((link) => link.textContent)).toEqual(["١", "١", "٢"]);
+    expect(within(rows[1] as HTMLElement).getAllByRole("link").map((link) => link.textContent)).toEqual(["1", "1", "2"]);
     expect(within(rows[3] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٢",
-      "٣",
-      "٠",
-      "١",
-      "٠",
-      "١",
+      "2",
+      "3",
+      "0",
+      "1",
+      "0",
+      "1",
     ]);
 
     const totals = rows[4] as HTMLElement;
-    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("payment.unregistered")}: ٢` })).toHaveAttribute(
+    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("payment.unregistered")}: 2` })).toHaveAttribute(
       "href",
       "/reports/students/registrations?term=9&payment=unregistered",
     );
-    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.registrations")}: ٦` })).toHaveAttribute(
+    expect(within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.registrations")}: 6` })).toHaveAttribute(
       "href",
       "/reports/students/registrations?term=9",
     );
     // Six registrations, five students: each counted once.
-    expect(report).toHaveTextContent(`${t("reports.studentsTotal")}: ٥`);
+    expect(report).toHaveTextContent(`${t("reports.studentsTotal")}: 5`);
   });
 
   it("is narrowed to a term and a department, and its numbers keep the department", async () => {
@@ -179,11 +179,11 @@ describe("the student counts", () => {
     const report = section();
     await waitFor(() => expect(within(report).getByLabelText(t("reports.filters"))).toHaveTextContent("الفصل الأول 2025-2026"));
     expect(within(report).getByLabelText(t("reports.filters"))).toHaveTextContent(`${t("reports.department")}: ${IT.name}`);
-    expect(within(report).getByRole("link", { name: `${t("reports.total")} · ${t("payment.registered")}: ١` })).toHaveAttribute(
+    expect(within(report).getByRole("link", { name: `${t("reports.total")} · ${t("payment.registered")}: 1` })).toHaveAttribute(
       "href",
       "/reports/students/registrations?term=7&department=1&payment=registered",
     );
-    expect(report).toHaveTextContent(`${t("reports.studentsTotal")}: ٣`);
+    expect(report).toHaveTextContent(`${t("reports.studentsTotal")}: 3`);
   });
 
   it("says when no one studied a term yet, or no one studies this one", async () => {
@@ -227,10 +227,10 @@ describe("the registrations behind a number", () => {
     renderApp("/reports/students/registrations?term=9&program=7&semester=1&payment=registered");
 
     const table = await screen.findByRole("table", { name: t("reports.registrationsBehind") });
-    expect(screen.getByText(`${t("reports.count")}: ٢`)).toBeVisible();
+    expect(screen.getByText(`${t("reports.count")}: 2`)).toBeVisible();
     expect(within(screen.getByLabelText(t("reports.filters"))).getByText("2026-2027")).toHaveAttribute("dir", "ltr");
     expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent(
-      `${t("reports.term")}: الفصل الأول 2026-2027 · ${t("reports.program")}: علوم الحاسوب · ${t("reports.semester")}: ١ · ${t("reports.registrationStatus")}: ${t("payment.registered")}`,
+      `${t("reports.term")}: الفصل الأول 2026-2027 · ${t("reports.program")}: علوم الحاسوب · ${t("reports.semester")}: 1 · ${t("reports.registrationStatus")}: ${t("payment.registered")}`,
     );
     const [, first, second] = within(table).getAllByRole("row") as HTMLElement[];
     expect(within(first as HTMLElement).getByRole("link", { name: "بدر صالح" })).toHaveAttribute("href", "/students/101");
@@ -247,7 +247,7 @@ describe("the registrations behind a number", () => {
     const user = userEvent.setup();
     const { unmount } = renderApp("/reports/students/registrations?term=9&department=1");
 
-    expect(await screen.findByText(`${t("reports.count")}: ٥١`)).toBeVisible();
+    expect(await screen.findByText(`${t("reports.count")}: 51`)).toBeVisible();
     expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent(
       `${t("reports.department")}: ${IT.name} · ${t("reports.registrationStatus")}: ${t("reports.allStatuses")}`,
     );

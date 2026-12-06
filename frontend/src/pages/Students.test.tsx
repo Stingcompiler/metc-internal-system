@@ -120,7 +120,7 @@ describe("students list", () => {
       "warning",
     );
     expect(within(second!).getByText(t("enrollment.frozen"))).toHaveAttribute("data-tone", "neutral");
-    expect(screen.getByText(`${t("students.count")}: ٢`)).toBeInTheDocument();
+    expect(screen.getByText(`${t("students.count")}: 2`)).toBeInTheDocument();
   });
 
   it("shows a financial suspension as a danger", async () => {
@@ -225,10 +225,10 @@ describe("student file", () => {
     expect(screen.getByText("IT-00001")).toBeInTheDocument();
     const identity = screen.getByRole("region", { name: t("student.identity") });
     expect(fact(identity, t("student.nameEn"))).toHaveTextContent("Mona Ahmed Ali");
-    expect(fact(identity, t("student.birthDate"))).toHaveTextContent("١٥ مارس ٢٠٠٧");
+    expect(fact(identity, t("student.birthDate"))).toHaveTextContent("15 مارس 2007");
     expect(fact(identity, "الرقم الوطني")).toHaveTextContent("A1234567");
     expect(fact(identity, t("student.certificateType"))).toHaveTextContent("شهادة سودانية");
-    expect(fact(identity, t("student.certificateDate"))).toHaveTextContent("١ يوليو ٢٠٢٥");
+    expect(fact(identity, t("student.certificateDate"))).toHaveTextContent("1 يوليو 2025");
     // What the file does not hold is said, not left blank.
     expect(fact(identity, t("student.universityNo"))).toHaveTextContent(t("student.notRecorded"));
 
@@ -253,8 +253,8 @@ describe("student file", () => {
     expect(fact(enrollment, t("programs.department"))).toHaveTextContent("تقانة المعلومات");
     expect(fact(enrollment, t("enrollment.admissionYear"))).toHaveTextContent("2026-2027");
     expect(fact(enrollment, t("enrollment.path"))).toHaveTextContent("قبول جديد");
-    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("١");
-    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("٦٠٠٬٠٠٠ ج.س");
+    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("1");
+    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("600,000 ج.س");
     expect(fact(enrollment, t("enrollment.docs"))).toHaveTextContent(t("enrollment.docsComplete"));
     // A new admission has no decision behind it and no discount, so neither is shown.
     expect(within(enrollment).queryByText(t("enrollment.decisionReference"))).toBeNull();
@@ -284,14 +284,14 @@ describe("student file", () => {
     const enrollment = await screen.findByRole("region", {
       name: `${t("enrollment.title")}: علوم الحاسوب`,
     });
-    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("٣");
+    expect(fact(enrollment, t("enrollment.entryLevel"))).toHaveTextContent("3");
     expect(fact(enrollment, t("enrollment.priorQualification"))).toHaveTextContent(
       "سنتان في كلية أخرى",
     );
     expect(fact(enrollment, t("enrollment.decisionReference"))).toHaveTextContent("قرار 12/2026");
-    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("٦٠٠ دولار");
-    expect(fact(enrollment, t("enrollment.discount"))).toHaveTextContent("٦٠ دولار");
-    expect(fact(enrollment, t("enrollment.tuitionNet"))).toHaveTextContent("٥٤٠ دولار");
+    expect(fact(enrollment, t("enrollment.tuition"))).toHaveTextContent("600 دولار");
+    expect(fact(enrollment, t("enrollment.discount"))).toHaveTextContent("60 دولار");
+    expect(fact(enrollment, t("enrollment.tuitionNet"))).toHaveTextContent("540 دولار");
     expect(fact(enrollment, t("enrollment.docs"))).toHaveTextContent(
       `${t("enrollment.docsMissing")}: أصل الشهادة`,
     );
@@ -315,23 +315,23 @@ describe("student file", () => {
     renderApp("/students/3");
 
     const first = await screen.findByRole("region", { name: "الفصل الأول 2026-2027" });
-    expect(first).toHaveTextContent(`${t("statement.semester")} ٣ · ${t("enrollment.level")} ٢`);
+    expect(first).toHaveTextContent(`${t("statement.semester")} 3 · ${t("enrollment.level")} 2`);
     expect(within(first).getByText(t("payment.registered"))).toHaveAttribute("data-tone", "info");
     const [fee, tuition] = within(first).getAllByRole("listitem");
     expect(fee).toHaveTextContent("رسم التسجيل");
-    expect(fact(fee!, t("statement.net"))).toHaveTextContent("٥٠٬٠٠٠ ج.س");
-    expect(fact(fee!, t("statement.paid"))).toHaveTextContent("٥٠٬٠٠٠ ج.س");
-    expect(fact(fee!, t("statement.remaining"))).toHaveTextContent("٠ ج.س");
+    expect(fact(fee!, t("statement.net"))).toHaveTextContent("50,000 ج.س");
+    expect(fact(fee!, t("statement.paid"))).toHaveTextContent("50,000 ج.س");
+    expect(fact(fee!, t("statement.remaining"))).toHaveTextContent("0 ج.س");
     expect(tuition).toHaveTextContent("الرسوم الدراسية");
-    expect(fact(tuition!, t("statement.net"))).toHaveTextContent("٣٠٠٬٠٠٠ ج.س");
-    expect(fact(tuition!, t("statement.paid"))).toHaveTextContent("١٠٠٬٠٠٠ ج.س");
-    expect(fact(tuition!, t("statement.remaining"))).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+    expect(fact(tuition!, t("statement.net"))).toHaveTextContent("300,000 ج.س");
+    expect(fact(tuition!, t("statement.paid"))).toHaveTextContent("100,000 ج.س");
+    expect(fact(tuition!, t("statement.remaining"))).toHaveTextContent("200,000 ج.س");
     // No discount on these charges, so none is mentioned.
     expect(within(first).queryByText(new RegExp(t("statement.discount")))).toBeNull();
     const termTotal = within(first).getByText(t("statement.termTotal")).parentElement!;
-    expect(fact(termTotal, t("statement.net"))).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
-    expect(fact(termTotal, t("statement.paid"))).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
-    expect(fact(termTotal, t("statement.remaining"))).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+    expect(fact(termTotal, t("statement.net"))).toHaveTextContent("350,000 ج.س");
+    expect(fact(termTotal, t("statement.paid"))).toHaveTextContent("150,000 ج.س");
+    expect(fact(termTotal, t("statement.remaining"))).toHaveTextContent("200,000 ج.س");
 
     // The second term was charged with the first and has no registration of its own yet.
     const second = screen.getByRole("region", { name: "الفصل الثاني 2026-2027" });
@@ -339,9 +339,9 @@ describe("student file", () => {
     expect(within(second).queryByText(t("payment.unregistered"))).toBeNull();
 
     const total = screen.getByText(t("statement.total")).parentElement!;
-    expect(fact(total, t("statement.net"))).toHaveTextContent("٧٠٠٬٠٠٠ ج.س");
-    expect(fact(total, t("statement.paid"))).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
-    expect(fact(total, t("statement.remaining"))).toHaveTextContent("٥٥٠٬٠٠٠ ج.س");
+    expect(fact(total, t("statement.net"))).toHaveTextContent("700,000 ج.س");
+    expect(fact(total, t("statement.paid"))).toHaveTextContent("150,000 ج.س");
+    expect(fact(total, t("statement.remaining"))).toHaveTextContent("550,000 ج.س");
   });
 
   it.each([
@@ -370,9 +370,9 @@ describe("student file", () => {
 
     const first = await screen.findByRole("region", { name: "الفصل الأول 2026-2027" });
     const [line] = within(first).getAllByRole("listitem");
-    expect(line).toHaveTextContent(`${t("statement.original")}: ٣٠٠٬٠٠٠ ج.س`);
-    expect(line).toHaveTextContent(`${t("statement.discount")}: ٣٠٬٠٠٠ ج.س`);
-    expect(fact(line!, t("statement.net"))).toHaveTextContent("٢٧٠٬٠٠٠ ج.س");
+    expect(line).toHaveTextContent(`${t("statement.original")}: 300,000 ج.س`);
+    expect(line).toHaveTextContent(`${t("statement.discount")}: 30,000 ج.س`);
+    expect(fact(line!, t("statement.net"))).toHaveTextContent("270,000 ج.س");
   });
 
   it("says a student not yet registered owes nothing", async () => {
@@ -689,11 +689,11 @@ describe("admitting a student", () => {
 
     await fill(user);
     expect(await screen.findByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent(
-      "٦٠٠٬٠٠٠ ج.س",
+      "600,000 ج.س",
     );
 
     await user.selectOptions(screen.getByLabelText(t("student.certificateType")), String(FOREIGN.id));
-    expect(screen.getByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent("٦٠٠٫٥٠ دولار");
+    expect(screen.getByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent("600.50 دولار");
     expect(screen.queryByText(t("admit.noTariff"))).not.toBeInTheDocument();
   });
 

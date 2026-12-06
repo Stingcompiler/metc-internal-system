@@ -88,7 +88,7 @@ describe("the external examinee in the file", () => {
     expect(within(enrollment).getByText(t("enrollment.externalExaminee"))).toBeVisible();
     const row = within(enrollment).getByRole("article", inYear("2027-2028"));
     expect(row).toHaveTextContent("يجلس لامتحان مادتين");
-    expect(row).toHaveTextContent("طلب اصطناعي ٤");
+    expect(row).toHaveTextContent("طلب اصطناعي 4");
     expect(row).toHaveTextContent("مسجل تقانة المعلومات");
     expect(within(row).getByRole("link", { name: t("examinee.issuePermit") })).toHaveAttribute(
       "href",
@@ -252,7 +252,7 @@ describe("marking an external examinee", () => {
 
     await user.selectOptions(await screen.findByLabelText(t("examineeMark.year")), "2027-2028");
     await user.type(screen.getByLabelText(t("decisions.reason")), "يجلس لامتحان مادتين");
-    await user.type(screen.getByLabelText(t("decisions.reference")), "طلب اصطناعي ٤");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "طلب اصطناعي 4");
     await user.click(screen.getByRole("button", { name: t("examineeMark.submit") }));
 
     expect(await screen.findByText(t("examineeMark.done"))).toBeVisible();
@@ -260,7 +260,7 @@ describe("marking an external examinee", () => {
     expect(marking(server)[0]?.body).toEqual({
       year_id: 6,
       reason: "يجلس لامتحان مادتين",
-      reference: "طلب اصطناعي ٤",
+      reference: "طلب اصطناعي 4",
     });
   });
 
@@ -328,7 +328,7 @@ describe("issuing an exam permit", () => {
       .map((option) => option.textContent);
     expect(offered).toEqual(["الفصل الأول 2027-2028", "الفصل الثاني 2027-2028"]);
     await user.selectOptions(term, "الفصل الأول 2027-2028");
-    expect(shown(t("examPermit.fee"))).toHaveTextContent("٣٠٬٠٠٠ ج.س");
+    expect(shown(t("examPermit.fee"))).toHaveTextContent("30,000 ج.س");
     expect(screen.queryByText(new RegExp(`^${t("examPermit.credit")}:`))).toBeNull();
   });
 
@@ -339,8 +339,8 @@ describe("issuing an exam permit", () => {
 
     await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
 
-    expect(shown(t("examPermit.fee"))).toHaveTextContent("٣٠٬٠٠٠ ج.س");
-    expect(shown(t("examPermit.credit"))).toHaveTextContent("١٠٬٠٠٠ ج.س");
+    expect(shown(t("examPermit.fee"))).toHaveTextContent("30,000 ج.س");
+    expect(shown(t("examPermit.credit"))).toHaveTextContent("10,000 ج.س");
     // Credit short of the fee leaves the permit for the rest.
     expect(screen.queryByText(t("examPermit.covers"))).toBeNull();
     expect(screen.getByLabelText(t("issue.expiresOn"))).toBeVisible();
@@ -477,7 +477,7 @@ describe("issuing an exam permit", () => {
 
     await user.selectOptions(await screen.findByLabelText(t("issue.term")), "الفصل الأول 2027-2028");
 
-    expect(shown(t("examPermit.owed"))).toHaveTextContent("٢٠٬٠٠٠ ج.س");
+    expect(shown(t("examPermit.owed"))).toHaveTextContent("20,000 ج.س");
     expect(screen.queryByText(new RegExp(`^${t("examPermit.fee")}:`))).toBeNull();
   });
 

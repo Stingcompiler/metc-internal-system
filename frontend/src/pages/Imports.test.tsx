@@ -23,7 +23,7 @@ const BATCH = {
   id: 7,
   file_name: "سجلات.xlsx",
   file_sha256: "a".repeat(64),
-  reference: "سجلات ٣٠ نوفمبر",
+  reference: "سجلات 30 نوفمبر",
   status: "ready",
   status_label: "جاهز للتجربة",
   uploaded_by: "كبير المسجلين",
@@ -156,7 +156,7 @@ describe("the start-up import", () => {
       "/imports/7",
     );
     expect(row).toHaveTextContent(t("import.ready"));
-    expect(row).toHaveTextContent("سجلات ٣٠ نوفمبر");
+    expect(row).toHaveTextContent("سجلات 30 نوفمبر");
   });
 
   it("offers the upload to the chief registrar and not to the finance manager", async () => {
@@ -180,14 +180,14 @@ describe("the start-up import", () => {
 
     const file = new File(["xlsx"], "سجلات.xlsx");
     await user.upload(await screen.findByLabelText(t("imports.file")), file);
-    await user.type(screen.getByLabelText(t("imports.reference")), "سجلات ٣٠ نوفمبر");
+    await user.type(screen.getByLabelText(t("imports.reference")), "سجلات 30 نوفمبر");
     await user.click(screen.getByRole("button", { name: t("imports.send") }));
 
     expect(await screen.findByText(t("imports.uploadedReady"))).toBeInTheDocument();
     const [sent] = server.callsTo("POST", "/imports/");
     const form = sent!.body as FormData;
     expect((form.get("file") as File).name).toBe("سجلات.xlsx");
-    expect(form.get("reference")).toBe("سجلات ٣٠ نوفمبر");
+    expect(form.get("reference")).toBe("سجلات 30 نوفمبر");
     expect(sent!.headers.get("Content-Type")).toBeNull();
   });
 
@@ -257,13 +257,13 @@ describe("the start-up import", () => {
     const heading = await screen.findByRole("heading", { level: 1, name: "سجلات.xlsx" });
     expect(heading.querySelector("bdi")).toHaveTextContent("سجلات.xlsx");
     const tried = screen.getByText(t("imports.tried")).nextElementSibling;
-    expect(tried).toHaveTextContent("٢ / ٢");
+    expect(tried).toHaveTextContent("2 / 2");
     const table = await screen.findByRole("table", { name: t("imports.differences") });
     const [, students] = within(table).getAllByRole("row");
     expect(within(students!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٢",
-      "٢",
-      "٠",
+      "2",
+      "2",
+      "0",
     ]);
   });
 
@@ -349,9 +349,9 @@ describe("the start-up import", () => {
     const table = await screen.findByRole("table", { name: t("imports.differences") });
     const [, students, owed, bank] = within(table).getAllByRole("row");
     expect(students).toHaveTextContent(`${t("imports.group.students")} · IT`);
-    expect(owed).toHaveTextContent("٣٠٠٬٠٠٠");
+    expect(owed).toHaveTextContent("300,000");
     const gap = within(owed!).getAllByRole("cell").at(-1);
-    expect(gap).toHaveTextContent("-٥٠٬٠٠٠");
+    expect(gap).toHaveTextContent("-50,000");
     expect(gap).toHaveClass("text-danger-text");
     expect(bank).toHaveTextContent(t("imports.nothingInSystem"));
     expect(screen.getByText(t("imports.basisTried"))).toBeInTheDocument();

@@ -79,14 +79,14 @@ test("finance finds nothing owed, and its clearance report counts the review and
   const report = page.getByRole("region", { name: text["reports.clearance"] });
   const reviews = report.getByRole("table", { name: text["reports.clearanceReviews"] });
   const line = reviews.getByRole("row").filter({ hasText: KIND });
-  await expect(line).toHaveText(`${KIND} · ج.س١٠٠ ج.س`);
+  await expect(line).toHaveText(`${KIND} · ج.س100 ج.س`);
   expect(await violations(page)).toEqual([]);
 
-  await line.getByRole("link", { name: `${KIND} · ج.س · ${text["reports.clearedCount"]}: ١` }).click();
+  await line.getByRole("link", { name: `${KIND} · ج.س · ${text["reports.clearedCount"]}: 1` }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: text["reports.clearanceReviewsBehind"] }),
   ).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText(`${text["reports.count"]}: ١`);
+  await expect(page.getByRole("status")).toHaveText(`${text["reports.count"]}: 1`);
   const row = page.getByRole("table", { name: text["reports.clearanceReviewsBehind"] }).getByRole("row").nth(1);
   await expect(row).toContainText(NAME);
   await expect(row).toContainText(PEOPLE.finance.name);
@@ -121,7 +121,7 @@ test("the registrar sends it to academic affairs, and the registry's tracking re
 
   const report = await tracking(page);
   expect(await violations(page)).toEqual([]);
-  await report.getByRole("link", { name: `${text["certificate.academic_review"]}: ١` }).click();
+  await report.getByRole("link", { name: `${text["certificate.academic_review"]}: 1` }).click();
   // The number opens what it counted: that status, of this kind alone.
   await expect(page).toHaveURL(/[?&]status=academic_review&kind=\d+/);
   const found = page.getByRole("listitem").filter({ hasText: NAME });
@@ -149,7 +149,7 @@ test("academic affairs finds it awaiting its decision, finds it eligible, and it
   await expect(decisions.getByLabel(text["reports.filters"])).toContainText(KIND);
   expect(await violations(page)).toEqual([]);
   await decisions
-    .getByRole("link", { name: new RegExp(`^${KIND} · .+ · ${text["certificates.outcome.eligible"]}: ١$`) })
+    .getByRole("link", { name: new RegExp(`^${KIND} · .+ · ${text["certificates.outcome.eligible"]}: 1$`) })
     .click();
   await openFromList(page);
   await signOut(page);
@@ -162,7 +162,7 @@ test("the registrar asks for the certificate's fee", async ({ page }) => {
   await page.getByRole("button", { name: text["certificates.feeSubmit"] }).click();
   await expect(page.getByText(text["certificate.fee_due"]).first()).toBeVisible();
   const fee = page.getByRole("region", { name: text["certificates.feeFacts"] });
-  await expect(fee).toContainText("٢٥٬٠٠٠ ج.س");
+  await expect(fee).toContainText("25,000 ج.س");
   // The registry, unlike academic affairs, reaches the student's file from the request.
   await expect(page.getByRole("main").locator('a[href^="/students/"]').first()).toBeVisible();
   // Collecting it is finance's.
@@ -204,11 +204,11 @@ test("finance collects the fee by transfer, confirms it, and its certificate fee
     .getByRole("region", { name: text["reports.clearance"] })
     .getByRole("table", { name: text["reports.certificateFees"] });
   const line = fees.getByRole("row").filter({ hasText: KIND });
-  await expect(line).toContainText(`${text["reports.feeConfirmedAmount"]}: ٢٥٬٠٠٠ ج.س`);
+  await expect(line).toContainText(`${text["reports.feeConfirmedAmount"]}: 25,000 ج.س`);
   expect(await violations(page)).toEqual([]);
-  await line.getByRole("link", { name: `${KIND} · ج.س · ${text["reports.feeConfirmed"]}: ١` }).click();
+  await line.getByRole("link", { name: `${KIND} · ج.س · ${text["reports.feeConfirmed"]}: 1` }).click();
   const row = page.getByRole("row").filter({ hasText: NAME });
-  await expect(row).toContainText("٢٥٬٠٠٠ ج.س");
+  await expect(row).toContainText("25,000 ج.س");
   await row.getByRole("link").first().click();
   await expect(page).toHaveURL(request);
   await signOut(page);
@@ -241,7 +241,7 @@ test("the registrar records the printing and the delivery, and every office's st
   expect(await violations(page)).toEqual([]);
 
   const report = await tracking(page);
-  await report.getByRole("link", { name: `${text["certificate.delivered"]}: ١` }).click();
+  await report.getByRole("link", { name: `${text["certificate.delivered"]}: 1` }).click();
   await openFromList(page);
   await signOut(page);
 });

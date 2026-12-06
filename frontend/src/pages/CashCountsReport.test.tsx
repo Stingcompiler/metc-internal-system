@@ -93,13 +93,13 @@ describe("the cash count", () => {
     ]);
     const [pounds, dollars] = within(totals).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(pounds as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٣",
-      "٣٠٬٠٠٠ ج.س",
-      "١٠٬٠٠٠ ج.س",
-      "١",
-      "-٦٬٠٠٠ ج.س",
+      "3",
+      "30,000 ج.س",
+      "10,000 ج.س",
+      "1",
+      "-6,000 ج.س",
     ]);
-    expect(dollars).toHaveTextContent(/^دولار٣٠ دولار٠ دولار٠٠ دولار$/);
+    expect(dollars).toHaveTextContent(/^دولار30 دولار0 دولار00 دولار$/);
   });
 
   it("shows each day as its session does, opening it, with each difference and its reason", async () => {
@@ -125,15 +125,15 @@ describe("the cash count", () => {
       new RegExp(`^${formatDate("2026-12-05")}ج\\.س$`),
     );
     const [opening, cashIn, cashOut, expected, closing] = within(closed as HTMLElement).getAllByRole("cell");
-    expect(opening).toHaveTextContent(`١٩٥٬٠٠٠ ج.س${t("cash.difference")}: -٥٬٠٠٠ ج.س · نقص عن إقفال أمس`);
-    expect(cashIn).toHaveTextContent(/^٣٠٬٠٠٠ ج\.س$/);
-    expect(cashOut).toHaveTextContent(/^١٠٬٠٠٠ ج\.س$/);
-    expect(expected).toHaveTextContent(/^٢١٥٬٠٠٠ ج\.س$/);
-    expect(closing).toHaveTextContent(`٢١٤٬٠٠٠ ج.س${t("cash.difference")}: -١٬٠٠٠ ج.س · ألف ناقصة عند العد`);
+    expect(opening).toHaveTextContent(`195,000 ج.س${t("cash.difference")}: -5,000 ج.س · نقص عن إقفال أمس`);
+    expect(cashIn).toHaveTextContent(/^30,000 ج\.س$/);
+    expect(cashOut).toHaveTextContent(/^10,000 ج\.س$/);
+    expect(expected).toHaveTextContent(/^215,000 ج\.س$/);
+    expect(closing).toHaveTextContent(`214,000 ج.س${t("cash.difference")}: -1,000 ج.س · ألف ناقصة عند العد`);
 
     expect(within(open as HTMLElement).getByRole("rowheader")).toHaveTextContent(t("cash.open"));
     const cells = within(open as HTMLElement).getAllByRole("cell");
-    expect(cells[0]).toHaveTextContent(/^٥٠ دولار$/);
+    expect(cells[0]).toHaveTextContent(/^50 دولار$/);
     expect(cells[4]).toHaveTextContent(t("reports.stillOpen"));
   });
 

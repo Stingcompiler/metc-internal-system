@@ -45,7 +45,7 @@ const DRAWN = {
   currency: "SDG",
   amount: "15000.00",
   reference: "شيك 7001",
-  approval_reference: "ع/٢٠٢٦/٤٠ ملحق",
+  approval_reference: "ع/2026/40 ملحق",
   note: "",
   created_by: "أمين الخزينة",
   created_at: "2026-12-04T10:00:00Z",
@@ -88,7 +88,7 @@ const posted = (server: FakeServer) => server.callsTo("POST", POST);
 async function fill(user: ReturnType<typeof userEvent.setup>, sum = "15000") {
   await user.type(await screen.findByRole("textbox", { name: amountName }), sum);
   await user.type(reference(), "شيك 7001");
-  await user.type(approval(), "ع/٢٠٢٦/٤٠");
+  await user.type(approval(), "ع/2026/40");
 }
 
 describe("drawing cash from the bank into the box", () => {
@@ -137,11 +137,11 @@ describe("drawing cash from the bank into the box", () => {
     ]);
     // What the bank has entered by today, not what the books will hold once it enters the rest.
     expect(screen.getByRole("note", { name: t("bankWithdraw.available") })).toHaveTextContent(
-      "١٬٠٠٠٬٠٠٠ ج.س",
+      "1,000,000 ج.س",
     );
 
     await user.selectOptions(account, "2");
-    expect(screen.getByRole("note", { name: t("bankWithdraw.available") })).toHaveTextContent("٨٠٠ دولار");
+    expect(screen.getByRole("note", { name: t("bankWithdraw.available") })).toHaveTextContent("800 دولار");
     expect(amount()).toHaveAccessibleName(/دولار/);
   });
 
@@ -164,7 +164,7 @@ describe("drawing cash from the bank into the box", () => {
 
     await user.type(await screen.findByRole("textbox", { name: amountName }), "١٥٬٠٠٠");
     await user.type(reference(), "  شيك   7001 ");
-    await user.type(approval(), " ع/٢٠٢٦/٤٠   ملحق ");
+    await user.type(approval(), " ع/2026/40   ملحق ");
     await user.type(note(), " لصرف   الرواتب ");
     await user.click(send());
 
@@ -174,15 +174,15 @@ describe("drawing cash from the bank into the box", () => {
       bank_account_id: 1,
       amount: "15000.00",
       reference: "شيك 7001",
-      approval_reference: "ع/٢٠٢٦/٤٠ ملحق",
+      approval_reference: "ع/2026/40 ملحق",
       note: "لصرف الرواتب",
     });
     expect((sent as { attempt_key: string }).attempt_key).toMatch(/^[0-9a-f-]{36}$/);
     const withdrawals = await screen.findByRole("list", { name: t("cash.withdrawals") });
     const row = within(withdrawals).getByRole("listitem");
     expect(row).toHaveTextContent("بنك الخرطوم · حساب التشغيل (SDG) · شيك 7001");
-    expect(row).toHaveTextContent(`${t("cash.approvedBy")} ع/٢٠٢٦/٤٠ ملحق · أمين الخزينة`);
-    expect(row).toHaveTextContent("١٥٬٠٠٠ ج.س");
+    expect(row).toHaveTextContent(`${t("cash.approvedBy")} ع/2026/40 ملحق · أمين الخزينة`);
+    expect(row).toHaveTextContent("15,000 ج.س");
     const ledger = screen.getByRole("list", { name: t("cash.ledger") });
     expect(await within(ledger).findByRole("listitem")).toHaveTextContent(
       `${t("ledger.withdrawal")} · داخل`,
@@ -213,7 +213,7 @@ describe("drawing cash from the bank into the box", () => {
 
     await screen.findByRole("textbox", { name: amountName });
     await user.type(reference(), "   ");
-    await user.type(approval(), "ع/٢٠٢٦/٤٠");
+    await user.type(approval(), "ع/2026/40");
     await user.click(send());
 
     expect(amount()).toHaveAccessibleDescription(t("bankWithdraw.amountInvalid"));
@@ -310,19 +310,19 @@ describe("drawing cash from the bank into the box", () => {
     renderApp("/treasury/sessions/8");
 
     const before = await screen.findByRole("region", { name: "ج.س" });
-    expect(before).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
+    expect(before).toHaveTextContent("351,500 ج.س");
     await user.click(screen.getByRole("link", { name: t("cash.withdraw") }));
     await fill(user);
     await user.click(send());
 
     expect(await screen.findByText(t("cash.withdrawn"))).toBeVisible();
     const pounds = screen.getByRole("region", { name: "ج.س" });
-    // Read after the label, so the old ٣٥١٬٥٠٠ does not pass for ٣٦٦٬٥٠٠.
-    expect(pounds).toHaveTextContent(new RegExp(`${t("cash.expectedNow")}٣٦٦٬٥٠٠ ج.س`));
+    // Read after the label, so the old 351,500 does not pass for 366,500.
+    expect(pounds).toHaveTextContent(new RegExp(`${t("cash.expectedNow")}366,500 ج.س`));
     const flows = within(pounds).getByRole("list", { name: t("cash.flows") });
-    // The name, then its one document, then its total: ١ and ١٥٬٠٠٠ read together.
+    // The name, then its one document, then its total: 1 and 15,000 read together.
     expect(within(flows).getAllByRole("listitem")[1]).toHaveTextContent(
-      `${t("cash.flowWithdrawals")}${t("cash.documents")} ١١٥٬٠٠٠ ج.س`,
+      `${t("cash.flowWithdrawals")}${t("cash.documents")} 115,000 ج.س`,
     );
   });
 

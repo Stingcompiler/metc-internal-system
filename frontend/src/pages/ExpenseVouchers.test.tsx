@@ -34,7 +34,7 @@ const APPROVED = {
   status: "approved",
   status_label: "مصدّق وبانتظار الصرف",
   version: 2,
-  approval_reference: "ع/٢٠٢٦/١٤",
+  approval_reference: "ع/2026/14",
   approval_date: TODAY,
   approval_recorded_by: "المدير المالي",
   approval_recorded_at: `${TODAY}T09:00:00Z`,
@@ -58,7 +58,7 @@ const VOUCHER = {
   purpose: "صيانة مكيفات القاعات",
   currency: "SDG",
   amount: "150000.00",
-  approval_reference: "ع/٢٠٢٦/١٤",
+  approval_reference: "ع/2026/14",
   session_id: 8,
   business_date: TODAY,
   note: "سُلّم للمندوب",
@@ -99,23 +99,23 @@ describe("paying an approved request", () => {
 
     const form = await screen.findByRole("form", { name: t("expenseRequests.pay") });
     expect(within(form).getByRole("note", { name: t("expenseRequests.available") })).toHaveTextContent(
-      "٣٥١٬٥٠٠ ج.س",
+      "351,500 ج.س",
     );
     await user.type(note(), "  سُلّم   للمندوب ");
     await user.click(within(form).getByRole("button", { name: t("expenseRequests.paySubmit") }));
 
     expect(await screen.findByText(t("expenseVouchers.paid"))).toBeVisible();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("سند الصرف ١");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("سند الصرف 1");
     const [sent] = server.callsTo("POST", PAY).map((call) => call.body as Record<string, unknown>);
     expect(sent).toMatchObject({ version: 2, note: "سُلّم للمندوب" });
     expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
 
     const facts = screen.getByRole("region", { name: t("expenseVouchers.details") });
-    expect(facts).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
+    expect(facts).toHaveTextContent("150,000 ج.س");
     expect(facts).toHaveTextContent("شركة النيل للصيانة");
-    expect(facts).toHaveTextContent("ع/٢٠٢٦/١٤");
+    expect(facts).toHaveTextContent("ع/2026/14");
     expect(facts).toHaveTextContent("سُلّم للمندوب");
-    expect(within(facts).getByRole("link", { name: "طلب الصرف ١٢" })).toHaveAttribute(
+    expect(within(facts).getByRole("link", { name: "طلب الصرف 12" })).toHaveAttribute(
       "href",
       "/expenses/requests/5",
     );
@@ -125,9 +125,9 @@ describe("paying an approved request", () => {
     );
 
     // Back on the request, it is paid and points to its voucher, with nothing left to pay.
-    await user.click(within(facts).getByRole("link", { name: "طلب الصرف ١٢" }));
+    await user.click(within(facts).getByRole("link", { name: "طلب الصرف 12" }));
     const paid = await screen.findByRole("region", { name: t("expenseRequest.paid") });
-    expect(within(paid).getByRole("link", { name: "سند الصرف ١" })).toHaveAttribute(
+    expect(within(paid).getByRole("link", { name: "سند الصرف 1" })).toHaveAttribute(
       "href",
       "/expenses/vouchers/2",
     );
@@ -140,7 +140,7 @@ describe("paying an approved request", () => {
 
     const form = await screen.findByRole("form", { name: t("expenseRequests.pay") });
     expect(within(form).getByRole("note", { name: t("expenseRequests.available") })).toHaveTextContent(
-      "٢٠ دولار",
+      "20 دولار",
     );
     expect(within(form).getByText(t("expenseRequests.payShort"))).toBeVisible();
     expect(submit()).toBeNull();
@@ -292,12 +292,12 @@ describe("expense vouchers", () => {
     await user.click(await screen.findByRole("link", { name: t("expenseVouchers.title") }));
 
     const list = await screen.findByRole("list", { name: t("expenseVouchers.list") });
-    expect(list).toHaveTextContent("سند الصرف ١");
-    expect(list).toHaveTextContent("١٥٠٬٠٠٠ ج.س");
+    expect(list).toHaveTextContent("سند الصرف 1");
+    expect(list).toHaveTextContent("150,000 ج.س");
     expect(list).toHaveTextContent("شركة النيل للصيانة · صيانة المباني");
     await user.click(within(list).getByRole("link"));
 
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("سند الصرف ١");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("سند الصرف 1");
     expect(screen.queryByText(t("expenseVouchers.paid"))).toBeNull();
   });
 

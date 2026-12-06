@@ -157,8 +157,8 @@ describe("years", () => {
     const [open, closed] = await within(list).findAllByRole("listitem");
     expect(within(open!).getByText("2026-2027")).toBeInTheDocument();
     expect(within(open!).getByText(t("year.open"))).toBeInTheDocument();
-    expect(within(open!).getByText("١٠٠٬٠٠٠ ج.س")).toBeInTheDocument();
-    expect(within(open!).getByText("١٠٠ دولار")).toBeInTheDocument();
+    expect(within(open!).getByText("100,000 ج.س")).toBeInTheDocument();
+    expect(within(open!).getByText("100 دولار")).toBeInTheDocument();
     expect(within(closed!).getByText(t("year.closed"))).toBeInTheDocument();
     expect(within(open!).getByRole("link")).toHaveAttribute("href", "/college/years/5");
   });
@@ -286,12 +286,12 @@ describe("years", () => {
     renderApp("/college/years/5");
 
     expect(await screen.findByRole("heading", { level: 1, name: "2026-2027" })).toBeInTheDocument();
-    expect(screen.getByText("١٠٠٬٠٠٠ ج.س")).toBeInTheDocument();
+    expect(screen.getByText("100,000 ج.س")).toBeInTheDocument();
     const [first, second] = within(
       screen.getByRole("region", { name: t("year.terms") }),
     ).getAllByRole("listitem");
     expect(first).toHaveTextContent("الفصل الأول");
-    expect(first).toHaveTextContent("١ سبتمبر ٢٠٢٦");
+    expect(first).toHaveTextContent("1 سبتمبر 2026");
     expect(second).toHaveTextContent(t("year.notSet"));
     expect(
       within(second!).getByRole("link", { name: `${t("year.setDates")}: الفصل الثاني` }),
@@ -386,10 +386,10 @@ describe("the withdrawal fee", () => {
 
     const area = await screen.findByRole("region", { name: t("withdrawalFee.heading") });
     expect(within(area).getByText(t("withdrawalFee.before")).parentElement).toHaveTextContent(
-      "٢٠٬٠٠٠ ج.س",
+      "20,000 ج.س",
     );
     expect(within(area).getByText(t("withdrawalFee.after")).parentElement).toHaveTextContent(
-      "٥٠ دولار",
+      "50 دولار",
     );
     expect(within(area).getByRole("link", { name: t("withdrawalFee.change") })).toHaveAttribute(
       "href",
@@ -631,8 +631,8 @@ describe("a program's tariff", () => {
     const tariffs = await screen.findByRole("region", { name: t("program.tariffs") });
     const line = await within(tariffs).findByRole("listitem");
     expect(line).toHaveTextContent("2026-2027");
-    expect(within(line).getByText("٦٠٠٬٠٠٠ ج.س")).toBeInTheDocument();
-    expect(within(line).getByText("٦٠٠٫٥٠ دولار")).toBeInTheDocument();
+    expect(within(line).getByText("600,000 ج.س")).toBeInTheDocument();
+    expect(within(line).getByText("600.50 دولار")).toBeInTheDocument();
     expect(screen.getByText(/بكالوريوس · تقانة المعلومات/)).toBeInTheDocument();
   });
 
@@ -665,7 +665,7 @@ describe("a program's tariff", () => {
     await user.click(screen.getByRole("button", { name: t("tariff.submit") }));
 
     expect(await screen.findByText(t("tariff.saved"))).toBeInTheDocument();
-    expect(await screen.findByText("٦٠٠٬٠٠٠ ج.س")).toBeInTheDocument();
+    expect(await screen.findByText("600,000 ج.س")).toBeInTheDocument();
     expect(server.callsTo("POST", "/college/programs/7/tariffs/")[0]?.body).toEqual({
       cohort_year_id: 5,
       amounts: [
@@ -700,8 +700,8 @@ describe("the exam fee", () => {
     renderApp("/college/years/5");
 
     const area = await screen.findByRole("region", { name: t("examFee.heading") });
-    expect(area).toHaveTextContent("٣٠٬٠٠٠ ج.س");
-    expect(area).toHaveTextContent("٣٠ دولار");
+    expect(area).toHaveTextContent("30,000 ج.س");
+    expect(area).toHaveTextContent("30 دولار");
     expect(within(area).getByRole("link", { name: t("examFee.change") })).toHaveAttribute(
       "href",
       "/college/years/5/exam-fee",
@@ -873,7 +873,7 @@ describe("the fee of each kind of certificate", () => {
       "شهادة تخرج",
       "إفادة قديمة",
     ]);
-    expect(rows[0]).toHaveTextContent("٢٠٬٠٠٠ ج.س");
+    expect(rows[0]).toHaveTextContent("20,000 ج.س");
     expect(rows[1]).toHaveTextContent(t("certificateFee.none"));
     expect(within(list).getByRole("link", { name: `${t("certificateFee.change")}: شهادة تخرج` })).toHaveAttribute(
       "href",
@@ -917,6 +917,6 @@ describe("the fee of each kind of certificate", () => {
     renderApp("/college/years/5/certificate-fee/1");
 
     expect(await screen.findByText(`${t("certificateFee.kind")}: كشف درجات`)).toBeVisible();
-    expect(screen.getByText("٢٠٬٠٠٠ ج.س")).toBeVisible();
+    expect(screen.getByText("20,000 ج.س")).toBeVisible();
   });
 });

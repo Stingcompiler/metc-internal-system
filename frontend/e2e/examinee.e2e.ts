@@ -29,7 +29,7 @@ test("a registrar marks an external examinee, issues the exam permit alone, and 
   await page.getByRole("button", { name: text["examFee.submit"] }).click();
   await expect(page.getByText(text["examFee.saved"])).toBeVisible();
   await expect(page.getByRole("region", { name: text["examFee.heading"] })).toContainText(
-    "٣٠٬٠٠٠ ج.س",
+    "30,000 ج.س",
   );
   await signOut(page);
 
@@ -49,14 +49,14 @@ test("a registrar marks an external examinee, issues the exam permit alone, and 
   await page.getByLabel(text["decisions.reason"]).fill("يجلس لامتحان مادتين رسب فيهما");
   await page.getByRole("button", { name: text["examineeMark.submit"] }).click();
   await expect(page.getByText(text["field.required"])).toBeVisible();
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("طلب اصطناعي ٥١");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("طلب اصطناعي 51");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["examineeMark.submit"] }).click();
 
   await expect(page.getByText(text["examineeMark.done"])).toBeVisible();
   await expect(enrollment.getByText(text["enrollment.externalExaminee"], { exact: true })).toBeVisible();
   const row = enrollment.getByRole("article", { name: `${text["examinee.inYear"]} ${YEAR}` });
-  await expect(row).toContainText("طلب اصطناعي ٥١");
+  await expect(row).toContainText("طلب اصطناعي 51");
   expect(await violations(page)).toEqual([]);
 
   // The year's terms are not offered for study while the status stands.
@@ -72,7 +72,7 @@ test("a registrar marks an external examinee, issues the exam permit alone, and 
   await row.getByRole("link", { name: text["examinee.issuePermit"] }).click();
   await expect(page.getByRole("heading", { level: 1, name: text["examPermit.title"] })).toBeVisible();
   await page.getByLabel(text["issue.term"], { exact: true }).selectOption({ label: FIRST_TERM });
-  await expect(page.getByText(`${text["examPermit.fee"]}:`)).toContainText("٣٠٬٠٠٠ ج.س");
+  await expect(page.getByText(`${text["examPermit.fee"]}:`)).toContainText("30,000 ج.س");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["issue.submit"] }).click();
 
@@ -80,7 +80,7 @@ test("a registrar marks an external examinee, issues the exam permit alone, and 
   const lines = page.getByRole("region", { name: text["permit.lines"] });
   await expect(lines.getByRole("listitem")).toHaveCount(1);
   await expect(lines).toContainText(`رسوم الامتحانات · ${FIRST_TERM}`);
-  await expect(lines).toContainText("٣٠٬٠٠٠ ج.س");
+  await expect(lines).toContainText("30,000 ج.س");
 
   // Ended before the close, on a reason: the row stays, and the badge goes.
   await page.goto(file);

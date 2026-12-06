@@ -86,18 +86,18 @@ describe("reconciliation and transfers", () => {
     const [deposit, between, dollars] = within(moved).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(between as HTMLElement).getByRole("rowheader")).toHaveTextContent(/^تحويل بين حسابين · ج\.س$/);
     expect(within(between as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٢",
-      "٢٣٠٬٠٠٠ ج.س",
-      "١",
+      "2",
+      "230,000 ج.س",
+      "1",
     ]);
     expect(
       within(between as HTMLElement).getByRole("link", {
-        name: `تحويل بين حسابين · ج.س · ${t("reports.movedCount")}: ٢`,
+        name: `تحويل بين حسابين · ج.س · ${t("reports.movedCount")}: 2`,
       }),
     ).toHaveAttribute("href", "/reports/transfers/list?from=2026-12-01&to=2026-12-06&kind=between&currency=SDG");
     expect(
       within(deposit as HTMLElement).getByRole("link", {
-        name: `إيداع من الخزينة في البنك · ج.س · ${t("reports.unreconciledCount")}: ١`,
+        name: `إيداع من الخزينة في البنك · ج.س · ${t("reports.unreconciledCount")}: 1`,
       }),
     ).toHaveAttribute(
       "href",
@@ -130,19 +130,19 @@ describe("reconciliation and transfers", () => {
       "/treasury/banks/4/reconciliations",
     );
     expect(within(running as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "١٨٠٬٠٠٠ ج.س",
+      "180,000 ج.س",
       formatDate("2026-12-03"),
-      `-١٬٠٠٠ ج.س${t("reports.bankAndLedger")}: ١٩٩٬٠٠٠ ج.س / ٢٠٠٬٠٠٠ ج.سعمولة لم تُسجَّل`,
-      "٢",
+      `-1,000 ج.س${t("reports.bankAndLedger")}: 199,000 ج.س / 200,000 ج.سعمولة لم تُسجَّل`,
+      "2",
     ]);
     expect(within(dollars as HTMLElement).getByRole("rowheader")).toHaveTextContent(
       `بنك الادخار · حساب الدولاردولار · ${t("banks.inactive")}`,
     );
     expect(within(dollars as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٤٠ دولار",
+      "40 دولار",
       t("reports.neverReconciled"),
       "",
-      "١",
+      "1",
     ]);
   });
 
@@ -160,7 +160,7 @@ describe("reconciliation and transfers", () => {
     await waitFor(() =>
       expect(
         within(section()).getByRole("link", {
-          name: `تحويل بين حسابين · ج.س · ${t("reports.movedCount")}: ٢`,
+          name: `تحويل بين حسابين · ج.س · ${t("reports.movedCount")}: 2`,
         }),
       ).toHaveAttribute("href", "/reports/transfers/list?from=2026-11-01&to=2026-11-30&kind=between&currency=SDG"),
     );
@@ -246,7 +246,7 @@ const DRAWN = {
   to_account: null,
   amount: "50000.00",
   reference: "شيك 4",
-  approval_reference: "ع/٢٠٢٦/٤١",
+  approval_reference: "ع/2026/41",
 };
 
 const BETWEEN = {
@@ -272,7 +272,7 @@ describe("the documents behind a transfers number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.businessDays")}: ${formatDate("2026-12-01")} – ${formatDate("2026-12-06")} · ${t("reports.movedKind")}: إيداع من الخزينة في البنك · ${t("reports.currency")}: ج.س · ${t("reports.unreconciledOnly")}`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.document"),
       t("reports.day"),
@@ -295,7 +295,7 @@ describe("the documents behind a transfers number", () => {
       formatDate("2026-12-06"),
       t("banks.fromBox"),
       "بنك الخرطوم · حساب الرسوم",
-      "١٠٠٬٠٠٠ ج.س",
+      "100,000 ج.س",
       t("transfer.pending"),
     ]);
   });
@@ -312,11 +312,11 @@ describe("the documents behind a transfers number", () => {
       `${formatDate("2026-12-02")}${t("reports.bankDate")}: ${formatDate("2026-12-04")}`,
       "بنك الخرطوم · حساب الرسوم",
       "بنك الادخار · حساب الدولار",
-      `٢٥٠٬٠٠٠ ج.س${t("reports.received")}: ١٠٠ دولار`,
+      `250,000 ج.س${t("reports.received")}: 100 دولار`,
       t("reports.matched"),
     ]);
     expect(within(drawn as HTMLElement).getByRole("rowheader")).toHaveTextContent(
-      `سحب من البنك إلى الخزينةشيك 4 · ${t("reports.approvalRef")}: ع/٢٠٢٦/٤١`,
+      `سحب من البنك إلى الخزينةشيك 4 · ${t("reports.approvalRef")}: ع/2026/41`,
     );
     expect(within(drawn as HTMLElement).getByRole("link", { name: t("banks.fromBox") })).toHaveAttribute(
       "href",
@@ -326,7 +326,7 @@ describe("the documents behind a transfers number", () => {
       new RegExp(`^${formatDate("2026-12-06")}$`),
     );
     // In one currency what arrived is what left.
-    expect(within(between as HTMLElement).getAllByRole("cell")[3]).toHaveTextContent(/^٣٠٬٠٠٠ ج\.س$/);
+    expect(within(between as HTMLElement).getAllByRole("cell")[3]).toHaveTextContent(/^30,000 ج\.س$/);
   });
 
   it("says when nothing is behind it", async () => {

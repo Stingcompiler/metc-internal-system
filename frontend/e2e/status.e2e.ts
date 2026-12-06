@@ -17,7 +17,7 @@ async function startFirstTerm(page: Page) {
   await page.getByRole("link", { name: `${text["year.setDates"]}: الفصل الأول` }).click();
   await page.getByLabel(text["year.start"]).fill("2026-09-01");
   await page.getByRole("button", { name: text["termDates.submit"] }).click();
-  await expect(page.getByText("١ سبتمبر ٢٠٢٦").first()).toBeVisible();
+  await expect(page.getByText("1 سبتمبر 2026").first()).toBeVisible();
   const fee = page.getByRole("region", { name: text["withdrawalFee.heading"] });
   await fee.getByRole("link", { name: text["withdrawalFee.change"] }).click();
   for (const [label, sdg, usd] of [
@@ -90,7 +90,7 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   await expect(page.getByRole("heading", { level: 1, name: "طلب انسحاب" })).toBeVisible();
   await page.getByLabel(text["withdraw.cause"]).selectOption({ label: text["withdraw.cause.dropout"] });
   await page.getByLabel(text["decisions.reason"]).fill("انقطع عن الدراسة");
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("خطاب القسم الاصطناعي ٧");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("خطاب القسم الاصطناعي 7");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["decisions.submit"] }).click();
 
@@ -98,12 +98,12 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   await expect(enrollment.getByText(text["enrollment.withdrawn"], { exact: true })).toBeVisible();
   const dropout = enrollment.getByRole("article", { name: "انسحاب" });
   await expect(dropout.getByText(text["decision.approved"])).toBeVisible();
-  await expect(dropout).toContainText("خطاب القسم الاصطناعي ٧");
+  await expect(dropout).toContainText("خطاب القسم الاصطناعي 7");
 
   // Back from the withdrawal, active again, and the file says so after a reload.
   await enrollment.getByRole("link", { name: text["decisions.return"] }).click();
   await page.getByLabel(text["decisions.reason"]).fill("عاد إلى الدراسة");
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار العودة الاصطناعي ٢");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار العودة الاصطناعي 2");
   await page.getByRole("button", { name: text["return.submit"] }).click();
   await expect(page.getByText(text["decisions.decided"])).toBeVisible();
   await page.goto(file);
@@ -128,7 +128,7 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   await expect(voluntary.getByText(text["decision.awaiting_payment"])).toBeVisible();
   await expect(
     voluntary.getByRole("list", { name: text["decisions.permits"] }),
-  ).toContainText("٣٠٬٠٠٠ ج.س");
+  ).toContainText("30,000 ج.س");
 
   // The registry's report counts the dropout and the return, and opens the dropout by name.
   await visit(page, "nav.reports");
@@ -145,7 +145,7 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   ).toBeVisible();
   await expect(page.getByLabel(text["reports.filters"])).toContainText(text["reports.changes.dropout"]);
   const row = page.getByRole("row", { name: /هالة عثمان إبراهيم/ });
-  await expect(row).toContainText("خطاب القسم الاصطناعي ٧");
+  await expect(row).toContainText("خطاب القسم الاصطناعي 7");
   await expect(row).toContainText("انقطع عن الدراسة");
   expect(await violations(page)).toEqual([]);
   await row.getByRole("link", { name: "هالة عثمان إبراهيم" }).click();
@@ -156,10 +156,10 @@ test("a registrar asks a freeze and cancels it, records a withdrawal, brings the
   const awaiting = page.getByRole("region", { name: text["reports.awaiting"] });
   const waiting = awaiting.getByRole("row", { name: /هالة عثمان إبراهيم/ });
   await expect(waiting).toContainText("سفر للخارج");
-  await expect(waiting).toContainText("٣٠٬٠٠٠ ج.س");
+  await expect(waiting).toContainText("30,000 ج.س");
   await expect(waiting).toContainText(text["permit.issued"]);
   expect(await violations(page)).toEqual([]);
   await waiting.getByRole("link", { name: /^\d+$/ }).click();
   await expect(page).toHaveURL(/\/permits\/\d+$/);
-  await expect(page.getByText("٣٠٬٠٠٠ ج.س").first()).toBeVisible();
+  await expect(page.getByText("30,000 ج.س").first()).toBeVisible();
 });

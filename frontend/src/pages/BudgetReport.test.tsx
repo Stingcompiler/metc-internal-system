@@ -89,20 +89,20 @@ describe("the monthly budget", () => {
       t("reports.baseWorth"),
     ]);
     const [pounds, dollars, credited] = within(revenue).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(pounds).toHaveTextContent(/^رسوم الدراسة٦٠٠٬٠٠٠ ج\.س٦٠٠٬٠٠٠ ج\.س$/);
-    expect(dollars).toHaveTextContent(/^رسوم الدراسة٣٠٠ دولار٧٥٠٬٠٠٠ ج\.س$/);
-    expect(within(dollars as HTMLElement).getByRole("link", { name: "رسوم الدراسة: ٣٠٠ دولار" })).toHaveAttribute(
+    expect(pounds).toHaveTextContent(/^رسوم الدراسة600,000 ج\.س600,000 ج\.س$/);
+    expect(dollars).toHaveTextContent(/^رسوم الدراسة300 دولار750,000 ج\.س$/);
+    expect(within(dollars as HTMLElement).getByRole("link", { name: "رسوم الدراسة: 300 دولار" })).toHaveAttribute(
       "href",
       "/reports/collection/receipts?from=2026-12-01&to=2026-12-31&fee=tuition&currency=USD",
     );
     expect(
-      within(credited as HTMLElement).getByRole("link", { name: "زاد على الإذن رصيداً للطالب: ١٠ دولار" }),
+      within(credited as HTMLElement).getByRole("link", { name: "زاد على الإذن رصيداً للطالب: 10 دولار" }),
     ).toHaveAttribute("href", "/reports/collection/receipts?from=2026-12-01&to=2026-12-31&credited=1&currency=USD");
 
     const spending = within(report).getByRole("table", { name: t("reports.spending") });
     const [stationery] = within(spending).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(stationery).toHaveTextContent(/^قرطاسية٤٠ دولار١٢٠٬٠٠٠ ج\.س$/);
-    expect(within(stationery as HTMLElement).getByRole("link", { name: "قرطاسية: ٤٠ دولار" })).toHaveAttribute(
+    expect(stationery).toHaveTextContent(/^قرطاسية40 دولار120,000 ج\.س$/);
+    expect(within(stationery as HTMLElement).getByRole("link", { name: "قرطاسية: 40 دولار" })).toHaveAttribute(
       "href",
       "/reports/budget/vouchers?month=2026-12&type=4&currency=USD",
     );
@@ -114,9 +114,9 @@ describe("the monthly budget", () => {
       t("reports.spending"),
       t("reports.net"),
     ]);
-    expect(within(totals).getAllByRole("row")[2]).toHaveTextContent(/^دولار٣١٠ دولار٤٠ دولار٢٧٠ دولار$/);
+    expect(within(totals).getAllByRole("row")[2]).toHaveTextContent(/^دولار310 دولار40 دولار270 دولار$/);
     expect(within(report).getByLabelText(t("reports.inBase"))).toHaveTextContent(
-      `${t("reports.inBase")}: ${t("reports.revenue")} ١٬٣٧٥٬٠٠٠ ج.س · ${t("reports.spending")} ١٢٠٬٠٠٠ ج.س · ${t("reports.net")} ١٬٢٥٥٬٠٠٠ ج.س`,
+      `${t("reports.inBase")}: ${t("reports.revenue")} 1,375,000 ج.س · ${t("reports.spending")} 120,000 ج.س · ${t("reports.net")} 1,255,000 ج.س`,
     );
   });
 
@@ -133,7 +133,7 @@ describe("the monthly budget", () => {
     renderApp("/reports");
     const report = await shown();
     const spending = within(report).getByRole("table", { name: t("reports.spending") });
-    expect(within(spending).getAllByRole("row")[1]).toHaveTextContent(`قرطاسية٤٠ دولار${t("reports.noRate")}`);
+    expect(within(spending).getAllByRole("row")[1]).toHaveTextContent(`قرطاسية40 دولار${t("reports.noRate")}`);
     expect(within(report).getByText(t("reports.baseUnknown"))).toBeVisible();
     expect(within(report).queryByLabelText(t("reports.inBase"))).toBeNull();
   });
@@ -191,7 +191,7 @@ const VOUCHER = {
   purpose: "أوراق الامتحانات",
   currency: "USD",
   amount: "40.00",
-  approval_reference: "ع/٢٠٢٦/٢٠",
+  approval_reference: "ع/2026/20",
 };
 
 describe("the vouchers behind a spending number", () => {
@@ -205,7 +205,7 @@ describe("the vouchers behind a spending number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.month")}: ${formatMonth("2026-12-01")} · ${t("reports.expenseType")}: قرطاسية · ${t("reports.currency")}: دولار`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ٢`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 2`);
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.voucher"),
       t("reports.expenseType"),
@@ -219,8 +219,8 @@ describe("the vouchers behind a spending number", () => {
     expect(within(row as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       "قرطاسية",
       "شركة النيلأوراق الامتحانات",
-      "٤٠ دولار",
-      "ع/٢٠٢٦/٢٠",
+      "40 دولار",
+      "ع/2026/20",
     ]);
   });
 

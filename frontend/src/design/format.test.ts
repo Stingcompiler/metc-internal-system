@@ -16,11 +16,11 @@ import {
 
 describe("formatPercent", () => {
   it.each([
-    ["50.00", "٥٠٪"],
-    ["12.50", "١٢٫٥٪"],
-    ["7.25", "٧٫٢٥٪"],
-    ["100", "١٠٠٪"],
-    ["0.05", "٠٫٠٥٪"],
+    ["50.00", "50%"],
+    ["12.50", "12.5%"],
+    ["7.25", "7.25%"],
+    ["100", "100%"],
+    ["0.05", "0.05%"],
   ])("writes %s as %s", (percent, shown) => {
     expect(formatPercent(percent)).toBe(shown);
   });
@@ -50,19 +50,19 @@ describe("parsePercent", () => {
 
 describe("formatAmount", () => {
   it.each([
-    ["625000.00", "٦٢٥٬٠٠٠"],
-    ["600.00", "٦٠٠"],
-    ["600.50", "٦٠٠٫٥٠"],
-    ["600.5", "٦٠٠٫٥٠"],
-    ["0.02", "٠٫٠٢"],
-    ["1000", "١٬٠٠٠"],
-    ["1234567.89", "١٬٢٣٤٬٥٦٧٫٨٩"],
+    ["625000.00", "625,000"],
+    ["600.00", "600"],
+    ["600.50", "600.50"],
+    ["600.5", "600.50"],
+    ["0.02", "0.02"],
+    ["1000", "1,000"],
+    ["1234567.89", "1,234,567.89"],
   ])("writes %s as %s", (amount, shown) => {
     expect(formatAmount(amount)).toBe(shown);
   });
 
   it("keeps every digit of an amount no float could hold", () => {
-    expect(formatAmount("9007199254740993.01")).toBe("٩٬٠٠٧٬١٩٩٬٢٥٤٬٧٤٠٬٩٩٣٫٠١");
+    expect(formatAmount("9007199254740993.01")).toBe("9,007,199,254,740,993.01");
   });
 });
 
@@ -91,11 +91,11 @@ describe("parseAmount", () => {
 
 describe("formatRate", () => {
   it.each([
-    ["2500.000000", "٢٬٥٠٠"],
-    ["2500.250000", "٢٬٥٠٠٫٢٥"],
-    ["0.000400", "٠٫٠٠٠٤"],
-    ["1", "١"],
-    ["999999999999.999999", "٩٩٩٬٩٩٩٬٩٩٩٬٩٩٩٫٩٩٩٩٩٩"],
+    ["2500.000000", "2,500"],
+    ["2500.250000", "2,500.25"],
+    ["0.000400", "0.0004"],
+    ["1", "1"],
+    ["999999999999.999999", "999,999,999,999.999999"],
   ])("writes %s as %s", (rate, shown) => {
     expect(formatRate(rate)).toBe(shown);
   });
@@ -133,8 +133,8 @@ describe("parseWhole", () => {
 
 describe("formatDate", () => {
   it("writes a day with the name of its month, as it falls in Khartoum", () => {
-    expect(formatDate("2027-09-01")).toBe("١ سبتمبر ٢٠٢٧");
-    expect(formatDate("2026-12-31T22:30:00Z")).toBe("١ يناير ٢٠٢٧");
+    expect(formatDate("2027-09-01")).toBe("1 سبتمبر 2027");
+    expect(formatDate("2026-12-31T22:30:00Z")).toBe("1 يناير 2027");
   });
 });
 
@@ -151,7 +151,7 @@ describe("subtractAmounts", () => {
   });
 
   it("writes a shortfall with a sign the amount format keeps", () => {
-    expect(formatAmount(subtractAmounts("1500.00", "3000.00"))).toBe("-١٬٥٠٠");
+    expect(formatAmount(subtractAmounts("1500.00", "3000.00"))).toBe("-1,500");
   });
 });
 

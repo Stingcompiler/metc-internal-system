@@ -108,14 +108,14 @@ describe("correcting a registration", () => {
 
     const current = await screen.findByRole("region", { name: t("registrationCorrection.current") });
     expect(current).toHaveTextContent("الفصل الأول 2027-2028");
-    expect(current).toHaveTextContent("الفصل الدراسي ٥");
+    expect(current).toHaveTextContent("الفصل الدراسي 5");
     expect(current).toHaveTextContent("بانتظار المراجعة");
     const before = screen.getByRole("region", { name: t("registrationCorrection.before") });
     expect(before).toHaveTextContent("الفصل الثاني 2026-2027");
-    expect(before).toHaveTextContent("الفصل الدراسي ٤");
+    expect(before).toHaveTextContent("الفصل الدراسي 4");
     // A repeat starts again from the first semester of the level before.
     expect(screen.getByRole("radio", { name: /إعادة المستوى/ })).toBeEnabled();
-    expect(screen.getByText(/الفصل الدراسي ٣ · المستوى ٢/)).toBeInTheDocument();
+    expect(screen.getByText(/الفصل الدراسي 3 · المستوى 2/)).toBeInTheDocument();
   });
 
   it("corrects to a repeat and comes back to the file with the term as it now stands", async () => {
@@ -138,7 +138,7 @@ describe("correcting a registration", () => {
     renderApp(ROUTE);
 
     await user.click(await screen.findByRole("radio", { name: /إعادة المستوى/ }));
-    await user.type(reference(), "  كشف اصطناعي ٧ ");
+    await user.type(reference(), "  كشف اصطناعي 7 ");
     await user.type(reason(), " قرار لجنة النتائج ");
     await user.click(submit());
 
@@ -146,11 +146,11 @@ describe("correcting a registration", () => {
     expect(screen.getByRole("heading", { level: 1, name: "منى أحمد علي" })).toBeInTheDocument();
     // On arrival, not after a read of the file's own: the old semester is never shown.
     const latest = screen.getByRole("region", { name: "الفصل الأول 2027-2028" });
-    expect(latest).toHaveTextContent("الفصل الدراسي ٣");
+    expect(latest).toHaveTextContent("الفصل الدراسي 3");
     expect(latest).toHaveTextContent("معيد");
     expect(server.callsTo("POST", COMMAND)[0]?.body).toEqual({
       outcome: "repeat",
-      reference: "كشف اصطناعي ٧",
+      reference: "كشف اصطناعي 7",
       reason: "قرار لجنة النتائج",
     });
   });
@@ -162,7 +162,7 @@ describe("correcting a registration", () => {
     renderApp(ROUTE);
 
     await user.click(await screen.findByRole("radio", { name: /اعتماد الترحيل/ }));
-    await user.type(reference(), "كشف اصطناعي ٨");
+    await user.type(reference(), "كشف اصطناعي 8");
     await user.type(reason(), "نجح في المواد كلها");
     await user.click(submit());
 
@@ -214,13 +214,13 @@ describe("correcting a registration", () => {
     renderApp(ROUTE);
 
     await user.click(await screen.findByRole("radio", { name: /إعادة المستوى/ }));
-    await user.type(reference(), "كشف اصطناعي ٧");
+    await user.type(reference(), "كشف اصطناعي 7");
     await user.type(reason(), "قرار لجنة النتائج");
     await user.click(submit());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("فلا تصحيح");
     expect(screen.getByRole("radio", { name: /إعادة المستوى/ })).toBeChecked();
-    expect(reference()).toHaveValue("كشف اصطناعي ٧");
+    expect(reference()).toHaveValue("كشف اصطناعي 7");
     expect(reason()).toHaveValue("قرار لجنة النتائج");
     expect(screen.queryByText(t("registrationCorrection.done"))).not.toBeInTheDocument();
   });
@@ -318,9 +318,9 @@ describe("an academic suspension after a direct move", () => {
     // Paid of this year's shares from the term on: 50,000 and 100,000. Left of them:
     // 150,000, 50,000 and 250,000. Last year's tuition and the exam fee are not counted.
     const toCredit = screen.getByText(t("registrationCorrection.toCredit")).parentElement;
-    expect(toCredit).toHaveTextContent("١٥٠٬٠٠٠");
+    expect(toCredit).toHaveTextContent("150,000");
     const relieved = screen.getByText(t("registrationCorrection.relieved")).parentElement;
-    expect(relieved).toHaveTextContent("٤٥٠٬٠٠٠");
+    expect(relieved).toHaveTextContent("450,000");
     expect(screen.getByText(t("registrationCorrection.suspendedMoney"))).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: t("registrationCorrection.submit") }),
@@ -360,7 +360,7 @@ describe("an academic suspension after a direct move", () => {
     renderApp(ROUTE);
 
     await user.click(await suspension());
-    await user.type(reference(), "  كشف اصطناعي ٩ ");
+    await user.type(reference(), "  كشف اصطناعي 9 ");
     await user.type(reason(), " قرار لجنة النتائج ");
     await user.click(send());
     await waitFor(() => expect(server.callsTo("GET", "/fees/enrollments/9/statement/")).toHaveLength(2));
@@ -376,7 +376,7 @@ describe("an academic suspension after a direct move", () => {
       screen.queryByRole("link", { name: t("registrationCorrection.open") }),
     ).not.toBeInTheDocument();
     const body = server.callsTo("POST", SUSPEND)[0]?.body as Record<string, string>;
-    expect(body).toMatchObject({ reference: "كشف اصطناعي ٩", reason: "قرار لجنة النتائج" });
+    expect(body).toMatchObject({ reference: "كشف اصطناعي 9", reason: "قرار لجنة النتائج" });
     expect(body.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
     expect(server.callsTo("POST", COMMAND)).toHaveLength(0);
   });
@@ -390,7 +390,7 @@ describe("an academic suspension after a direct move", () => {
     renderApp(ROUTE);
 
     await user.click(await suspension());
-    await user.type(reference(), "كشف اصطناعي ٩");
+    await user.type(reference(), "كشف اصطناعي 9");
     await user.type(reason(), "قرار لجنة النتائج");
     await user.click(send());
     expect(await screen.findByRole("alert")).toHaveTextContent("ترحيلٌ بين عامين");
@@ -402,7 +402,7 @@ describe("an academic suspension after a direct move", () => {
     );
     expect(second).toBe(first);
     expect(screen.getByRole("radio", { name: /تعليق أكاديمي/ })).toBeChecked();
-    expect(reference()).toHaveValue("كشف اصطناعي ٩");
+    expect(reference()).toHaveValue("كشف اصطناعي 9");
   });
 
   it("is not offered on a move within a year", async () => {

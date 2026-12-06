@@ -21,7 +21,7 @@ const PAPER = {
   outcome: "credited",
   outcome_label: "رصيد للطالب قيد المراجعة",
   reason: "PERMIT_NOT_ISSUED_YET",
-  student: { id: 101, system_no: "METC-2026-0001", university_no: "", name_ar: "طالب تجريبي ١" },
+  student: { id: 101, system_no: "METC-2026-0001", university_no: "", name_ar: "طالب تجريبي 1" },
   written_student_no: "METC-2026-0001",
   written_name: "",
   posted_by: "موظف الحسابات التجريبي",
@@ -130,12 +130,12 @@ describe("paper receipts not settled", () => {
     expect(within(credited as HTMLElement).getByRole("rowheader")).toHaveTextContent(t("paper.credited"));
     expect(within(credited as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       "دولار",
-      "١",
-      "٣٥٠ دولار",
+      "1",
+      "350 دولار",
       formatDate("2026-12-01"),
     ]);
     expect(within(held as HTMLElement).getByRole("rowheader")).toHaveTextContent(t("paper.held"));
-    expect(held).toHaveTextContent(`ج.س٢٩٥٬٠٠٠ ج.س${formatDate("2026-11-20")}`);
+    expect(held).toHaveTextContent(`ج.س295,000 ج.س${formatDate("2026-11-20")}`);
   });
 
   it("lists each paper, the oldest first, with its age, who paid, why, and who posted it", async () => {
@@ -159,22 +159,22 @@ describe("paper receipts not settled", () => {
       "/receipts/paper/7",
     );
     expect(within(first as HTMLElement).getByRole("rowheader")).toHaveTextContent(`B-0001${t("paper.credited")}`);
-    expect(within(first as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute(
+    expect(within(first as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute(
       "href",
       "/students/101",
     );
     expect(within(first as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       formatDate("2026-12-01"),
-      "٤",
-      "طالب تجريبي ١",
-      "٣٥٠ دولار",
+      "4",
+      "طالب تجريبي 1",
+      "350 دولار",
       t("paper.reasonPermitNotIssuedYet"),
       "موظف الحسابات التجريبي",
     ]);
     const cells = within(named as HTMLElement).getAllByRole("cell");
-    expect(cells[1]).toHaveTextContent(/^٠$/);
+    expect(cells[1]).toHaveTextContent(/^0$/);
     expect(cells[2]).toHaveTextContent(/^منى$/);
-    expect(cells[3]).toHaveTextContent(/^٧٥٬٠٠٠ ج\.س$/);
+    expect(cells[3]).toHaveTextContent(/^75,000 ج\.س$/);
     expect(cells[4]).toHaveTextContent(t("paper.reasonStudentUnknown"));
     expect(within(named as HTMLElement).queryByRole("link", { name: "منى" })).toBeNull();
     // Nothing written of who paid, and a reason the page does not know yet, are still said.
