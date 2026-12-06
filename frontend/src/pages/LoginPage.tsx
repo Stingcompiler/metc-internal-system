@@ -9,6 +9,7 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { PageFrame } from "../ui/PageFrame";
+import { PasswordField } from "../ui/PasswordField";
 import { ServerStatus } from "../ui/ServerStatus";
 import { useArrival } from "../ui/useArrival";
 
@@ -73,11 +74,9 @@ export function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
             error={fieldError("email")}
           />
-          <Field
+          <PasswordField
             id="login-password"
             label={t("login.password")}
-            type="password"
-            dir="ltr"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
