@@ -180,26 +180,27 @@ def test_a_longer_statement_costs_the_same_few_queries(
     client_for: ClientFor,
     registrar: User,
     enrollment: Enrollment,
+    program: Program,
+    year: AcademicYear,
     first_term: Term,
     second_term: Term,
 ) -> None:
+    """One student with a term on the statement, another like them with two."""
     client = client_for(registrar)
     client.post(
         register_url(enrollment), {"term_id": second_term.pk, "semester_no": 2}, format="json"
     )
+    both = admit(
+        registrar, program, year, id_document_no="119-8765-4322", name_ar="سارة إبراهيم مصطفى"
+    ).enrollments.get()
+    client.post(register_url(both), {"term_id": first_term.pk, "semester_no": 1}, format="json")
+    client.post(register_url(both), {"term_id": second_term.pk, "semester_no": 2}, format="json")
+
     with CaptureQueriesContext(connection) as short:
-        client.get(statement_url(enrollment))
-    TermRegistration.objects.all().delete()
-    Charge.objects.all().delete()
-    client.post(
-        register_url(enrollment), {"term_id": first_term.pk, "semester_no": 1}, format="json"
-    )
-    client.post(
-        register_url(enrollment), {"term_id": second_term.pk, "semester_no": 2}, format="json"
-    )
-
+        one = client.get(statement_url(enrollment)).json()
     with CaptureQueriesContext(connection) as longer:
-        body = client.get(statement_url(enrollment)).json()
+        body = client.get(statement_url(both)).json()
 
+    assert len(one["terms"]) == 1
     assert len(body["terms"]) == 2
     assert len(longer) == len(short)

@@ -379,8 +379,10 @@ def test_the_database_keeps_an_opening_balance_as_written(opened: OpeningBalance
         _execute("DELETE FROM fees_openingbalance WHERE id = %s", opened.pk)
     charge = opened.charges.first()
     assert charge is not None
-    with pytest.raises(IntegrityError, match="is never changed"), transaction.atomic():
-        Charge.objects.filter(pk=charge.pk).update(opening=None, origin="regular")
+    # The origin with it is refused before this is looked at (test_charge_is_kept.py).
+    opening = f"the opening balance of fees_charge {charge.pk} is never changed"
+    with pytest.raises(IntegrityError, match=opening), transaction.atomic():
+        Charge.objects.filter(pk=charge.pk).update(opening=None)
 
 
 def test_the_database_refuses_an_opening_charge_without_its_balance(

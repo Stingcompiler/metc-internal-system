@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 79 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 84 | 0 |
+| المحفِّزات | 85 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -21,7 +21,7 @@
 
 | الجدول | عند التعديل | عند الحذف | عند الإضافة |
 |---|---|---|---|
-| `fees_charge` | ✓ | — | ✓ |
+| `fees_charge` | ✓ | ✓ | ✓ |
 | `fees_chargerelief` | ✓ | ✓ | ✓ |
 | `fees_creditentry` | ✓ | ✓ | ✓ |
 | `fees_discount` | ✓ | ✓ | ✓ |
@@ -255,7 +255,7 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `fees_charge` | 6 | 2 | 0 | 5 | 3 |
+| `fees_charge` | 6 | 2 | 0 | 5 | 4 |
 | `fees_chargerelief` | 1 | 1 | 0 | 3 | 2 |
 | `fees_creditentry` | 3 | 0 | 0 | 5 | 6 |
 | `fees_discount` | 3 | 1 | 0 | 3 | 2 |
@@ -272,6 +272,7 @@
 - `fees_charge_one_exam_fee_per_term`: فهرس تفرد على `btree (enrollment_id, term_id)` حيث `((fee_type)::text = 'exam'::text)`
 - `fees_charge_one_share_per_term`: فهرس تفرد على `btree (enrollment_id, term_id, fee_type)` حيث `((fee_type)::text = ANY ((ARRAY['registration'::character varying, 'tuition'::character varying])::text[]))`
 - محفِّز `fees_charge_discount_matches_record`: AFTER INSERT/UPDATE، ينفّذ `fees_charge_discount_matches()`
+- محفِّز `fees_charge_is_kept`: BEFORE UPDATE/DELETE، ينفّذ `fees_charge_is_kept()`
 - محفِّز `fees_charge_opening_of_its_enrollment`: BEFORE INSERT/UPDATE، ينفّذ `fees_opening_of_its_enrollment()`
 - محفِّز `fees_charge_relief_matches_record`: AFTER INSERT/UPDATE، ينفّذ `fees_charge_relief_matches()`
 
