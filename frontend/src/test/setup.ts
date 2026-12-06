@@ -5,11 +5,12 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 import { dropAllPending } from "../api/attempts";
+import { dropAllDrafts } from "../api/drafts";
 import { setAccessToken, setSessionLostHandler } from "../api/client";
 
 afterEach(async () => {
   cleanup();
-  await dropAllPending();
+  await Promise.all([dropAllPending(), dropAllDrafts()]);
   vi.unstubAllGlobals();
   setAccessToken(null);
   setSessionLostHandler(null);

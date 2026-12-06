@@ -2,11 +2,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
+import { liveDrafts } from "../api/drafts";
 import { t, type MessageKey } from "../i18n";
 import { useAccount, useSession } from "../session/SessionProvider";
 import { SecurityPage } from "../pages/SecurityPage";
 import { useMe, usePermissions, type Permission } from "../session/useMe";
 import { Button } from "./Button";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface NavItem {
   to: string;
@@ -67,6 +69,16 @@ export function AppShell() {
   const me = useMe();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [draftsAtStake, setDraftsAtStake] = useState(false);
+
+  // Signing out deletes what this account left typed on the device: it is said first.
+  async function leave() {
+    if ((await liveDrafts(account.id)).length > 0) {
+      setDraftsAtStake(true);
+      return;
+    }
+    await signOut();
+  }
   // A privileged role without a second factor can do nothing else, so nothing else is shown.
   const mustSetUp = Boolean(me.data?.mfa_required && !me.data.mfa_enabled);
   const items = mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
@@ -137,9 +149,18 @@ export function AppShell() {
             <p className="m-0 text-lg font-bold text-on-sidebar-active">{t("app.name")}</p>
             <p className="m-0 text-sm">{account.full_name}</p>
           </div>
-          <Button variant="secondary" onClick={() => void signOut()}>
+          <Button variant="secondary" onClick={() => void leave()}>
             {t("home.signOut")}
           </Button>
+          <ConfirmDialog
+            open={draftsAtStake}
+            onOpenChange={setDraftsAtStake}
+            title={t("draft.signOutTitle")}
+            description={t("draft.signOutWarning")}
+            confirmLabel={t("draft.signOutAnyway")}
+            danger
+            onConfirm={() => void signOut()}
+          />
         </header>
         <main className="mx-auto grid max-w-3xl gap-4 p-4">
           {mustSetUp ? <SecurityPage /> : <Outlet />}

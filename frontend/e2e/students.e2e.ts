@@ -78,6 +78,64 @@ test("a registrar admits a student, and the file shows the currency and tuition 
   await expect(page.getByText(text["students.noMatch"])).toBeVisible();
 });
 
+test("a half-typed admission survives a reload on the device, without the id number", async ({
+  page,
+}) => {
+  const who: Applicant = {
+    nameAr: "رحاب الصادق محمد",
+    nameEn: "Rehab Alsadig Mohamed",
+    idNo: "P0800001",
+    certificate: "شهادة سودانية (ج.س)",
+  };
+  await signIn(page, PEOPLE.registrarIt);
+  await page.goto("/students/new");
+  await fillAdmission(page, who);
+  const kept = page.getByRole("note", { name: text["draft.kept"] });
+  await expect(kept).toContainText(text["draft.idNotKept"]);
+  const number = /\d{4}/.exec((await kept.textContent()) ?? "")?.[0] ?? "";
+
+  // The tab reloads before the form is sent: what was typed comes back, under the same number.
+  await page.reload();
+  const banner = page.getByText(new RegExp(text["draft.restored"]));
+  await expect(banner).toContainText(number);
+  await expect(banner).toContainText(text["draft.retypeId"]);
+  const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
+  await expect(label("student.nameAr")).toHaveValue(who.nameAr);
+  await expect(label("student.certificateDate")).toHaveValue("2025-07-01");
+  await expect(label("enrollment.program")).toHaveValue(/\d+/);
+  await expect(label("student.idNo")).toHaveValue("");
+  expect(await violations(page)).toEqual([]);
+  // Nothing the browser keeps for the page holds the number either.
+  const stored = await page.evaluate(async () => {
+    const request = indexedDB.open("metc-drafts");
+    const db = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)));
+    const all = db.transaction("drafts").objectStore("drafts").getAll();
+    return new Promise<string>((resolve) => (all.onsuccess = () => resolve(JSON.stringify(all.result))));
+  });
+  expect(stored).toContain(who.nameEn);
+  expect(stored).not.toContain(who.idNo);
+
+  // The id number typed again, the admission goes through and the draft is gone.
+  await label("student.idNo").fill(who.idNo);
+  await page.getByRole("button", { name: text["admit.submit"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: who.nameAr })).toBeVisible();
+  await page.goto("/students/new");
+  await expect(label("student.nameAr")).toHaveValue("");
+  await expect(page.getByText(new RegExp(text["draft.restored"]))).toHaveCount(0);
+
+  // Signing out with a draft on the device says it will go, and it goes.
+  await label("student.nameAr").fill("مسودة لن تُرسل");
+  await expect(page.getByRole("note", { name: text["draft.kept"] })).toBeVisible();
+  await page.getByRole("button", { name: text["home.signOut"] }).click();
+  await expect(page.getByRole("dialog", { name: text["draft.signOutTitle"] })).toBeVisible();
+  await page.getByRole("button", { name: text["draft.signOutAnyway"] }).click();
+  await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
+  await signIn(page, PEOPLE.registrarIt);
+  await page.goto("/students/new");
+  await expect(label("student.nameAr")).toHaveValue("");
+  await signOut(page);
+});
+
 test("a file is seen by its department and by finance, and by no other department", async ({
   page,
 }) => {

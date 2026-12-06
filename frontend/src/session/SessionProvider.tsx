@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 
 import { dropAllPending } from "../api/attempts";
+import { dropAllDrafts } from "../api/drafts";
 import { api, renewSession, setAccessToken, setSessionLostHandler } from "../api/client";
 import type { Schemas, Session } from "../api/client";
 import {
@@ -94,8 +95,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The server could not be reached. The refresh cookie expires on its own;
       // what matters here is that this device stops acting as signed in.
     }
-    // Nor does it keep the account's unanswered commands for whoever signs in next.
-    await dropAllPending();
+    // Nor does it keep the account's unanswered commands or drafts for whoever comes next.
+    await Promise.all([dropAllPending(), dropAllDrafts()]);
     close();
   }, [close]);
 

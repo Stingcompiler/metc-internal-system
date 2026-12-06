@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { collectionScope, keepPending, readPending } from "./api/attempts";
 import { App } from "./App";
+import { ADMISSION_DRAFT, keepDraft, readDraft } from "./api/drafts";
 import { t } from "./i18n";
 import { SessionProvider } from "./session/SessionProvider";
 import { apiError, fakeServer, json } from "./test/server";
@@ -207,6 +208,43 @@ describe("signed in", () => {
 
     expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
     expect(await readPending(collectionScope(21), AMNA.id)).toBeNull();
+  });
+
+  it("says a draft would be lost before signing out, and goes only when told to", async () => {
+    const server = signedInServer();
+    server.on("POST", "/auth/logout/", () => new Response(null, { status: 204 }));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+    await keepDraft(ADMISSION_DRAFT, AMNA.id, { name_ar: "منى" });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: t("home.signOut") }));
+    const warning = await screen.findByRole("dialog", { name: t("draft.signOutTitle") });
+    expect(warning).toHaveTextContent(t("draft.signOutWarning"));
+    await user.click(screen.getByRole("button", { name: t("common.cancel") }));
+    // Staying keeps both the session and the draft.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(server.callsTo("POST", "/auth/logout/")).toHaveLength(0);
+    expect(await readDraft(ADMISSION_DRAFT, AMNA.id)).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: t("home.signOut") }));
+    await user.click(await screen.findByRole("button", { name: t("draft.signOutAnyway") }));
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    expect(server.callsTo("POST", "/auth/logout/")).toHaveLength(1);
+    expect(await readDraft(ADMISSION_DRAFT, AMNA.id)).toBeNull();
+  });
+
+  it("asks nothing for a draft another account left on the device", async () => {
+    const server = signedInServer();
+    server.on("POST", "/auth/logout/", () => new Response(null, { status: 204 }));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+    await keepDraft(ADMISSION_DRAFT, AMNA.id + 1, { name_ar: "منى" });
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("button", { name: t("home.signOut") }));
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
   });
 
   it("forgets the session on this device even if the server cannot be reached", async () => {

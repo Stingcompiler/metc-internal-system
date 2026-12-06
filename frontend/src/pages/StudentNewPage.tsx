@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { api, ApiError } from "../api/client";
+import { ADMISSION_DRAFT, draftKey, dropDraft, keepDraft, readDraft } from "../api/drafts";
+import type { Draft } from "../api/drafts";
 import type { Schemas } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
 import type { Program, Tariff } from "../api/college";
@@ -11,7 +13,7 @@ import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import { useCertificateTypes } from "../api/students";
 import type { Student } from "../api/students";
-import { formatCount } from "../design/format";
+import { formatCount, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
@@ -75,18 +77,97 @@ const ALWAYS_REQUIRED: Name[] = [
 // A transfer or bridging student enters by a decision, and the decision is written down.
 const REQUIRED_BY_DECISION: Name[] = ["prior_qualification", "entry_decision_reference"];
 
+/**
+ * What a draft of the admission keeps on the device: everything typed but the identity
+ * document's number, which never leaves the form (plan §11: the passport is not stored).
+ */
+type Kept = {
+  typed: Omit<Typed, "id_document_no">;
+  department: string;
+  year: string;
+  docsComplete: boolean;
+};
+
+function keptOf(typed: Typed, department: string, year: string, docsComplete: boolean): Kept {
+  const rest: Partial<Typed> = { ...typed };
+  delete rest.id_document_no;
+  return { typed: rest as Kept["typed"], department, year, docsComplete };
+}
+
 const FIELDSET = "m-0 grid gap-4 rounded-control border border-line bg-surface p-4";
 const LEGEND = "px-1 text-lg font-semibold text-heading";
 
+/** Opens the admission form on this account's draft, if the device keeps one. */
 export function StudentNewPage() {
+  const me = useAccount();
+  const queryClient = useQueryClient();
+  const draft = useQuery({
+    queryKey: draftKey(ADMISSION_DRAFT, me.id),
+    queryFn: () => readDraft<Kept>(ADMISSION_DRAFT, me.id),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  // A fresh form is a new form: nothing the old one held survives starting again.
+  const [round, setRound] = useState(0);
+
+  if (draft.isPending) {
+    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  }
+  return (
+    <AdmitForm
+      key={round}
+      restored={round === 0 ? (draft.data ?? null) : null}
+      onStartOver={async () => {
+        await dropDraft(ADMISSION_DRAFT);
+        queryClient.setQueryData(draftKey(ADMISSION_DRAFT, me.id), null);
+        setRound((before) => before + 1);
+      }}
+    />
+  );
+}
+
+function AdmitForm({
+  restored,
+  onStartOver,
+}: {
+  restored: Draft<Kept> | null;
+  onStartOver: () => Promise<void>;
+}) {
   const me = useAccount();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [typed, setTyped] = useState<Typed>(BLANK);
-  const [chosenDepartment, setChosenDepartment] = useState("");
-  const [chosenYear, setChosenYear] = useState("");
-  const [docsComplete, setDocsComplete] = useState(true);
+  const [typed, setTyped] = useState<Typed>(() =>
+    restored ? { ...BLANK, ...restored.values.typed } : BLANK,
+  );
+  const [chosenDepartment, setChosenDepartment] = useState(restored?.values.department ?? "");
+  const [chosenYear, setChosenYear] = useState(restored?.values.year ?? "");
+  const [docsComplete, setDocsComplete] = useState(restored?.values.docsComplete ?? true);
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
+  // Whether the registrar has typed anything since the form opened, and where it is kept.
+  const [touched, setTouched] = useState(false);
+  const [kept, setKept] = useState<Draft<Kept> | null | "lost">(restored);
+
+  // Every change is kept on the device a moment after typing stops.
+  useEffect(() => {
+    if (!touched) {
+      return undefined;
+    }
+    const values = keptOf(typed, chosenDepartment, chosenYear, docsComplete);
+    const timer = window.setTimeout(() => {
+      void keepDraft(ADMISSION_DRAFT, me.id, values).then((saved) => setKept(saved ?? "lost"));
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [touched, typed, chosenDepartment, chosenYear, docsComplete, me.id]);
+
+  // Where the device keeps nothing, leaving the page loses what was typed: the browser asks.
+  useEffect(() => {
+    if (kept !== "lost") {
+      return undefined;
+    }
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [kept]);
 
   const departments = useQuery({
     queryKey: ["departments", me.id],
@@ -140,6 +221,9 @@ export function StudentNewPage() {
         },
       }),
     onSuccess: async (student) => {
+      // Admitted, the draft has done its work. A refusal keeps it, to be corrected and sent.
+      await dropDraft(ADMISSION_DRAFT);
+      queryClient.setQueryData(draftKey(ADMISSION_DRAFT, me.id), null);
       await queryClient.invalidateQueries({ queryKey: ["students"] });
       await navigate(`/students/${student.id}`, { replace: true, state: { admitted: true } });
     },
@@ -148,6 +232,7 @@ export function StudentNewPage() {
   const existing = failure?.currentState.student_id;
 
   function set(name: Name, value: string) {
+    setTouched(true);
     setTyped((before) => ({ ...before, [name]: value }));
   }
 
@@ -178,6 +263,25 @@ export function StudentNewPage() {
     <>
       <h1 className="m-0 text-xl font-bold text-heading">{t("admit.title")}</h1>
       <p className="m-0 text-base text-muted">{t("admit.intro")}</p>
+      {restored && (
+        <Alert tone="info">
+          {t("draft.restored")} {restored.number} · {t("draft.savedAt")}{" "}
+          {formatDateTime(restored.savedAt)}. {t("draft.retypeId")}{" "}
+          <Button variant="secondary" className="mt-2" onClick={() => void onStartOver()}>
+            {t("draft.startOver")}
+          </Button>
+        </Alert>
+      )}
+      {kept === "lost" ? (
+        <Alert tone="warning">{t("draft.notKept")}</Alert>
+      ) : (
+        kept && (
+          <p className="m-0 text-sm text-muted" role="note" aria-label={t("draft.kept")}>
+            {t("draft.kept")} {kept.number} · {t("draft.until")} {formatDateTime(kept.expiresAt)}.{" "}
+            {t("draft.idNotKept")}
+          </p>
+        )
+      )}
       {years.data && openYears.length === 0 && <Alert tone="warning">{t("admit.noOpenYear")}</Alert>}
       {Object.keys(problems).length > 0 && <Alert tone="danger">{t("form.fix")}</Alert>}
       {isGeneral(failure) && (
@@ -202,6 +306,7 @@ export function StudentNewPage() {
               label={t("programs.department")}
               value={departmentId}
               onChange={(event) => {
+                setTouched(true);
                 setChosenDepartment(event.target.value);
                 set("program_id", "");
               }}
@@ -231,7 +336,10 @@ export function StudentNewPage() {
             id="admit-year"
             label={t("enrollment.admissionYear")}
             value={yearId}
-            onChange={(event) => setChosenYear(event.target.value)}
+            onChange={(event) => {
+              setTouched(true);
+              setChosenYear(event.target.value);
+            }}
             error={fieldError("admission_year_id")}
           >
             <option value="">{t("admit.chooseYear")}</option>
@@ -321,7 +429,10 @@ export function StudentNewPage() {
             id="admit-docs-complete"
             label={t("enrollment.docsComplete")}
             checked={docsComplete}
-            onChange={(event) => setDocsComplete(event.target.checked)}
+            onChange={(event) => {
+              setTouched(true);
+              setDocsComplete(event.target.checked);
+            }}
           />
           {!docsComplete && (
             <TextAreaField id="admit-docs-note" label={t("admit.docsNote")} {...text("docs_note")} />
