@@ -8,6 +8,7 @@ import { useAccount } from "../session/SessionProvider";
 import { useMe } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
+import { HomeTasks } from "../ui/HomeTasks";
 
 export function HomePage() {
   const account = useAccount();
@@ -21,6 +22,7 @@ export function HomePage() {
 
   return (
     <div className="grid content-start gap-4 tablet:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-5">
+      <HomeTasks />
       {failed && (
         <div className="col-span-full">
           <Alert tone="danger">{failed.message}</Alert>
