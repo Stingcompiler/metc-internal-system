@@ -26,7 +26,7 @@ import { PermitRow } from "./PermitsPage";
 import { correctable } from "./RegistrationCorrectionPage";
 import { SpendCredit } from "./SpendCredit";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const HEADING = "m-0 text-lg font-semibold text-heading";
 
 /** A value the file may lack, said in words rather than left blank. */

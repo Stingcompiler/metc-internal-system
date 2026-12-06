@@ -27,7 +27,7 @@ import { StudentFormPage } from "./StudentFormPage";
 /** What a request owes is given a week to be collected unless the registrar says otherwise. */
 const DAYS_TO_COLLECT = 7;
 
-const FORM = "grid gap-4 rounded-control border border-line bg-surface p-4";
+const FORM = "grid gap-4 card";
 
 type Body = Record<string, unknown>;
 

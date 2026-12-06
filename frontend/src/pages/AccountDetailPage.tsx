@@ -148,7 +148,7 @@ export function AccountDetailPage() {
       {messageOf(issueCode.error) && <Alert tone="danger">{messageOf(issueCode.error)}</Alert>}
       {messageOf(activate.error) && <Alert tone="danger">{messageOf(activate.error)}</Alert>}
 
-      <section className="grid gap-3 rounded-control border border-line bg-surface p-4">
+      <section className="grid gap-3 card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="m-0 text-xl font-bold text-heading">{person.full_name}</h1>
           <AccountBadges account={person} />
@@ -197,7 +197,7 @@ export function AccountDetailPage() {
         )}
       </section>
 
-      <section className="rounded-control border border-line bg-surface p-4">
+      <section className="card">
         <h2
           ref={assignments.top}
           tabIndex={-1}

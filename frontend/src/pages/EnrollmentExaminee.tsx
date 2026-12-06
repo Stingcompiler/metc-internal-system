@@ -25,7 +25,7 @@ import { StudentFormPage } from "./StudentFormPage";
 
 const ACTION =
   "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
-const FORM = "grid gap-4 rounded-control border border-line bg-surface p-4";
+const FORM = "grid gap-4 card";
 
 /** An exam permit is given a week to be collected unless the registrar says otherwise. */
 const DAYS_TO_COLLECT = 7;

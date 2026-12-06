@@ -51,7 +51,7 @@ import { StatusChangesReport } from "./StatusChangesReport";
 import { StudentCountsReport } from "./StudentCountsReport";
 import { UnsettledReceiptsReport } from "./UnsettledReceiptsReport";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const CELL = "border-b border-line px-2 py-2 text-start";
 
 /**

@@ -94,7 +94,7 @@ function keptOf(typed: Typed, department: string, year: string, docsComplete: bo
   return { typed: rest as Kept["typed"], department, year, docsComplete };
 }
 
-const FIELDSET = "m-0 grid gap-4 rounded-control border border-line bg-surface p-4";
+const FIELDSET = "m-0 grid gap-4 card";
 const LEGEND = "px-1 text-lg font-semibold text-heading";
 
 /** Opens the admission form on this account's draft, if the device keeps one. */

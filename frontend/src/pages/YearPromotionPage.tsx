@@ -11,7 +11,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Latin } from "../ui/Facts";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** One student of the list: who they are, and the semester they move from and to. */
 function Student({ row, why }: { row: PromotionRow; why?: boolean }) {

@@ -135,7 +135,7 @@ export function DecisionRow({ decision, writes }: DecisionRowProps) {
             <li key={permit.id}>
               <Link
                 to={`/permits/${permit.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+                className="flex flex-wrap items-center justify-between gap-2 card [--card-p:0.75rem] text-ink no-underline"
               >
                 <span className="font-semibold">
                   {t("permit.title")} <Latin>{permit.number}</Latin>

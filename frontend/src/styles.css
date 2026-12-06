@@ -48,6 +48,7 @@
   --radius-field: 4px;
   --radius-control: 7px;
   --radius-pill: 20px;
+  --radius-card: 8px;
 
   --text-xs: 12px;
   --text-sm: 13px;
@@ -112,5 +113,72 @@
 
   :where(form, form *):has(> [data-field="half"]) > :not([data-field="half"]) {
     grid-column: 1 / -1;
+  }
+}
+
+/*
+ * A card: the white box every page groups its content in. A thin border, a soft shadow
+ * mixed from the theme's shadow colour, and an 8px corner. Its padding is --card-p (20px
+ * unless a card sets its own), and when its first child is a heading that is not alone,
+ * the heading becomes the card's header: the full width of the card, under a line. So does
+ * a first row that starts with a heading, with the card's badges or actions beside it.
+ */
+@utility card {
+  padding: var(--card-p, 1.25rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--shadow) 6%, transparent),
+    0 2px 8px color-mix(in srgb, var(--shadow) 4%, transparent);
+}
+
+/* Outside the layers on purpose: it wins over a heading's own margins. */
+:not(a).card > :is(h1, h2, h3):first-child:not(:only-child),
+:not(a).card > div:first-child:has(> :is(h2, h3):first-child):not(:only-child) {
+  margin: calc(-1 * var(--card-p, 1.25rem)) calc(-1 * var(--card-p, 1.25rem)) 0.5rem;
+  padding: 0.875rem var(--card-p, 1.25rem);
+  border-bottom: 1px solid var(--line);
+}
+
+/* What floats over the page, a dialog or a sheet, casts a deeper shadow. */
+@utility card-raised {
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--shadow) 18%, transparent);
+}
+
+/*
+ * A table in a card: it reaches the card's edges, its header row is quiet and shaded,
+ * and the row under the pointer is marked so the eye keeps its line across.
+ */
+.card table thead tr {
+  background: var(--canvas);
+}
+.card table thead :is(th, td) {
+  padding-block: 0.625rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.card table :is(th, td) {
+  padding-inline: 1rem;
+}
+.card table tbody tr:hover {
+  background: color-mix(in srgb, var(--canvas) 60%, transparent);
+}
+
+/* A card that is a link lifts under the pointer. */
+a.card {
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+a.card:hover {
+  border-color: var(--field-border);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 10%, transparent);
+}
+
+@media print {
+  .card {
+    box-shadow: none;
   }
 }

@@ -69,7 +69,7 @@ export function ProgramsPage() {
           <li key={program.id}>
             <Link
               to={`/college/programs/${program.id}`}
-              className="flex min-h-14 flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+              className="flex min-h-14 flex-wrap items-center justify-between gap-2 card [--card-p:0.75rem] text-ink no-underline"
             >
               <span>
                 <span className="block font-semibold">{program.name}</span>

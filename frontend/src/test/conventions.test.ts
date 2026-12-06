@@ -50,6 +50,15 @@ describe("source conventions", () => {
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
   });
 
+  it("draws every card with the card utility, not by hand", () => {
+    // One look for every card: a box drawn from its own border and background drifts
+    // from the rest the next time the card changes.
+    const offenders = files
+      .filter(({ text }) => /rounded-control border border-line bg-surface/.test(text))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
   it("keeps Arabic interface text in i18n/ar.json", () => {
     const offenders = files
       .filter(({ text }) => /[\u0600-\u06FF]/.test(text))

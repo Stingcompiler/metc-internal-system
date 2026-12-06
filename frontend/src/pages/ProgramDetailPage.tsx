@@ -105,7 +105,7 @@ export function ProgramDetailPage() {
 
       <section
         aria-labelledby="program-tariffs"
-        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+        className="grid gap-2 card"
       >
         <h2 id="program-tariffs" className="m-0 text-lg font-semibold text-heading">
           {t("program.tariffs")}
@@ -143,7 +143,7 @@ export function ProgramDetailPage() {
         <form
           onSubmit={submit}
           noValidate
-          className="grid gap-4 rounded-control border border-line bg-surface p-4"
+          className="grid gap-4 card"
         >
           <SelectField
             id="tariff-cohort"

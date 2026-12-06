@@ -13,7 +13,7 @@ import { CheckField } from "../ui/CheckField";
 import { Field } from "../ui/Field";
 import { StatusBadge } from "../ui/StatusBadge";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const NAME_LENGTH = 120;
 
 type Change = { name?: string; needs_passport?: boolean; is_active?: boolean };

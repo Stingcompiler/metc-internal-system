@@ -34,7 +34,7 @@ import { MoneyField } from "../ui/MoneyField";
 import { PendingAttempt } from "../ui/PendingAttempt";
 import { SelectField } from "../ui/SelectField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 type Method = "cash" | "bank" | "mixed";
 const METHODS: readonly Method[] = ["cash", "bank", "mixed"];

@@ -100,7 +100,7 @@ export function ProgramNewPage() {
       <form
         onSubmit={submit}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 card"
       >
         <SelectField
           id="program-department"

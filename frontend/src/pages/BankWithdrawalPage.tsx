@@ -19,7 +19,7 @@ import { PendingAttempt } from "../ui/PendingAttempt";
 import { SelectField } from "../ui/SelectField";
 import { tidy } from "./ExpenseRequestForm";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** The longest each reference and the note may be, as the server keeps them. */
 const REFERENCE_LENGTH = 60;

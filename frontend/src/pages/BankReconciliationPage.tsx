@@ -20,7 +20,7 @@ import { MoneyField } from "../ui/MoneyField";
 import { Pager } from "../ui/Pager";
 import { TextAreaField } from "../ui/TextAreaField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** The day after a date, as the API writes days. */
 function nextDay(day: string): string {

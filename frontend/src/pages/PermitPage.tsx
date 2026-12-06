@@ -20,7 +20,7 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** A replacement is given a week to be collected unless the registrar says otherwise. */
 const DAYS_TO_COLLECT = 7;

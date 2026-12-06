@@ -54,7 +54,7 @@ function CertificateFees({ year, open }: { year: Year; open: boolean }) {
   return (
     <section
       aria-labelledby="year-certificate-fees"
-      className="grid gap-2 rounded-control border border-line bg-surface p-4"
+      className="grid gap-2 card"
     >
       <h2 id="year-certificate-fees" className="m-0 text-lg font-semibold text-heading">
         {t("certificateFee.heading")}
@@ -146,7 +146,7 @@ export function YearDetailPage() {
 
       <section
         aria-labelledby="year-fee"
-        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+        className="grid gap-2 card"
       >
         <h2 id="year-fee" className="m-0 text-lg font-semibold text-heading">
           {t("years.fee")}
@@ -165,7 +165,7 @@ export function YearDetailPage() {
 
       <section
         aria-labelledby="year-exam-fee"
-        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+        className="grid gap-2 card"
       >
         <h2 id="year-exam-fee" className="m-0 text-lg font-semibold text-heading">
           {t("examFee.heading")}
@@ -180,7 +180,7 @@ export function YearDetailPage() {
 
       <section
         aria-labelledby="year-withdrawal-fee"
-        className="grid gap-2 rounded-control border border-line bg-surface p-4"
+        className="grid gap-2 card"
       >
         <h2 id="year-withdrawal-fee" className="m-0 text-lg font-semibold text-heading">
           {t("withdrawalFee.heading")}
@@ -197,7 +197,7 @@ export function YearDetailPage() {
 
       <section
         aria-labelledby="year-terms"
-        className="grid gap-3 rounded-control border border-line bg-surface p-4"
+        className="grid gap-3 card"
       >
         <h2 id="year-terms" className="m-0 text-lg font-semibold text-heading">
           {t("year.terms")}
@@ -230,7 +230,7 @@ export function YearDetailPage() {
       {open && (
         <section
           aria-labelledby="year-actions"
-          className="grid gap-2 rounded-control border border-line bg-surface p-4"
+          className="grid gap-2 card"
         >
           <h2 id="year-actions" className="m-0 text-lg font-semibold text-heading">
             {t("year.actions")}

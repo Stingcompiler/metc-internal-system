@@ -33,7 +33,7 @@ export function HomePage() {
         </div>
       )}
 
-      <section className="rounded-control border border-line bg-surface p-4">
+      <section className="grid content-start gap-3 card">
         <h1 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.roles")}</h1>
         {me.isPending && <p className="m-0 text-muted">{t("home.loading")}</p>}
         {me.data?.roles.length === 0 && <p className="m-0 text-muted">{t("home.noRoles")}</p>}
@@ -52,7 +52,7 @@ export function HomePage() {
         </ul>
       </section>
 
-      <section className="rounded-control border border-line bg-surface p-4">
+      <section className="grid content-start gap-3 card">
         <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.departments")}</h2>
         {departments.isPending && <p className="m-0 text-muted">{t("home.loading")}</p>}
         {departments.data?.length === 0 && (
@@ -70,7 +70,7 @@ export function HomePage() {
         </ul>
       </section>
 
-      <section className="rounded-control border border-line bg-surface p-4">
+      <section className="grid content-start gap-3 card">
         <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.security")}</h2>
         {me.data && (
           <p className="m-0 text-base">
@@ -84,7 +84,7 @@ export function HomePage() {
         )}
       </section>
 
-      <section className="rounded-control border border-line bg-surface p-4">
+      <section className="grid content-start gap-3 card">
         <ThemeSwitch onChoose={saveTheme} />
       </section>
     </div>

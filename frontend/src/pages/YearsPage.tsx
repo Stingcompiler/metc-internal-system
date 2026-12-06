@@ -41,7 +41,7 @@ export function YearsPage() {
           <li key={year.id}>
             <Link
               to={`/college/years/${year.id}`}
-              className="grid gap-1 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+              className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
             >
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <bdi dir="ltr" className="font-latin text-lg font-semibold">
