@@ -719,6 +719,30 @@ RULES: tuple[Rule, ...] = (
         "رفع قالب بيانات بدء التشغيل وفحصه، دون كتابة في ملف طالب",
         CHIEF_REGISTRAR_ONLY,
     ),
+    Rule(
+        "import-batch-try",
+        "POST",
+        "تجربة دفعة جاهزة: كل طالب يُكتب بأوامر القبول والمالية ويُقاس ثم يُتراجع عنه",
+        CHIEF_REGISTRAR_ONLY,
+    ),
+    Rule(
+        "import-batch-approve",
+        "POST",
+        "اعتماد دفعة جُرِّبت: الأعداد لكبير المسجلين والأرصدة للمدير المالي، وهما شخصان",
+        IMPORTS,
+    ),
+    Rule(
+        "import-batch-post",
+        "POST",
+        "ترحيل دفعة معتمدة: ملف كل طالب ورصيده الافتتاحي، ومفتاح كل طالب مرة واحدة",
+        CHIEF_REGISTRAR_ONLY,
+    ),
+    Rule(
+        "import-batch-differences",
+        "GET",
+        "تقرير الفروق: الملف بجانب ما كتبته التجربة أو الترحيل، والبنوك والخزينة بجانب أرصدتها",
+        IMPORTS,
+    ),
     # Certificates.
     Rule(
         "certificate-requests",

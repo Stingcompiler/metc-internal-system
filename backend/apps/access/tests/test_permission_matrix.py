@@ -20,7 +20,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.permissions import AllowAny
 from rest_framework.test import APIClient
 
-from apps.access import matrix
+from apps.access import matrix, policy
 from apps.access.matrix import PUBLIC, RULES, Rule
 from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
@@ -47,6 +47,7 @@ from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.fees.models import Charge
 from apps.identity import mfa
 from apps.identity.models import User
+from apps.imports import services as import_services
 from apps.imports import template as import_template
 from apps.imports.models import ImportBatch
 from apps.payments import services as payment_services
@@ -439,6 +440,27 @@ class World:
             status=ImportBatch.Status.READY,
             uploaded_by=self.preparer,
         )
+
+    def tried_import_batch(self) -> ImportBatch:
+        """A batch with no lines whose trial is done, waiting for both approvals."""
+        batch = self.import_batch()
+        if batch.status == ImportBatch.Status.READY:
+            batch.status = ImportBatch.Status.TRIED
+            batch.tried_at = timezone.now()
+            batch.save(update_fields=["status", "tried_at"])
+        return batch
+
+    def approved_import_batch(self) -> ImportBatch:
+        """A batch with no lines approved by two people, waiting to be posted."""
+        batch = self.tried_import_batch()
+        if batch.status == ImportBatch.Status.TRIED:
+            batch.registry_approved_by = self.preparer
+            batch.registry_approved_at = timezone.now()
+            batch.finance_approved_by = self.staff
+            batch.finance_approved_at = timezone.now()
+            batch.status = ImportBatch.Status.APPROVED
+            batch.save()
+        return batch
 
     def delegate(self, registrar: User) -> DiscountDelegation:
         """A delegation in force today, granted by someone other than the registrar."""
@@ -1050,6 +1072,19 @@ def _collect(world: World, actor: User | None, client: APIClient, _: str) -> Any
     )
 
 
+def _approve_import(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    """The finance manager approves the balances; anyone else asks for the counts."""
+    finance = actor is not None and policy.has_role(actor, Role.FINANCE_MANAGER)
+    return client.post(
+        _url("import-batch-approve", pk=world.tried_import_batch().pk),
+        {
+            "part": import_services.FINANCE if finance else import_services.REGISTRY,
+            "attempt_key": "matrix-import-approve",
+        },
+        format="json",
+    )
+
+
 CALLS: dict[tuple[str, str], Call] = {
     ("auth-me", "GET"): lambda w, a, c, _: c.get(_url("auth-me")),
     ("auth-theme", "PUT"): lambda w, a, c, _: c.put(
@@ -1655,6 +1690,16 @@ CALLS: dict[tuple[str, str], Call] = {
         format="multipart",
     ),
     ("import-batch", "GET"): lambda w, a, c, _: c.get(_url("import-batch", pk=w.import_batch().pk)),
+    ("import-batch-try", "POST"): lambda w, a, c, _: c.post(
+        _url("import-batch-try", pk=w.import_batch().pk)
+    ),
+    ("import-batch-approve", "POST"): _approve_import,
+    ("import-batch-post", "POST"): lambda w, a, c, _: c.post(
+        _url("import-batch-post", pk=w.approved_import_batch().pk)
+    ),
+    ("import-batch-differences", "GET"): lambda w, a, c, _: c.get(
+        _url("import-batch-differences", pk=w.import_batch().pk)
+    ),
 }
 
 PROTECTED: tuple[Rule, ...] = tuple(rule for rule in RULES if rule.access != PUBLIC)

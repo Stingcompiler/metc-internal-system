@@ -3713,6 +3713,194 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/imports/{id}/approve/:
+    post:
+      operationId: imports_approve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - imports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Approve'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatchDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/imports/{id}/differences/:
+    get:
+      operationId: imports_differences
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Differences'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/imports/{id}/post/:
+    post:
+      operationId: imports_post
+      description: 'يرحّل الدفعة المعتمدة. يعمل حتى دقيقة تقريباً ثم يرد، والدفعة
+        «معتمد للترحيل» ما بقي طالب لم يُرحَّل: يُعاد الطلب فيكمل، ولا يُرحَّل مفتاح
+        مرتين.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatchDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/imports/{id}/try/:
+    post:
+      operationId: imports_try
+      description: 'يجرّب الدفعة الجاهزة طالباً طالباً ويتراجع عن كل ما كتبه. يعمل
+        حتى دقيقة تقريباً ثم يرد، والدفعة «جاهز للتجربة» ما بقي طالب لم يُجرَّب: يُعاد
+        الطلب فيكمل.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - imports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportBatchDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/imports/template/:
     get:
       operationId: imports_template
@@ -8886,6 +9074,23 @@ components:
       required:
       - amount
       - currency
+    Approve:
+      type: object
+      properties:
+        part:
+          allOf:
+          - $ref: '#/components/schemas/PartEnum'
+          description: |-
+            registry: أعداد الطلاب لكبير المسجلين. finance: الأرصدة للمدير المالي.
+
+            * `registry` - registry
+            * `finance` - finance
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - part
     Arrears:
       type: object
       properties:
@@ -9416,6 +9621,14 @@ components:
       - note
       - reference
       - session_id
+    BasisEnum:
+      enum:
+      - tried
+      - posted
+      type: string
+      description: |-
+        * `tried` - tried
+        * `posted` - posted
     Batch:
       type: object
       description: A batch with its counts. `waiting` is what a run cut off left to
@@ -12333,6 +12546,72 @@ components:
       - bank_account_id
       - currency
       - reference
+    Difference:
+      type: object
+      properties:
+        group:
+          allOf:
+          - $ref: '#/components/schemas/GroupEnum'
+          description: |-
+            الطلاب لكل قسم، والمال لكل عملة، والبنوك لكل حساب، والخزينة لكل عملة.
+
+            * `students` - students
+            * `money` - money
+            * `banks` - banks
+            * `cash` - cash
+        name:
+          type: string
+          description: القسم، أو البند، أو البنك ورقم الحساب، أو الخزينة.
+        kind:
+          $ref: '#/components/schemas/DifferenceKindEnum'
+        currency:
+          type: string
+          description: فارغ للأعداد.
+        file:
+          type: string
+          description: ما في الملف، عدداً أو مبلغاً كنص.
+        system:
+          type: string
+          nullable: true
+          description: ما في النظام. null حيث لا شيء في النظام يقابله.
+        difference:
+          type: string
+          nullable: true
+          description: النظام ناقص الملف.
+      required:
+      - currency
+      - difference
+      - file
+      - group
+      - kind
+      - name
+      - system
+    DifferenceKindEnum:
+      enum:
+      - count
+      - money
+      type: string
+      description: |-
+        * `count` - count
+        * `money` - money
+    Differences:
+      type: object
+      properties:
+        basis:
+          allOf:
+          - $ref: '#/components/schemas/BasisEnum'
+          description: |-
+            ما يجمعه عمود النظام: نتيجة التجربة قبل الترحيل، ونتيجة الترحيل بعده.
+
+            * `tried` - tried
+            * `posted` - posted
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Difference'
+      required:
+      - basis
+      - lines
     DirectionEnum:
       enum:
       - in
@@ -13669,6 +13948,18 @@ components:
         * `approved` - معتمد
         * `rejected` - مرفوض
         * `cancelled` - ملغى
+    GroupEnum:
+      enum:
+      - students
+      - money
+      - banks
+      - cash
+      type: string
+      description: |-
+        * `students` - students
+        * `money` - money
+        * `banks` - banks
+        * `cash` - cash
     HalfEnum:
       enum:
       - 1
@@ -13763,13 +14054,56 @@ components:
           format: date-time
           readOnly: true
           title: وقت الرفع
+        tried_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال التجربة
+        registry_approved_by:
+          type: string
+          readOnly: true
+          nullable: true
+        registry_approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اعتماد الأعداد
+        finance_approved_by:
+          type: string
+          readOnly: true
+          nullable: true
+        finance_approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اعتماد الأرصدة
+        posted_by:
+          type: string
+          readOnly: true
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال الترحيل
       required:
       - file_name
       - file_sha256
+      - finance_approved_at
+      - finance_approved_by
       - id
+      - posted_at
+      - posted_by
       - reference
+      - registry_approved_at
+      - registry_approved_by
       - status
       - status_label
+      - tried_at
       - uploaded_at
       - uploaded_by
     ImportBatchDetail:
@@ -13808,9 +14142,49 @@ components:
           format: date-time
           readOnly: true
           title: وقت الرفع
+        tried_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال التجربة
+        registry_approved_by:
+          type: string
+          readOnly: true
+          nullable: true
+        registry_approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اعتماد الأعداد
+        finance_approved_by:
+          type: string
+          readOnly: true
+          nullable: true
+        finance_approved_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اعتماد الأرصدة
+        posted_by:
+          type: string
+          readOnly: true
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال الترحيل
         summary:
           allOf:
           - $ref: '#/components/schemas/Summary'
+          readOnly: true
+        progress:
+          allOf:
+          - $ref: '#/components/schemas/Progress'
           readOnly: true
         flagged:
           type: array
@@ -13822,22 +14196,36 @@ components:
       required:
       - file_name
       - file_sha256
+      - finance_approved_at
+      - finance_approved_by
       - flagged
       - id
+      - posted_at
+      - posted_by
+      - progress
       - reference
+      - registry_approved_at
+      - registry_approved_by
       - status
       - status_label
       - summary
+      - tried_at
       - uploaded_at
       - uploaded_by
     ImportBatchStatusEnum:
       enum:
       - problems
       - ready
+      - tried
+      - approved
+      - posted
       type: string
       description: |-
         * `problems` - فيه أخطاء
         * `ready` - جاهز للتجربة
+        * `tried` - ينتظر الاعتماد
+        * `approved` - معتمد للترحيل
+        * `posted` - رُحِّل
     ImportRow:
       type: object
       properties:
@@ -15349,6 +15737,14 @@ components:
       - amount
       - currency
       - method
+    PartEnum:
+      enum:
+      - registry
+      - finance
+      type: string
+      description: |-
+        * `registry` - registry
+        * `finance` - finance
     PatchedCertificateChange:
       type: object
       properties:
@@ -15961,6 +16357,34 @@ components:
       - code
       - id
       - name
+    Progress:
+      type: object
+      properties:
+        students:
+          type: integer
+          description: أسطر ورقة الطلاب.
+        tried:
+          type: integer
+          description: ما وصلته التجربة منها.
+        tried_refused:
+          type: integer
+          description: ما رفضته التجربة.
+        posted:
+          type: integer
+          description: ما رُحِّل ملفه.
+        posted_refused:
+          type: integer
+          description: ما رفضه الترحيل.
+        skipped:
+          type: integer
+          description: مفاتيح رحّلتها دفعة سابقة، فتُركت كما هي.
+      required:
+      - posted
+      - posted_refused
+      - skipped
+      - students
+      - tried
+      - tried_refused
     PromoteBetween:
       type: object
       properties:
