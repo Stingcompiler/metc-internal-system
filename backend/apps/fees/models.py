@@ -62,6 +62,15 @@ class Charge(models.Model):
     origin = models.CharField(
         "المصدر", max_length=10, choices=Origin.choices, default=Origin.REGULAR
     )
+    opening = models.ForeignKey(
+        "fees.OpeningBalance",
+        verbose_name="الرصيد الافتتاحي",
+        on_delete=models.PROTECT,
+        related_name="charges",
+        null=True,
+        blank=True,
+        help_text="للبند الذي جاء رصيداً افتتاحياً وحده: المستند الذي أدخله.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="أنشأه",
@@ -114,6 +123,13 @@ class Charge(models.Model):
             models.CheckConstraint(
                 condition=Q(currency__in=CHARGING_CURRENCIES),
                 name="fees_charge_charging_currency",
+            ),
+            # An opening charge names the opening balance that brought it, and only it does
+            # (migration 0015).
+            models.CheckConstraint(
+                condition=Q(origin="opening", opening__isnull=False)
+                | (~Q(origin="opening") & Q(opening__isnull=True)),
+                name="fees_charge_opening_names_its_balance",
             ),
         ]
 
@@ -223,6 +239,48 @@ class Discount(models.Model):
         return f"تخفيض {self.percent}٪ · {self.charge}"
 
 
+class OpeningBalance(models.Model):
+    """What an enrollment owed, had paid and held in credit when the college began on the system.
+
+    The document of a student's opening figures, read from the start-up template
+    and approved by the registry and finance. Its charges carry the origin
+    «رصيد افتتاحي». What was paid on them before the system comes in as credit
+    this document names and goes out to them at once, so every paid amount is
+    traced to a document, as a receipt's allocation is. Credit the student held
+    comes in the same way and stays. One per enrollment; never changed or removed
+    (migration 0015).
+    """
+
+    enrollment = models.OneToOneField(
+        "students.Enrollment",
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="opening_balance",
+    )
+    reference = models.CharField(
+        "مستند المصدر", max_length=200, help_text="السجل الذي أُخذت منه الأرقام، كما في القالب."
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أدخله",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField("وقت الإدخال", default=timezone.now)
+
+    class Meta:
+        verbose_name = "رصيد افتتاحي"
+        verbose_name_plural = "الأرصدة الافتتاحية"
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=~Q(reference=""), name="fees_opening_balance_has_reference"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"رصيد افتتاحي · {self.enrollment}"
+
+
 class CreditEntry(models.Model):
     """One movement of an enrollment's credit: money it has paid and no charge holds.
 
@@ -240,6 +298,7 @@ class CreditEntry(models.Model):
         OVERPAID = "overpaid", "زيادة تحويل بنكي"
         EMERGENCY = "emergency", "إيصال طوارئ قيد المراجعة"
         APPLIED = "applied", "خُصم من بند"
+        OPENING = "opening", "رصيد افتتاحي"
 
     enrollment = models.ForeignKey(
         "students.Enrollment",
@@ -270,6 +329,15 @@ class CreditEntry(models.Model):
         blank=True,
         help_text="البند الذي خُصم الرصيد له، للخصم وحده.",
     )
+    opening = models.ForeignKey(
+        OpeningBalance,
+        verbose_name="الرصيد الافتتاحي",
+        on_delete=models.PROTECT,
+        related_name="credit_entries",
+        null=True,
+        blank=True,
+        help_text="للرصيد الذي دخل من رصيد افتتاحي وحده.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="أنشأه",
@@ -283,18 +351,23 @@ class CreditEntry(models.Model):
         verbose_name_plural = "حركات رصيد الطلاب"
         ordering: ClassVar = ["id"]
         constraints: ClassVar = [
-            # Money comes in from a paid move, a receipt or a paper receipt posted later, and
-            # goes out to one named charge.
+            # Money comes in from a paid move, a receipt, a paper receipt posted later or an
+            # opening balance, and goes out to one named charge.
             models.CheckConstraint(
                 condition=(
                     Q(
-                        source__in=["paid_move", "overpaid", "emergency"],
+                        source__in=["paid_move", "overpaid", "emergency", "opening"],
                         amount__gt=0,
                         charge__isnull=True,
                     )
                     | Q(source="applied", amount__lt=0, charge__isnull=False)
                 ),
                 name="fees_credit_in_from_a_document_out_to_a_charge",
+            ),
+            models.CheckConstraint(
+                condition=Q(source="opening", opening__isnull=False)
+                | (~Q(source="opening") & Q(opening__isnull=True)),
+                name="fees_credit_opening_names_its_balance",
             ),
             models.CheckConstraint(
                 condition=Q(currency__in=CHARGING_CURRENCIES),

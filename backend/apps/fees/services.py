@@ -21,7 +21,7 @@ from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, CertificateKind, FeeType, Term
-from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount
+from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount, OpeningBalance
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.students import services as students
@@ -1087,6 +1087,133 @@ def apply_credit(
     for enrollment_id, term_id in sorted(touched):
         _mark_term(enrollment_id, term_id)
     return spent
+
+
+# Opening balances: what a student owed and had paid when the college began on the system.
+
+OPEN_BALANCE = "fees.opening_balance"
+_OPENING_FEES: tuple[str, ...] = _ORDER
+
+
+@dataclass(frozen=True)
+class OpeningLine:
+    """One fee of one term as the college's records stood: what it came to and what was paid."""
+
+    term_id: int
+    fee_type: str
+    owed: Decimal
+    paid: Decimal
+
+
+def _money(amount: Decimal) -> bool:
+    return amount == amount.quantize(_CENT)
+
+
+def open_balance(
+    *,
+    actor: User,
+    enrollment: Enrollment,
+    reference: str,
+    lines: list[OpeningLine],
+    credit: Decimal,
+) -> OpeningBalance:
+    """Write an enrollment's opening balance: its charges, what paid them, and its credit.
+
+    Each line becomes a charge of origin «رصيد افتتاحي» in a term the student is
+    registered in. What was paid on it before the system comes in as credit that
+    names this document and goes out to the charge at once, so the charge's
+    payments are traced as a receipt's are, and a later paid move can take them
+    off. Credit the student held is brought in the same way and stays. The
+    terms' payment status follows.
+
+    Called by the import's posting command, inside its transaction, with the
+    enrollment the same command opened: that command holds the permission and
+    the audit of the batch.
+    """
+    reference = " ".join(reference.split())
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مستند المصدر للرصيد الافتتاحي.")
+    if not lines and credit == 0:
+        raise InvalidInput("OPENING_EMPTY", "الرصيد الافتتاحي بلا بند ولا رصيد دائن.")
+    if credit < 0 or not _money(credit):
+        raise InvalidInput(
+            "AMOUNT_INVALID", "الرصيد الدائن مبلغ لا يقل عن صفر وبخانتين عشريتين على الأكثر."
+        )
+    registered = set(
+        TermRegistration.objects.filter(enrollment=enrollment).values_list("term_id", flat=True)
+    )
+    seen: set[tuple[int, str]] = set()
+    for line in lines:
+        if line.fee_type not in _OPENING_FEES:
+            raise InvalidInput(
+                "FEE_TYPE_NOT_OPENED",
+                "الرصيد الافتتاحي على رسم التسجيل أو رسوم الدراسة لفصل.",
+                fee_type=line.fee_type,
+            )
+        if not (line.owed > 0 and 0 <= line.paid <= line.owed):
+            raise InvalidInput(
+                "AMOUNT_INVALID",
+                "المستحق أكبر من صفر، والمسدَّد بين صفر والمستحق.",
+                term_id=line.term_id,
+                fee_type=line.fee_type,
+            )
+        if not (_money(line.owed) and _money(line.paid)):
+            raise InvalidInput(
+                "AMOUNT_INVALID",
+                "المبالغ بخانتين عشريتين على الأكثر.",
+                term_id=line.term_id,
+                fee_type=line.fee_type,
+            )
+        if line.term_id not in registered:
+            raise InvalidInput(
+                "TERM_NOT_REGISTERED",
+                "البند الافتتاحي على فصل قُيِّد فيه الطالب.",
+                term_id=line.term_id,
+            )
+        if (line.term_id, line.fee_type) in seen:
+            raise InvalidInput(
+                "LINE_REPEATED",
+                "لكل فصل بند تسجيل واحد وبند دراسة واحد.",
+                term_id=line.term_id,
+                fee_type=line.fee_type,
+            )
+        seen.add((line.term_id, line.fee_type))
+
+    opening = OpeningBalance.objects.create(
+        enrollment=enrollment, reference=reference, created_by=actor
+    )
+    charges = [
+        (
+            Charge.objects.create(
+                enrollment=enrollment,
+                term_id=line.term_id,
+                fee_type=line.fee_type,
+                currency_id=enrollment.currency_id,
+                original=line.owed,
+                net=line.owed,
+                origin=Charge.Origin.OPENING,
+                opening=opening,
+                created_by=actor,
+            ),
+            line.paid,
+        )
+        for line in lines
+    ]
+    brought = credit + sum((paid for _, paid in charges), ZERO)
+    if brought > 0:
+        CreditEntry.objects.create(
+            enrollment=enrollment,
+            currency_id=enrollment.currency_id,
+            amount=brought,
+            source=CreditEntry.Source.OPENING,
+            opening=opening,
+            created_by=actor,
+        )
+    for charge, paid in charges:
+        if paid > 0:
+            # Marks the term's payments too; a term nothing was paid on stays unregistered.
+            apply_credit(actor=actor, enrollment=enrollment, charges=[charge], limit=paid)
+    return opening
 
 
 @dataclass(frozen=True)
