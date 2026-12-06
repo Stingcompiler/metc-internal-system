@@ -1,7 +1,6 @@
 """Dump the database and its manifest from one snapshot, for ops/backup.sh."""
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -10,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import connection, transaction
 from psycopg.conninfo import make_conninfo
 
-from apps.audit import manifest
+from apps.audit import manifest, pgtools
 
 
 def _conninfo() -> str:
@@ -37,9 +36,10 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         folder: Path = options["folder"]
-        pg_dump = shutil.which("pg_dump")
-        if pg_dump is None:
-            raise CommandError("pg_dump غير موجود على هذا الجهاز.")
+        try:
+            pg_dump = pgtools.matching("pg_dump")
+        except pgtools.ToolProblem as problem:
+            raise CommandError(str(problem)) from problem
         folder.mkdir(parents=True, exist_ok=True)
         with transaction.atomic(), connection.cursor() as cursor:
             # The first statement of the transaction fixes its snapshot; pg_dump reads the same.

@@ -13,6 +13,8 @@
 #   DATABASE_URL            if set, the restore refuses to write into it
 #   RESTORE_MEDIA_ROOT      where the attachments go, if the snapshot holds any
 #   RESTORE_MANIFEST_OUT    where to keep a copy of the snapshot's manifest
+#   PG_BIN                  the folder of PostgreSQL's tools of the server's major version,
+#                           where PATH holds another
 set -euo pipefail
 
 : "${RESTORE_DATABASE_URL:?RESTORE_DATABASE_URL is not set}"
@@ -36,8 +38,17 @@ if [[ -z "$found" ]]; then
 fi
 dump_dir="$(dirname "$found")"
 
+# A pg_restore of another major version than the target's writes what it cannot run.
+pg="${PG_BIN:+$PG_BIN/}"
+client_major="$("${pg}pg_restore" --version | sed -E 's/.*\(PostgreSQL\) ([0-9]+).*/\1/')"
+server_major="$(( $("${pg}psql" "$RESTORE_DATABASE_URL" -Atc 'show server_version_num') / 10000 ))"
+if [[ "$client_major" != "$server_major" ]]; then
+  echo "pg_restore is PostgreSQL $client_major and the server $server_major: set PG_BIN" >&2
+  exit 2
+fi
+
 # The target is emptied and filled from the dump alone.
-pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error \
+"${pg}pg_restore" --clean --if-exists --no-owner --no-privileges --exit-on-error \
   --single-transaction --dbname="$RESTORE_DATABASE_URL" "$dump_dir/database.dump"
 
 if [[ -f "$dump_dir/media_root" ]]; then

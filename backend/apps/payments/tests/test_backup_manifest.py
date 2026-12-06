@@ -14,7 +14,7 @@ import pytest
 from django.core.management import CommandError, call_command
 from django.db import connection
 
-from apps.audit import manifest
+from apps.audit import manifest, pgtools
 from apps.audit.models import AuditEvent
 from apps.audit.services import record
 from apps.identity.models import User
@@ -173,7 +173,7 @@ def test_a_dump_restored_elsewhere_matches_the_manifest_taken_with_it(
     # The commands and their arguments are the test's own, and no shell runs them.
     subprocess.run(  # noqa: S603
         [
-            _tool("pg_restore"),
+            pgtools.matching("pg_restore"),
             "--no-owner",
             "--no-privileges",
             "--exit-on-error",
@@ -201,3 +201,36 @@ def test_a_dump_restored_elsewhere_matches_the_manifest_taken_with_it(
     )
     assert checked.returncode == 0, checked.stderr
     assert "الإيصالات 1" in checked.stdout
+
+
+def _fake_tool(folder: Path, name: str, says: str) -> None:
+    folder.mkdir(exist_ok=True)
+    tool = folder / name
+    tool.write_text(f"#!/bin/sh\necho '{says}'\n", encoding="utf-8")
+    tool.chmod(0o755)
+
+
+def test_a_dump_tool_of_another_postgresql_is_refused_before_anything_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A newer pg_dump writes settings the server's own version cannot restore.
+    newer = pgtools.server_major() + 1
+    _fake_tool(tmp_path / "bin", "pg_dump", f"pg_dump (PostgreSQL) {newer}.1")
+    monkeypatch.setenv("PG_BIN", str(tmp_path / "bin"))
+
+    with pytest.raises(CommandError, match="PG_BIN"):
+        call_command("backup_dump", tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_tools_are_taken_from_pg_bin_when_it_is_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = pgtools.server_major()
+    _fake_tool(tmp_path / "bin", "pg_restore", f"pg_restore (PostgreSQL) {server}.4 (Debian)")
+    monkeypatch.setenv("PG_BIN", str(tmp_path / "bin"))
+
+    assert pgtools.matching("pg_restore") == str(tmp_path / "bin" / "pg_restore")
+    with pytest.raises(pgtools.ToolProblem, match="PG_BIN"):
+        pgtools.matching("pg_dump")
