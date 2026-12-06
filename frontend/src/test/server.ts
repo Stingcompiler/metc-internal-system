@@ -39,7 +39,12 @@ export function fakeServer() {
         method,
         path: path.replace(/^\/api\/v1/, ""),
         headers: new Headers(init?.headers),
-        body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
+        body:
+          typeof init?.body === "string"
+            ? (JSON.parse(init.body) as unknown)
+            : init?.body instanceof FormData
+              ? init.body
+              : undefined,
       };
       calls.push(call);
       const handler = routes.get(`${method} ${call.path}`);

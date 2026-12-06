@@ -44,6 +44,8 @@ def test_me_lists_what_the_interface_may_offer(
         "grants.decide",
         "assignments.revoke",
         "college.manage",
+        "imports.read",
+        "imports.run",
         "students.read",
         "students.write",
     }
@@ -66,6 +68,8 @@ def test_me_lists_what_the_interface_may_offer(
         "expenses.types",
         "expenses.approve",
         "reports.budget",
+        "imports.read",
+        "imports.balances",
     }
     assert permissions(academic) == {"certificates.decide", "discounts.delegate"}
     assert permissions(nobody) == set()

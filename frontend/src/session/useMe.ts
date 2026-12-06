@@ -25,7 +25,10 @@ export type Permission =
   | "reports.budget"
   | "certificates.decide"
   | "discounts.delegate"
-  | "discounts.grant";
+  | "discounts.grant"
+  | "imports.read"
+  | "imports.run"
+  | "imports.balances";
 
 /** Roles and permissions of the signed-in user. What it allows is still checked by the server. */
 export function useMe() {
