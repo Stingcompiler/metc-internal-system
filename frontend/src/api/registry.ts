@@ -297,3 +297,26 @@ export function useTransfers(filters: Record<string, string>) {
 export function transfersBehind(filters: Record<string, string>): string {
   return `/reports/transfers/list?${new URLSearchParams(filters).toString()}`;
 }
+
+export type InstalmentsReport = Schemas["Instalments"];
+export type InstalmentPermit = Schemas["InstalmentPermit"];
+export type AdvancePaid = Schemas["AdvancePaid"];
+
+/** Live permits for a term's shares by how soon they are due, and payments ahead by term. */
+export function useInstalments(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "instalments", query],
+    queryFn: () => api<InstalmentsReport>(`/reports/instalments/${query ? `?${query}` : ""}`),
+  });
+}
+
+/** Where one due number of the instalments report opens: the live permits it is made of. */
+export function instalmentPermits(filters: Record<string, string>): string {
+  return `/reports/instalments/permits?${new URLSearchParams(filters).toString()}`;
+}
+
+/** Where one advance number opens: the students who paid ahead. */
+export function advancePaid(filters: Record<string, string>): string {
+  return `/reports/instalments/advance?${new URLSearchParams(filters).toString()}`;
+}

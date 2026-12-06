@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 
 const FIRST_TERM = "الفصل الأول 2026-2027";
@@ -116,3 +116,45 @@ test("a registrar issues a permit for part of a term, cancels it with a reason, 
   await expect(page.getByRole("button", { name: text["permit.cancel"] })).toHaveCount(0);
 });
 
+test("a permit for part of a term is an instalment, and finance finds it among the dates due", async ({
+  page,
+}) => {
+  const name = "هالة يوسف الأمين";
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, {
+    nameAr: name,
+    nameEn: "Hala Yousif Alamin",
+    idNo: `P79${String(Date.now() % 1_000_000).padStart(6, "0")}`,
+    certificate: "شهادة غير سودانية (دولار)",
+  });
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page.getByLabel(text["register.term"], { exact: true }).selectOption({ label: FIRST_TERM });
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  // 120 of the term's 350, by the week the form gives.
+  await issue(page, enrollment, "120");
+  await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
+  const permit = new URL(page.url()).pathname;
+  await signOut(page);
+
+  await signIn(page, PEOPLE.finance);
+  await visit(page, "nav.reports");
+  const report = page.getByRole("region", { name: text["reports.instalments"] });
+  await report
+    .getByRole("link", {
+      name: new RegExp(`^يحل خلال سبعة أيام · دولار · ${text["reports.instalmentsCount"]}: `),
+    })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: text["reports.duePermitsBehind"] })).toBeVisible();
+  const row = page
+    .getByRole("table", { name: text["reports.duePermitsBehind"] })
+    .getByRole("row")
+    .filter({ hasText: name });
+  await expect(row).toContainText("١٢٠ دولار");
+  await expect(row).toContainText("٣٥٠ دولار");
+  expect(await violations(page)).toEqual([]);
+  await row.getByRole("rowheader").getByRole("link").click();
+  await expect(page).toHaveURL(permit);
+  await signOut(page);
+});

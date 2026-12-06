@@ -2015,3 +2015,158 @@ class MovedMoneyView(generics.ListAPIView[Any]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+# Instalments and advance payments.
+
+
+class DueCountSerializer(serializers.Serializer[Any]):
+    window = serializers.ChoiceField(choices=list(services.DUE_WINDOWS))
+    window_label = serializers.CharField()
+    currency = serializers.CharField()
+    permits = serializers.IntegerField()
+    amount = MoneyField(help_text="مجموع الأذونات الحية.")
+    instalments = serializers.IntegerField(help_text="منها ما يترك من بنوده شيئاً بعده: قسط.")
+    left_after = MoneyField(help_text="ما يبقى على بنود الأقساط بعد تحصيلها.")
+
+
+class AdvanceCountSerializer(serializers.Serializer[Any]):
+    term = CountedTermSerializer()
+    currency = serializers.CharField()
+    students = serializers.IntegerField()
+    amount = MoneyField(help_text="ما دُفع على نصيبي الفصل قبل القيد فيه.")
+
+
+class InstalmentsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    today = serializers.DateField()
+    department = serializers.IntegerField(allow_null=True)
+    due = DueCountSerializer(many=True)
+    advance = AdvanceCountSerializer(many=True)
+    advance_totals = StudentsTotalSerializer(many=True)
+
+
+class InstalmentsView(APIView):
+    """Live permits for a term's shares by how soon they are due, and payments ahead by term."""
+
+    @extend_schema(
+        operation_id="reports_instalments",
+        parameters=[OpenApiParameter("department", int, description="القسم")],
+        responses={200: InstalmentsSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        department = _number(request, "department")
+        found = services.instalments(current_user(request), department_id=department)
+        report = {
+            "extracted_at": timezone.now(),
+            "today": timezone.localdate(),
+            "department": department,
+            **vars(found),
+        }
+        return Response(InstalmentsSerializer(report).data)
+
+
+class InstalmentPermitSerializer(serializers.ModelSerializer[Permit]):
+    kind_label = serializers.CharField(source="get_kind_display")
+    enrollment = serializers.IntegerField(source="enrollment_id")
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    currency = serializers.CharField(source="currency_id")
+    total = MoneyField()
+    remaining = MoneyField(help_text="ما بقي اليوم على البنود التي يسمّيها الإذن.")
+    window = serializers.ChoiceField(choices=list(services.DUE_WINDOWS))
+    window_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Permit
+        fields = (
+            "id",
+            "number",
+            "kind_label",
+            "enrollment",
+            "student",
+            "system_no",
+            "name_ar",
+            "department_name",
+            "currency",
+            "total",
+            "remaining",
+            "expires_on",
+            "window",
+            "window_label",
+        )
+
+    def get_window_label(self, permit: Permit) -> str:
+        return services.DUE_WINDOWS[permit.window]  # type: ignore[attr-defined]
+
+
+class InstalmentPermitsView(generics.ListAPIView[Permit]):
+    """The live permits behind one number of the instalments report, the nearest first."""
+
+    serializer_class = InstalmentPermitSerializer
+
+    def get_queryset(self) -> QuerySet[Permit]:
+        window = self.request.query_params.get("window")
+        return services.instalment_permits(
+            current_user(self.request),
+            department_id=_number(self.request, "department"),
+            window=window if window in services.DUE_WINDOWS else None,
+            currency=_currency(self.request),
+            partial=self.request.query_params.get("partial") == "1",
+        )
+
+    @extend_schema(
+        operation_id="reports_instalments_permits",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter(
+                "window", str, enum=list(services.DUE_WINDOWS), description="موعد آخر يوم"
+            ),
+            OpenApiParameter("currency", str, description="العملة"),
+            OpenApiParameter("partial", str, enum=["1"], description="الأقساط وحدها"),
+        ],
+        responses={200: InstalmentPermitSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class AdvancePaidSerializer(serializers.Serializer[Any]):
+    enrollment = serializers.IntegerField(source="enrollment.pk")
+    student = serializers.IntegerField(source="enrollment.student_id")
+    system_no = serializers.CharField(source="enrollment.student.system_no")
+    name_ar = serializers.CharField(source="enrollment.student.name_ar")
+    department_name = serializers.CharField(source="enrollment.program.department.name")
+    term = CountedTermSerializer()
+    currency = serializers.CharField()
+    registration = MoneyField()
+    tuition = MoneyField()
+    paid = MoneyField()
+
+
+class PaidAheadView(generics.ListAPIView[Any]):
+    """The students behind one number of advance payments, by term and then by name."""
+
+    serializer_class = AdvancePaidSerializer
+
+    def get_queryset(self) -> list[services.PaidAhead]:  # type: ignore[override]
+        return services.paid_ahead(
+            current_user(self.request),
+            department_id=_number(self.request, "department"),
+            term_id=_number(self.request, "term"),
+            currency=_currency(self.request),
+        )
+
+    @extend_schema(
+        operation_id="reports_instalments_advance",
+        parameters=[
+            OpenApiParameter("department", int, description="القسم"),
+            OpenApiParameter("term", int, description="الفصل"),
+            OpenApiParameter("currency", str, description="العملة"),
+        ],
+        responses={200: AdvancePaidSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)

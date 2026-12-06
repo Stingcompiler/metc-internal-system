@@ -5575,6 +5575,145 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/instalments/:
+    get:
+      operationId: reports_instalments
+      description: Live permits for a term's shares by how soon they are due, and
+        payments ahead by term.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Instalments'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/instalments/advance/:
+    get:
+      operationId: reports_instalments_advance
+      description: The students behind one number of advance payments, by term and
+        then by name.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: term
+        schema:
+          type: integer
+        description: الفصل
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAdvancePaidList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/instalments/permits/:
+    get:
+      operationId: reports_instalments_permits
+      description: The live permits behind one number of the instalments report, the
+        nearest first.
+      parameters:
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: العملة
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: partial
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: الأقساط وحدها
+      - in: query
+        name: window
+        schema:
+          type: string
+          enum:
+          - later
+          - overdue
+          - week
+        description: موعد آخر يوم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedInstalmentPermitList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/moves/:
     get:
       operationId: reports_moves
@@ -8446,6 +8585,65 @@ components:
       - prior_certificate_date
       - prior_certificate_type_id
       - program_id
+    AdvanceCount:
+      type: object
+      properties:
+        term:
+          $ref: '#/components/schemas/CountedTerm'
+        currency:
+          type: string
+        students:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما دُفع على نصيبي الفصل قبل القيد فيه.
+      required:
+      - amount
+      - currency
+      - students
+      - term
+    AdvancePaid:
+      type: object
+      properties:
+        enrollment:
+          type: integer
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        term:
+          $ref: '#/components/schemas/CountedTerm'
+        currency:
+          type: string
+        registration:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        tuition:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        paid:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - currency
+      - department_name
+      - enrollment
+      - name_ar
+      - paid
+      - registration
+      - student
+      - system_no
+      - term
+      - tuition
     Allocation:
       type: object
       properties:
@@ -11942,6 +12140,38 @@ components:
       description: |-
         * `complete` - مستندات القبول مكتملة
         * `pending` - بانتظار مستند القبول
+    DueCount:
+      type: object
+      properties:
+        window:
+          $ref: '#/components/schemas/WindowEnum'
+        window_label:
+          type: string
+        currency:
+          type: string
+        permits:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: مجموع الأذونات الحية.
+        instalments:
+          type: integer
+          description: 'منها ما يترك من بنوده شيئاً بعده: قسط.'
+        left_after:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما يبقى على بنود الأقساط بعد تحصيلها.
+      required:
+      - amount
+      - currency
+      - instalments
+      - left_after
+      - permits
+      - window
+      - window_label
     DuesReview:
       type: object
       properties:
@@ -13168,6 +13398,96 @@ components:
       description: |-
         * `national_id` - الرقم الوطني
         * `passport` - جواز السفر
+    InstalmentPermit:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: رقم الإذن
+        kind_label:
+          type: string
+        enrollment:
+          type: integer
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        department_name:
+          type: string
+        currency:
+          type: string
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        remaining:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما بقي اليوم على البنود التي يسمّيها الإذن.
+        expires_on:
+          type: string
+          format: date
+          title: آخر يوم للتحصيل
+        window:
+          $ref: '#/components/schemas/WindowEnum'
+        window_label:
+          type: string
+          readOnly: true
+      required:
+      - currency
+      - department_name
+      - enrollment
+      - expires_on
+      - id
+      - kind_label
+      - name_ar
+      - number
+      - remaining
+      - student
+      - system_no
+      - total
+      - window
+      - window_label
+    Instalments:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        today:
+          type: string
+          format: date
+        department:
+          type: integer
+          nullable: true
+        due:
+          type: array
+          items:
+            $ref: '#/components/schemas/DueCount'
+        advance:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdvanceCount'
+        advance_totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentsTotal'
+      required:
+      - advance
+      - advance_totals
+      - department
+      - due
+      - extracted_at
+      - today
     Issue:
       type: object
       properties:
@@ -13700,6 +14020,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccountTransfer'
+    PaginatedAdvancePaidList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdvancePaid'
     PaginatedArrearsBehindList:
       type: object
       required:
@@ -14137,6 +14480,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/GrantRequest'
+    PaginatedInstalmentPermitList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/InstalmentPermit'
     PaginatedMovedMoneyList:
       type: object
       required:
@@ -17114,6 +17480,16 @@ components:
       - id
       - number
       - total
+    WindowEnum:
+      enum:
+      - overdue
+      - week
+      - later
+      type: string
+      description: |-
+        * `overdue` - overdue
+        * `week` - week
+        * `later` - later
     Withdraw:
       type: object
       properties:

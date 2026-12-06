@@ -26,6 +26,7 @@ from django.db.models import (
     QuerySet,
     Subquery,
     Sum,
+    Value,
     When,
 )
 from django.db.models.functions import Round
@@ -46,7 +47,7 @@ from apps.identity.models import User
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments import services as payments
 from apps.payments.models import Allocation, EmergencyReceipt, Receipt, ReceiptChange, ReceiptPart
-from apps.permits.models import Permit, PermitBatchRow
+from apps.permits.models import Permit, PermitBatchRow, PermitLine
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
 from apps.treasury import services as treasury
@@ -2311,3 +2312,215 @@ def transfers(user: User, *, since: date, until: date) -> Transfers:
         )
     )
     return Transfers(moved, accounts)
+
+
+# Instalments and advance payments: the term shares a student pays in parts, each live permit
+# a date for the accounts, and what was paid on a term before the student registered in it.
+
+TERM_SHARES = (FeeType.REGISTRATION, FeeType.TUITION)
+DUE_WINDOWS: Mapping[str, str] = {
+    "overdue": "فات آخر يوم له",
+    "week": "يحل خلال سبعة أيام",
+    "later": "يحل بعد ذلك",
+}
+DUE_SOON_DAYS = 7
+
+
+def _live_share_permits(user: User, *, department_id: int | None) -> QuerySet[Permit]:
+    """Issued permits for a term's registration or tuition share, of the enrollments the user
+    collects for, each with what remains today on the charges it names and its window.
+
+    An issued permit past its last day is overdue: it stays in the way until it is cancelled
+    or replaced, so it is a date the accounts still have to act on.
+    """
+    today = timezone.localdate()
+    shares = PermitLine.objects.filter(permit=OuterRef("pk"), charge__fee_type__in=TERM_SHARES)
+    remaining = (
+        PermitLine.objects.filter(permit=OuterRef("pk"))
+        .order_by()
+        .values("permit")
+        .annotate(total=Sum(F("charge__net") - F("charge__paid")))
+        .values("total")
+    )
+    found = Permit.objects.filter(
+        Exists(shares),
+        status=Permit.Status.ISSUED,
+        enrollment__in=students.enrollments_within(policy.collection_scope(user)).values("pk"),
+    )
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    return found.annotate(
+        remaining=Subquery(remaining, output_field=MONEY),
+        window=Case(
+            When(expires_on__lt=today, then=Value("overdue")),
+            When(expires_on__lte=today + timedelta(days=DUE_SOON_DAYS), then=Value("week")),
+            default=Value("later"),
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class DueCount:
+    """The live permits of one window in one currency: how many and how much, and of them
+    the instalments, which leave something of their charges to pay after them."""
+
+    window: str
+    window_label: str
+    currency: str
+    permits: int
+    amount: Decimal
+    instalments: int
+    left_after: Decimal
+
+
+@dataclass(frozen=True)
+class AdvanceCount:
+    """What was paid on one term's shares before the students registered in it."""
+
+    term: Term
+    currency: str
+    students: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Instalments:
+    due: list[DueCount]
+    advance: list[AdvanceCount]
+    advance_totals: list[StudentsTotal]
+
+
+def _paid_ahead(user: User, *, department_id: int | None) -> QuerySet[Charge]:
+    """A term's shares with something paid on them while the student is not registered in it.
+
+    Registering for the first term raises the second's shares too, so the year can be paid
+    ahead; once the student registers in the term, what was paid is simply paid.
+    """
+    registered = TermRegistration.objects.filter(
+        enrollment=OuterRef("enrollment"), term=OuterRef("term")
+    )
+    found = Charge.objects.filter(
+        ~Exists(registered),
+        fee_type__in=TERM_SHARES,
+        paid__gt=0,
+        enrollment__in=students.enrollments_within(policy.collection_scope(user)).values("pk"),
+    )
+    if department_id is not None:
+        found = found.filter(enrollment__program__department_id=department_id)
+    return found
+
+
+def instalments(user: User, *, department_id: int | None = None) -> Instalments:
+    """The live permits for term shares by how soon their last day comes, each currency apart,
+    and what was paid ahead on terms the students are not registered in yet, by term."""
+    order = list(DUE_WINDOWS)
+    rows: dict[tuple[str, str], list[Any]] = {}
+    for permit in _live_share_permits(user, department_id=department_id).order_by():
+        row = rows.setdefault((permit.window, permit.currency_id), [0, ZERO_MONEY, 0, ZERO_MONEY])  # type: ignore[attr-defined]
+        left = permit.remaining - permit.total  # type: ignore[attr-defined]
+        row[0] += 1
+        row[1] += permit.total
+        if left > 0:
+            row[2] += 1
+            row[3] += left
+    due = [
+        DueCount(window, DUE_WINDOWS[window], currency, *row)
+        for (window, currency), row in sorted(
+            rows.items(), key=lambda item: (item[0][1], order.index(item[0][0]))
+        )
+    ]
+    ahead = _paid_ahead(user, department_id=department_id).order_by()
+    terms = {term.pk: term for term in Term.objects.select_related("year")}
+    advance = [
+        AdvanceCount(terms[row["term"]], str(row["currency_id"]), row["students"], row["amount"])
+        for row in ahead.values("term", "currency_id")
+        .annotate(students=Count("enrollment", distinct=True), amount=Sum("paid"))
+        .order_by("currency_id", "term__year__start_year", "term__half", "term")
+    ]
+    totals = [
+        StudentsTotal(str(row["currency_id"]), row["students"], row["amount"])
+        for row in ahead.values("currency_id")
+        .annotate(students=Count("enrollment", distinct=True), amount=Sum("paid"))
+        .order_by("currency_id")
+    ]
+    return Instalments(due, advance, totals)
+
+
+def instalment_permits(
+    user: User,
+    *,
+    department_id: int | None = None,
+    window: str | None = None,
+    currency: str | None = None,
+    partial: bool = False,
+) -> QuerySet[Permit]:
+    """The live permits behind one number of the instalments report, the nearest last day
+    first, each with what remains on its charges."""
+    found = _live_share_permits(user, department_id=department_id)
+    if window is not None:
+        found = found.filter(window=window)  # type: ignore[misc]  # annotated above
+    if currency is not None:
+        found = found.filter(currency_id=currency)
+    if partial:
+        found = found.filter(remaining__gt=F("total"))  # type: ignore[misc]  # annotated above
+    return found.select_related("enrollment__student", "enrollment__program__department").order_by(
+        "expires_on", "number"
+    )
+
+
+@dataclass(frozen=True)
+class PaidAhead:
+    """One student's payment ahead on one term: the shares and what was paid on them."""
+
+    enrollment: Enrollment
+    term: Term
+    currency: str
+    registration: Decimal
+    tuition: Decimal
+    paid: Decimal
+
+
+def paid_ahead(
+    user: User,
+    *,
+    department_id: int | None = None,
+    term_id: int | None = None,
+    currency: str | None = None,
+) -> list[PaidAhead]:
+    """The students behind one number of advance payments, by term and then by name."""
+    found = _paid_ahead(user, department_id=department_id)
+    if term_id is not None:
+        found = found.filter(term_id=term_id)
+    if currency is not None:
+        found = found.filter(currency_id=currency)
+    grouped: dict[tuple[int, int], dict[str, Any]] = {}
+    for charge in found.select_related(
+        "enrollment__student", "enrollment__program__department", "term__year"
+    ):
+        one = grouped.setdefault(
+            (charge.enrollment_id, charge.term_id),
+            {"enrollment": charge.enrollment, "term": charge.term, "currency": charge.currency_id},
+        )
+        one[charge.fee_type] = one.get(charge.fee_type, ZERO_MONEY) + charge.paid
+    rows = [
+        PaidAhead(
+            enrollment=one["enrollment"],
+            term=one["term"],
+            currency=str(one["currency"]),
+            registration=one.get(FeeType.REGISTRATION, ZERO_MONEY),
+            tuition=one.get(FeeType.TUITION, ZERO_MONEY),
+            paid=one.get(FeeType.REGISTRATION, ZERO_MONEY) + one.get(FeeType.TUITION, ZERO_MONEY),
+        )
+        for one in grouped.values()
+    ]
+    # Names in the order of their letters, not the database's collation.
+    return sorted(
+        rows,
+        key=lambda row: (
+            row.term.year.start_year,
+            row.term.half,
+            row.term.pk,
+            row.enrollment.student.name_ar,
+            row.enrollment.pk,
+        ),
+    )
