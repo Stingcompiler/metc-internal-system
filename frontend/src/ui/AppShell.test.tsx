@@ -153,7 +153,9 @@ describe("the account in the header", () => {
     renderApp("/");
 
     const header = await screen.findByRole("banner");
-    expect(within(header).getByText(t("app.name"))).toBeInTheDocument();
+    // On a phone the shield sits beside the short name, so it is not cut off.
+    expect(within(header).getByText(t("app.shortName"))).toBeInTheDocument();
+    expect(header.querySelector("[data-shield]")).toHaveAttribute("aria-hidden", "true");
     const out = within(header).getByRole("button", { name: t("home.signOut") });
     expect(out.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });

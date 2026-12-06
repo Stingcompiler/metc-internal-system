@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { PageFrame } from "./PageFrame";
 
 describe("the frame of the pages without a session", () => {
-  it("names the college and what the system is, with the emblem hidden from a screen reader", () => {
+  it("names the college and what the system is, with its shield hidden from a screen reader", () => {
     render(
       <PageFrame title="Sign in">
         <p>form</p>
@@ -15,9 +15,21 @@ describe("the frame of the pages without a session", () => {
     const banner = screen.getByRole("banner");
     expect(banner).toHaveTextContent(t("app.name"));
     expect(banner).toHaveTextContent(t("app.description"));
-    const emblem = banner.querySelector("svg");
-    expect(emblem).not.toBeNull();
-    expect(emblem).toHaveAttribute("aria-hidden", "true");
+    const shield = banner.querySelector("[data-shield]");
+    expect(shield).not.toBeNull();
+    expect(shield).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("writes the college's English name beside the Arabic, left to right and marked English", () => {
+    render(
+      <PageFrame title="Sign in">
+        <p>form</p>
+      </PageFrame>,
+    );
+
+    const english = within(screen.getByRole("banner")).getByText(t("app.nameEn"));
+    expect(english).toHaveAttribute("lang", "en");
+    expect(english).toHaveAttribute("dir", "ltr");
   });
 
   it("gives the page its own heading inside the main part, before what the page holds", () => {

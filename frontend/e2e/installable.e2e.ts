@@ -10,7 +10,7 @@ import type { Page } from "@playwright/test";
 import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
 
 const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
-const primary = /--primary:\s*(#[0-9a-f]{6})/i.exec(tokens)?.[1];
+const navy = /--brand-navy:\s*(#[0-9a-f]{6})/i.exec(tokens)?.[1];
 
 /** Waits for the service worker to take the page, as it does on the second load. */
 async function controlled(page: Page) {
@@ -32,7 +32,7 @@ test("the manifest names the app in Arabic, right to left, with its icons", asyn
     dir: "rtl",
     display: "standalone",
     start_url: "/",
-    theme_color: primary,
+    theme_color: navy,
   });
   const icons = manifest.icons as { src: string; sizes: string; purpose?: string }[];
   expect(icons.map((icon) => icon.sizes)).toEqual(

@@ -45,6 +45,7 @@ const PAIRS: ReadonlyArray<readonly [string, string, number]> = [
   ["focus", "surface", 3],
   ["focus", "canvas", 3],
   ["primary", "surface", 3],
+  ["on-brand", "brand-navy", 4.5],
 ];
 
 describe("design tokens", () => {
@@ -83,12 +84,25 @@ describe("contrastRatio", () => {
   });
 });
 
-describe("the installed app's icon", () => {
-  it("draws in the light theme's primary colours and no other", () => {
+const BRAND = ["brand-navy", "brand-blue", "brand-blue-deep", "brand-red", "brand-grey", "on-brand"];
+
+describe("the college's mark", () => {
+  it("keeps the same colours in every theme, as a logo does", () => {
+    const light = tokensOf("light");
+    for (const theme of THEMES) {
+      const tokens = tokensOf(theme);
+      for (const name of BRAND) {
+        expect(tokens[name], `${theme} ${name}`).toBe(light[name]);
+      }
+    }
+  });
+
+  it("draws the installed app's icon in the shield's colours and no other", () => {
     const icon = readFileSync(resolve(process.cwd(), "public/icon.svg"), "utf8");
     const light = tokensOf("light");
     const used = new Set(icon.match(/#[0-9a-f]{6}/gi)?.map((hex) => hex.toLowerCase()));
+    const shield = ["brand-grey", "on-brand", "brand-blue", "brand-blue-deep", "brand-red"];
 
-    expect([...used].sort()).toEqual([light.primary, light["on-primary"]].sort());
+    expect([...used].sort()).toEqual(shield.map((name) => light[name]).sort());
   });
 });

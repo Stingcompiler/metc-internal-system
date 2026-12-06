@@ -44,7 +44,8 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        theme_color: token("primary"),
+        // The banner's navy, as the sidebar and the sign-in panel.
+        theme_color: token("brand-navy"),
         background_color: token("canvas"),
         icons: [
           { src: "pwa-192.png", sizes: "192x192", type: "image/png" },

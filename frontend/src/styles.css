@@ -39,6 +39,10 @@
   --color-neutral-text: var(--neutral-text);
   --color-neutral-bg: var(--neutral-bg);
   --color-scrim: var(--scrim);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-blue-deep: var(--brand-blue-deep);
+  --color-on-brand: var(--on-brand);
 
   --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
 

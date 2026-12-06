@@ -18,11 +18,11 @@
   --on-primary: #ffffff;
   --link: #1749ae;
   --focus: #2f74b5;
-  --sidebar: #102d4c;
+  --sidebar: #000d37;
   --sidebar-text: #dbe6f1;
-  --sidebar-active: #20496e;
+  --sidebar-active: #13307a;
   --on-sidebar-active: #ffffff;
-  --accent: #65c8bb;
+  --accent: #e40002;
   --danger-solid: #b42318;
   --on-danger-solid: #ffffff;
   --success-text: #116455;
@@ -37,6 +37,13 @@
   --neutral-bg: #eef1f3;
   --scrim: #0b1622;
   --shadow: #0f2742;
+  /* The college's mark: the same in every theme, as a logo does not change with it. */
+  --brand-navy: #000d37;
+  --brand-blue: #0149ca;
+  --brand-blue-deep: #001c7d;
+  --brand-red: #e40002;
+  --brand-grey: #bcbfc8;
+  --on-brand: #ffffff;
 }
 
 [data-theme="dark"] {
@@ -52,11 +59,11 @@
   --on-primary: #ffffff;
   --link: #8dbbf0;
   --focus: #8dbbf0;
-  --sidebar: #0b141e;
+  --sidebar: #000d37;
   --sidebar-text: #c8d7e5;
-  --sidebar-active: #1d3149;
+  --sidebar-active: #13307a;
   --on-sidebar-active: #ffffff;
-  --accent: #65c8bb;
+  --accent: #e40002;
   --danger-solid: #c8372b;
   --on-danger-solid: #ffffff;
   --success-text: #7fd6c2;
@@ -71,6 +78,13 @@
   --neutral-bg: #223040;
   --scrim: #0b1622;
   --shadow: #000000;
+  /* The college's mark: the same in every theme, as a logo does not change with it. */
+  --brand-navy: #000d37;
+  --brand-blue: #0149ca;
+  --brand-blue-deep: #001c7d;
+  --brand-red: #e40002;
+  --brand-grey: #bcbfc8;
+  --on-brand: #ffffff;
 }
 
 [data-theme="warm"] {
@@ -86,11 +100,11 @@
   --on-primary: #ffffff;
   --link: #1749ae;
   --focus: #2f74b5;
-  --sidebar: #102d4c;
+  --sidebar: #000d37;
   --sidebar-text: #dbe6f1;
-  --sidebar-active: #20496e;
+  --sidebar-active: #13307a;
   --on-sidebar-active: #ffffff;
-  --accent: #65c8bb;
+  --accent: #e40002;
   --danger-solid: #b42318;
   --on-danger-solid: #ffffff;
   --success-text: #116455;
@@ -105,6 +119,13 @@
   --neutral-bg: #ece5d8;
   --scrim: #0b1622;
   --shadow: #3b2a14;
+  /* The college's mark: the same in every theme, as a logo does not change with it. */
+  --brand-navy: #000d37;
+  --brand-blue: #0149ca;
+  --brand-blue-deep: #001c7d;
+  --brand-red: #e40002;
+  --brand-grey: #bcbfc8;
+  --on-brand: #ffffff;
 }
 
 /*
