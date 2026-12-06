@@ -17,8 +17,15 @@ from apps.imports.models import ImportBatch, ImportedStudent, ImportRow
 from apps.imports.tests.conftest import Book, good, workbook
 from apps.kernel.errors import InvalidInput, InvalidState, NotAllowed
 from apps.students.models import Enrollment, Student, TermRegistration
-from apps.treasury.models import CashCount, CashSession
-from apps.treasury.services import NewBankAccount, open_bank_account
+from apps.treasury.models import BankAccount, CashCount, CashSession
+from apps.treasury.services import (
+    NewAccountTransfer,
+    NewBankAccount,
+    bank_balance,
+    move_between_accounts,
+    open_bank_account,
+)
+from apps.treasury.tests.conftest import past_day
 from conftest import Assign, enroll_directly
 
 REGISTRY = services.REGISTRY
@@ -461,6 +468,82 @@ def test_the_banks_and_cash_are_set_beside_their_opening_in_the_system(
         Decimal("900000.00"),
         Decimal("850000.00"),
     )
+    assert lines[("cash", "الخزينة", "SDG")] == (Decimal("120000.50"), Decimal("120000.50"))
+
+
+def khartoum(finance_manager: User, currency: str = "SDG") -> BankAccount:
+    """The account the file names, opened on the day of its statement."""
+    return open_bank_account(
+        actor=finance_manager,
+        new=NewBankAccount(
+            bank_name="بنك الخرطوم",
+            account_name="حساب الإيداع",
+            account_no="1234",
+            currency=currency,
+            opening_balance=Decimal("850000.00"),
+            opening_date=date(2026, 11, 30),
+            opening_reference="كشف البنك ٣٠ نوفمبر ٢٠٢٦",
+        ),
+        attempt_key="import-attempt-bank",
+    )
+
+
+def test_an_account_in_another_currency_is_not_the_one_the_file_names(
+    chief: User, finance_manager: User, system: Program
+) -> None:
+    khartoum(finance_manager, currency="USD")
+
+    lines = by_label(services.differences(chief, uploaded(chief).pk))
+
+    # 850,000 dollars are not the 900,000 pounds of the file's line: nothing is set beside it.
+    assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (Decimal("900000.00"), None)
+
+
+def test_the_bank_is_set_beside_what_it_held_on_its_opening_day_whatever_moved_since(
+    chief: User, finance_manager: User, system: Program
+) -> None:
+    account = khartoum(finance_manager)
+    other = open_bank_account(
+        actor=finance_manager,
+        new=NewBankAccount(
+            bank_name="بنك فيصل",
+            account_name="حساب المصروفات",
+            account_no="9981",
+            currency="SDG",
+            opening_balance=Decimal("0.00"),
+            opening_date=date(2026, 11, 30),
+            opening_reference="كشف البنك ٣٠ نوفمبر ٢٠٢٦",
+        ),
+        attempt_key="import-attempt-bank-2",
+    )
+    move_between_accounts(
+        actor=finance_manager,
+        new=NewAccountTransfer(
+            from_account_id=account.pk,
+            to_account_id=other.pk,
+            amount=Decimal("300000.00"),
+            reference="تحويل 5521",
+        ),
+        attempt_key="import-attempt-move",
+    )
+    assert bank_balance(account) == Decimal("550000.00")
+
+    lines = by_label(services.differences(chief, uploaded(chief).pk))
+
+    assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (
+        Decimal("900000.00"),
+        Decimal("850000.00"),
+    )
+
+
+def test_the_cash_is_set_beside_the_first_count_of_the_box_not_a_later_one(
+    chief: User, system: Program
+) -> None:
+    past_day(chief, 3, {"SDG": "120000.50"})
+    past_day(chief, 1, {"SDG": "99.00"})
+
+    lines = by_label(services.differences(chief, uploaded(chief).pk))
+
     assert lines[("cash", "الخزينة", "SDG")] == (Decimal("120000.50"), Decimal("120000.50"))
 
 
