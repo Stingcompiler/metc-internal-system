@@ -7,6 +7,12 @@ import { defineConfig } from "vitest/config";
 
 import ar from "./src/i18n/ar.json";
 
+// The production headers live beside the deploy kit, outside the interface: Vite loads a file
+// out there natively, and a JSON module without an import attribute fails, so it is read instead.
+const headers = JSON.parse(
+  readFileSync(new URL("../ops/security-headers.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+
 // End-to-end runs point the interface at their own backend.
 const api = { "/api": process.env.VITE_API_TARGET ?? "http://127.0.0.1:8000" };
 
@@ -58,8 +64,13 @@ export default defineConfig({
       },
     }),
   ],
+  // Small fonts would be written into the stylesheet as data: addresses, which the policy's
+  // font-src does not allow. Every font stays a file of its own.
+  build: { assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined) },
   server: { proxy: api },
-  preview: { proxy: api },
+  // The built interface is served with the production headers, so every end-to-end test
+  // runs under the policy Caddy sends (ops/Caddyfile).
+  preview: { proxy: api, headers },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
