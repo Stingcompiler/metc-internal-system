@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { t } from "../i18n";
-import { listPath, renderApp, serveList, serverFor } from "../test/app";
+import { ADMISSION_DRAFT, readDraft } from "../api/drafts";
+import { ADMIN, listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 import {
@@ -489,6 +490,110 @@ describe("admitting a student", () => {
     const posts = server.callsTo("POST", "/students/");
     expect(posts).toHaveLength(1);
     expect(posts[0]?.body).toEqual(SENT);
+  });
+
+  /** The draft as the device keeps it, once the form has been saved after typing stopped. */
+  async function keptOnDevice() {
+    await screen.findByRole("note", { name: t("draft.kept") });
+    const draft = await readDraft<{ typed: Record<string, string> }>(ADMISSION_DRAFT, ADMIN.id);
+    expect(draft).not.toBeNull();
+    return draft;
+  }
+
+  /** The page closed and opened again on the same device. */
+  function reopen(view: { unmount: () => void }) {
+    view.unmount();
+    return renderApp("/students/new");
+  }
+
+  it("keeps what was typed on the device, and brings it back after a reload but the id number", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
+      return json(STUDENT, 201);
+    });
+    const user = userEvent.setup();
+    const view = renderApp("/students/new");
+    await fill(user);
+    const kept = await keptOnDevice();
+    // The identity document's number never leaves the form.
+    expect(kept?.values.typed).not.toHaveProperty("id_document_no");
+    expect(JSON.stringify(kept)).not.toContain("A1234567");
+
+    reopen(view);
+
+    const banner = await screen.findByText(new RegExp(t("draft.restored")));
+    expect(banner).toHaveTextContent(kept?.number ?? "?");
+    expect(banner).toHaveTextContent(t("draft.retypeId"));
+    expect(screen.getByLabelText(t("student.nameAr"))).toHaveValue("منى أحمد علي");
+    expect(screen.getByLabelText(t("student.guardianPhone"))).toHaveValue("0912000000");
+    await waitFor(() => expect(screen.getByLabelText(t("enrollment.program"))).toHaveValue("7"));
+    await waitFor(() =>
+      expect(screen.getByLabelText(t("student.certificateType"))).toHaveValue(String(SUDANESE.id)),
+    );
+    expect(screen.getByLabelText(t("student.idNo"))).toHaveValue("");
+
+    await user.type(screen.getByLabelText(t("student.idNo")), "A1234567");
+    await submit(user);
+
+    expect(await screen.findByText(t("student.admitted"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual(SENT);
+    // Admitted, the draft has done its work.
+    await waitFor(async () => expect(await readDraft(ADMISSION_DRAFT, ADMIN.id)).toBeNull());
+  });
+
+  it("starts a blank form when asked, and forgets the draft", async () => {
+    desk();
+    const user = userEvent.setup();
+    const view = renderApp("/students/new");
+    await fill(user);
+    await keptOnDevice();
+    reopen(view);
+    await screen.findByText(new RegExp(t("draft.restored")));
+
+    await user.click(screen.getByRole("button", { name: t("draft.startOver") }));
+
+    await waitFor(() => expect(screen.getByLabelText(t("student.nameAr"))).toHaveValue(""));
+    expect(screen.queryByText(new RegExp(t("draft.restored")))).toBeNull();
+    expect(screen.queryByRole("note", { name: t("draft.kept") })).toBeNull();
+    expect(await readDraft(ADMISSION_DRAFT, ADMIN.id)).toBeNull();
+  });
+
+  it("keeps the draft when the admission is refused, to be corrected and sent", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => apiError(400, "VALIDATION_ERROR", "رُفض."));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+    await fill(user);
+    await keptOnDevice();
+
+    await submit(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("رُفض.");
+    expect((await readDraft<{ typed: Record<string, string> }>(ADMISSION_DRAFT, ADMIN.id))?.values.typed.name_ar).toBe(
+      "منى أحمد علي",
+    );
+  });
+
+  it("says so where the device keeps nothing, and the browser asks before the page is left", async () => {
+    desk();
+    // A private window or a full disk: the browser refuses to store anything.
+    const refuse = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("No room", "QuotaExceededError");
+    });
+    onTestFinished(() => refuse.mockRestore());
+    const user = userEvent.setup();
+    renderApp("/students/new");
+    await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+
+    await user.type(screen.getByLabelText(t("student.nameAr")), "منى");
+
+    expect(await screen.findByText(t("draft.notKept"))).toBeInTheDocument();
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
   });
 
   it("sends once however many times the button is pressed while the answer is awaited", async () => {
