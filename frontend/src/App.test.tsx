@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
+import { collectionScope, keepPending, readPending } from "./api/attempts";
 import { App } from "./App";
 import { t } from "./i18n";
 import { SessionProvider } from "./session/SessionProvider";
@@ -193,6 +194,19 @@ describe("signed in", () => {
     const logout = server.callsTo("POST", "/auth/logout/");
     expect(logout).toHaveLength(1);
     expect(logout[0]?.headers.get("X-Requested-With")).toBe("XMLHttpRequest");
+  });
+
+  it("leaves no unanswered command of the account on this device after signing out", async () => {
+    const server = signedInServer();
+    server.on("POST", "/auth/logout/", () => new Response(null, { status: 204 }));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+    await keepPending(collectionScope(21), AMNA.id, { attempt_key: "k" });
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("button", { name: t("home.signOut") }));
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    expect(await readPending(collectionScope(21), AMNA.id)).toBeNull();
   });
 
   it("forgets the session on this device even if the server cannot be reached", async () => {

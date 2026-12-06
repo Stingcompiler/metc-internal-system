@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { collectionScope, keepPending, readPending } from "../api/attempts";
 import { t } from "../i18n";
 import { page, renderApp, serveList, serverFor } from "../test/app";
 import { CANCELLED, PERMIT, REPLACED } from "../test/permits";
@@ -119,7 +120,10 @@ describe("collecting a permit", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
       `${t("collect.title")} 4`,
     );
-    await user.type(cash(), "٣٥٠٬٠٠٠");
+    await user.type(
+      await screen.findByRole("textbox", { name: new RegExp(t("collect.cash")) }),
+      "٣٥٠٬٠٠٠",
+    );
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
@@ -184,6 +188,101 @@ describe("collecting a permit", () => {
     expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
     const [first, second] = collecting(server);
     expect(second).toEqual(first);
+  });
+
+  it("still checks a lost answer after the page is opened again", async () => {
+    const server = counter();
+    let tries = 0;
+    server.on("POST", "/payments/receipts/", () =>
+      tries++ === 0 ? apiError(502, "BAD_GATEWAY", "تعذّر الوصول") : json(RECEIPT, 201),
+    );
+    const user = userEvent.setup();
+    const first = renderApp("/permits/21/collect");
+    await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "350000");
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+    expect(await screen.findByText(t("attempt.lost"))).toBeInTheDocument();
+
+    // The tab is reloaded: nothing the page held in memory is left.
+    first.unmount();
+    renderApp("/permits/21/collect");
+
+    expect(await screen.findByText(t("attempt.lostEarlier"))).toBeInTheDocument();
+    const sent = screen.getByRole("list", { name: t("attempt.sent") });
+    expect(sent).toHaveTextContent(t("collect.by.cash"));
+    expect(sent).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(screen.queryByRole("button", { name: t("collect.submit") })).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("attempt.check") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    const [lost, checked] = collecting(server);
+    expect(checked).toEqual(lost);
+    expect(lost?.attempt_key).toEqual(expect.any(String));
+  });
+
+  it("forgets an attempt the server answered, so the page opens on the counter", async () => {
+    const server = counter();
+    server.on("POST", "/payments/receipts/", () =>
+      apiError(400, "BOX_CLOSED", "خزينة اليوم مغلقة."),
+    );
+    const user = userEvent.setup();
+    const first = renderApp("/permits/21/collect");
+    await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "350000");
+    await user.click(screen.getByRole("button", { name: t("collect.submit") }));
+    expect(await screen.findByText("خزينة اليوم مغلقة.")).toBeInTheDocument();
+
+    first.unmount();
+    renderApp("/permits/21/collect");
+
+    expect(await screen.findByRole("button", { name: t("collect.submit") })).toBeInTheDocument();
+    expect(screen.queryByText(t("attempt.lostEarlier"))).toBeNull();
+  });
+
+  it("does not show another account's unanswered attempt on this device", async () => {
+    counter();
+    await keepPending(collectionScope(21), 7, { permit_id: 21, parts: [], attempt_key: "x" });
+    renderApp("/permits/21/collect");
+
+    expect(await screen.findByRole("button", { name: t("collect.submit") })).toBeInTheDocument();
+    expect(screen.queryByText(t("attempt.lostEarlier"))).toBeNull();
+  });
+
+  it("says why a checked attempt was refused, and lets the permit be collected anew", async () => {
+    const server = counter();
+    await keepPending(collectionScope(21), 1, {
+      permit_id: 21,
+      parts: [{ method: "cash", currency: "SDG", amount: "350000.00" }],
+      attempt_key: "lost-key",
+    });
+    server.on("POST", "/payments/receipts/", () =>
+      apiError(400, "BOX_CLOSED", "خزينة اليوم مغلقة."),
+    );
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("button", { name: t("attempt.check") }));
+    expect(await screen.findByText("خزينة اليوم مغلقة.")).toBeInTheDocument();
+    expect(collecting(server)[0]?.attempt_key).toBe("lost-key");
+    expect(await readPending(collectionScope(21), 1)).toBeNull();
+    await user.click(screen.getByRole("button", { name: t("attempt.startOver") }));
+
+    expect(await screen.findByRole("button", { name: t("collect.submit") })).toBeInTheDocument();
+  });
+
+  it("checks an attempt even when the permit shows collected, and opens its receipt", async () => {
+    const server = counter(ACCOUNTANT, { ...PERMIT, state: "collected" });
+    await keepPending(collectionScope(21), 1, {
+      permit_id: 21,
+      parts: [{ method: "cash", currency: "SDG", amount: "350000.00" }],
+      attempt_key: "lost-key",
+    });
+    server.on("POST", "/payments/receipts/", () => json(RECEIPT, 201));
+    const user = userEvent.setup();
+    renderApp("/permits/21/collect");
+
+    await user.click(await screen.findByRole("button", { name: t("attempt.check") }));
+
+    expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
+    expect(await readPending(collectionScope(21), 1)).toBeNull();
   });
 
   it("leads to the receipt of a permit collected meanwhile", async () => {

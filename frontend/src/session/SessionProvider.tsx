@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { dropAllPending } from "../api/attempts";
 import { api, renewSession, setAccessToken, setSessionLostHandler } from "../api/client";
 import type { Schemas, Session } from "../api/client";
 import {
@@ -93,6 +94,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The server could not be reached. The refresh cookie expires on its own;
       // what matters here is that this device stops acting as signed in.
     }
+    // Nor does it keep the account's unanswered commands for whoever signs in next.
+    await dropAllPending();
     close();
   }, [close]);
 

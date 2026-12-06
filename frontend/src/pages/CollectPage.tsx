@@ -1,8 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { collectionScope, dropPending, keepPending, pendingKey, readPending } from "../api/attempts";
+import type { PendingCommand } from "../api/attempts";
 import { api, ApiError } from "../api/client";
 import { useAttemptKey, usePermit } from "../api/permits";
 import type { Permit } from "../api/permits";
@@ -14,12 +16,14 @@ import {
   convertAmount,
   formatAmount,
   formatDate,
+  formatDateTime,
   formatRate,
   parseAmount,
   subtractAmounts,
   sumAmounts,
 } from "../design/format";
 import { t } from "../i18n";
+import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -53,6 +57,53 @@ interface Collection {
 
 type Problems = Partial<Record<"cash" | "other" | "account" | "transfer" | "reference", string>>;
 
+/**
+ * Sends a permit's collection. The body is kept on this device before it goes, and dropped
+ * once the server answers, so an answer lost to a reload or a closed tab can still be
+ * checked with the same attempt key when the page opens again.
+ */
+function useCollect(permitId: number, other: string | null) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { id: user } = useAccount();
+  const scope = collectionScope(permitId);
+  return useMutation({
+    mutationFn: async (body: Collection) => {
+      await keepPending(scope, user, body);
+      return api<Receipt>("/payments/receipts/", { method: "POST", body });
+    },
+    onSuccess: async (receipt) => {
+      await dropPending(scope);
+      queryClient.setQueryData(pendingKey(scope, user), null);
+      queryClient.setQueryData(receiptKey(receipt.id), receipt);
+      await Promise.all(
+        [["permits"], ["receipts", "list"], ["treasury"], ["students"]].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+      await navigate(`/receipts/${receipt.id}`, { state: { collected: true } });
+    },
+    onError: async (error) => {
+      // Only an answer the server gave settles the attempt; a lost one is still to be checked.
+      // The page keeps what it shows until the clerk leaves it.
+      if (error instanceof ApiError && !answerLost(error)) {
+        await dropPending(scope);
+      }
+      // Another rate was approved meanwhile: the money is shown again at the one in force.
+      if (error instanceof ApiError && error.code === "RATE_CHANGED" && other) {
+        await queryClient.invalidateQueries({ queryKey: quoteKey(permitId, other) });
+      }
+    },
+  });
+}
+
+/** The receipt a refusal names when the permit or the transfer was taken by another. */
+function takenReceipt(failure: ApiError | null): number | null {
+  return failure?.code === "PERMIT_COLLECTED" || failure?.code === "TRANSFER_TAKEN"
+    ? Number(failure.currentState.receipt_id)
+    : null;
+}
+
 /** What was typed as an amount: nothing is zero, and text that is not an amount is null. */
 function typed(text: string): string | null {
   return text.trim() ? parseAmount(text) : "0.00";
@@ -75,8 +126,6 @@ function CollectForm({
   other: string | null;
   base: string;
 }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const attemptKey = useAttemptKey();
   const [method, setMethod] = useState<Method>(boxOpen ? "cash" : "bank");
   const [cashTyped, setCashTyped] = useState("");
@@ -89,31 +138,10 @@ function CollectForm({
   // What was sent: once an answer is lost, the same command is sent again as it was.
   const [sent, setSent] = useState<Collection | null>(null);
 
-  const collect = useMutation({
-    mutationFn: (body: Collection) =>
-      api<Receipt>("/payments/receipts/", { method: "POST", body }),
-    onSuccess: async (receipt) => {
-      queryClient.setQueryData(receiptKey(receipt.id), receipt);
-      await Promise.all(
-        [["permits"], ["receipts", "list"], ["treasury"], ["students"]].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
-      );
-      await navigate(`/receipts/${receipt.id}`, { state: { collected: true } });
-    },
-    onError: async (error) => {
-      // Another rate was approved meanwhile: the money is shown again at the one in force.
-      if (error instanceof ApiError && error.code === "RATE_CHANGED" && other) {
-        await queryClient.invalidateQueries({ queryKey: quoteKey(permit.id, other) });
-      }
-    },
-  });
+  const collect = useCollect(permit.id, other);
   const failure = collect.error instanceof ApiError ? collect.error : null;
   const lost = answerLost(failure);
-  const takenBy =
-    failure?.code === "PERMIT_COLLECTED" || failure?.code === "TRANSFER_TAKEN"
-      ? Number(failure.currentState.receipt_id)
-      : null;
+  const takenBy = takenReceipt(failure);
   const frozen = sent !== null && (lost || collect.isPending);
 
   const takesCash = method !== "bank";
@@ -405,6 +433,83 @@ function CollectForm({
   );
 }
 
+/**
+ * A collection this account sent from this device whose answer never came, found when the
+ * page opened again. Until it is checked nothing else is taken for the permit: checking
+ * sends what was sent, with its attempt key, so the server answers with the receipt it
+ * posted or posts it now, and never a second one.
+ */
+function PendingCollection({
+  permit,
+  pending,
+}: {
+  permit: Permit;
+  pending: PendingCommand<Collection>;
+}) {
+  const queryClient = useQueryClient();
+  const { id: user } = useAccount();
+  const collect = useCollect(permit.id, null);
+  const failure = collect.error instanceof ApiError ? collect.error : null;
+  const settled = failure !== null && !answerLost(failure);
+  const takenBy = takenReceipt(failure);
+  const body = pending.body;
+  return (
+    <section aria-labelledby="collect-pending" className={CARD}>
+      <h2 id="collect-pending" className="m-0 text-lg font-semibold text-heading">
+        {t("attempt.sent")}
+      </h2>
+      <Facts>
+        <Fact label={t("attempt.sentAt")}>{formatDateTime(pending.sentAt)}</Fact>
+      </Facts>
+      <ul className="m-0 grid list-none gap-1 p-0" aria-label={t("attempt.sent")}>
+        {body.parts.map((part, index) => (
+          <li key={index} className="flex flex-wrap justify-between gap-x-4">
+            <span>
+              {t(`collect.by.${part.method}`)}
+              {part.reference && (
+                <>
+                  {" · "}
+                  <Latin>{part.reference}</Latin>
+                </>
+              )}
+            </span>
+            <Money amount={part.amount} currency={part.currency} />
+          </li>
+        ))}
+      </ul>
+      {settled ? (
+        <>
+          <Alert tone="danger">
+            {Object.values(failure.fieldErrors).flat()[0] ?? failure.message}{" "}
+            {takenBy !== null && (
+              <Link to={`/receipts/${takenBy}`} className="text-link">
+                {t("collect.openReceipt")}
+              </Link>
+            )}
+          </Alert>
+          {permit.state === "issued" && (
+            <Button
+              variant="secondary"
+              className="justify-self-start"
+              onClick={() =>
+                queryClient.setQueryData(pendingKey(collectionScope(permit.id), user), null)
+              }
+            >
+              {t("attempt.startOver")}
+            </Button>
+          )}
+        </>
+      ) : (
+        <PendingAttempt
+          checking={collect.isPending}
+          onCheck={() => collect.mutate(body)}
+          lost="attempt.lostEarlier"
+        />
+      )}
+    </section>
+  );
+}
+
 /** The approved rate the money is counted at, and what the permit is worth in the other currency. */
 function RateLine({
   quote,
@@ -508,8 +613,14 @@ function Counter({ permit }: { permit: Permit }) {
 export function CollectPage() {
   const id = Number(useParams().id);
   const permit = usePermit(id);
+  const { id: user } = useAccount();
+  const scope = collectionScope(id);
+  const pending = useQuery({
+    queryKey: pendingKey(scope, user),
+    queryFn: () => readPending<Collection>(scope, user),
+  });
 
-  if (permit.isPending) {
+  if (permit.isPending || pending.isPending) {
     return <p className="m-0 text-muted">{t("common.loading")}</p>;
   }
   if (permit.error) {
@@ -553,7 +664,9 @@ export function CollectPage() {
         </ul>
       </section>
 
-      {found.state === "issued" ? (
+      {pending.data ? (
+        <PendingCollection permit={found} pending={pending.data} />
+      ) : found.state === "issued" ? (
         <Counter permit={found} />
       ) : (
         <Alert tone="info">

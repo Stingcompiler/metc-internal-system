@@ -304,6 +304,55 @@ test("an answer lost on the way back is checked, and the receipt is not posted t
   await signOut(page);
 });
 
+test("an answer lost before the tab is reloaded is still checked on this device, and posts once", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  const permit = await permitFor(page, {
+    nameAr: "سارة الطيب حمد",
+    nameEn: "Sara Altayeb Hamad",
+    idNo: "P0200007",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+
+  const counter = await desk(browser, PEOPLE.accountant);
+  // The collection reaches the server and posts, and the tab is reloaded before its answer.
+  let dropped = false;
+  await counter.route("**/payments/receipts/", async (route) => {
+    if (route.request().method() === "POST" && !dropped) {
+      dropped = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+      return;
+    }
+    await route.continue();
+  });
+  await openCollect(counter, permit);
+  await counter.getByRole("button", { name: text["collect.submit"] }).click();
+  await expect(counter.getByText(text["attempt.lost"])).toBeVisible();
+  await counter.reload();
+
+  // Nothing the page held in memory is left; what was sent is read from this device.
+  await expect(counter.getByText(text["attempt.lostEarlier"])).toBeVisible();
+  await expect(counter.getByRole("list", { name: text["attempt.sent"] })).toContainText(
+    text["collect.by.cash"],
+  );
+  await expect(counter.getByRole("button", { name: text["collect.submit"] })).toHaveCount(0);
+  expect(await violations(counter)).toEqual([]);
+  await counter.getByRole("button", { name: text["attempt.check"] }).click();
+
+  await expect(counter.getByText(text["receipt.collectedDone"])).toBeVisible();
+  expect(dropped).toBe(true);
+  await expect(await receiptsOf(counter, "سارة الطيب حمد")).toHaveCount(1);
+
+  // Checked, the attempt is gone: the permit's page says it is collected.
+  await counter.goto(`${permit}/collect`);
+  await expect(counter.getByText(text["collect.not.collected"])).toBeVisible();
+  await counter.context().close();
+  await signOut(page);
+});
+
 test("a transfer pays a permit into its account, the rest is credit, and its reference is taken once", async ({
   page,
   browser,
