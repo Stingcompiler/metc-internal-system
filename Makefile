@@ -5,7 +5,7 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build openapi matrix seed e2e restore-drill
+	test test-backend test-frontend build openapi matrix seed measure e2e restore-drill
 
 # End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
 E2E_DATABASE_URL ?= postgres:///metc_e2e
@@ -72,9 +72,17 @@ matrix:
 	cd backend && uv run python manage.py access_matrix > ../docs/04-permission-matrix.md
 
 # Synthetic accounts and departments for trying things locally. Wipes the dev database.
+# The college at size: the demo accounts and directory, then synthetic students admitted,
+# registered, given the semester's batch and half collected, through the offices' commands.
+SEED_STUDENTS ?= 3000
 seed:
 	cd backend && uv run python manage.py migrate
 	cd backend && uv run python manage.py seed_demo --reset
+	cd backend && uv run python manage.py seed_volume --students $(SEED_STUDENTS)
+
+# Times searching students, opening a file and its statement, and the reports, over HTTP.
+measure:
+	cd backend && uv run python manage.py measure
 
 # Back up a database to a throwaway restic repository, restore it beside itself, and check
 # the copy against its manifest. Needs restic, and a database holding at least one receipt.
