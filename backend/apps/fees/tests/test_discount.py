@@ -640,3 +640,105 @@ def test_the_database_keeps_the_charge_and_its_discount_together_and_fixed(
 
     assert _refused(change)
     assert _refused(remove)
+
+
+def written_directly(
+    tuition: Charge,
+    delegation: DiscountDelegation,
+    by: User,
+    percent: str = "10",
+    amount: str | None = None,
+    **record: Any,
+) -> Callable[[], None]:
+    """The charge reduced and its discount recorded together, as a faulty command would."""
+    reduced = Decimal(amount or tuition.original * Decimal(percent) / 100)
+
+    def write() -> None:
+        Discount.objects.create(
+            charge=tuition,
+            percent=Decimal(percent),
+            amount=reduced,
+            delegation=delegation,
+            reason="سبب",
+            decided_by=by,
+            **record,
+        )
+        Charge.objects.filter(pk=tuition.pk).update(
+            discount=reduced, net=tuition.original - reduced
+        )
+        check_now()
+
+    return write
+
+
+def refused_as(match: str, write: Callable[[], None]) -> None:
+    with pytest.raises(IntegrityError, match=match), transaction.atomic():
+        write()
+
+
+@pytest.mark.django_db
+def test_the_database_grants_no_discount_outside_its_delegation(
+    make_user: MakeUser,
+    registrar: User,
+    academic: User,
+    registered: Enrollment,
+    first_term: Term,
+) -> None:
+    # Review finding F-013: the plan refuses a discount beyond the delegation's ceiling or
+    # days, and the database held only to the registration share and to the amount written.
+    delegation = delegate(registrar, academic, ceiling="30")
+    tuition = share(registered, first_term)
+    check_now()
+    yesterday = timezone.now() - timedelta(days=1)
+
+    refused_as(
+        "above the 30.00 percent of its delegation",
+        written_directly(tuition, delegation, registrar, "50"),
+    )
+    refused_as(
+        "outside the days of its delegation",
+        written_directly(tuition, delegation, registrar, decided_at=yesterday),
+    )
+    refused_as(
+        "by the registrar the delegation was given to",
+        written_directly(tuition, delegation, make_user("مسجل آخر")),
+    )
+    refused_as(
+        "is 30000.00, not 1.00",
+        written_directly(tuition, delegation, registrar, amount="1.00"),
+    )
+
+    assert not Discount.objects.exists()
+    # Within the delegation, the same direct write is taken.
+    written_directly(tuition, delegation, registrar)()
+    assert Discount.objects.get().amount == Decimal("30000.00")
+
+
+@pytest.mark.django_db
+def test_the_database_grants_no_discount_under_a_withdrawn_delegation(
+    registrar: User, academic: User, registered: Enrollment, first_term: Term
+) -> None:
+    delegation = delegate(registrar, academic)
+    DiscountDelegation.objects.filter(pk=delegation.pk).update(
+        revoked_at=timezone.now() - timedelta(minutes=5), revoked_by=academic, revoke_reason="سحب"
+    )
+    tuition = share(registered, first_term)
+    check_now()
+
+    refused_as("was withdrawn", written_directly(tuition, delegation, registrar))
+
+    assert not Discount.objects.exists()
+
+
+@pytest.mark.django_db
+def test_the_database_grants_no_discount_on_a_term_of_a_closed_year(
+    registrar: User, academic: User, registered: Enrollment, first_term: Term
+) -> None:
+    delegation = delegate(registrar, academic)
+    tuition = share(registered, first_term)
+    check_now()
+    close_directly(first_term.year_id)
+
+    refused_as("of a closed year", written_directly(tuition, delegation, registrar))
+
+    assert not Discount.objects.exists()

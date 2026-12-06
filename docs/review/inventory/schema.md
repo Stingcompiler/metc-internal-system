@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 81 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 99 | 0 |
+| المحفِّزات | 100 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -261,7 +261,7 @@
 | `fees_charge` | 6 | 2 | 0 | 5 | 4 |
 | `fees_chargerelief` | 1 | 1 | 0 | 3 | 2 |
 | `fees_creditentry` | 3 | 1 | 0 | 5 | 6 |
-| `fees_discount` | 3 | 1 | 0 | 3 | 2 |
+| `fees_discount` | 3 | 1 | 0 | 3 | 3 |
 | `fees_openingbalance` | 1 | 1 | 0 | 2 | 1 |
 
 ### `fees_charge`
@@ -307,6 +307,7 @@
 - `fees_discount_is_a_percent`: `CHECK (((percent > (0)::numeric) AND (percent <= (100)::numeric)))`
 - محفِّز `fees_discount_matches_charge`: AFTER INSERT، ينفّذ `fees_charge_discount_matches()`
 - محفِّز `fees_discount_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `fees_discount_is_fixed()`
+- محفِّز `fees_discount_within_its_delegation`: BEFORE INSERT، ينفّذ `fees_discount_within_its_delegation()`
 
 ### `fees_openingbalance`
 
