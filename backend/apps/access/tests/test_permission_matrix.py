@@ -635,6 +635,18 @@ class World:
         ReceiptPart.objects.create(
             receipt=receipt, method="cash", currency_id=permit.currency_id, amount=permit.total
         )
+        # Its cash is in the box once, as the database holds a receipt to.
+        MoneyMovement.objects.create(
+            document_type="payments.receipt",
+            document_id=receipt.pk,
+            account_kind="cash",
+            currency_id=permit.currency_id,
+            direction="in",
+            amount=permit.total,
+            business_date=receipt.business_date,
+            session=receipt.session,
+            created_by=self.preparer,
+        )
         Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
         return receipt
 
@@ -695,6 +707,18 @@ class World:
             session=session,
             business_date=session.business_date,
             paid_by=self.preparer,
+        )
+        # Its cash is out of the box once, as the database holds a voucher to.
+        MoneyMovement.objects.create(
+            document_type="expenses.expensevoucher",
+            document_id=voucher.pk,
+            account_kind="cash",
+            currency_id=voucher.currency_id,
+            direction="out",
+            amount=voucher.amount,
+            business_date=voucher.business_date,
+            session=session,
+            created_by=self.preparer,
         )
         ExpenseRequest.objects.filter(pk=request.pk).update(status=ExpenseRequest.Status.PAID)
         return voucher

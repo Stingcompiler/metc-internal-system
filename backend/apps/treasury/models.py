@@ -277,6 +277,18 @@ class MoneyMovement(models.Model):
             models.CheckConstraint(
                 condition=~Q(document_type=""), name="treasury_movement_names_its_document"
             ),
+            # What an account opened with is one row into that account. The row is the only
+            # record of the opening balance, so a second one would be a second balance.
+            models.UniqueConstraint(
+                fields=["document_id"],
+                condition=Q(document_type="treasury.bankaccount"),
+                name="treasury_movement_one_opening_per_account",
+            ),
+            models.CheckConstraint(
+                condition=~Q(document_type="treasury.bankaccount")
+                | Q(account_kind="bank", direction="in", bank_account=F("document_id")),
+                name="treasury_movement_opening_into_its_account",
+            ),
         ]
         indexes: ClassVar = [
             models.Index(

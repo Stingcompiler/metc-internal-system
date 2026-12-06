@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 62 | 8 |
-| قيود التحقق | 179 | 4 |
-| قيود وفهارس التفرد | 79 | 6 |
+| قيود التحقق | 180 | 4 |
+| قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 86 | 0 |
+| المحفِّزات | 93 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -215,7 +215,7 @@
 |---|---|---|---|---|---|
 | `expenses_expenserequest` | 9 | 1 | 0 | 5 | 2 |
 | `expenses_expensetype` | 1 | 1 | 0 | 1 | 1 |
-| `expenses_expensevoucher` | 6 | 2 | 0 | 4 | 2 |
+| `expenses_expensevoucher` | 6 | 2 | 0 | 4 | 3 |
 
 ### `expenses_expenserequest`
 
@@ -249,6 +249,7 @@
 - `expenses_voucher_note_trimmed`: `CHECK (((note)::text = TRIM(BOTH FROM note)))`
 - `expenses_voucher_payee`: `CHECK (((NOT ((payee)::text = ''::text)) AND ((payee)::text = TRIM(BOTH FROM payee))))`
 - محفِّز `expenses_voucher_approved_request`: BEFORE INSERT، ينفّذ `expenses_voucher_pays_approved()`
+- محفِّز `expenses_voucher_cash_leaves_once`: AFTER INSERT، ينفّذ `expenses_voucher_cash_leaves_once()`
 - محفِّز `expenses_voucher_kept`: BEFORE UPDATE/DELETE، ينفّذ `expenses_voucher_is_kept()`
 
 ## `fees` الاستحقاق والرصيد
@@ -383,9 +384,9 @@
 | `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 2 |
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 2 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
-| `payments_receipt` | 4 | 3 | 0 | 6 | 3 |
-| `payments_receiptchange` | 2 | 1 | 0 | 3 | 2 |
-| `payments_receiptpart` | 3 | 2 | 0 | 4 | 2 |
+| `payments_receipt` | 4 | 3 | 0 | 6 | 4 |
+| `payments_receiptchange` | 2 | 1 | 0 | 3 | 3 |
+| `payments_receiptpart` | 3 | 2 | 0 | 4 | 3 |
 
 ### `payments_allocation`
 
@@ -434,6 +435,7 @@
 - `payments_receipt_total_positive`: `CHECK ((total > (0)::numeric))`
 - محفِّز `payments_emergency_receipt_is_named`: AFTER INSERT، ينفّذ `payments_emergency_is_named()`
 - محفِّز `payments_receipt_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
+- محفِّز `payments_receipt_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`
 - محفِّز `payments_receipt_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_receiptchange`
@@ -442,6 +444,7 @@
 - `payments_change_rate_with_its_value`: `CHECK ((((rate_id IS NULL) AND (rate_value IS NULL)) OR ((rate_id IS NOT NULL) AND (rate_value > (0)::numeric))))`
 - `payments_receiptchange_receipt_id_key`: `UNIQUE (receipt_id)`
 - محفِّز `payments_change_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
+- محفِّز `payments_change_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`
 - محفِّز `payments_change_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_receiptpart`
@@ -452,6 +455,7 @@
 - `payments_part_once_per_method`: `UNIQUE (receipt_id, method, currency_id)`
 - `payments_transfer_taken_once`: فهرس تفرد على `btree (bank_account_id, bank_reference)` حيث `((method)::text = 'bank'::text)`
 - محفِّز `payments_part_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
+- محفِّز `payments_part_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`
 - محفِّز `payments_part_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ## `permits` الأذونات
@@ -605,7 +609,7 @@
 | `treasury_cashsession` | 1 | 2 | 0 | 2 | 1 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 0 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
-| `treasury_moneymovement` | 6 | 0 | 0 | 4 | 8 |
+| `treasury_moneymovement` | 7 | 1 | 0 | 4 | 11 |
 | `treasury_transfer` | 7 | 1 | 0 | 6 | 2 |
 
 ### `treasury_bankaccount`
@@ -679,11 +683,16 @@
 - `treasury_movement_cash_has_a_session`: `CHECK (((NOT ((account_kind)::text = 'cash'::text)) OR (session_id IS NOT NULL)))`
 - `treasury_movement_in_or_out`: `CHECK (((direction)::text = ANY ((ARRAY['in'::character varying, 'out'::character varying])::text[])))`
 - `treasury_movement_names_its_document`: `CHECK ((NOT ((document_type)::text = ''::text)))`
+- `treasury_movement_opening_into_its_account`: `CHECK (((NOT ((document_type)::text = 'treasury.bankaccount'::text)) OR (((account_kind)::text = 'bank'::text) AND (bank_account_id = document_id) AND ((direction)::text = 'in'::text))))`
+- `treasury_movement_one_opening_per_account`: فهرس تفرد على `btree (document_id)` حيث `((document_type)::text = 'treasury.bankaccount'::text)`
+- محفِّز `expenses_voucher_row_leaves_once`: AFTER INSERT، ينفّذ `expenses_voucher_cash_leaves_once()`
 - محفِّز `payments_emergency_cash_holds`: AFTER INSERT، ينفّذ `payments_emergency_holds()`
+- محفِّز `payments_receipt_row_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`
 - محفِّز `treasury_bank_movement_in_its_currency`: BEFORE INSERT، ينفّذ `treasury_bank_movement_in_its_currency()`
 - محفِّز `treasury_fee_rows_add_up`: AFTER INSERT، ينفّذ `treasury_fee_is_charged_once()`
 - محفِّز `treasury_movement_in_an_open_session`: BEFORE INSERT، ينفّذ `treasury_cash_moves_in_an_open_session()`
 - محفِّز `treasury_movement_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_row_is_fixed()`
+- محفِّز `treasury_opening_on_its_day`: BEFORE INSERT، ينفّذ `treasury_opening_on_its_day()`
 - محفِّز `treasury_reconciled_day_is_closed`: BEFORE INSERT، ينفّذ `treasury_reconciled_day_is_closed()`
 - محفِّز `treasury_transfer_rows_add_up`: AFTER INSERT، ينفّذ `treasury_transfer_moves_both_ways()`
 - محفِّز `treasury_withdrawal_rows_add_up`: AFTER INSERT، ينفّذ `treasury_withdrawal_moves_both_ways()`
