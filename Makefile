@@ -5,7 +5,7 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build openapi matrix seed e2e
+	test test-backend test-frontend build openapi matrix seed e2e restore-drill
 
 # End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
 E2E_DATABASE_URL ?= postgres:///metc_e2e
@@ -75,6 +75,12 @@ matrix:
 seed:
 	cd backend && uv run python manage.py migrate
 	cd backend && uv run python manage.py seed_demo --reset
+
+# Back up a database to a throwaway restic repository, restore it beside itself, and check
+# the copy against its manifest. Needs restic, and a database holding at least one receipt.
+DRILL_DATABASE_URL ?= postgres:///$(DEV_DATABASE)
+restore-drill:
+	DATABASE_URL=$(DRILL_DATABASE_URL) ops/restore-drill.sh
 
 # Drive the built interface against a real server and database, in a browser.
 e2e:

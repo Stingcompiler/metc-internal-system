@@ -15,7 +15,9 @@ concurrency:
 jobs:
   backend:
     name: Backend
-    runs-on: ubuntu-latest
+    # Pinned: the release carries postgresql-client-16, the server's own tools. ubuntu-latest
+    # moved to one that does not.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
@@ -32,12 +34,18 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/metc
+      PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.1
         with:
           enable-cache: true
           working-directory: backend
+      # The server is PostgreSQL 16, and its dumps are made and restored by the tools of 16:
+      # the runner's own are newer, and a newer dump does not restore into 16.
+      - name: Install the PostgreSQL 16 client
+        timeout-minutes: 5
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client-16
       - name: Install dependencies
         run: cd backend && uv sync --locked
       - name: Checks
@@ -70,7 +78,8 @@ jobs:
 
   e2e:
     name: End to end
-    runs-on: ubuntu-latest
+    # Pinned with the backend job, for postgresql-client-16.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
@@ -87,6 +96,7 @@ jobs:
           --health-retries 10
     env:
       E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/metc_e2e
+      PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.1
@@ -116,6 +126,15 @@ jobs:
         run: cd frontend && pnpm exec playwright install chromium
       - name: End-to-end tests
         run: make e2e
+      # The restore test on what the run left behind, receipts included: back it up to a
+      # throwaway repository, restore it beside itself, and compare with its manifest.
+      - name: Install restic and the PostgreSQL 16 client
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends restic postgresql-client-16
+      - name: Restore drill
+        run: make restore-drill DRILL_DATABASE_URL="$E2E_DATABASE_URL"
       - name: Keep the report when a test fails
         if: failure()
         uses: actions/upload-artifact@v7
