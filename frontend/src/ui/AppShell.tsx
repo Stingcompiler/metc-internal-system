@@ -37,6 +37,7 @@ const NAV: NavItem[] = [
   },
   { to: "/delegations", label: "nav.delegations", anyOf: ["discounts.delegate"] },
   { to: "/college", label: "nav.college", anyOf: ["college.manage"] },
+  { to: "/imports", label: "nav.imports", anyOf: ["imports.read"] },
   { to: "/accounts", label: "nav.accounts", anyOf: ["accounts.browse"] },
   { to: "/grants", label: "nav.grants", anyOf: ["grants.request", "grants.decide"] },
   { to: "/security", label: "nav.security" },

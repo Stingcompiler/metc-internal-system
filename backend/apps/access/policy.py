@@ -395,6 +395,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("assignments.revoke")
     if has_role(user, Role.CHIEF_REGISTRAR):
         granted.append("college.manage")
+        granted.append("imports.read")
+        granted.append("imports.run")
     if can_read_student_files(user):
         granted.append("students.read")
     if can_write_student_files(user):
@@ -415,6 +417,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("expenses.types")
         granted.append("expenses.approve")
         granted.append("reports.budget")
+        granted.append("imports.read")
+        granted.append("imports.balances")
     if can_review_eligibility(user):
         granted.append("certificates.decide")
     if can_delegate_discounts(user):

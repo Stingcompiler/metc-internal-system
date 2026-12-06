@@ -86,6 +86,7 @@ import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearCertificateFeePage, YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
+import { ImportBatchPage, ImportsPage } from "./pages/ImportPages";
 import { PermitBatchesPage, PermitBatchPage } from "./pages/PermitBatchPages";
 import { YearBetweenPage } from "./pages/YearBetweenPage";
 import { YearPromotionPage } from "./pages/YearPromotionPage";
@@ -513,6 +514,16 @@ export function App() {
           <Route path="/college/programs" element={<ProgramsPage />} />
           <Route path="/college/programs/new" element={<ProgramNewPage />} />
           <Route path="/college/programs/:id" element={<ProgramDetailPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["imports.read"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/imports" element={<ImportsPage />} />
+          <Route path="/imports/:id" element={<ImportBatchPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

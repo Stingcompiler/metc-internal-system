@@ -95,9 +95,10 @@ export interface RequestOptions {
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, auth = true, sameSite = false } = options;
 
+  const form = body instanceof FormData;
   const attempt = (): Promise<Response> => {
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (body !== undefined) {
+    if (body !== undefined && !form) {
       headers["Content-Type"] = "application/json";
     }
     if (auth && accessToken) {
@@ -109,7 +110,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     return send(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // A form carries a file: the browser writes its multipart boundary.
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   };
 
@@ -128,4 +130,27 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     throw await toError(response);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+/** A file the server makes, such as a blank template, read with the session like any request. */
+export async function apiFile(path: string): Promise<Blob> {
+  const attempt = (): Promise<Response> =>
+    send(path, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  let response = await attempt();
+  if (response.status === 401) {
+    try {
+      await renewSession();
+    } catch {
+      accessToken = null;
+      onSessionLost?.();
+      throw await toError(response);
+    }
+    response = await attempt();
+  }
+  if (!response.ok) {
+    throw await toError(response);
+  }
+  return response.blob();
 }
