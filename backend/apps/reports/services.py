@@ -1267,13 +1267,17 @@ def collection_behind(
     currency: str | None = None,
     change: bool = False,
     credited: bool = False,
+    year_id: int | None = None,
 ) -> QuerySet[Receipt]:
-    """The receipts one number of the day's collection is made of, the latest first.
+    """The receipts one number of the day's collection, or of the comparison by year, is
+    made of, the latest first. A year is the year of the receipt's permit.
 
     The currency is the receipt's, but the part's for a number by how it came in, and the
     change's for the change handed back, since those are the currencies they are counted in.
     """
     found = _collected(user, since=since, until=until, department_id=department_id)
+    if year_id is not None:
+        found = found.filter(permit__year_id=year_id)
     if collector_id is not None:
         found = found.filter(received_by_id=collector_id)
     if fee is not None:
@@ -1300,6 +1304,140 @@ def collection_behind(
     return found.select_related(
         "enrollment__student", "enrollment__program", "received_by"
     ).order_by("-business_date", "-number")
+
+
+# Collection compared by year and department, the receipts of every year the college
+# collected in, each currency apart and worth its amount in pounds.
+
+
+@dataclass(frozen=True)
+class ComparedYear:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class ComparedDepartment:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class ComparedCell:
+    """What one department's students paid in one year, in one currency."""
+
+    year: int
+    department: int
+    currency: str
+    receipts: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class ComparedYearTotal:
+    year: int
+    currency: str
+    receipts: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class ComparedBaseTotal:
+    """A year's receipts in every currency, worth their amounts in the base currency at the
+    rate in force when each was posted; None when one of them had no rate."""
+
+    year: int
+    amount: Decimal | None
+
+
+@dataclass(frozen=True)
+class CollectionComparison:
+    base_currency: str
+    years: list[ComparedYear]
+    departments: list[ComparedDepartment]
+    cells: list[ComparedCell]
+    totals: list[ComparedYearTotal]
+    base_totals: list[ComparedBaseTotal]
+
+
+def collection_comparison(user: User, *, department_id: int | None = None) -> CollectionComparison:
+    """What the receipts took in, year by year and department by department.
+
+    A receipt counts in the year of its permit, the open year it was issued and paid in,
+    since a closed year neither issues nor collects; and in the department of the
+    enrollment it paid for. A receipt counts what it settled of its permit, as the day's
+    collection does. Amounts in two currencies are never added up: each year is also worth
+    its receipts in the base currency, each at the rate when it was posted.
+    """
+    base = Currency.objects.get(is_base=True).code
+    receipts = _collected(user, since=None, until=None, department_id=department_id)
+    rows = list(
+        receipts.order_by()
+        .values(
+            "permit__year_id",
+            "permit__year__start_year",
+            "enrollment__program__department_id",
+            "enrollment__program__department__code",
+            "enrollment__program__department__name",
+            "currency_id",
+        )
+        .annotate(receipts=Count("id"), amount=Sum("total"))
+    )
+    years = sorted({(row["permit__year__start_year"], row["permit__year_id"]) for row in rows})
+    departments = sorted(
+        {
+            (
+                row["enrollment__program__department__code"],
+                row["enrollment__program__department_id"],
+                row["enrollment__program__department__name"],
+            )
+            for row in rows
+        }
+    )
+    year_order = {pk: index for index, (_, pk) in enumerate(years)}
+    department_order = {pk: index for index, (_, pk, _) in enumerate(departments)}
+    cells = sorted(
+        (
+            ComparedCell(
+                year=row["permit__year_id"],
+                department=row["enrollment__program__department_id"],
+                currency=str(row["currency_id"]),
+                receipts=row["receipts"],
+                amount=row["amount"],
+            )
+            for row in rows
+        ),
+        key=lambda cell: (
+            cell.currency,
+            department_order[cell.department],
+            year_order[cell.year],
+        ),
+    )
+    totals: dict[tuple[str, int], list[Any]] = {}
+    for cell in cells:
+        total = totals.setdefault((cell.currency, cell.year), [0, ZERO_MONEY])
+        total[0] += cell.receipts
+        total[1] += cell.amount
+    worth = {
+        row["permit__year_id"]: None if row["unrated"] else row["base"]
+        for row in receipts.annotate(base_now=_worth("total", "currency_id", "posted_at", base))
+        .order_by()
+        .values("permit__year_id")
+        .annotate(base=Sum("base_now"), unrated=Count("pk", filter=Q(base_now__isnull=True)))
+    }
+    return CollectionComparison(
+        base_currency=base,
+        years=[ComparedYear(pk, f"{start}-{start + 1}") for start, pk in years],
+        departments=[ComparedDepartment(pk, name) for _, pk, name in departments],
+        cells=cells,
+        totals=[
+            ComparedYearTotal(year, currency, count, amount)
+            for (currency, year), (count, amount) in sorted(
+                totals.items(), key=lambda item: (item[0][0], year_order[item[0][1]])
+            )
+        ],
+        base_totals=[ComparedBaseTotal(pk, worth[pk]) for _, pk in years],
+    )
 
 
 # Student credit: what the college owes each student, paid money no charge holds.

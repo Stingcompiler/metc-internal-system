@@ -187,6 +187,18 @@ export function collectedBehind(filters: Record<string, string>): string {
   return `/reports/collection/receipts?${new URLSearchParams(filters).toString()}`;
 }
 
+export type CollectionComparison = Schemas["CollectionComparison"];
+
+/** Collection compared by year and department, each currency apart and each year in pounds. */
+export function useCollectionComparison(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "collection", "comparison", query],
+    queryFn: () =>
+      api<CollectionComparison>(`/reports/collection/comparison/${query ? `?${query}` : ""}`),
+  });
+}
+
 export type Credits = Schemas["Credits"];
 export type CreditBehind = Schemas["CreditBehind"];
 

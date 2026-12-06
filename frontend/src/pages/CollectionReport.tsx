@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { useYears } from "../api/college";
 import { usePagedList } from "../api/paging";
 import { collectedBehind, useCollection } from "../api/registry";
 import type { CollectedBehind, Collection } from "../api/registry";
@@ -288,11 +289,18 @@ const COLLECTED_PARAMS = [
   "currency",
   "change",
   "credited",
+  "year",
 ] as const;
 
-/** The receipts behind one number of the collection report, the latest first. */
+/**
+ * The receipts behind one number of the collection report, or of its comparison by year,
+ * the latest first. A year without days stands for all its days.
+ */
 export function CollectedBehindPage() {
   const filters = useFilters(COLLECTED_PARAMS);
+  const years = useYears();
+  const year = years.data?.find((one) => String(one.id) === filters.year);
+  const wholeYear = filters.year && !filters.from && !filters.to;
   const receipts = usePagedList<CollectedBehind>(
     ["reports", "collection", "receipts"],
     "/reports/collection/receipts/",
@@ -307,7 +315,21 @@ export function CollectedBehindPage() {
     <>
       <BehindHeading title={t("reports.collectedBehind")} focus={receipts.top} />
       <p className="m-0 text-sm" aria-label={t("reports.filters")}>
-        {t("reports.businessDays")}: {days}
+        {wholeYear ? (
+          <>
+            {t("reports.year")}: <Latin>{year?.name ?? ""}</Latin>
+          </>
+        ) : (
+          <>
+            {t("reports.businessDays")}: {days}
+            {year && (
+              <>
+                {" "}
+                · {t("reports.year")}: <Latin>{year.name}</Latin>
+              </>
+            )}
+          </>
+        )}
       </p>
 
       {receipts.error && <Alert tone="danger">{receipts.error.message}</Alert>}

@@ -173,7 +173,7 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
 
   // The day's collection counts it under the accountant, and opens the receipt behind it.
   await counter.goto("/reports");
-  const collection = counter.getByRole("region", { name: text["reports.collection"] });
+  const collection = counter.getByRole("region", { name: text["reports.collection"], exact: true });
   await expect(collection.getByLabel(text["reports.filters"])).toBeVisible();
   const byCollector = collection.getByRole("table", { name: text["reports.byCollector"] });
   await expect(byCollector).toContainText(PEOPLE.accountant.name);
@@ -189,6 +189,25 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
   await expect(receiptRow).toContainText("٣٠٠٬٠٠٠ ج.س");
   await expect(receiptRow).toContainText(PEOPLE.accountant.name);
   expect(await violations(counter)).toEqual([]);
+
+  // Compared by year and department, the business department's year opens its receipts.
+  await counter.goto("/reports");
+  const comparison = counter.getByRole("region", { name: text["reports.comparison"] });
+  await expect(
+    comparison.getByRole("figure", { name: `${text["reports.comparisonInBase"]} ج.س` }),
+  ).toContainText("2026-2027");
+  expect(await violations(counter)).toEqual([]);
+  await comparison
+    .getByRole("table", { name: `${text["reports.comparisonIn"]} ج.س` })
+    .getByRole("link", { name: /^إدارة الأعمال · 2026-2027: / })
+    .click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: text["reports.collectedBehind"] }),
+  ).toBeVisible();
+  await expect(counter.getByLabel(text["reports.filters"])).toHaveText(
+    `${text["reports.year"]}: 2026-2027`,
+  );
+  await expect(counter.getByRole("row", { name: /هبة عثمان الحسن/ })).toContainText("٣٠٠٬٠٠٠ ج.س");
 
   // The registrar sees the permit collected and the term paid, from the registry's side.
   await page.reload();

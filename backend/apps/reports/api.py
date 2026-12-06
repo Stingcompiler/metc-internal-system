@@ -1169,7 +1169,12 @@ class CollectedBehindView(generics.ListAPIView[Receipt]):
 
     def get_queryset(self) -> QuerySet[Receipt]:
         params = self.request.query_params
-        since, until = _days(self.request)
+        year = _number(self.request, "year")
+        # A year of the comparison stands for all its days, unless days are asked for too.
+        if year is not None and not (params.get("from") or params.get("to")):
+            since, until = None, None
+        else:
+            since, until = _days(self.request)
         fee = params.get("fee")
         method = params.get("method")
         currency = params.get("currency", "")
@@ -1185,6 +1190,7 @@ class CollectedBehindView(generics.ListAPIView[Receipt]):
             currency=currency.upper() if currency.isascii() and currency.isalpha() else None,
             change=params.get("change") == "1",
             credited=params.get("credited") == "1",
+            year_id=year,
         )
 
     @extend_schema(
@@ -1204,11 +1210,74 @@ class CollectedBehindView(generics.ListAPIView[Receipt]):
             ),
             OpenApiParameter("change", str, enum=["1"], description="ما رُدَّ فيه باقٍ"),
             OpenApiParameter("credited", str, enum=["1"], description="ما زاد منه رصيداً"),
+            OpenApiParameter(
+                "year",
+                int,
+                description="عام الإذن الذي حُصِّل به الإيصال. معه دون الأيام: كل أيام العام.",
+            ),
         ],
         responses={200: CollectedBehindSerializer(many=True), 403: ErrorSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class ComparedYearSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ComparedDepartmentSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class ComparedCellSerializer(serializers.Serializer[Any]):
+    year = serializers.IntegerField()
+    department = serializers.IntegerField()
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class ComparedYearTotalSerializer(serializers.Serializer[Any]):
+    year = serializers.IntegerField()
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class ComparedBaseTotalSerializer(serializers.Serializer[Any]):
+    year = serializers.IntegerField()
+    amount = MoneyField(
+        allow_null=True, help_text="بالعملة الأساسية بسعر وقت الترحيل. فارغ إن نقص سعر."
+    )
+
+
+class CollectionComparisonSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField()
+    department = serializers.IntegerField(allow_null=True)
+    base_currency = serializers.CharField()
+    years = ComparedYearSerializer(many=True, help_text="الأعوام التي حُصِّل فيها، الأقدم أولاً.")
+    departments = ComparedDepartmentSerializer(many=True)
+    cells = ComparedCellSerializer(many=True, help_text="ما حصّله كل قسم في كل عام بكل عملة.")
+    totals = ComparedYearTotalSerializer(many=True, help_text="مجموع كل عام بكل عملة.")
+    base_totals = ComparedBaseTotalSerializer(many=True)
+
+
+class CollectionComparisonView(APIView):
+    """Collection compared by year and department, each currency apart."""
+
+    @extend_schema(
+        operation_id="reports_collection_comparison",
+        parameters=[OpenApiParameter("department", int, description="القسم")],
+        responses={200: CollectionComparisonSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        department = _number(request, "department")
+        found = services.collection_comparison(current_user(request), department_id=department)
+        report = {"extracted_at": timezone.now(), "department": department, **vars(found)}
+        return Response(CollectionComparisonSerializer(report).data)
 
 
 class CreditCountSerializer(serializers.Serializer[Any]):

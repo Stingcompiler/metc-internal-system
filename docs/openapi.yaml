@@ -5250,6 +5250,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/collection/comparison/:
+    get:
+      operationId: reports_collection_comparison
+      description: Collection compared by year and department, each currency apart.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionComparison'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/collection/receipts/:
     get:
       operationId: reports_collection_receipts
@@ -5334,6 +5361,11 @@ paths:
           type: string
           format: date
         description: إلى يوم العمل
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'عام الإذن الذي حُصِّل به الإيصال. معه دون الأيام: كل أيام العام.'
       tags:
       - reports
       security:
@@ -11404,6 +11436,49 @@ components:
       - since
       - totals
       - until
+    CollectionComparison:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+        department:
+          type: integer
+          nullable: true
+        base_currency:
+          type: string
+        years:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedYear'
+          description: الأعوام التي حُصِّل فيها، الأقدم أولاً.
+        departments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedDepartment'
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedCell'
+          description: ما حصّله كل قسم في كل عام بكل عملة.
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedYearTotal'
+          description: مجموع كل عام بكل عملة.
+        base_totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedBaseTotal'
+      required:
+      - base_currency
+      - base_totals
+      - cells
+      - department
+      - departments
+      - extracted_at
+      - totals
+      - years
     CollectorTotal:
       type: object
       properties:
@@ -11425,6 +11500,79 @@ components:
       - collector_name
       - currency
       - receipts
+    ComparedBaseTotal:
+      type: object
+      properties:
+        year:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+          description: بالعملة الأساسية بسعر وقت الترحيل. فارغ إن نقص سعر.
+      required:
+      - amount
+      - year
+    ComparedCell:
+      type: object
+      properties:
+        year:
+          type: integer
+        department:
+          type: integer
+        currency:
+          type: string
+        receipts:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - department
+      - receipts
+      - year
+    ComparedDepartment:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    ComparedYear:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    ComparedYearTotal:
+      type: object
+      properties:
+        year:
+          type: integer
+        currency:
+          type: string
+        receipts:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - receipts
+      - year
     Contact:
       type: object
       properties:
