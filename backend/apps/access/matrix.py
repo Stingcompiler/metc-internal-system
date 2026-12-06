@@ -75,6 +75,9 @@ READS_STUDENT_FILES: frozenset[str] = WRITES_STUDENT_FILES | {
 # Discounts on tuition: academic affairs delegates them to a registrar.
 DELEGATES_DISCOUNTS: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
 
+# The start-up import: the chief registrar uploads, and the finance manager reads beside them.
+IMPORTS: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value, Role.FINANCE_MANAGER.value})
+
 # Certificates: academic affairs decides eligibility, and reads the requests referred to it.
 REVIEWS_ELIGIBILITY: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
 READS_CERTIFICATES: frozenset[str] = READS_STUDENT_FILES | REVIEWS_ELIGIBILITY
@@ -700,6 +703,21 @@ RULES: tuple[Rule, ...] = (
         "ترحيل إيصال ورقي: نقده في خزينة يومه مرة واحدة، ثم يُحصِّل إذنه أو يصير رصيداً أو يُحتجز",
         COLLECTS,
         reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
+    ),
+    # The start-up import.
+    Rule("import-template", "GET", "تنزيل قالب بيانات بدء التشغيل", IMPORTS),
+    Rule("import-batches", "GET", "دفعات الاستيراد المرفوعة، الأحدث أولاً", IMPORTS),
+    Rule(
+        "import-batch",
+        "GET",
+        "قراءة دفعة استيراد: أعداد أوراقها وطلابها لكل قسم، وأسطرها التي فيها خطأ أو تنبيه",
+        IMPORTS,
+    ),
+    Rule(
+        "import-batches",
+        "POST",
+        "رفع قالب بيانات بدء التشغيل وفحصه، دون كتابة في ملف طالب",
+        CHIEF_REGISTRAR_ONLY,
     ),
     # Certificates.
     Rule(

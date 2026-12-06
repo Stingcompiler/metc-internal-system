@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.expenses",
     "apps.certificates",
+    "apps.imports",
     "apps.reports",
 ]
 
@@ -173,6 +174,7 @@ SPECTACULAR_SETTINGS = {
         "EmergencyReceiptOutcomeEnum": "apps.payments.models.EmergencyReceipt.Outcome",
         "DuesReviewOutcomeEnum": "apps.certificates.models.DuesReview.Outcome",
         "MovedKindEnum": "apps.reports.services.MOVED_KINDS",
+        "ImportBatchStatusEnum": "apps.imports.models.ImportBatch.Status",
     },
 }
 

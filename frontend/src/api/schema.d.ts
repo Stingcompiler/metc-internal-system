@@ -1073,6 +1073,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["imports_list"];
+        put?: never;
+        /** @description يقرأ القالب ويفحص كل سطر ويحفظه دفعة بما وُجد. لا يكتب في ملف طالب. */
+        post: operations["imports_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["imports_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description قالب بيانات بدء التشغيل فارغاً، بورقة إرشادات. */
+        get: operations["imports_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/emergency-receipts/": {
         parameters: {
             query?: never;
@@ -4778,6 +4828,11 @@ export interface components {
          * @enum {string}
          */
         FeeTypeEnum: "registration" | "tuition" | "withdrawal" | "exam" | "certificate" | "late_fine";
+        Finding: {
+            column: string;
+            code: string;
+            message: string;
+        };
         Freeze: {
             /** @description الفصل المقيَّد فيه الطالب. */
             term_id: number;
@@ -4924,6 +4979,72 @@ export interface components {
          * @enum {string}
          */
         IdDocumentKindEnum: "national_id" | "passport";
+        ImportBatch: {
+            readonly id: number;
+            /** اسم الملف */
+            readonly file_name: string;
+            /** بصمة الملف */
+            readonly file_sha256: string;
+            /**
+             * مستند المصدر
+             * @description السجلات التي أُخذ منها القالب وتاريخها، ويحمله كل رصيد افتتاحي يُرحَّل منه.
+             */
+            readonly reference: string;
+            /** الحالة */
+            readonly status: components["schemas"]["ImportBatchStatusEnum"];
+            readonly status_label: string;
+            readonly uploaded_by: string;
+            /**
+             * وقت الرفع
+             * Format: date-time
+             */
+            readonly uploaded_at: string;
+        };
+        ImportBatchDetail: {
+            readonly id: number;
+            /** اسم الملف */
+            readonly file_name: string;
+            /** بصمة الملف */
+            readonly file_sha256: string;
+            /**
+             * مستند المصدر
+             * @description السجلات التي أُخذ منها القالب وتاريخها، ويحمله كل رصيد افتتاحي يُرحَّل منه.
+             */
+            readonly reference: string;
+            /** الحالة */
+            readonly status: components["schemas"]["ImportBatchStatusEnum"];
+            readonly status_label: string;
+            readonly uploaded_by: string;
+            /**
+             * وقت الرفع
+             * Format: date-time
+             */
+            readonly uploaded_at: string;
+            readonly summary: components["schemas"]["Summary"];
+            /** @description الأسطر التي فيها خطأ أو تنبيه، بترتيب الملف. السطر ٠ للورقة كلها. */
+            readonly flagged: components["schemas"]["ImportRow"][];
+        };
+        /**
+         * @description * `problems` - فيه أخطاء
+         *     * `ready` - جاهز للتجربة
+         * @enum {string}
+         */
+        ImportBatchStatusEnum: "problems" | "ready";
+        ImportRow: {
+            readonly id: number;
+            /** الورقة */
+            readonly sheet: components["schemas"]["SheetEnum"];
+            readonly sheet_label: string;
+            /**
+             * رقم السطر
+             * @description كما في الملف، والعناوين سطر ١.
+             */
+            readonly row_no: number;
+            /** المفتاح */
+            readonly key: string;
+            readonly problems: components["schemas"]["Finding"][];
+            readonly warnings: components["schemas"]["Finding"][];
+        };
         InstalmentPermit: {
             readonly id: number;
             /**
@@ -6462,6 +6583,14 @@ export interface components {
             valid_for_hours: number;
         };
         /**
+         * @description * `students` - الطلاب
+         *     * `charges` - المستحقات
+         *     * `banks` - البنوك
+         *     * `cash` - الخزينة
+         * @enum {string}
+         */
+        SheetEnum: "students" | "charges" | "banks" | "cash";
+        /**
          * @description * `direct` - مباشر
          *     * `emergency` - إيصال طوارئ مرحَّل
          * @enum {string}
@@ -6733,6 +6862,18 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
+        Summary: {
+            /** @description عدد الأسطر في كل ورقة. */
+            rows: {
+                [key: string]: number;
+            };
+            with_problems: number;
+            with_warnings: number;
+            /** @description عدد الطلاب في الملف لكل رمز قسم. */
+            students_by_department: {
+                [key: string]: number;
+            };
+        };
         SuspendAfterMove: {
             reason: string;
             /** @description مرجع الكشف الذي صدر به التعليق الأكاديمي. */
@@ -6897,6 +7038,15 @@ export interface components {
              * @description يوم قبض أقدم إيصال فيها.
              */
             oldest: string;
+        };
+        Upload: {
+            /**
+             * Format: uri
+             * @description القالب مملوءاً، xlsx.
+             */
+            file: string;
+            /** @description السجلات التي أُخذ منها القالب وتاريخها. */
+            reference: string;
         };
         UserBrief: {
             readonly id: number;
@@ -11112,6 +11262,216 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatch"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Upload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

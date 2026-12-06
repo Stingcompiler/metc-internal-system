@@ -7,6 +7,7 @@ from apps.college import api as college_api
 from apps.expenses import api as expenses_api
 from apps.fees import api as fees_api
 from apps.identity import api as identity_api
+from apps.imports import api as imports_api
 from apps.payments import api as payments_api
 from apps.permits import api as permits_api
 from apps.reports import api as reports_api
@@ -286,6 +287,9 @@ api_v1 = [
         payments_api.EmergencyReceiptDetailView.as_view(),
         name="emergency-receipt",
     ),
+    path("imports/template/", imports_api.ImportTemplateView.as_view(), name="import-template"),
+    path("imports/", imports_api.ImportBatchListView.as_view(), name="import-batches"),
+    path("imports/<int:pk>/", imports_api.ImportBatchDetailView.as_view(), name="import-batch"),
     path(
         "certificates/requests/",
         certificates_api.CertificateRequestListCreateView.as_view(),
