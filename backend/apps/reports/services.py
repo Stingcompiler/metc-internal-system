@@ -1629,13 +1629,18 @@ def arrears(user: User, *, department_id: int | None = None, status: str | None 
             amount=row["amount"],
         )
         for row in owing.values("fee_type", "currency_id")
-        .annotate(students=Count("enrollment", distinct=True), amount=Sum(F("net") - F("paid")))
+        # By student, not by enrollment: one moved to another program may owe on both.
+        .annotate(
+            students=Count("enrollment__student", distinct=True), amount=Sum(F("net") - F("paid"))
+        )
         .order_by("currency_id", "fee_type")
     ]
     totals = [
         StudentsTotal(str(row["currency_id"]), row["students"], row["amount"])
         for row in owing.values("currency_id")
-        .annotate(students=Count("enrollment", distinct=True), amount=Sum(F("net") - F("paid")))
+        .annotate(
+            students=Count("enrollment__student", distinct=True), amount=Sum(F("net") - F("paid"))
+        )
         .order_by("currency_id")
     ]
     return Arrears(fees, totals)
@@ -1650,7 +1655,11 @@ def arrears_behind(
     currency: str | None = None,
 ) -> QuerySet[Enrollment]:
     """The students one number of the arrears report is made of, the largest debt first,
-    with what they owe of it and the oldest term they still owe for."""
+    with what they owe of it and the oldest term they still owe for.
+
+    One line for each enrollment: a student moved to another program who owes on both is
+    counted once in the number and read here twice, each debt with its own program.
+    """
     owing = _owing_charges(user, department_id=department_id, status=status)
     if fee is not None:
         owing = owing.filter(fee_type=fee)
