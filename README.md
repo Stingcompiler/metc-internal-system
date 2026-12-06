@@ -15,6 +15,7 @@
   - [المرحلة السادسة، المنصرفات](docs/phase-reports/phase-6.md)
   - [المرحلة السابعة، الشهادات وتقارير المكاتب](docs/phase-reports/phase-7.md)
   - [المرحلة الثامنة، الاعتمادية وجاهزية التشغيل](docs/phase-reports/phase-8.md)
+  - [المرحلة التاسعة، الانتقال والتسليم](docs/phase-reports/phase-9.md)
 
 ## التشغيل محلياً
 
