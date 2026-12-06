@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { collectionScope, keepPending, readPending } from "../api/attempts";
 import { t } from "../i18n";
@@ -811,6 +811,22 @@ describe("receipts", () => {
     expect(screen.getByRole("region", { name: t("receipt.details") })).toHaveTextContent(
       `${t("receipt.total")}٣٥٢٬٥٠٠ ج.س`,
     );
+  });
+
+  it("print as they are, under the same number", async () => {
+    const server = counter();
+    server.on("GET", "/payments/receipts/53/", () => json({ ...RECEIPT, id: 53 }));
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    renderApp("/receipts/53");
+
+    await user.click(await screen.findByRole("button", { name: t("receipt.print") }));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: t("receipt.print") }).closest("[data-print]")).toHaveAttribute(
+      "data-print",
+      "hide",
+    );
+    print.mockRestore();
   });
 
   it("say the change in the receipt's own currency without a rate", async () => {

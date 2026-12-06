@@ -158,3 +158,69 @@ test("a permit for part of a term is an instalment, and finance finds it among t
   await expect(page).toHaveURL(permit);
   await signOut(page);
 });
+
+test("a permit for both terms is issued from the first, and replaced by an instalment that keeps it on record", async ({
+  page,
+}) => {
+  const name = "ريم عبد الله حسن";
+  await signIn(page, PEOPLE.registrarIt);
+  await admit(page, {
+    nameAr: name,
+    nameEn: "Reem Abdalla Hassan",
+    idNo: `P78${String(Date.now() % 1_000_000).padStart(6, "0")}`,
+    certificate: "شهادة غير سودانية (دولار)",
+  });
+  const file = page.url();
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page.getByLabel(text["register.term"], { exact: true }).selectOption({ label: FIRST_TERM });
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+
+  // From the first term, the second can come with it: one permit for the two.
+  await enrollment.getByRole("link", { name: text["enrollment.issuePermit"] }).click();
+  await page.getByRole("checkbox", { name: text["issue.advance"] }).check();
+  await expect(page.getByText(new RegExp(`^${text["issue.remainingAhead"]}:`))).toContainText(
+    "٣٥٠ دولار",
+  );
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["issue.submit"] }).click();
+  await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
+  const details = page.getByRole("region", { name: text["permit.details"] });
+  await expect(details).toContainText("٧٠٠ دولار");
+  const lines = page.getByRole("region", { name: text["permit.lines"] }).getByRole("listitem");
+  await expect(lines).toHaveCount(4);
+  await expect(lines.nth(0)).toContainText("الفصل الأول");
+  await expect(lines.nth(3)).toContainText("الفصل الثاني");
+  const original = page.url();
+
+  // The student will pay it in two: the registrar replaces it by the first instalment.
+  await page.getByRole("button", { name: text["permit.replace"] }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(text["permit.replaceReason"]).fill("السداد على قسطين");
+  await dialog.getByLabel(new RegExp(text["issue.amount"])).fill("400");
+  expect(await violations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: text["permit.replace"] }).click();
+  await expect(page.getByText(text["permit.replacedDone"])).toBeVisible();
+  await expect(page).not.toHaveURL(original);
+  await expect(details).toContainText("٤٠٠ دولار");
+  const replacement = page.url();
+  await details.getByRole("link", { name: /^\d+$/ }).click();
+  await expect(page).toHaveURL(original);
+  await expect(page.getByText(text["permit.replaced"], { exact: true })).toBeVisible();
+  await expect(details).toContainText("السداد على قسطين");
+  await expect(page.getByRole("button", { name: text["permit.replace"] })).toHaveCount(0);
+  await page.getByRole("link", { name: new RegExp(`^${text["permit.replacement"]}`) }).click();
+  await expect(page).toHaveURL(replacement);
+  await page.goto(file);
+  await expect(enrollment.getByRole("list", { name: text["enrollment.permits"] }).getByRole("link")).toHaveCount(2);
+  await signOut(page);
+
+  // Finance collects the replacement, not the original.
+  await signIn(page, PEOPLE.finance);
+  await page.goto(new URL(original).pathname);
+  await expect(page.getByRole("link", { name: text["permit.collect"] })).toHaveCount(0);
+  await page.goto(new URL(replacement).pathname);
+  await expect(page.getByRole("link", { name: text["permit.collect"] })).toBeVisible();
+  await signOut(page);
+});

@@ -207,7 +207,7 @@ def _refuse_closed(permit: Permit) -> None:
         raise InvalidState(
             "PERMIT_EXPIRED",
             f"آخر يوم لتحصيل الإذن {permit.number} كان {permit.expires_on.isoformat()}. "
-            "يُلغى ويصدر غيره.",
+            "يستبدله المسجل ببديل بآخر يوم جديد.",
             expires_on=permit.expires_on.isoformat(),
         )
     if not permit.year.is_open:

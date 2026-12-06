@@ -90,8 +90,68 @@ describe("issuing a permit", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(t("permit.issuedDone"))).toBeInTheDocument();
     const [sent] = issuing(server);
-    expect(sent?.body).toMatchObject({ enrollment_id: 9, term_id: 11, amount: null });
+    expect(sent?.body).toMatchObject({
+      enrollment_id: 9,
+      term_id: 11,
+      amount: null,
+      advance: false,
+    });
     expect((sent?.body as { expires_on: string }).expires_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("offers the second term with the first, and sends one permit for the two", async () => {
+    const server = desk();
+    server.on("POST", "/permits/", () => json(PERMIT, 201));
+    server.on("GET", "/permits/21/", () => json(PERMIT));
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/permit");
+
+    const both = await screen.findByRole("checkbox", { name: t("issue.advance") });
+    expect(both).not.toBeChecked();
+    await user.click(both);
+    const ahead = screen.getByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        (element.textContent ?? "").startsWith(`${t("issue.remainingAhead")}:`),
+    );
+    expect(ahead).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    await user.click(screen.getByRole("button", { name: t("issue.submit") }));
+
+    await screen.findByText(t("permit.issuedDone"));
+    const [sent] = issuing(server);
+    expect(sent?.body).toMatchObject({ term_id: 11, advance: true });
+  });
+
+  it("offers no second term when nothing is left in it", async () => {
+    const server = desk();
+    const [first, second] = STATEMENT.terms;
+    server.on("GET", "/fees/enrollments/9/statement/", () =>
+      json({ ...STATEMENT, terms: [first, { ...second, remaining: "0.00" }] }),
+    );
+    renderApp("/students/3/enrollments/9/permit");
+
+    expect(await screen.findByRole("combobox", { name: t("issue.term") })).toHaveValue("11");
+    expect(screen.queryByRole("checkbox", { name: t("issue.advance") })).toBeNull();
+  });
+
+  it("offers no second term from the second term itself", async () => {
+    const server = desk();
+    const [first, second] = STATEMENT.terms;
+    server.on("GET", "/fees/enrollments/9/statement/", () =>
+      json({
+        ...STATEMENT,
+        terms: [
+          { ...first, remaining: "0.00" },
+          { ...second, registration: first!.registration },
+        ],
+      }),
+    );
+    renderApp("/students/3/enrollments/9/permit");
+
+    expect(await screen.findByRole("combobox", { name: t("issue.term") })).toHaveValue(
+      String(second!.term.id),
+    );
+    expect(screen.queryByRole("checkbox", { name: t("issue.advance") })).toBeNull();
   });
 
   it("sends a smaller amount as text, and the same attempt key when sent again", async () => {
@@ -183,7 +243,56 @@ describe("a permit", () => {
       expect.stringContaining("الرسوم الدراسية"),
     ]);
     expect(screen.getByText(t("permit.issued"))).toBeInTheDocument();
-    // Finance reads a permit; cancelling it is the registry's.
+    // Finance reads a permit; cancelling or replacing it is the registry's.
+    expect(screen.queryByRole("button", { name: t("permit.cancel") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("permit.replace") })).toBeNull();
+  });
+
+  it("is replaced by the registrar with a reason, an instalment and a new last day", async () => {
+    const server = serverFor(REGISTRAR);
+    server.on("GET", "/permits/21/", () => json(PERMIT));
+    server.on("GET", "/permits/22/", () => json(REPLACEMENT));
+    let answered = 0;
+    server.on("POST", "/permits/21/replace/", () =>
+      answered++ === 0 ? apiError(503, "UNAVAILABLE", "الخادم مشغول") : json(REPLACEMENT, 201),
+    );
+    const user = userEvent.setup();
+    renderApp("/permits/21");
+
+    await user.click(await screen.findByRole("button", { name: t("permit.replace") }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: t("permit.replace") }));
+    expect(await within(dialog).findByText(t("field.required"))).toBeInTheDocument();
+    expect(server.calls.filter((call) => call.path === "/permits/21/replace/")).toHaveLength(0);
+
+    await user.type(
+      within(dialog).getByRole("textbox", { name: t("permit.replaceReason") }),
+      "السداد على قسطين",
+    );
+    await user.type(within(dialog).getByRole("textbox", { name: /مبلغ الإذن/ }), "٢٠٠٬٠٠٠");
+    await user.click(within(dialog).getByRole("button", { name: t("permit.replace") }));
+    expect(await within(dialog).findByText("الخادم مشغول")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: t("permit.replace") }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: `${t("permit.title")} 5` }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(t("permit.replacedDone"))).toBeInTheDocument();
+    const [first, second] = server.calls
+      .filter((call) => call.path === "/permits/21/replace/")
+      .map((call) => call.body as Record<string, unknown>);
+    expect(first).toMatchObject({ reason: "السداد على قسطين", amount: "200000.00" });
+    expect(first?.expires_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(first?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+    expect(second?.attempt_key).toBe(first?.attempt_key);
+  });
+
+  it("replaces the permit of a freeze, which is cancelled only with its request", async () => {
+    const server = serverFor(REGISTRAR);
+    server.on("GET", "/permits/21/", () => json({ ...PERMIT, kind: "freeze" }));
+    renderApp("/permits/21");
+
+    expect(await screen.findByRole("button", { name: t("permit.replace") })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t("permit.cancel") })).toBeNull();
   });
 
@@ -254,6 +363,7 @@ describe("a permit", () => {
 
     expect(await screen.findByText(t("permit.collected"))).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t("permit.cancel") })).toBeNull();
+    expect(screen.queryByRole("button", { name: t("permit.replace") })).toBeNull();
   });
 
   it("answers a permit out of reach as not found", async () => {
