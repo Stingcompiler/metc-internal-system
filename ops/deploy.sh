@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Changes what runs on the college's server to the commit checked out here.
+#
+#   ops/deploy.sh
+#
+# In order, stopping at the first failure:
+#   1. build the images, tagged with the commit
+#   2. back up the database as it stands, if the system is running already
+#   3. apply the migrations, which keep the previous version working (CLAUDE.md §5)
+#   4. start the new version
+#   5. wait until the API answers its health check through Caddy
+#
+# Going back is starting the previous commit's images: METC_VERSION=<commit> docker compose up -d.
+# The migrations stay, since they were written for the previous version to run on.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+[[ -f .env ]] || { echo "no .env: copy .env.example and fill it in" >&2; exit 2; }
+domain="$(sed -n 's/^METC_DOMAIN=//p' .env)"
+: "${domain:?METC_DOMAIN is not set in .env}"
+
+METC_VERSION="$(git rev-parse --short HEAD)"
+export METC_VERSION
+echo "deploying $METC_VERSION to $domain"
+
+docker compose build
+
+if [[ -n "$(docker compose ps --status running -q backend)" ]]; then
+  docker compose exec -T backend /app/ops/backup.sh
+else
+  echo "nothing running yet: no backup before the first start"
+fi
+
+docker compose up -d --wait db
+docker compose run --rm --no-deps backend python manage.py migrate --noinput
+docker compose up -d --remove-orphans --wait
+
+for _ in $(seq 1 30); do
+  if curl -fsS --max-time 5 "https://$domain/api/v1/health/" >/dev/null; then
+    echo "$METC_VERSION answers at https://$domain"
+    exit 0
+  fi
+  sleep 2
+done
+echo "the new version does not answer at https://$domain/api/v1/health/" >&2
+exit 1

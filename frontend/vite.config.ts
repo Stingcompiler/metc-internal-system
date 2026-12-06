@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
+import headers from "../ops/security-headers.json";
 import ar from "./src/i18n/ar.json";
 
 // End-to-end runs point the interface at their own backend.
@@ -59,7 +60,9 @@ export default defineConfig({
     }),
   ],
   server: { proxy: api },
-  preview: { proxy: api },
+  // The built interface is served with the production headers, so every end-to-end test
+  // runs under the policy Caddy sends (ops/Caddyfile).
+  preview: { proxy: api, headers },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

@@ -1,0 +1,64 @@
+# The college's server: PostgreSQL, the backend and Caddy, one each (docs/03-tooling.md).
+# Settings come from .env beside this file (see .env.example), never from the repository.
+# ops/deploy.sh is the way to change what runs; ops/README.md says why and how.
+name: metc
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metc
+      POSTGRES_USER: metc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    # No published port: the database is reached from the backend alone.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metc -d metc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: ops/backend.Dockerfile
+    image: metc-backend:${METC_VERSION:-local}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://metc:${POSTGRES_PASSWORD}@db:5432/metc
+      DJANGO_ALLOWED_HOSTS: ${METC_DOMAIN:?set METC_DOMAIN in .env},localhost
+    volumes:
+      - media:/app/media
+      - ${RESTIC_PASSWORD_HOST_FILE:-./.restic-password}:/run/secrets/restic-password:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: ops/web.Dockerfile
+    image: metc-web:${METC_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      METC_DOMAIN: ${METC_DOMAIN}
+      METC_ACME_EMAIL: ${METC_ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db:
+  media:
+  caddy_data:
+  caddy_config:
