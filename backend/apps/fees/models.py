@@ -373,6 +373,13 @@ class CreditEntry(models.Model):
                 condition=Q(currency__in=CHARGING_CURRENCIES),
                 name="fees_credit_charging_currency",
             ),
+            # An opening balance brings its credit in one row: a second would be the same
+            # document's money a second time.
+            models.UniqueConstraint(
+                fields=["opening"],
+                condition=Q(source="opening"),
+                name="fees_credit_once_per_opening_balance",
+            ),
         ]
 
     def __str__(self) -> str:

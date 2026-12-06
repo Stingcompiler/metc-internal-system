@@ -409,6 +409,36 @@ def test_the_database_refuses_an_opening_charge_without_its_balance(
         )
 
 
+def test_the_database_brings_the_credit_of_an_opening_balance_once(
+    opened: OpeningBalance, chief: User
+) -> None:
+    # Review finding F-012: the row could be written again for the same balance, and the
+    # student's credit, which is the sum of the rows, doubled from one document.
+    brought = CreditEntry.objects.get(source="opening")
+    assert (brought.opening, brought.amount) == (opened, Decimal("1000.00"))
+
+    once = "fees_credit_once_per_opening_balance"
+    with pytest.raises(IntegrityError, match=once), transaction.atomic():
+        CreditEntry.objects.create(
+            enrollment=opened.enrollment,
+            currency_id="SDG",
+            amount=brought.amount,
+            source="opening",
+            opening=opened,
+            created_by=chief,
+        )
+    with pytest.raises(IntegrityError, match=once), transaction.atomic():
+        _execute(
+            "INSERT INTO fees_creditentry"
+            " (enrollment_id, currency_id, amount, source, opening_id, created_by_id, created_at)"
+            " SELECT enrollment_id, currency_id, 1, source, opening_id, created_by_id, created_at"
+            " FROM fees_creditentry WHERE id = %s",
+            brought.pk,
+        )
+
+    assert CreditEntry.objects.filter(source="opening").count() == 1
+
+
 def test_the_database_refuses_an_opening_named_by_another_enrollment(
     opened: OpeningBalance, chief: User, program: Program, last_year: AcademicYear
 ) -> None:
