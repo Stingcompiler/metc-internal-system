@@ -1106,6 +1106,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/{id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["imports_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/differences/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["imports_differences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/post/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يرحّل الدفعة المعتمدة. يعمل حتى دقيقة تقريباً ثم يرد، والدفعة «معتمد للترحيل» ما بقي طالب لم يُرحَّل: يُعاد الطلب فيكمل، ولا يُرحَّل مفتاح مرتين. */
+        post: operations["imports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/try/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يجرّب الدفعة الجاهزة طالباً طالباً ويتراجع عن كل ما كتبه. يعمل حتى دقيقة تقريباً ثم يرد، والدفعة «جاهز للتجربة» ما بقي طالب لم يُجرَّب: يُعاد الطلب فيكمل. */
+        post: operations["imports_try"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/template/": {
         parameters: {
             query?: never;
@@ -2802,6 +2868,16 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
+        Approve: {
+            /**
+             * @description registry: أعداد الطلاب لكبير المسجلين. finance: الأرصدة للمدير المالي.
+             *
+             *     * `registry` - registry
+             *     * `finance` - finance
+             */
+            part: components["schemas"]["PartEnum"];
+            attempt_key: string;
+        };
         Arrears: {
             /** Format: date-time */
             extracted_at: string;
@@ -3040,6 +3116,12 @@ export interface components {
              */
             readonly created_at: string;
         };
+        /**
+         * @description * `tried` - tried
+         *     * `posted` - posted
+         * @enum {string}
+         */
+        BasisEnum: "tried" | "posted";
         /** @description A batch with its counts. `waiting` is what a run cut off left to issue. */
         Batch: {
             id: number;
@@ -4341,6 +4423,44 @@ export interface components {
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُودع المبلغ مرتين. */
             attempt_key: string;
         };
+        Difference: {
+            /**
+             * @description الطلاب لكل قسم، والمال لكل عملة، والبنوك لكل حساب، والخزينة لكل عملة.
+             *
+             *     * `students` - students
+             *     * `money` - money
+             *     * `banks` - banks
+             *     * `cash` - cash
+             */
+            group: components["schemas"]["GroupEnum"];
+            /** @description القسم، أو البند، أو البنك ورقم الحساب، أو الخزينة. */
+            name: string;
+            kind: components["schemas"]["DifferenceKindEnum"];
+            /** @description فارغ للأعداد. */
+            currency: string;
+            /** @description ما في الملف، عدداً أو مبلغاً كنص. */
+            file: string;
+            /** @description ما في النظام. null حيث لا شيء في النظام يقابله. */
+            system: string | null;
+            /** @description النظام ناقص الملف. */
+            difference: string | null;
+        };
+        /**
+         * @description * `count` - count
+         *     * `money` - money
+         * @enum {string}
+         */
+        DifferenceKindEnum: "count" | "money";
+        Differences: {
+            /**
+             * @description ما يجمعه عمود النظام: نتيجة التجربة قبل الترحيل، ونتيجة الترحيل بعده.
+             *
+             *     * `tried` - tried
+             *     * `posted` - posted
+             */
+            basis: components["schemas"]["BasisEnum"];
+            lines: components["schemas"]["Difference"][];
+        };
         /**
          * @description * `in` - دخول
          *     * `out` - خروج
@@ -4947,6 +5067,14 @@ export interface components {
          */
         GrantRequestStatusEnum: "pending" | "approved" | "rejected" | "cancelled";
         /**
+         * @description * `students` - students
+         *     * `money` - money
+         *     * `banks` - banks
+         *     * `cash` - cash
+         * @enum {string}
+         */
+        GroupEnum: "students" | "money" | "banks" | "cash";
+        /**
          * @description * `1` - الفصل الأول
          *     * `2` - الفصل الثاني
          * @enum {integer}
@@ -4999,6 +5127,29 @@ export interface components {
              * Format: date-time
              */
             readonly uploaded_at: string;
+            /**
+             * وقت اكتمال التجربة
+             * Format: date-time
+             */
+            readonly tried_at: string | null;
+            readonly registry_approved_by: string | null;
+            /**
+             * وقت اعتماد الأعداد
+             * Format: date-time
+             */
+            readonly registry_approved_at: string | null;
+            readonly finance_approved_by: string | null;
+            /**
+             * وقت اعتماد الأرصدة
+             * Format: date-time
+             */
+            readonly finance_approved_at: string | null;
+            readonly posted_by: string | null;
+            /**
+             * وقت اكتمال الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
         };
         ImportBatchDetail: {
             readonly id: number;
@@ -5020,16 +5171,43 @@ export interface components {
              * Format: date-time
              */
             readonly uploaded_at: string;
+            /**
+             * وقت اكتمال التجربة
+             * Format: date-time
+             */
+            readonly tried_at: string | null;
+            readonly registry_approved_by: string | null;
+            /**
+             * وقت اعتماد الأعداد
+             * Format: date-time
+             */
+            readonly registry_approved_at: string | null;
+            readonly finance_approved_by: string | null;
+            /**
+             * وقت اعتماد الأرصدة
+             * Format: date-time
+             */
+            readonly finance_approved_at: string | null;
+            readonly posted_by: string | null;
+            /**
+             * وقت اكتمال الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
             readonly summary: components["schemas"]["Summary"];
+            readonly progress: components["schemas"]["Progress"];
             /** @description الأسطر التي فيها خطأ أو تنبيه، بترتيب الملف. السطر ٠ للورقة كلها. */
             readonly flagged: components["schemas"]["ImportRow"][];
         };
         /**
          * @description * `problems` - فيه أخطاء
          *     * `ready` - جاهز للتجربة
+         *     * `tried` - ينتظر الاعتماد
+         *     * `approved` - معتمد للترحيل
+         *     * `posted` - رُحِّل
          * @enum {string}
          */
-        ImportBatchStatusEnum: "problems" | "ready";
+        ImportBatchStatusEnum: "problems" | "ready" | "tried" | "approved" | "posted";
         ImportRow: {
             readonly id: number;
             /** الورقة */
@@ -5861,6 +6039,12 @@ export interface components {
             /** @description للتحويل: مرجعه كما في إشعار البنك. */
             reference?: string;
         };
+        /**
+         * @description * `registry` - registry
+         *     * `finance` - finance
+         * @enum {string}
+         */
+        PartEnum: "registry" | "finance";
         PatchedCertificateChange: {
             name_ar?: string;
             name_en?: string;
@@ -6136,6 +6320,20 @@ export interface components {
             code: string;
             /** الاسم */
             name: string;
+        };
+        Progress: {
+            /** @description أسطر ورقة الطلاب. */
+            students: number;
+            /** @description ما وصلته التجربة منها. */
+            tried: number;
+            /** @description ما رفضته التجربة. */
+            tried_refused: number;
+            /** @description ما رُحِّل ملفه. */
+            posted: number;
+            /** @description ما رفضه الترحيل. */
+            posted_refused: number;
+            /** @description مفاتيح رحّلتها دفعة سابقة، فتُركت كما هي. */
+            skipped: number;
         };
         PromoteBetween: {
             /**
@@ -11378,6 +11576,222 @@ export interface operations {
         };
     };
     imports_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Approve"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_differences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Differences"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    imports_try: {
         parameters: {
             query?: never;
             header?: never;

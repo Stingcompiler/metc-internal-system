@@ -291,6 +291,24 @@ api_v1 = [
     path("imports/", imports_api.ImportBatchListView.as_view(), name="import-batches"),
     path("imports/<int:pk>/", imports_api.ImportBatchDetailView.as_view(), name="import-batch"),
     path(
+        "imports/<int:pk>/try/", imports_api.ImportBatchTryView.as_view(), name="import-batch-try"
+    ),
+    path(
+        "imports/<int:pk>/approve/",
+        imports_api.ImportBatchApproveView.as_view(),
+        name="import-batch-approve",
+    ),
+    path(
+        "imports/<int:pk>/post/",
+        imports_api.ImportBatchPostView.as_view(),
+        name="import-batch-post",
+    ),
+    path(
+        "imports/<int:pk>/differences/",
+        imports_api.ImportBatchDifferencesView.as_view(),
+        name="import-batch-differences",
+    ),
+    path(
         "certificates/requests/",
         certificates_api.CertificateRequestListCreateView.as_view(),
         name="certificate-requests",

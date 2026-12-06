@@ -111,3 +111,85 @@ def test_an_unreadable_file_or_a_missing_reference_is_a_clear_400(
 
 def test_a_batch_that_does_not_exist_is_404(client_for: ClientFor, chief: User) -> None:
     assert client_for(chief).get(f"{IMPORTS}999/").status_code == 404
+
+
+def test_a_batch_is_tried_approved_posted_and_its_differences_read_over_http(
+    client_for: ClientFor, chief: User, finance_manager: User, system: Program
+) -> None:
+    registry = client_for(chief)
+    finance = client_for(finance_manager)
+    made = registry.post(
+        IMPORTS, {"file": sent(workbook(good())), "reference": "سجلات"}, format="multipart"
+    ).json()
+    batch = f"{IMPORTS}{made['id']}/"
+
+    trial = registry.post(f"{batch}try/")
+    assert trial.status_code == 200, trial.content
+    assert (trial.json()["status"], trial.json()["progress"]["tried"]) == ("tried", 2)
+
+    first = registry.post(
+        f"{batch}approve/",
+        {"part": "registry", "attempt_key": "http-approve-registry-1"},
+        format="json",
+    )
+    assert first.json()["registry_approved_by"] == chief.full_name
+    second = finance.post(
+        f"{batch}approve/",
+        {"part": "finance", "attempt_key": "http-approve-finance-1"},
+        format="json",
+    )
+    assert second.json()["status"] == "approved"
+
+    done = registry.post(f"{batch}post/")
+    assert done.status_code == 200, done.content
+    body = done.json()
+    assert (body["status"], body["status_label"], body["posted_by"]) == (
+        "posted",
+        "رُحِّل",
+        chief.full_name,
+    )
+    assert body["progress"]["posted"] == 2
+
+    differences = finance.get(f"{batch}differences/").json()
+    assert differences["basis"] == "posted"
+    owed = next(line for line in differences["lines"] if line["name"] == "المستحق")
+    assert owed == {
+        "group": "money",
+        "name": "المستحق",
+        "kind": "money",
+        "currency": "SDG",
+        "file": "300000.00",
+        "system": "300000.00",
+        "difference": "0.00",
+    }
+    students = next(line for line in differences["lines"] if line["group"] == "students")
+    assert (students["file"], students["system"], students["difference"]) == ("2", "2", "0")
+    bank = next(line for line in differences["lines"] if line["group"] == "banks")
+    assert (bank["system"], bank["difference"]) == (None, None)
+
+
+def test_an_approval_without_its_part_or_key_is_a_clear_400(
+    client_for: ClientFor, chief: User, system: Program
+) -> None:
+    client = client_for(chief)
+    made = client.post(
+        IMPORTS, {"file": sent(workbook(good())), "reference": "سجلات"}, format="multipart"
+    ).json()
+    client.post(f"{IMPORTS}{made['id']}/try/")
+    answer = client.post(f"{IMPORTS}{made['id']}/approve/", {"part": "all"}, format="json")
+    assert answer.status_code == 400
+    assert ImportBatch.objects.get().status == "tried"
+
+
+def test_trying_a_batch_with_problems_is_a_clear_409(
+    client_for: ClientFor, chief: User, system: Program
+) -> None:
+    book = good()
+    book["الطلاب"][0]["البرنامج"] = "الطب"
+    client = client_for(chief)
+    made = client.post(
+        IMPORTS, {"file": sent(workbook(book)), "reference": "سجلات"}, format="multipart"
+    ).json()
+    answer = client.post(f"{IMPORTS}{made['id']}/try/")
+    assert answer.status_code == 409
+    assert answer.json()["code"] == "BATCH_NOT_READY"

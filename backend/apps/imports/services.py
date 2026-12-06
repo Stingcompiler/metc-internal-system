@@ -10,29 +10,48 @@ since the balances are finance's to approve.
 """
 
 import hashlib
+import json
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
-from django.db import transaction
-from django.db.models import QuerySet
+from django.db import connection, transaction
+from django.db.models import Count, Q, QuerySet, Sum
+from django.utils import timezone
 
 from apps.access import policy
 from apps.access.models import Role
+from apps.audit import attempts
 from apps.audit.services import record
 from apps.college.models import AcademicYear, Program, Term
+from apps.fees import services as fees
+from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.imports import reading
-from apps.imports.models import ImportBatch, ImportRow
+from apps.imports.models import ImportBatch, ImportedStudent, ImportRow
 from apps.imports.reading import Problem, Row
-from apps.kernel.errors import InvalidInput, NotAllowed
+from apps.kernel.errors import DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.letters import folded
-from apps.students.models import PriorCertificateType, Student
+from apps.students import services as student_files
+from apps.students.models import Enrollment, PriorCertificateType, Student
 from apps.students.names import searchable
-from apps.treasury.models import Currency
+from apps.treasury.models import BankAccount, CashCount, CashSession, Currency
+from apps.treasury.services import bank_balance
 
 MAX_BYTES = 5 * 1024 * 1024
 UPLOAD = "imports.batch.upload"
+TRY = "imports.batch.try"
+APPROVE = "imports.batch.approve"
+POST = "imports.batch.post"
+REGISTRY = "registry"
+FINANCE = "finance"
+CHUNK = 50
+BUDGET_SECONDS = 50.0
+"""How long one request tries or posts: under the server's two minutes. The screen asks again."""
+POSTING_LOCK = 9_140_001
+"""One posting at a time across batches, so two batches never post one key together."""
 ACTIVE = "نشط"
 
 STUDENTS = ImportRow.Sheet.STUDENTS.value
@@ -69,10 +88,17 @@ class _Lookups:
     certificates: dict[str, PriorCertificateType]
     currencies: set[str]
     on_file: set[str]
+    university_on_file: set[str]
+    posted: dict[str, ImportedStudent]
+    """Keys of these rows posted by an earlier batch, with the file each opened."""
+
+    def certificate(self, name: str) -> PriorCertificateType | None:
+        return self.certificates.get(folded(name)) or self.certificates.get(name.lower())
 
     @classmethod
     def load(cls, students: list[Row]) -> "_Lookups":
         wanted = {_id_number(row.values.get("id_document_no", "")) for row in students}
+        universities = {_id_number(row.values.get("university_no", "")) for row in students}
         return cls(
             programs={
                 (program.department.code.upper(), folded(program.name)): program
@@ -94,6 +120,17 @@ class _Lookups:
                     "id_document_no", flat=True
                 )
             ),
+            university_on_file=set(
+                Student.objects.filter(university_no__in=universities - {""}).values_list(
+                    "university_no", flat=True
+                )
+            ),
+            posted={
+                imported.key: imported
+                for imported in ImportedStudent.objects.filter(
+                    key__in=[row.key for row in students if row.key]
+                ).select_related("enrollment__student")
+            },
         )
 
 
@@ -111,6 +148,7 @@ def _check_students(rows: list[Row], found: _Lookups) -> None:
     people: dict[tuple[str, str], set[str]] = defaultdict(set)
     for row in rows:
         people[(folded(row.values["name_ar"]), row.values["birth_date"])].add(row.key)
+    universities = Counter(_id_number(row.values.get("university_no", "")) for row in rows)
     for row in rows:
         values = row.values
         if row.key and keys[row.key] > 1:
@@ -118,6 +156,23 @@ def _check_students(rows: list[Row], found: _Lookups) -> None:
         number = _id_number(values["id_document_no"])
         if number and ids[number] > 1:
             _fail(row, "رقم الهوية", "ID_REPEATED", f"رقم الهوية {number} لأكثر من طالب.")
+        university = _id_number(values.get("university_no", ""))
+        if university and universities[university] > 1:
+            _fail(
+                row,
+                "الرقم الجامعي",
+                "UNIVERSITY_NO_REPEATED",
+                f"الرقم الجامعي {university} لأكثر من طالب.",
+            )
+        if row.key in found.posted:
+            continue  # its file is open already: what changed is said by _check_posted
+        if university in found.university_on_file:
+            _fail(
+                row,
+                "الرقم الجامعي",
+                "UNIVERSITY_NO_TAKEN",
+                f"الرقم الجامعي {university} لطالب له ملف في النظام من قبل.",
+            )
         if number in found.on_file:
             _fail(
                 row,
@@ -143,10 +198,7 @@ def _check_students(rows: list[Row], found: _Lookups) -> None:
                 f"لا برنامج «{values['program']}» في القسم {values['department']}.",
             )
         certificate = values["prior_certificate"]
-        if certificate and (
-            folded(certificate) not in found.certificates
-            and certificate.lower() not in found.certificates
-        ):
+        if certificate and found.certificate(certificate) is None:
             _fail(
                 row,
                 "نوع الشهادة السابقة",
@@ -253,6 +305,41 @@ def check(rows: list[Row]) -> None:
     _check_charges(by_sheet[CHARGES], by_sheet[STUDENTS], found)
     _check_money(by_sheet[BANKS], found, sheet=BANKS)
     _check_money(by_sheet[CASH], found, sheet=CASH)
+    _check_posted(by_sheet[STUDENTS], by_sheet[CHARGES], found)
+
+
+def fingerprint(student: dict[str, str], charges: list[dict[str, str]]) -> str:
+    """The student's line and their charge lines, as posting took them, in one hash."""
+    lines = sorted(json.dumps(line, sort_keys=True, ensure_ascii=False) for line in charges)
+    body = json.dumps({"student": student, "charges": lines}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _check_posted(students: list[Row], charges: list[Row], found: _Lookups) -> None:
+    """A key posted before is left as it is: say so, and say if its lines have changed since."""
+    by_key: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for row in charges:
+        by_key[row.key].append(row.values)
+    for row in students:
+        imported = found.posted.get(row.key)
+        if imported is None:
+            continue
+        system_no = imported.enrollment.student.system_no
+        if fingerprint(row.values, by_key[row.key]) == imported.values_sha256:
+            _warn(
+                row,
+                "المفتاح",
+                "ALREADY_POSTED",
+                f"رُحِّل من قبل بالملف {system_no}، ولا يُرحَّل ثانية.",
+            )
+        else:
+            _warn(
+                row,
+                "المفتاح",
+                "POSTED_AND_CHANGED",
+                f"رُحِّل من قبل بالملف {system_no}، وتغيّرت أسطره منذ ذلك. لا يغيّره الاستيراد: "
+                "يُصحَّح في ملفه بأوامره.",
+            )
 
 
 # Commands.
@@ -326,6 +413,577 @@ def upload(*, actor: User, file_name: str, content: bytes, reference: str) -> Im
         },
     )
     return batch
+
+
+# Trying, approving and posting.
+
+
+class _TrialOver(Exception):
+    """Raised inside a savepoint once a student is measured, to take back what was written."""
+
+
+def _batch(batch_id: int, *, lock: bool = False) -> ImportBatch:
+    batches = ImportBatch.objects.select_for_update() if lock else ImportBatch.objects
+    batch = batches.filter(pk=batch_id).first()
+    if batch is None:
+        raise InvalidState("BATCH_NOT_FOUND", "دفعة الاستيراد غير موجودة.")
+    return batch
+
+
+def _student_rows(batch: ImportBatch) -> QuerySet[ImportRow]:
+    return batch.rows.filter(sheet=STUDENTS, row_no__gt=0)
+
+
+def _charges_of(batch: ImportBatch, keys: list[str]) -> dict[str, list[ImportRow]]:
+    found: dict[str, list[ImportRow]] = defaultdict(list)
+    for row in batch.rows.filter(sheet=CHARGES, key__in=keys).order_by("row_no"):
+        found[row.key].append(row)
+    return found
+
+
+def _open(
+    actor: User, batch: ImportBatch, row: ImportRow, charges: list[ImportRow], found: _Lookups
+) -> Enrollment:
+    """Open one student's file and balance through the registry's and finance's commands."""
+    values = {name: value or "" for name, value in row.values.items()}
+    program = found.programs.get((values["department"].upper(), folded(values["program"])))
+    if program is None:
+        raise InvalidState("PROGRAM_NOT_FOUND", f"لا برنامج «{values['program']}» في النظام.")
+    certificate = found.certificate(values["prior_certificate"])
+    if certificate is None:
+        raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
+    admission = _year(found, values["admission_year"])
+    start = _year(found, values.get("study_start_year") or values["admission_year"])
+    studied = {
+        _term(found, values["last_year"], values["last_half"]): int(values["last_semester_no"])
+    }
+    for line in charges:
+        term = _term(found, line.values["year"], line.values["half"])
+        studied[term] = int(line.values["semester_no"])
+    enrollment = student_files.open_imported_file(
+        actor=actor,
+        program_id=program.pk,
+        admission_year_id=admission.pk,
+        study_start_year_id=start.pk,
+        identity={
+            "name_ar": values["name_ar"],
+            "name_en": values["name_en"],
+            "birth_date": date.fromisoformat(values["birth_date"]),
+            "nationality": values["nationality"],
+            "id_document_kind": values["id_document_kind"],
+            "id_document_no": values["id_document_no"],
+            "university_no": values.get("university_no", ""),
+        },
+        contact={
+            name: values.get(name, "")
+            for name in (
+                "phone",
+                "email",
+                "guardian_name",
+                "guardian_phone",
+                "guardian_address",
+                "guardian_occupation",
+            )
+        },
+        prior_certificate_type_id=certificate.pk,
+        prior_certificate_date=date.fromisoformat(values["prior_certificate_date"]),
+        tuition_annual_base=Decimal(values["tuition_annual_base"]),
+        entry_discount=Decimal(values.get("entry_discount") or "0"),
+        registrations=[(term.pk, semester) for term, semester in studied.items()],
+        admission_path=values.get("admission_path") or Enrollment.Path.REGULAR,
+        prior_qualification=values.get("prior_qualification", ""),
+        entry_level_no=int(values.get("entry_level_no") or 1),
+        entry_decision_reference=values.get("entry_decision_reference", ""),
+    )
+    lines = [
+        fees.OpeningLine(
+            term_id=_term(found, line.values["year"], line.values["half"]).pk,
+            fee_type=line.values["fee_type"],
+            owed=Decimal(line.values["owed"]),
+            paid=Decimal(line.values.get("paid") or "0"),
+        )
+        for line in charges
+    ]
+    credit = Decimal(values.get("credit") or "0")
+    if lines or credit:
+        fees.open_balance(
+            actor=actor,
+            enrollment=enrollment,
+            reference=batch.reference,
+            lines=lines,
+            credit=credit,
+        )
+    return enrollment
+
+
+def _year(found: _Lookups, start_year: str) -> AcademicYear:
+    year = found.years.get(int(start_year))
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", f"العام {start_year} غير مفتوح في النظام.")
+    return year
+
+
+def _term(found: _Lookups, start_year: str, half: str) -> Term:
+    term = found.terms.get((int(start_year), int(half)))
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", f"الفصل {half} من العام {start_year} غير موجود.")
+    return term
+
+
+def _measure(enrollment: Enrollment) -> dict[str, str]:
+    """What the system now holds for a file the import opened, as the differences add it up.
+
+    No system number: a trial takes each back, so every trial gets the same one.
+    """
+    held = Charge.objects.filter(enrollment=enrollment, origin=Charge.Origin.OPENING).aggregate(
+        owed=Sum("net"), paid=Sum("paid")
+    )
+    zero = Decimal("0.00")
+    return {
+        "department": enrollment.program.department.code,
+        "currency": enrollment.currency_id,
+        "owed": str(held["owed"] or zero),
+        "paid": str(held["paid"] or zero),
+        "credit": str(fees.credit_balance(enrollment)),
+    }
+
+
+def _refused(error: DomainError, *, step: str) -> dict[str, str]:
+    return Problem("", error.code, f"{step}: {error.message}").as_json()
+
+
+def _imported_before(rows: list[ImportRow]) -> dict[str, ImportedStudent]:
+    return {
+        imported.key: imported
+        for imported in ImportedStudent.objects.filter(
+            key__in=[row.key for row in rows]
+        ).select_related("enrollment__student")
+    }
+
+
+def _skipped(imported: ImportedStudent) -> dict[str, str | bool | int]:
+    return {
+        "skipped": True,
+        "system_no": imported.enrollment.student.system_no,
+        "batch_id": imported.batch_id,
+    }
+
+
+def try_batch(*, actor: User, batch_id: int) -> ImportBatch:
+    """Write each student as posting would, measure what was written, and take it back.
+
+    The real commands run with the real checks, so a trial refuses what posting
+    would refuse, and the differences add up what posting would write. Each
+    part of the batch is its own transaction: a request works for a while and
+    returns, and asking again goes on from the students not tried yet. A trial
+    that ends with a refusal leaves the batch with problems: the file is
+    corrected and uploaded again.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    batch = _batch(batch_id)
+    if batch.status != ImportBatch.Status.READY:
+        raise InvalidState(
+            "BATCH_NOT_READY",
+            f"الدفعة «{batch.get_status_display()}»: تُجرَّب الدفعة الجاهزة للتجربة وحدها.",
+            status=batch.status,
+        )
+    started = time.monotonic()
+    while _try_some(actor, batch_id) and time.monotonic() - started < BUDGET_SECONDS:
+        pass
+    return _batch(batch_id)
+
+
+@transaction.atomic
+def _try_some(actor: User, batch_id: int) -> bool:
+    """Try the next students. False once there are none left and the trial is closed."""
+    batch = _batch(batch_id, lock=True)
+    if batch.status != ImportBatch.Status.READY:
+        return False
+    rows = list(_student_rows(batch).filter(tried__isnull=True).order_by("row_no")[:CHUNK])
+    if not rows:
+        _close_trial(actor, batch)
+        return False
+    found = _Lookups.load([])
+    charges = _charges_of(batch, [row.key for row in rows])
+    before = _imported_before(rows)
+    for row in rows:
+        if row.key in before:
+            row.tried = _skipped(before[row.key])
+            continue
+        try:
+            with transaction.atomic():
+                row.tried = _measure(_open(actor, batch, row, charges[row.key], found))
+                raise _TrialOver
+        except _TrialOver:
+            pass
+        except DomainError as error:
+            row.tried = {"problem": error.code}
+            row.problems = [*row.problems, _refused(error, step="رفضته التجربة")]
+    ImportRow.objects.bulk_update(rows, ["tried", "problems"])
+    return True
+
+
+def _close_trial(actor: User, batch: ImportBatch) -> None:
+    counts = progress(batch)
+    refused = counts.tried_refused > 0
+    batch.status = ImportBatch.Status.PROBLEMS if refused else ImportBatch.Status.TRIED
+    batch.tried_at = timezone.now()
+    batch.save(update_fields=["status", "tried_at"])
+    record(
+        actor=actor,
+        action=TRY,
+        summary=(
+            f"اكتملت تجربة «{batch.file_name}»: "
+            f"رفضت {counts.tried_refused} من {counts.students} طالباً"
+            if refused
+            else f"اكتملت تجربة «{batch.file_name}» دون رفض: {counts.students} طالباً"
+        ),
+        target=batch,
+        data={"status": batch.status, **counts.as_json()},
+    )
+
+
+@transaction.atomic
+def approve(*, actor: User, batch_id: int, part: str, attempt_key: str) -> ImportBatch:
+    """Approve a tried batch: the registry's counts, or finance's balances.
+
+    The chief registrar approves the counts and the finance manager the
+    balances, and they are two people. With both, the batch may be posted.
+    """
+    if part not in (REGISTRY, FINANCE):
+        raise InvalidInput("PART_UNKNOWN", "يُعتمد أحد الجزأين: الأعداد أو الأرصدة.")
+    policy.require_role(actor, Role.CHIEF_REGISTRAR if part == REGISTRY else Role.FINANCE_MANAGER)
+    attempt = attempts.claim(
+        actor=actor,
+        command=APPROVE,
+        key=attempt_key,
+        payload={"batch_id": batch_id, "part": part},
+    )
+    if attempt.replayed:
+        replayed: ImportBatch = attempt.result()
+        return replayed
+    batch = _batch(batch_id, lock=True)
+    if batch.status != ImportBatch.Status.TRIED:
+        raise InvalidState(
+            "BATCH_NOT_TRIED",
+            f"الدفعة «{batch.get_status_display()}»: يُعتمد ما اكتملت تجربته دون رفض.",
+            status=batch.status,
+        )
+    mine, other = (
+        ("registry_approved", "finance_approved")
+        if part == REGISTRY
+        else ("finance_approved", "registry_approved")
+    )
+    if getattr(batch, f"{mine}_at") is not None:
+        raise InvalidState("ALREADY_APPROVED", "اعتُمد هذا الجزء من الدفعة من قبل.")
+    if getattr(batch, f"{other}_by_id") == actor.pk:
+        raise NotAllowed(
+            "SAME_APPROVER", "اعتمد الجزء الآخر من الدفعة. يعتمد الأعداد والأرصدة شخصان."
+        )
+    setattr(batch, f"{mine}_by", actor)
+    setattr(batch, f"{mine}_at", timezone.now())
+    if getattr(batch, f"{other}_at") is not None:
+        batch.status = ImportBatch.Status.APPROVED
+    batch.save(update_fields=["status", f"{mine}_by", f"{mine}_at"])
+    record(
+        actor=actor,
+        action=APPROVE,
+        summary=(
+            f"اعتماد {'أعداد' if part == REGISTRY else 'أرصدة'} «{batch.file_name}»"
+            + (": معتمدة للترحيل" if batch.status == ImportBatch.Status.APPROVED else "")
+        ),
+        target=batch,
+        data={"part": part, "status": batch.status},
+    )
+    attempt.complete(batch)
+    return batch
+
+
+def post_batch(*, actor: User, batch_id: int) -> ImportBatch:
+    """Post an approved batch: each student's file and opening balance, for good.
+
+    Each part is its own transaction, and each key is posted once: asking
+    again goes on from the students not posted yet, and a key an earlier
+    batch posted is left as it is. A student the commands refuse now, though
+    the trial passed, is left out with the reason; a corrected file posts them
+    later. The batch is posted once every student has an outcome.
+    """
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+    batch = _batch(batch_id)
+    if batch.status == ImportBatch.Status.POSTED:
+        raise InvalidState("BATCH_POSTED", "رُحِّلت الدفعة من قبل ولا تُرحَّل ثانية.")
+    if batch.status != ImportBatch.Status.APPROVED:
+        raise InvalidState(
+            "BATCH_NOT_APPROVED",
+            "تُرحَّل الدفعة بعد اعتماد أعدادها وأرصدتها.",
+            status=batch.status,
+        )
+    started = time.monotonic()
+    while _post_some(actor, batch_id) and time.monotonic() - started < BUDGET_SECONDS:
+        pass
+    return _batch(batch_id)
+
+
+@transaction.atomic
+def _post_some(actor: User, batch_id: int) -> bool:
+    """Post the next students. False once there are none left and the batch is posted."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [POSTING_LOCK])
+    batch = _batch(batch_id, lock=True)
+    if batch.status != ImportBatch.Status.APPROVED:
+        return False
+    rows = list(_student_rows(batch).filter(posted__isnull=True).order_by("row_no")[:CHUNK])
+    if not rows:
+        _close_posting(actor, batch)
+        return False
+    found = _Lookups.load([])
+    charges = _charges_of(batch, [row.key for row in rows])
+    before = _imported_before(rows)
+    for row in rows:
+        if row.key in before:
+            row.posted = _skipped(before[row.key])
+            continue
+        try:
+            with transaction.atomic():
+                enrollment = _open(actor, batch, row, charges[row.key], found)
+                ImportedStudent.objects.create(
+                    key=row.key,
+                    batch=batch,
+                    row=row,
+                    enrollment=enrollment,
+                    values_sha256=fingerprint(
+                        row.values, [line.values for line in charges[row.key]]
+                    ),
+                    posted_by=actor,
+                )
+                row.posted = {
+                    **_measure(enrollment),
+                    "system_no": enrollment.student.system_no,
+                    "enrollment_id": enrollment.pk,
+                    "student_id": enrollment.student_id,
+                }
+        except DomainError as error:
+            row.posted = {"problem": error.code}
+            row.problems = [*row.problems, _refused(error, step="رفضه الترحيل")]
+    ImportRow.objects.bulk_update(rows, ["posted", "problems"])
+    return True
+
+
+def _close_posting(actor: User, batch: ImportBatch) -> None:
+    counts = progress(batch)
+    batch.status = ImportBatch.Status.POSTED
+    batch.posted_by = actor
+    batch.posted_at = timezone.now()
+    batch.save(update_fields=["status", "posted_by", "posted_at"])
+    record(
+        actor=actor,
+        action=POST,
+        summary=(
+            f"رُحِّلت «{batch.file_name}»: {counts.posted} ملفاً"
+            + (f"، ورُفض {counts.posted_refused}" if counts.posted_refused else "")
+            + (f"، ورُحِّل {counts.skipped} من قبل" if counts.skipped else "")
+        ),
+        target=batch,
+        data=counts.as_json(),
+    )
+
+
+@dataclass(frozen=True)
+class Progress:
+    students: int
+    tried: int
+    tried_refused: int
+    posted: int
+    posted_refused: int
+    skipped: int
+    """Keys an earlier batch posted, left as they are."""
+
+    def as_json(self) -> dict[str, int]:
+        return {
+            "students": self.students,
+            "tried": self.tried,
+            "tried_refused": self.tried_refused,
+            "posted": self.posted,
+            "posted_refused": self.posted_refused,
+            "skipped": self.skipped,
+        }
+
+
+def progress(batch: ImportBatch) -> Progress:
+    counts = _student_rows(batch).aggregate(
+        n_students=Count("pk"),
+        n_tried=Count("pk", filter=Q(tried__isnull=False)),
+        n_tried_refused=Count("pk", filter=Q(tried__has_key="problem")),
+        n_posted=Count(
+            "pk",
+            filter=Q(posted__isnull=False)
+            & ~Q(posted__has_key="problem")
+            & ~Q(posted__has_key="skipped"),
+        ),
+        n_posted_refused=Count("pk", filter=Q(posted__has_key="problem")),
+        n_skipped=Count("pk", filter=Q(posted__has_key="skipped") | Q(tried__has_key="skipped")),
+    )
+    return Progress(**{name.removeprefix("n_"): count for name, count in counts.items()})
+
+
+# The differences: the file beside what the system holds.
+
+
+COUNT = "count"
+MONEY = "money"
+
+
+@dataclass(frozen=True)
+class Difference:
+    group: str
+    """students, money, banks or cash."""
+    label: str
+    kind: str
+    """count or money."""
+    currency: str
+    file: Decimal
+    system: Decimal | None
+    """None where the system holds nothing to set beside the file."""
+
+    @property
+    def difference(self) -> Decimal | None:
+        return None if self.system is None else self.system - self.file
+
+
+@dataclass(frozen=True)
+class Differences:
+    basis: str
+    """tried before posting, posted after: which outcome the system column adds up."""
+    lines: list[Difference]
+
+
+MONEY_LABELS = (("owed", "المستحق"), ("paid", "المسدد"), ("credit", "الرصيد الدائن"))
+
+
+def differences(actor: User, batch_id: int) -> Differences:
+    """The file's counts and sums beside what the trial or the posting wrote.
+
+    Students by department, and owed, paid and credit by currency, from the
+    students the batch brings that no earlier batch posted. Each bank line
+    beside the opening balance of its account in the system, and the cash
+    beside the first opening count of the cash box.
+    """
+    batch = batches_for(actor).filter(pk=batch_id).first()
+    if batch is None:
+        raise InvalidState("BATCH_NOT_FOUND", "دفعة الاستيراد غير موجودة.")
+    basis = "posted" if batch.status == ImportBatch.Status.POSTED else "tried"
+    rows = list(batch.rows.filter(row_no__gt=0).order_by("sheet", "row_no"))
+    students = [row for row in rows if row.sheet == STUDENTS]
+    found = _Lookups.load([])
+    keys = {
+        row.key
+        for row in students
+        if not (getattr(row, basis) or {}).get("skipped") and not (row.tried or {}).get("skipped")
+    }
+    currency_of = {}
+    for row in students:
+        certificate = found.certificate(row.values.get("prior_certificate", ""))
+        currency_of[row.key] = certificate.currency_id if certificate else ""
+
+    file_counts: Counter[str] = Counter()
+    file_money: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
+    system_counts: Counter[str] = Counter()
+    system_money: dict[tuple[str, str], Decimal] = defaultdict(Decimal)
+    for row in students:
+        if row.key not in keys:
+            continue
+        currency = currency_of[row.key]
+        file_counts[row.values.get("department", "").upper()] += 1
+        file_money[(currency, "credit")] += Decimal(row.values.get("credit") or "0")
+        outcome = getattr(row, basis) or {}
+        if "department" in outcome:
+            system_counts[outcome["department"]] += 1
+            for field, _ in MONEY_LABELS:
+                system_money[(outcome["currency"], field)] += Decimal(outcome[field])
+    for row in rows:
+        if row.sheet == CHARGES and row.key in keys:
+            currency = currency_of.get(row.key, "")
+            file_money[(currency, "owed")] += Decimal(row.values.get("owed") or "0")
+            file_money[(currency, "paid")] += Decimal(row.values.get("paid") or "0")
+
+    lines = [
+        Difference(
+            "students",
+            department,
+            COUNT,
+            "",
+            Decimal(file_counts[department]),
+            Decimal(system_counts[department]),
+        )
+        for department in sorted(set(file_counts) | set(system_counts))
+    ]
+    currencies = sorted({currency for currency, _ in file_money} | {c for c, _ in system_money})
+    lines += [
+        Difference(
+            "money",
+            label,
+            MONEY,
+            currency,
+            file_money[(currency, field)],
+            system_money[(currency, field)],
+        )
+        for currency in currencies
+        for field, label in MONEY_LABELS
+    ]
+    lines += _bank_lines([row for row in rows if row.sheet == BANKS])
+    lines += _cash_lines([row for row in rows if row.sheet == CASH])
+    return Differences(basis=basis, lines=lines)
+
+
+def _bank_lines(rows: list[ImportRow]) -> list[Difference]:
+    accounts = {
+        (folded(account.bank_name), account.account_no.replace(" ", "")): account
+        for account in BankAccount.objects.all()
+    }
+    lines = []
+    for row in rows:
+        values = row.values
+        number = values.get("account_no", "").replace(" ", "")
+        account = accounts.get((folded(values.get("bank_name", "")), number))
+        held = (
+            bank_balance(account, on=account.opening_date)
+            if account is not None and account.currency_id == values.get("currency")
+            else None
+        )
+        lines.append(
+            Difference(
+                "banks",
+                f"{values.get('bank_name', '')} {number}",
+                MONEY,
+                values.get("currency", ""),
+                Decimal(values.get("balance") or "0"),
+                held,
+            )
+        )
+    return lines
+
+
+def _cash_lines(rows: list[ImportRow]) -> list[Difference]:
+    first = CashSession.objects.order_by("business_date").first()
+    counted = (
+        {
+            count.currency_id: count.counted
+            for count in first.counts.filter(kind=CashCount.Kind.OPENING)
+        }
+        if first is not None
+        else {}
+    )
+    return [
+        Difference(
+            "cash",
+            "الخزينة",
+            MONEY,
+            row.values.get("currency", ""),
+            Decimal(row.values.get("balance") or "0"),
+            counted.get(row.values.get("currency", "")),
+        )
+        for row in rows
+    ]
 
 
 # Reading.
