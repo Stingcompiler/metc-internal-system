@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
@@ -302,12 +303,11 @@ export function PermitPage() {
       </section>
 
       {found.state === "issued" && can("payments.collect") && (
-        <Link
-          to={`/permits/${found.id}/collect`}
-          className="inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+        <ButtonLink
+          to={`/permits/${found.id}/collect`} variant="primary"
         >
           {t("permit.collect")}
-        </Link>
+        </ButtonLink>
       )}
       {found.state === "collected" && can("payments.collect") && <PaidBy permitId={found.id} />}
       {open && can("students.write") && (

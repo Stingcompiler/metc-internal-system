@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
@@ -23,8 +24,6 @@ import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 card";
-const ACTION =
-  "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 
 function Account({ account }: { account: BankAccount }) {
   const headingId = `bank-${account.id}`;
@@ -55,12 +54,12 @@ function Account({ account }: { account: BankAccount }) {
         {!account.is_active && <Fact label={t("banks.state")}>{t("banks.inactive")}</Fact>}
       </Facts>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
-        <Link to={`/treasury/banks/${account.id}/statement`} className="text-base text-link">
+        <ButtonLink to={`/treasury/banks/${account.id}/statement`}>
           {t("banks.statement")}
-        </Link>
-        <Link to={`/treasury/banks/${account.id}/reconciliations`} className="text-base text-link">
+        </ButtonLink>
+        <ButtonLink to={`/treasury/banks/${account.id}/reconciliations`}>
           {t("banks.reconcile")}
-        </Link>
+        </ButtonLink>
       </div>
     </section>
   );
@@ -132,14 +131,14 @@ export function BanksPage() {
       {(can("banks.open") || can("treasury.keep")) && (
         <div className="flex flex-wrap gap-3">
           {can("banks.open") && (
-            <Link to="/treasury/banks/new" className={ACTION}>
+            <ButtonLink to="/treasury/banks/new" variant="primary">
               {t("banks.addTitle")}
-            </Link>
+            </ButtonLink>
           )}
           {can("treasury.keep") && (
-            <Link to="/treasury/transfers/new" className={ACTION}>
+            <ButtonLink to="/treasury/transfers/new" variant="primary">
               {t("banks.transfer")}
-            </Link>
+            </ButtonLink>
           )}
         </div>
       )}

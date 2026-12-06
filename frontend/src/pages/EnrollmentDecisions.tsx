@@ -11,14 +11,13 @@ import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 
-const ACTION =
-  "inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline";
 
 /** Cancels a request still waiting for its permit to be collected, on a written reason. */
 function CancelRequest({ decision }: { decision: StatusDecision }) {
@@ -194,9 +193,9 @@ export function DecisionActions({ forms, admin, pending }: DecisionActionsProps)
   return (
     <div className="flex flex-wrap gap-2">
       {links.map((link) => (
-        <Link key={link.to} to={link.to} className={ACTION}>
+        <ButtonLink key={link.to} to={link.to}>
           {link.label}
-        </Link>
+        </ButtonLink>
       ))}
     </div>
   );

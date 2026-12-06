@@ -11,9 +11,9 @@ interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement>
 }
 
 /** Long text: it takes the whole row of a form, and the employee may make it taller. */
-export function TextAreaField({ id, label, hint, error, ...area }: TextAreaFieldProps) {
+export function TextAreaField({ id, label, hint, error, className = "", ...area }: TextAreaFieldProps) {
   return (
-    <div data-field={FULL}>
+    <div data-field={FULL} className={className}>
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>

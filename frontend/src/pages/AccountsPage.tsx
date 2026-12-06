@@ -7,6 +7,7 @@ import { formatCount } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { AccountBadges } from "../ui/AccountBadges";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Alert } from "../ui/Alert";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
@@ -28,12 +29,11 @@ export function AccountsPage() {
           {t("accounts.title")}
         </h1>
         {can("accounts.manage") && (
-          <Link
-            to="/accounts/new"
-            className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline"
+          <ButtonLink
+            to="/accounts/new" variant="primary"
           >
             {t("accounts.new")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
 

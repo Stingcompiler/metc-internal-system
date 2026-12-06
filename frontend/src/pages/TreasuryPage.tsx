@@ -8,14 +8,13 @@ import { formatDate } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
 import { Tile, Tiles } from "../ui/Tiles";
 
 const CARD = "grid gap-3 card";
-const ACTION =
-  "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 
 /** What is in the box now, in each currency, as the ledger has it. */
 function NowHeld({ session }: { session: CashSession }) {
@@ -57,24 +56,22 @@ function Today() {
           </p>
           <NowHeld session={session} />
           <div className="flex flex-wrap gap-3">
-            <Link to={`/treasury/sessions/${session.id}`} className={ACTION}>
+            <ButtonLink to={`/treasury/sessions/${session.id}`} variant="primary">
               {t("cash.openSession")}
-            </Link>
+            </ButtonLink>
             {can("treasury.keep") && (
-              <Link
+              <ButtonLink
                 to="/treasury/deposits/new"
-                className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
               >
                 {t("cash.deposit")}
-              </Link>
+              </ButtonLink>
             )}
             {can("treasury.keep") && (
-              <Link
+              <ButtonLink
                 to="/treasury/withdrawals/new"
-                className="inline-flex min-h-11 items-center rounded-control border border-field-border bg-surface px-4 text-base font-semibold text-ink no-underline"
               >
                 {t("cash.withdraw")}
-              </Link>
+              </ButtonLink>
             )}
           </div>
         </>
@@ -82,9 +79,9 @@ function Today() {
         <>
           <p className="m-0 text-muted">{t("cash.closedNow")}</p>
           {can("treasury.keep") && (
-            <Link to="/treasury/open" className={ACTION}>
+            <ButtonLink to="/treasury/open" variant="primary">
               {t("cash.openBox")}
-            </Link>
+            </ButtonLink>
           )}
         </>
       )}

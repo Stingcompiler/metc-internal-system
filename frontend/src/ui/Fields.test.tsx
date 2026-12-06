@@ -98,3 +98,35 @@ describe("how a form lays a field out", () => {
     expect(layout("E", "checkbox")).toBe("full");
   });
 });
+
+describe("a class a page gives a field", () => {
+  // A report's filter once lost its box this way and read as plain text.
+  it("sizes the field and leaves the box's look alone", () => {
+    render(
+      <form>
+        <Field id="a" label="A" className="max-w-xs" />
+        <SelectField id="b" label="B" className="max-w-xs">
+          <option value="">-</option>
+        </SelectField>
+        <MoneyField id="c" label="C" currency="SDG" className="max-w-xs" />
+        <TextAreaField id="d" label="D" className="max-w-xs" />
+        <CheckField id="e" label="E" className="max-w-xs" />
+      </form>,
+    );
+
+    for (const control of [
+      screen.getByRole("textbox", { name: "A" }),
+      screen.getByRole("combobox", { name: "B" }),
+      screen.getByRole("textbox", { name: "D" }),
+    ]) {
+      expect(control).toHaveClass("border", "border-field-border", "bg-surface");
+      expect(control.closest("[data-field]")).toHaveClass("max-w-xs");
+    }
+    const amount = screen.getByRole("textbox", { name: /^C/ });
+    expect(amount.parentElement).toHaveClass("border", "border-field-border", "bg-surface");
+    expect(amount.closest("[data-field]")).toHaveClass("max-w-xs");
+    const check = screen.getByRole("checkbox", { name: "E" });
+    expect(check).toHaveClass("size-5");
+    expect(check.closest("[data-field]")).toHaveClass("max-w-xs", "min-h-11");
+  });
+});

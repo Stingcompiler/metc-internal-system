@@ -19,11 +19,19 @@ interface MoneyFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "t
  * is the text as typed: the page turns it into the API's form with `parseAmount` before
  * sending.
  */
-export function MoneyField({ id, label, currency, hint, error, ...input }: MoneyFieldProps) {
+export function MoneyField({
+  id,
+  label,
+  currency,
+  hint,
+  error,
+  className = "",
+  ...input
+}: MoneyFieldProps) {
   const unitId = `${id}-unit`;
 
   return (
-    <div data-field={HALF}>
+    <div data-field={HALF} className={className}>
       <label htmlFor={id} id={`${id}-label`} className={LABEL}>
         {label}
       </label>

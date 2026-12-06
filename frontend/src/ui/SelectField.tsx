@@ -12,10 +12,21 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   children: ReactNode;
 }
 
-/** A choice from a list, with the system's own arrow at the field's far end. */
-export function SelectField({ id, label, hint, error, children, ...select }: SelectFieldProps) {
+/**
+ * A choice from a list, with the system's own arrow at the field's far end. A class given
+ * to it sizes the whole field, label and box together; the box keeps its own look.
+ */
+export function SelectField({
+  id,
+  label,
+  hint,
+  error,
+  className = "",
+  children,
+  ...select
+}: SelectFieldProps) {
   return (
-    <div data-field={HALF}>
+    <div data-field={HALF} className={className}>
       <label htmlFor={id} className={LABEL}>
         {label}
       </label>

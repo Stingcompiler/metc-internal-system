@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+
 
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { useMe } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 
 export function HomePage() {
@@ -78,9 +79,9 @@ export function HomePage() {
           </p>
         )}
         {me.data && !me.data.mfa_enabled && (
-          <Link to="/security" className="text-base text-link">
+          <ButtonLink to="/security">
             {t("home.mfaManage")}
-          </Link>
+          </ButtonLink>
         )}
       </section>
 
