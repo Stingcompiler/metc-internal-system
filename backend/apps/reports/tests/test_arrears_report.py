@@ -16,6 +16,7 @@ from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
 from apps.payments import services as payments
 from apps.payments.tests.conftest import collect
+from apps.payments.tests.test_transfer import program_at
 from apps.permits.tests.conftest import issue
 from apps.reports import services
 from apps.students.models import Enrollment
@@ -125,6 +126,44 @@ def test_finance_counts_what_is_owed_by_fee_each_currency_apart(
     ]
     # A student owing both fees, or two terms, is one student.
     assert totals(found) == [("SDG", 2, D("740000.00")), ("USD", 2, D("1050.00"))]
+
+
+@pytest.mark.django_db
+def test_a_student_owing_on_two_enrollments_after_a_transfer_is_one_student(
+    registrar: User,
+    chief: User,
+    finance_manager: User,
+    owing: dict[str, Enrollment],
+    second_term: Term,
+) -> None:
+    """Moved to another program from the second term, the student still owes the first term
+    on the old enrollment and owes the second on the new one. The report counted enrollments,
+    and so counted them twice (review finding F-022)."""
+    old = owing["both"]
+    dearer = program_at(old.program.department, old, chief, "400.00")
+    new = payments.transfer_program(
+        actor=registrar,
+        enrollment_id=old.pk,
+        program_id=dearer.pk,
+        term_id=second_term.pk,
+        reason="رغبة الطالب",
+        reference="قرار تحويل اصطناعي ٩",
+        attempt_key="report-arrears-move-1",
+    )
+
+    found = services.arrears(finance_manager)
+
+    # The first term's 50 and 300 stay on the old enrollment; the new one owes 50 and 200.
+    assert [row for row in fee_rows(found) if row[2] == "USD"] == [
+        ("registration", "رسم التسجيل", "USD", 2, D("150.00")),
+        ("tuition", "رسوم الدراسة", "USD", 2, D("800.00")),
+    ]
+    assert totals(found)[1] == ("USD", 2, D("950.00"))
+    # Behind the number each enrollment is its own line, with its own program and debt.
+    behind: list[Any] = list(services.arrears_behind(finance_manager, currency="USD"))
+    assert sorted((row.pk, row.owed) for row in behind) == sorted(
+        [(old.pk, D("350.00")), (owing["paid"].pk, D("350.00")), (new.pk, D("250.00"))]
+    )
 
 
 @pytest.mark.django_db
