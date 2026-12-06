@@ -19,7 +19,7 @@ import { PendingAttempt } from "../ui/PendingAttempt";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** The limits the server keeps, checked here first so a long text is not sent to be refused. */
 export const PAYEE_LENGTH = 160;

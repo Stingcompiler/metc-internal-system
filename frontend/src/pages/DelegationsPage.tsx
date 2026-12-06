@@ -22,7 +22,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TextAreaField } from "../ui/TextAreaField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 type Grant = {
   registrar_id: number;

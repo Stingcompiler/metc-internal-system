@@ -159,7 +159,7 @@ export function GrantsPage() {
           return (
             <li
               key={grant.id}
-              className="grid gap-2 rounded-control border border-line bg-surface p-3"
+              className="grid gap-2 card [--card-p:0.75rem]"
               aria-label={summary(grant)}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">

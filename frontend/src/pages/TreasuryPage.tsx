@@ -13,7 +13,7 @@ import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
 import { Tile, Tiles } from "../ui/Tiles";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const ACTION =
   "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 
@@ -121,7 +121,7 @@ export function TreasuryPage() {
           <li key={session.id}>
             <Link
               to={`/treasury/sessions/${session.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+              className="flex flex-wrap items-center justify-between gap-2 card [--card-p:0.75rem] text-ink no-underline"
             >
               <span className="font-semibold">{formatDate(session.business_date)}</span>
               <span className="text-sm text-muted">{session.opened_by}</span>

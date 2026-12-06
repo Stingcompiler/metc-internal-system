@@ -17,7 +17,7 @@ import { Field } from "../ui/Field";
 import { currencyName } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** One unit of a currency, and what it is worth in the base currency. */
 function Worth({ rate, currency, base }: { rate: string; currency: string; base: string }) {

@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Tile, Tiles } from "../ui/Tiles";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** Where spending starts: what finance pays, and the kinds it is paid under. */
 export function ExpensesPage() {

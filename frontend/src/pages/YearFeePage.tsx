@@ -136,7 +136,7 @@ function FlatFeePage({ fee }: { fee: FlatFee }) {
       <form
         onSubmit={submit}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 card"
       >
         {CHARGING.map((currency) => (
           <MoneyField

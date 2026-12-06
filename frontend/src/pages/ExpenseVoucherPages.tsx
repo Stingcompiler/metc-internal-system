@@ -13,7 +13,7 @@ import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { useArrival } from "../ui/useArrival";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 function title(voucher: ExpenseVoucher): string {
   return `${t("expenseVouchers.one")} ${formatCount(voucher.number)}`;
@@ -48,7 +48,7 @@ export function ExpenseVouchersPage() {
             <li key={voucher.id}>
               <Link
                 to={`/expenses/vouchers/${voucher.id}`}
-                className="grid gap-1 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+                className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-semibold">{title(voucher)}</span>

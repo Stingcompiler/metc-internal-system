@@ -101,7 +101,7 @@ export function GrantNewPage() {
       <form
         onSubmit={submit}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 card"
       >
         {person ? (
           <div className="flex flex-wrap items-center justify-between gap-2">

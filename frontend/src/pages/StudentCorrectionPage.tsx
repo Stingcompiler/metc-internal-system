@@ -74,7 +74,7 @@ function CorrectionForm({ student }: { student: Student }) {
       <form
         onSubmit={submit}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 card"
       >
         <IdentityFields
           bind={(name) => ({

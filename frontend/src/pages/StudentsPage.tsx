@@ -24,7 +24,7 @@ function Row({ student }: { student: StudentBrief }) {
   return (
     <Link
       to={`/students/${student.id}`}
-      className="grid gap-1 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+      className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
     >
       <span className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="font-semibold">{student.name_ar}</span>

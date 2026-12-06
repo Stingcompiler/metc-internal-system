@@ -16,7 +16,7 @@ import { currencyName, Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** How many days after the deposit the bank may enter it, as the server allows. */
 const BANK_DATE_LAG_DAYS = 14;

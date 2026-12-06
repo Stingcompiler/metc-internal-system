@@ -187,7 +187,7 @@ export function AppShell() {
                 <Dialog.Content
                   dir="rtl"
                   aria-describedby={undefined}
-                  className="fixed inset-x-0 bottom-0 z-30 grid gap-3 rounded-t-control border-t border-line bg-surface-raised p-4 text-ink"
+                  className="fixed inset-x-0 bottom-0 z-30 grid gap-3 rounded-t-card border-t border-line bg-surface-raised p-4 text-ink card-raised"
                 >
                   <Dialog.Title className="m-0 text-lg font-bold text-heading">
                     {t("nav.more")}
@@ -200,7 +200,7 @@ export function AppShell() {
                           <NavLink
                             to={item.to}
                             onClick={() => setMoreOpen(false)}
-                            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-control border border-line bg-surface p-2 text-center text-sm text-ink no-underline aria-[current=page]:border-link aria-[current=page]:font-bold aria-[current=page]:text-link"
+                            className="flex min-h-20 flex-col items-center justify-center gap-2 card [--card-p:0.5rem] text-center text-sm text-ink no-underline aria-[current=page]:border-link aria-[current=page]:font-bold aria-[current=page]:text-link"
                           >
                             <Icon aria-hidden className="size-6" strokeWidth={1.75} />
                             <span>{t(item.label)}</span>

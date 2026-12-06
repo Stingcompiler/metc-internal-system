@@ -75,7 +75,7 @@ export function SecurityPage() {
         <h1 className="m-0 text-xl font-bold text-heading">{t("mfa.recoveryTitle")}</h1>
         <Alert tone="warning">{t("mfa.recoveryBody")}</Alert>
         <ul
-          className="m-0 grid list-none grid-cols-2 gap-2 rounded-control border border-line bg-surface p-4"
+          className="m-0 grid list-none grid-cols-2 gap-2 card"
           aria-label={t("mfa.recoveryTitle")}
         >
           {codes.map((recovery) => (
@@ -116,7 +116,7 @@ export function SecurityPage() {
         <form
           onSubmit={submit}
           noValidate
-          className="grid gap-4 rounded-control border border-line bg-surface p-4"
+          className="grid gap-4 card"
         >
           <div className="grid justify-items-center gap-2">
             <p className="m-0 text-base font-semibold">{t("mfa.scan")}</p>

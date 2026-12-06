@@ -43,7 +43,7 @@ import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 import { ExpenseRequestForm, PURPOSE_LENGTH, tidy } from "./ExpenseRequestForm";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const ACTION =
   "inline-flex min-h-11 items-center justify-self-start rounded-control bg-primary px-4 text-base font-semibold text-on-primary no-underline";
 const REFERENCE_LENGTH = 120;
@@ -99,7 +99,7 @@ export function ExpenseRequestsPage() {
             <li key={request.id}>
               <Link
                 to={`/expenses/requests/${request.id}`}
-                className="grid gap-1 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+                className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-semibold">{title(request)}</span>

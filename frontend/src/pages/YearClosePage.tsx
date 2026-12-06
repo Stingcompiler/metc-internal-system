@@ -18,7 +18,7 @@ import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 function Listed({
   id,

@@ -101,7 +101,7 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
       <form
         onSubmit={submit}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 card"
       >
         <p className="m-0 font-semibold">{enrollment.program.name}</p>
         <SelectField

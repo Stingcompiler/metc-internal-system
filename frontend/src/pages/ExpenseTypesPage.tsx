@@ -13,7 +13,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { StatusBadge } from "../ui/StatusBadge";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 const NAME_LENGTH = 120;
 
 /** A name as the server keeps it: no spaces at its ends, one between words. */

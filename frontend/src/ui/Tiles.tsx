@@ -20,7 +20,7 @@ export function Tile({ to, icon: Icon, children }: { to: string; icon: LucideIco
     <li>
       <Link
         to={to}
-        className="flex min-h-16 items-center gap-3 rounded-control border border-line bg-surface p-3 text-base font-semibold text-ink no-underline hover:border-link hover:text-link"
+        className="flex min-h-16 items-center gap-3 card [--card-p:0.75rem] text-base font-semibold text-ink no-underline hover:border-link hover:text-link"
       >
         <span className="grid size-10 shrink-0 place-items-center rounded-control bg-info-bg text-info-text">
           <Icon aria-hidden className="size-5" strokeWidth={1.75} />

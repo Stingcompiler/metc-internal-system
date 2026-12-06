@@ -43,7 +43,7 @@ import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 import { TableScroll } from "../ui/TableScroll";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 // The limits the server keeps: checked here first, so the message is in place.
 const NAME_LENGTH = 150;
@@ -176,7 +176,7 @@ export function RequestList({ requests, label }: { requests: CertificateRequest[
         <li key={request.id}>
           <Link
             to={`/certificates/${request.id}`}
-            className="grid gap-1 rounded-control border border-line bg-surface p-3 text-ink no-underline"
+            className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
           >
             <span className="flex flex-wrap items-baseline justify-between gap-x-3">
               <span className="font-semibold">

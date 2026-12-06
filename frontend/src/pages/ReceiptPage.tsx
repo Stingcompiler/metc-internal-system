@@ -11,7 +11,7 @@ import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { useArrival } from "../ui/useArrival";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 export function ReceiptPage() {
   const id = Number(useParams().id);

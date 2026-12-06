@@ -14,7 +14,7 @@ import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 type Mode = "direct" | "review_first";
 /** What the review decided for one student: on (or, at the program's end, left for review), repeat, or stop. */

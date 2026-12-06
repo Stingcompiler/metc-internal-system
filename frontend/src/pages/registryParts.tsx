@@ -13,7 +13,7 @@ import { Latin } from "../ui/Facts";
 
 /** What the registry's reports share: their cells, their filters, and their numbers. */
 
-export const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+export const CARD = "grid gap-3 card";
 export const CELL = "border-b border-line px-2 py-2 text-start";
 
 /** Every term of the college, the latest first, named by its year. */

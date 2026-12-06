@@ -28,7 +28,7 @@ import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
 
-const CARD = "grid gap-3 rounded-control border border-line bg-surface p-4";
+const CARD = "grid gap-3 card";
 
 /** A program runs to ten semesters at most; the odd ones fall in the year's first term. */
 const SEMESTERS = Array.from({ length: 10 }, (_, index) => index + 1);
