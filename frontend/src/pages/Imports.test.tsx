@@ -227,6 +227,46 @@ describe("the start-up import", () => {
     expect(screen.queryByRole("button", { name: t("imports.try") })).not.toBeInTheDocument();
   });
 
+  it("says the file was taken only while the trial is still to come", async () => {
+    const server = serving(CHIEF);
+    let current: object = DETAIL;
+    server.on("POST", "/imports/", () => json(DETAIL, 201));
+    server.on("GET", "/imports/7/", () => json(current));
+    server.on("POST", "/imports/7/try/", () => {
+      current = TRIED;
+      return json(current);
+    });
+    const user = userEvent.setup();
+    renderApp("/imports");
+
+    await user.upload(await screen.findByLabelText(t("imports.file")), new File(["xlsx"], "a.xlsx"));
+    await user.type(screen.getByLabelText(t("imports.reference")), "سجلات");
+    await user.click(screen.getByRole("button", { name: t("imports.send") }));
+    expect(await screen.findByText(t("imports.uploadedReady"))).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t("imports.try") }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: t("imports.try") }));
+    expect(await screen.findByText(t("imports.approveHint"))).toBeInTheDocument();
+    expect(screen.queryByText(t("imports.uploadedReady"))).not.toBeInTheDocument();
+  });
+
+  it("counts in the digits of the rest of the system, and keeps the file name in its own direction", async () => {
+    serving(FINANCE, TRIED);
+    renderApp("/imports/7");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "سجلات.xlsx" });
+    expect(heading.querySelector("bdi")).toHaveTextContent("سجلات.xlsx");
+    const tried = screen.getByText(t("imports.tried")).nextElementSibling;
+    expect(tried).toHaveTextContent("٢ / ٢");
+    const table = await screen.findByRole("table", { name: t("imports.differences") });
+    const [, students] = within(table).getAllByRole("row");
+    expect(within(students!).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "٢",
+      "٢",
+      "٠",
+    ]);
+  });
+
   it("tries the batch again and again until the server says it is done", async () => {
     const server = serving(CHIEF);
     const answers: object[] = [{ ...DETAIL, progress: { ...PROGRESS, tried: 1 } }, TRIED];
