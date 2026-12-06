@@ -26,6 +26,12 @@ const CARD = "grid gap-3 card";
 /** A replacement is given a week to be collected unless the registrar says otherwise. */
 const DAYS_TO_COLLECT = 7;
 
+/**
+ * Permits whose collection clears the student or approves a request. They ask for all of it,
+ * and the server refuses a replacement for less.
+ */
+const IN_FULL: readonly Permit["kind"][] = ["freeze", "withdrawal", "settlement", "certificate"];
+
 interface ReplaceProblems {
   reason?: string;
   amount?: string;
@@ -55,13 +61,14 @@ function ReplacePermit({ permit }: { permit: Permit }) {
       await navigate(`/permits/${replacement.id}`, { state: { replaced: true } });
     },
   });
+  const inFull = IN_FULL.includes(permit.kind);
   const failure = replace.error instanceof ApiError ? replace.error : null;
   const onField = Boolean(
     failure?.fieldErrors.reason || failure?.fieldErrors.amount || failure?.fieldErrors.expires_on,
   );
 
   function confirm() {
-    const typed = amount.trim();
+    const typed = inFull ? "" : amount.trim();
     const parsed = typed ? parseAmount(typed) : null;
     const found: ReplaceProblems = {};
     if (!reason.trim()) found.reason = t("field.required");
@@ -100,15 +107,19 @@ function ReplacePermit({ permit }: { permit: Permit }) {
           onChange={(event) => setReason(event.target.value)}
           error={problems.reason ?? failure?.fieldErrors.reason?.[0]}
         />
-        <MoneyField
-          id="permit-replace-amount"
-          label={`${t("issue.amount")} (${t("common.optional")})`}
-          currency={permit.currency}
-          hint={t("permit.replaceAmountHint")}
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          error={problems.amount ?? failure?.fieldErrors.amount?.[0]}
-        />
+        {inFull ? (
+          <p className="m-0 text-sm text-muted">{t("permit.replaceInFull")}</p>
+        ) : (
+          <MoneyField
+            id="permit-replace-amount"
+            label={`${t("issue.amount")} (${t("common.optional")})`}
+            currency={permit.currency}
+            hint={t("permit.replaceAmountHint")}
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            error={problems.amount ?? failure?.fieldErrors.amount?.[0]}
+          />
+        )}
         <Field
           id="permit-replace-expires"
           type="date"

@@ -296,6 +296,25 @@ describe("a permit", () => {
     expect(screen.queryByRole("button", { name: t("permit.cancel") })).toBeNull();
   });
 
+  it.each(["freeze", "withdrawal", "settlement", "certificate"])(
+    "offers no smaller amount when replacing a %s permit, which is for all it asks",
+    async (kind) => {
+      const user = userEvent.setup();
+      const server = serverFor(REGISTRAR);
+      server.on("GET", "/permits/21/", () => json({ ...PERMIT, kind }));
+      renderApp("/permits/21");
+
+      await user.click(await screen.findByRole("button", { name: t("permit.replace") }));
+      const dialog = await screen.findByRole("dialog");
+
+      expect(within(dialog).getByText(t("permit.replaceInFull"))).toBeInTheDocument();
+      expect(within(dialog).queryByRole("textbox", { name: new RegExp(t("issue.amount")) })).toBeNull();
+      expect(
+        within(dialog).getByRole("textbox", { name: t("permit.replaceReason") }),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("is cancelled by the registrar with a reason, and stays to be read", async () => {
     const server = serverFor(REGISTRAR);
     server.on("GET", "/permits/21/", () => json(PERMIT));
