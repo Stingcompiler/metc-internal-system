@@ -34,7 +34,7 @@ export default defineConfig({
       // A new version waits for the employee to choose it: a reload mid-form loses the form.
       registerType: "prompt",
       injectRegister: false,
-      includeAssets: ["icon.svg", "apple-touch-icon.png", "theme-init.js"],
+      includeAssets: ["icon.svg", "favicon.ico", "favicon-32.png", "apple-touch-icon.png", "theme-init.js"],
       manifest: {
         name: ar["app.name"],
         short_name: ar["app.shortName"],
@@ -44,7 +44,8 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        theme_color: token("primary"),
+        // The banner's navy, as the sidebar and the sign-in panel.
+        theme_color: token("brand-navy"),
         background_color: token("canvas"),
         icons: [
           { src: "pwa-192.png", sizes: "192x192", type: "image/png" },
@@ -56,7 +57,7 @@ export default defineConfig({
       workbox: {
         // The interface and its fonts only. No answer of the server is kept on the device:
         // what the college's accounts read stays on the server (plan §11).
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [],

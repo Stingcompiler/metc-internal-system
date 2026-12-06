@@ -5,7 +5,6 @@ import {
   Ellipsis,
   FileSpreadsheet,
   FileText,
-  GraduationCap,
   HandCoins,
   House,
   KeyRound,
@@ -30,6 +29,7 @@ import { SecurityPage } from "../pages/SecurityPage";
 import { useMe, usePermissions, type Permission } from "../session/useMe";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Shield } from "./Shield";
 
 interface NavItem {
   to: string;
@@ -151,9 +151,7 @@ export function AppShell() {
     <div className="min-h-screen bg-canvas text-ink tablet:grid tablet:grid-cols-[6.5rem_1fr] wide:grid-cols-[14rem_1fr]">
       <aside className="tablet:sticky tablet:top-0 tablet:flex tablet:h-screen tablet:flex-col tablet:overflow-y-auto tablet:bg-sidebar">
         <div className="hidden items-center justify-center gap-3 border-b border-sidebar-active px-4 py-4 tablet:flex wide:justify-start">
-          <span className="grid size-10 shrink-0 place-items-center rounded-control bg-accent text-sidebar">
-            <GraduationCap aria-hidden className="size-6" strokeWidth={1.75} />
-          </span>
+          <Shield className="h-11 w-auto shrink-0" />
           <span className="hidden text-sm font-bold leading-snug text-on-sidebar-active wide:inline">
             {t("app.name")}
           </span>
@@ -221,6 +219,7 @@ export function AppShell() {
       <div className="min-w-0 pb-20 tablet:pb-0">
         <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text tablet:border-b tablet:border-line tablet:bg-surface tablet:px-6 tablet:py-3 tablet:text-ink wide:px-8">
           <div className="flex min-w-0 items-center gap-3">
+            <Shield className="h-9 w-auto shrink-0 tablet:hidden" />
             <span
               aria-hidden
               className="hidden size-9 shrink-0 place-items-center rounded-pill bg-info-bg text-base font-bold text-info-text tablet:grid"
@@ -229,7 +228,7 @@ export function AppShell() {
             </span>
             <div className="min-w-0">
               <p className="m-0 truncate text-base font-bold text-on-sidebar-active tablet:hidden">
-                {t("app.name")}
+                {t("app.shortName")}
               </p>
               <p className="m-0 truncate text-sm tablet:text-base tablet:font-semibold tablet:text-heading">
                 {account.full_name}
