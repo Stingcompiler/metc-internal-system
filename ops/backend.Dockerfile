@@ -40,4 +40,5 @@ ENV PATH=/app/backend/.venv/bin:$PATH
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --retries=6 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/', timeout=4)"
-CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]
+# Its settings, the request time among them, are in backend/gunicorn.conf.py.
+CMD ["gunicorn", "config.wsgi"]
