@@ -678,7 +678,7 @@ def _read_paper(paper: Paper) -> Paper:
     if not number:
         raise InvalidInput("PAPER_NUMBER_REQUIRED", "اكتب رقم الإيصال الورقي كما في الدفتر.")
     if len(number) > 30:
-        raise InvalidInput("PAPER_NUMBER_INVALID", "رقم الإيصال الورقي لا يزيد على ٣٠ حرفاً.")
+        raise InvalidInput("PAPER_NUMBER_INVALID", "رقم الإيصال الورقي لا يزيد على 30 حرفاً.")
     if paper.amount <= 0 or paper.amount != paper.amount.quantize(_CENT):
         raise InvalidInput(
             "AMOUNT_INVALID", "المبلغ المقبوض أكبر من صفر وبخانتين عشريتين على الأكثر."
@@ -1032,7 +1032,7 @@ def transfer_program(
     if not reference:
         raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار التحويل.")
     if len(reference) > 80:
-        raise InvalidInput("REFERENCE_TOO_LONG", "مرجع القرار ٨٠ حرفاً على الأكثر.")
+        raise InvalidInput("REFERENCE_TOO_LONG", "مرجع القرار 80 حرفاً على الأكثر.")
     attempt = attempts.claim(
         actor=actor,
         command=TRANSFER,

@@ -220,7 +220,7 @@ describe("certificate requests", () => {
     await user.click(await screen.findByRole("link", { name: t("nav.certificates") }));
 
     const list = await screen.findByRole("list", { name: t("certificates.list") });
-    expect(list).toHaveTextContent("طلب الشهادة ١٧ · كشف درجات");
+    expect(list).toHaveTextContent("طلب الشهادة 17 · كشف درجات");
     expect(list).toHaveTextContent(`${t("certificates.waitsOn")}: التسجيل`);
     await user.selectOptions(screen.getByRole("combobox", { name: t("certificates.shown") }), "cleared");
     expect(await screen.findByText(t("certificates.none"))).toBeVisible();
@@ -302,7 +302,7 @@ describe("certificate requests", () => {
 
     await user.click(await screen.findByRole("button", { name: t("certificates.settlementSubmit") }));
 
-    const issued = await screen.findByRole("link", { name: /٩|9/ });
+    const issued = await screen.findByRole("link", { name: /9|9/ });
     expect(issued).toHaveAttribute("href", "/permits/31");
     expect(lastBody(server, "/permits/settlement/")).toMatchObject({
       enrollment_id: ENROLLMENT.id,
@@ -421,7 +421,7 @@ describe("certificate requests", () => {
   it("a request changed meanwhile is offered again as it now reads", async () => {
     const server = office(REGISTRAR);
     server.on("POST", `${AT}refer-to-finance/`, () =>
-      apiError(409, "CERTIFICATE_REQUEST_CHANGED", "تغيّر طلب الشهادة ١٧ بعد أن فتحته."),
+      apiError(409, "CERTIFICATE_REQUEST_CHANGED", "تغيّر طلب الشهادة 17 بعد أن فتحته."),
     );
     const user = userEvent.setup();
     renderApp("/certificates/4");

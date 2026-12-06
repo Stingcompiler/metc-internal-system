@@ -64,7 +64,7 @@ async function expectNoDifference(page: Page) {
     await expect(rows.first()).toBeVisible();
     for (const row of await rows.all()) {
       const gap = row.getByRole("cell").last();
-      await expect(gap).toHaveText(/^[0٠](\s|$)/);
+      await expect(gap).toHaveText(/^[00](\s|$)/);
       await expect(gap).not.toHaveClass(/text-danger-text/);
     }
   }
@@ -128,7 +128,7 @@ test("the chief registrar posts, and the files are open with nothing different",
   await expect(page.getByText(text["imports.basisPosted"])).toBeVisible();
   await expectNoDifference(page);
   const posted = page.locator("dt", { hasText: new RegExp(`^${text["imports.posted"]}$`) });
-  await expect(posted.locator("xpath=following-sibling::dd[1]")).toHaveText("٣ / ٣");
+  await expect(posted.locator("xpath=following-sibling::dd[1]")).toHaveText("3 / 3");
 });
 
 test("the same file again posts nothing and says each key was posted before", async ({
@@ -156,7 +156,7 @@ test("the same file again posts nothing and says each key was posted before", as
   await confirm(page, text["imports.post"]);
   await expect(page.getByText(text["imports.postedDone"])).toBeVisible({ timeout: 60_000 });
   const skipped = page.locator("dt", { hasText: new RegExp(`^${text["imports.skipped"]}$`) });
-  await expect(skipped.locator("xpath=following-sibling::dd[1]")).toHaveText("٣");
+  await expect(skipped.locator("xpath=following-sibling::dd[1]")).toHaveText("3");
   await expect(page.locator("dt", { hasText: new RegExp(`^${text["imports.posted"]}$`) })).toHaveCount(
     0,
   );

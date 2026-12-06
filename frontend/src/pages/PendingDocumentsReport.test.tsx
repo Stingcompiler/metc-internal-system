@@ -17,7 +17,7 @@ const WAITING = {
   enrollment: 201,
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   department_name: IT.name,
   program_name: "علوم الحاسوب",
   admission_year_name: "2026-2027",
@@ -33,7 +33,7 @@ const FROZEN = {
   ...WAITING,
   enrollment: 202,
   student: 102,
-  name_ar: "طالب تجريبي ٢",
+  name_ar: "طالب تجريبي 2",
   docs_note: "صورة الجواز",
   admin_status: "frozen",
   admin_status_label: "مجمَّد",
@@ -63,7 +63,7 @@ describe("files awaiting an admission document", () => {
     const table = await screen.findByRole("table", { name: t("reports.pendingDocuments") });
 
     expect(within(section()).getByLabelText(t("reports.filters"))).toHaveTextContent(
-      `${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.count")}: ٢`,
+      `${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.count")}: 2`,
     );
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.student"),
@@ -71,7 +71,7 @@ describe("files awaiting an admission document", () => {
       t("reports.admittedOn"),
     ]);
     const [waiting, frozen] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(waiting as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(waiting as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(within(waiting as HTMLElement).getAllByRole("cell")[0]).toHaveTextContent(/^أصل الشهادة$/);
     expect(waiting).toHaveTextContent(formatDate("2026-11-15T09:00:00Z"));
     expect(within(waiting as HTMLElement).getByText("2026-2027")).toHaveAttribute("dir", "ltr");
@@ -92,7 +92,7 @@ describe("files awaiting an admission document", () => {
     await user.selectOptions(within(section()).getByLabelText(t("reports.department")), "1");
     const line = within(section()).getByLabelText(t("reports.filters"));
     await waitFor(() =>
-      expect(line).toHaveTextContent(`${t("reports.department")}: ${IT.name} · ${t("reports.count")}: ١`),
+      expect(line).toHaveTextContent(`${t("reports.department")}: ${IT.name} · ${t("reports.count")}: 1`),
     );
     expect(within(section()).getAllByRole("row")).toHaveLength(2);
   });

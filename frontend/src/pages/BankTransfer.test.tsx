@@ -142,7 +142,7 @@ describe("the bank accounts page", () => {
 
     const fees = await screen.findByRole("region", { name: "بنك الخرطوم · حساب الرسوم" });
     expect(within(fees).getByText(t("banks.available")).nextSibling).toHaveTextContent(
-      "١٬٠٠٠٬٠٠٠ ج.س",
+      "1,000,000 ج.س",
     );
     const dollars = screen.getByRole("region", { name: "بنك الخرطوم · حساب الدولار" });
     expect(within(dollars).queryByText(t("banks.available"))).toBeNull();
@@ -156,8 +156,8 @@ describe("the bank accounts page", () => {
     const row = await within(list).findByRole("listitem");
     expect(row).toHaveTextContent("تحويل بين حسابين · بنك الخرطوم · حساب الدولار (USD) ← بنك الخرطوم · حساب التشغيل (SDG)");
     expect(row).toHaveTextContent("تحويل 5521");
-    expect(row).toHaveTextContent(`${t("banks.fee")} ٢ دولار`);
-    expect(row).toHaveTextContent(/١٠٠ دولار\s*← ٢٤٨٬٠٠٠ ج.س/);
+    expect(row).toHaveTextContent(`${t("banks.fee")} 2 دولار`);
+    expect(row).toHaveTextContent(/100 دولار\s*← 248,000 ج.س/);
     expect(within(row).getByText(t("transfer.pending"))).toBeVisible();
   });
 
@@ -180,7 +180,7 @@ describe("the bank accounts page", () => {
 
     const row = await within(await screen.findByRole("list", { name: t("banks.transfers") })).findByRole("listitem");
     expect(row).toHaveTextContent(`إيداع في البنك · ${t("banks.fromBox")} ←`);
-    expect(row).not.toHaveTextContent(/←\s*٥٬٠٠٠/);
+    expect(row).not.toHaveTextContent(/←\s*5,000/);
     expect(within(row).queryByText(t("transfer.pending"))).toBeNull();
     unmount();
 
@@ -208,7 +208,7 @@ describe("a transfer between two accounts", () => {
       "بنك الخرطوم · حساب التشغيل · ج.س",
       "بنك الخرطوم · حساب الدولار · دولار",
     ]);
-    expect(screen.getByRole("note", { name: t("bankTransfer.available") })).toHaveTextContent("١٬٠٠٠٬٠٠٠ ج.س");
+    expect(screen.getByRole("note", { name: t("bankTransfer.available") })).toHaveTextContent("1,000,000 ج.س");
 
     await user.selectOptions(choose(t("bankTransfer.to")), "2");
     await user.selectOptions(from, "2");
@@ -219,7 +219,7 @@ describe("a transfer between two accounts", () => {
       "بنك الخرطوم · حساب الرسوم · ج.س",
       "بنك الخرطوم · حساب الدولار · دولار",
     ]);
-    expect(screen.getByRole("note", { name: t("bankTransfer.available") })).toHaveTextContent("٠ ج.س");
+    expect(screen.getByRole("note", { name: t("bankTransfer.available") })).toHaveTextContent("0 ج.س");
 
     // Back to the first account, the cleared choice does not come back.
     await user.selectOptions(from, "1");
@@ -259,7 +259,7 @@ describe("a transfer between two accounts", () => {
     });
     expect((sent as { attempt_key: string }).attempt_key).toMatch(/^[0-9a-f-]{36}$/);
     const fees = screen.getByRole("region", { name: "بنك الخرطوم · حساب الرسوم" });
-    expect(within(fees).getByText(t("banks.available")).nextSibling).toHaveTextContent("٧٠٠٬٠٠٠ ج.س");
+    expect(within(fees).getByText(t("banks.available")).nextSibling).toHaveTextContent("700,000 ج.س");
   });
 
   it("asks across currencies for what arrived, in the receiving account's currency", async () => {

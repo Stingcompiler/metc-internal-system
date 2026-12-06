@@ -103,11 +103,11 @@ describe("depositing cash in the bank", () => {
       "بنك الخرطوم · حساب الدولار · دولار",
     ]);
     expect(screen.getByRole("note", { name: t("deposit.available") })).toHaveTextContent(
-      "٣٥١٬٥٠٠ ج.س",
+      "351,500 ج.س",
     );
 
     await user.selectOptions(account, "2");
-    expect(screen.getByRole("note", { name: t("deposit.available") })).toHaveTextContent("٢٠ دولار");
+    expect(screen.getByRole("note", { name: t("deposit.available") })).toHaveTextContent("20 دولار");
     expect(amount()).toHaveAccessibleName(/دولار/);
   });
 
@@ -140,7 +140,7 @@ describe("depositing cash in the bank", () => {
     const deposits = await screen.findByRole("list", { name: t("cash.deposits") });
     const row = within(deposits).getByRole("listitem");
     expect(row).toHaveTextContent("إشعار 7731");
-    expect(row).toHaveTextContent("٣٠٠٬٠٠٠ ج.س");
+    expect(row).toHaveTextContent("300,000 ج.س");
     expect(within(row).getByText(t("transfer.pending"))).toBeVisible();
     const ledger = screen.getByRole("list", { name: t("cash.ledger") });
     expect(await within(ledger).findByRole("listitem")).toHaveTextContent(
@@ -247,16 +247,16 @@ describe("depositing cash in the bank", () => {
     renderApp("/treasury/sessions/8");
 
     const before = await screen.findByRole("region", { name: "ج.س" });
-    expect(before).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
+    expect(before).toHaveTextContent("351,500 ج.س");
     await user.click(screen.getByRole("link", { name: t("cash.deposit") }));
     await user.type(await screen.findByRole("textbox", { name: new RegExp(`^${t("deposit.amount")}`) }), "300000");
     await user.type(reference(), "إشعار 7731");
     await user.click(send());
 
     expect(await screen.findByText(t("cash.deposited"))).toBeVisible();
-    // Read after the label, so the old ٣٥١٬٥٠٠ does not pass for ٥١٬٥٠٠.
+    // Read after the label, so the old 351,500 does not pass for 51,500.
     expect(screen.getByRole("region", { name: "ج.س" })).toHaveTextContent(
-      new RegExp(`${t("cash.expectedNow")}٥١٬٥٠٠ ج.س`),
+      new RegExp(`${t("cash.expectedNow")}51,500 ج.س`),
     );
   });
 

@@ -22,10 +22,10 @@ test("academic affairs delegates a registrar to reduce tuition, then withdraws i
   await form.getByLabel(text["delegations.reference"]).fill("قرار اصطناعي للاختبار");
   await form.getByRole("button", { name: text["delegations.submit"] }).click();
   await expect(
-    form.getByText(`${text["delegations.granted"]}${PEOPLE.registrarIt.name} ${text["delegations.upTo"]} ١٢٫٥٪`),
+    form.getByText(`${text["delegations.granted"]}${PEOPLE.registrarIt.name} ${text["delegations.upTo"]} 12.5%`),
   ).toBeVisible();
 
-  const row = page.getByRole("listitem", { name: `${PEOPLE.registrarIt.name} · ١٢٫٥٪` });
+  const row = page.getByRole("listitem", { name: `${PEOPLE.registrarIt.name} · 12.5%` });
   await expect(row).toContainText(text["delegation.in_force"]);
   await expect(row).toContainText("قرار اصطناعي للاختبار");
   expect(await violations(page)).toEqual([]);
@@ -91,18 +91,18 @@ test("a registrar reduces a term's tuition within the delegation, once and for a
   const term = enrollment.getByRole("region", { name: /الفصل الأول/ });
   await term.getByRole("button", { name: text["discount.action"] }).click();
   const dialog = page.getByRole("dialog", { name: new RegExp(text["discount.title"]) });
-  await expect(dialog).toContainText(`${text["discount.ceiling"]} ٣٠٪`);
+  await expect(dialog).toContainText(`${text["discount.ceiling"]} 30%`);
   await dialog.getByLabel(text["discount.percent"]).fill("٤٠");
   await dialog.getByLabel(text["discount.reason"]).fill("تفوّق أكاديمي (اختبار)");
   await dialog.getByRole("button", { name: text["discount.confirm"] }).click();
-  await expect(dialog.getByText(`${text["discount.aboveCeiling"]} ٣٠٪`)).toBeVisible();
+  await expect(dialog.getByText(`${text["discount.aboveCeiling"]} 30%`)).toBeVisible();
   await dialog.getByLabel(text["discount.percent"]).fill("٢٥");
   await expect(dialog.getByRole("status")).toContainText(text["discount.netAfter"]);
   expect(await violations(page)).toEqual([]);
   await dialog.getByRole("button", { name: text["discount.confirm"] }).click();
 
   await expect(term.getByText(text["discount.done"])).toBeVisible();
-  await expect(term).toContainText(`${text["statement.discount"]} ٢٥٪`);
+  await expect(term).toContainText(`${text["statement.discount"]} 25%`);
   await expect(term).toContainText("تفوّق أكاديمي (اختبار)");
   await expect(term.getByRole("button", { name: text["discount.action"] })).toHaveCount(0);
   // Read again, the item stays reduced and is not offered a second time.
@@ -110,13 +110,13 @@ test("a registrar reduces a term's tuition within the delegation, once and for a
   const again = page
     .getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` })
     .getByRole("region", { name: /الفصل الأول/ });
-  await expect(again).toContainText(`${text["statement.discount"]} ٢٥٪`);
+  await expect(again).toContainText(`${text["statement.discount"]} 25%`);
   await expect(again.getByRole("button", { name: text["discount.action"] })).toHaveCount(0);
 
   // The report counts it under the delegation.
   await page.goto("/reports");
   const report = page.getByRole("region", { name: text["reports.delegations"] });
   await expect(
-    report.getByRole("link", { name: `${PEOPLE.registrarIt.name} · ${text["reports.discountCount"]}: ١` }),
+    report.getByRole("link", { name: `${PEOPLE.registrarIt.name} · ${text["reports.discountCount"]}: 1` }),
   ).toBeVisible();
 });

@@ -21,7 +21,7 @@ const DELEGATION = {
   max_percent: "30.00",
   valid_from: "2026-12-01",
   valid_to: "2026-12-31",
-  reference: "قرار ١٢",
+  reference: "قرار 12",
   granted_by: { id: 2, full_name: "الشؤون العلمية" },
   granted_at: "2026-12-01T08:00:00Z",
   in_force: true,
@@ -146,11 +146,11 @@ describe("reducing a term's tuition", () => {
     renderApp("/students/3");
 
     const dialog = await openDialog(user);
-    expect(dialog).toHaveTextContent(`${t("discount.ceiling")} ٣٠٪`);
-    expect(dialog).toHaveTextContent("٣٠٠٬٠٠٠ ج.س");
+    expect(dialog).toHaveTextContent(`${t("discount.ceiling")} 30%`);
+    expect(dialog).toHaveTextContent("300,000 ج.س");
     await user.type(within(dialog).getByLabelText(t("discount.percent")), "٢٥");
     expect(within(dialog).getByRole("status")).toHaveTextContent(
-      `${t("statement.discount")}: ٧٥٬٠٠٠ ج.س · ${t("discount.netAfter")}: ٢٢٥٬٠٠٠ ج.س`,
+      `${t("statement.discount")}: 75,000 ج.س · ${t("discount.netAfter")}: 225,000 ج.س`,
     );
     await user.type(within(dialog).getByLabelText(t("discount.reason")), " تفوّق أكاديمي ");
     await user.click(within(dialog).getByRole("button", { name: t("discount.confirm") }));
@@ -166,7 +166,7 @@ describe("reducing a term's tuition", () => {
 
     const after = await term(/الفصل الأول/);
     expect(await within(after).findByText(t("discount.done"))).toBeVisible();
-    expect(after).toHaveTextContent(`${t("statement.discount")} ٢٥٪: ٧٥٬٠٠٠ ج.س`);
+    expect(after).toHaveTextContent(`${t("statement.discount")} 25%: 75,000 ج.س`);
     expect(after).toHaveTextContent("تفوّق أكاديمي");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -184,13 +184,13 @@ describe("reducing a term's tuition", () => {
     await user.type(within(dialog).getByLabelText(t("discount.percent")), "30.5");
     await user.type(within(dialog).getByLabelText(t("discount.reason")), "سبب");
     await user.click(within(dialog).getByRole("button", { name: t("discount.confirm") }));
-    expect(within(dialog).getByText(`${t("discount.aboveCeiling")} ٣٠٪`)).toBeVisible();
+    expect(within(dialog).getByText(`${t("discount.aboveCeiling")} 30%`)).toBeVisible();
     // Nothing is worked out above the ceiling.
     expect(within(dialog).queryByRole("status")).toBeNull();
 
     await user.clear(within(dialog).getByLabelText(t("discount.percent")));
     await user.type(within(dialog).getByLabelText(t("discount.percent")), "30");
-    expect(within(dialog).getByRole("status")).toHaveTextContent("٩٠٬٠٠٠ ج.س");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("90,000 ج.س");
     expect(server.callsTo("POST", DISCOUNT)).toHaveLength(0);
   });
 
@@ -217,6 +217,6 @@ describe("reducing a term's tuition", () => {
     const first = await term(/الفصل الأول/);
     await within(await term(/الفصل الثاني/)).findByRole("button", { name: t("discount.action") });
     expect(within(first).queryByRole("button", { name: t("discount.action") })).toBeNull();
-    expect(first).toHaveTextContent(`${t("statement.discount")} ٢٥٪: ٧٥٬٠٠٠ ج.س`);
+    expect(first).toHaveTextContent(`${t("statement.discount")} 25%: 75,000 ج.س`);
   });
 });

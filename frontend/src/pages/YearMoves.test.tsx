@@ -31,7 +31,7 @@ const CLOSED = {
   ...YEAR,
   status: "closed",
   status_label: "مغلق",
-  close_reference: "محضر المجلس ٧",
+  close_reference: "محضر المجلس 7",
   closed_at: "2027-08-01T08:00:00Z",
 };
 
@@ -121,7 +121,7 @@ describe("the year's page", () => {
     college([CLOSED]);
     renderApp("/college/years/5");
 
-    expect(await screen.findByText(/محضر المجلس ٧/)).toBeInTheDocument();
+    expect(await screen.findByText(/محضر المجلس 7/)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: t("year.actions") })).not.toBeInTheDocument();
   });
 
@@ -245,7 +245,7 @@ describe("closing the year", () => {
     expect(
       await screen.findByRole("list", { name: `${t("close.pendingReview")}: 1` }),
     ).toBeInTheDocument();
-    await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس ٧");
+    await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس 7");
     await user.click(screen.getByRole("button", { name: t("close.submit") }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).not.toHaveTextContent(t("close.confirmSuspend"));
@@ -254,7 +254,7 @@ describe("closing the year", () => {
     expect(await screen.findByText(t("year.closedDone"))).toBeInTheDocument();
     expect(screen.queryByText(t("year.closedSuspended"))).not.toBeInTheDocument();
     expect(server.callsTo("POST", "/college/years/5/close/")[0]?.body).toEqual({
-      reference: "محضر المجلس ٧",
+      reference: "محضر المجلس 7",
     });
     await waitFor(() => expect(screen.getByText(t("year.closed"))).toBeInTheDocument());
   });
@@ -277,10 +277,10 @@ describe("closing the year", () => {
       "/students/3",
     );
     expect(listed).toHaveTextContent("IT-00003");
-    expect(listed).toHaveTextContent("٧٠٠٬٠٠٠ ج.س");
+    expect(listed).toHaveTextContent("700,000 ج.س");
     expect(screen.getByText(t("close.toSuspendNote"))).toBeInTheDocument();
     // They do not stop the close.
-    await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس ٧");
+    await user.type(screen.getByRole("textbox", { name: t("close.reference") }), "محضر المجلس 7");
     await user.click(screen.getByRole("button", { name: t("close.submit") }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(t("close.confirmSuspend"));
@@ -303,7 +303,7 @@ describe("closing the year", () => {
 
     await user.type(
       await screen.findByRole("textbox", { name: t("close.reference") }),
-      "محضر المجلس ٧",
+      "محضر المجلس 7",
     );
     await user.click(screen.getByRole("button", { name: t("close.submit") }));
     const dialog = await screen.findByRole("dialog");

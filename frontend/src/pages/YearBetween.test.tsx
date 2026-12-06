@@ -204,7 +204,7 @@ describe("moving last year's students into the year", () => {
     renderApp(PAGE);
 
     const user = await choose("between.review");
-    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), "كشف ٢٠٢٧/٣");
+    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), "كشف 2027/3");
     const second = screen.getByRole("combobox", { name: `${t("between.choice")}: طالب 2` });
     expect(within(second).getByRole("option", { name: `${t("between.goOn")} 5` })).toBeInTheDocument();
     expect(
@@ -231,7 +231,7 @@ describe("moving last year's students into the year", () => {
 
     expect(await screen.findByText(t("between.done"))).toBeInTheDocument();
     expect(server.callsTo("POST", PATH).map((call) => call.body)).toEqual([
-      { mode: "review_first", reference: "كشف ٢٠٢٧/٣", repeat: [2], suspended: [4] },
+      { mode: "review_first", reference: "كشف 2027/3", repeat: [2], suspended: [4] },
     ]);
     expect(screen.getByRole("list", { name: `${t("between.repeated")}: 1` })).toHaveTextContent(
       `${t("between.registered")} 3 · معيد`,
@@ -249,7 +249,7 @@ describe("moving last year's students into the year", () => {
     renderApp(PAGE);
 
     const user = await choose("between.review");
-    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), " كشف ٣ ");
+    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), " كشف 3 ");
     const dialog = await confirm(user);
     expect(within(dialog).getByText(t("between.summaryMoving")).nextSibling).toHaveTextContent(
       "2",
@@ -258,7 +258,7 @@ describe("moving last year's students into the year", () => {
 
     await screen.findByText(t("between.done"));
     expect(server.callsTo("POST", PATH).map((call) => call.body)).toEqual([
-      { mode: "review_first", reference: "كشف ٣", repeat: [], suspended: [] },
+      { mode: "review_first", reference: "كشف 3", repeat: [], suspended: [] },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("moving last year's students into the year", () => {
     renderApp(PAGE);
 
     const user = await choose("between.review");
-    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), "كشف ٣");
+    await user.type(screen.getByRole("textbox", { name: t("between.reference") }), "كشف 3");
     await user.selectOptions(
       screen.getByRole("combobox", { name: `${t("between.choice")}: طالب 1` }),
       "suspend",

@@ -109,14 +109,14 @@ describe("the paper receipts", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("إيصال ورقي B-0002");
-    expect(rows[0]).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(rows[0]).toHaveTextContent("350,000 ج.س");
     expect(rows[0]).toHaveTextContent(t("paper.credited"));
     expect(rows[0]).toHaveTextContent("منى خالد عبد الله");
     expect(rows[0]).toHaveTextContent(t("paper.reasonPermitCancelled"));
     // Who paid, as written, when the student is not known.
     expect(rows[1]).toHaveTextContent(t("paper.held"));
     expect(rows[1]).toHaveTextContent("دافع لا يعرفه النظام");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("paper.count")}: ٢`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("paper.count")}: 2`);
 
     await user.selectOptions(screen.getByRole("combobox", { name: t("paper.shown") }), "all");
     expect(await screen.findByText(/B-0001/)).toBeInTheDocument();
@@ -323,7 +323,7 @@ describe("a posted paper receipt", () => {
     expect(screen.getByRole("link", { name: `${t("receipt.title")} 12` })).toHaveAttribute("href", "/receipts/51");
     expect(screen.getByRole("link", { name: `${t("permit.title")} 4` })).toHaveAttribute("href", "/permits/21");
     expect(screen.getByRole("link", { name: "منى خالد عبد الله" })).toHaveAttribute("href", "/students/9");
-    expect(screen.getByRole("link", { name: "٣ ديسمبر ٢٠٢٦" })).toHaveAttribute("href", "/treasury/sessions/8");
+    expect(screen.getByRole("link", { name: "3 ديسمبر 2026" })).toHaveAttribute("href", "/treasury/sessions/8");
     expect(screen.queryByText(t("paper.reason"))).toBeNull();
     const written = screen.getByRole("region", { name: t("paper.written") });
     expect(written).toHaveTextContent("منى خالد");

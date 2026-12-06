@@ -359,9 +359,9 @@ def upload(*, actor: User, file_name: str, content: bytes, reference: str) -> Im
             "REFERENCE_REQUIRED", "اكتب مستند المصدر: السجلات التي أُخذ منها القالب وتاريخها."
         )
     if len(reference) > 200:
-        raise InvalidInput("REFERENCE_TOO_LONG", "مستند المصدر ٢٠٠ حرف على الأكثر.")
+        raise InvalidInput("REFERENCE_TOO_LONG", "مستند المصدر 200 حرف على الأكثر.")
     if len(content) > MAX_BYTES:
-        raise InvalidInput("FILE_TOO_LARGE", "الملف أكبر من ٥ ميغابايت.")
+        raise InvalidInput("FILE_TOO_LARGE", "الملف أكبر من 5 ميغابايت.")
     try:
         found = reading.read(content)
     except reading.Unreadable:

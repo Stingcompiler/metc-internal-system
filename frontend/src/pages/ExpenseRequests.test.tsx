@@ -61,7 +61,7 @@ function request(overrides: Partial<Row> = {}): Row {
 
 const APPROVED = {
   status: "approved",
-  approval_reference: "ع/٢٠٢٦/١٤",
+  approval_reference: "ع/2026/14",
   approval_date: TODAY,
   approval_recorded_by: "المدير المالي",
   approval_recorded_at: `${TODAY}T09:00:00Z`,
@@ -127,7 +127,7 @@ describe("expense requests", () => {
     await user.click(await screen.findByRole("link", { name: t("expenseRequests.title") }));
 
     const list = await screen.findByRole("list", { name: t("expenseRequests.list") });
-    expect(within(list).getByRole("link")).toHaveTextContent("طلب الصرف ١٢");
+    expect(within(list).getByRole("link")).toHaveTextContent("طلب الصرف 12");
     expect(list).toHaveTextContent(t("expenseRequest.awaiting_approval"));
     expect(list).toHaveTextContent("شركة النيل للصيانة · صيانة المباني");
 
@@ -162,7 +162,7 @@ describe("expense requests", () => {
       source: "cash",
     });
     expect(String(sent?.attempt_key)).toMatch(/^[0-9a-f-]{36}$/);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("طلب الصرف ١٢");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("طلب الصرف 12");
   });
 
   it("stops saying a request waits for approval once the approval is recorded", async () => {
@@ -177,7 +177,7 @@ describe("expense requests", () => {
     });
     await user.click(screen.getByRole("button", { name: t("expenseRequests.submit") }));
     expect(await screen.findByText(t("expenseRequests.written"))).toBeVisible();
-    await user.type(textbox(t("expenseRequests.reference")), "ع/١");
+    await user.type(textbox(t("expenseRequests.reference")), "ع/1");
     await user.click(screen.getByRole("button", { name: t("expenseRequests.approvalSubmit") }));
 
     expect(await screen.findByText(t("expenseRequest.approved"))).toBeVisible();
@@ -300,17 +300,17 @@ describe("one expense request", () => {
     const user = userEvent.setup();
     renderApp("/expenses/requests/5");
 
-    await user.type(await screen.findByRole("textbox", { name: new RegExp(`^${t("expenseRequests.reference")}`) }), "  ع/٢٠٢٦/١٤ ");
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(`^${t("expenseRequests.reference")}`) }), "  ع/2026/14 ");
     await user.click(screen.getByRole("button", { name: t("expenseRequests.approvalSubmit") }));
 
     const approval = await screen.findByRole("region", { name: t("expenseRequests.approvalRecorded") });
-    expect(approval).toHaveTextContent("ع/٢٠٢٦/١٤");
+    expect(approval).toHaveTextContent("ع/2026/14");
     expect(approval).toHaveTextContent("المدير المالي");
     expect(screen.getByText(t("expenseRequest.approved"))).toBeVisible();
     expect(screen.getByText(t("expenseRequests.waitsForPayment"))).toBeVisible();
     expect(screen.queryByRole("button", { name: t("expenseRequests.approvalSubmit") })).toBeNull();
     const [sent] = bodies(server.callsTo("POST", `${REQUESTS}5/approval/`));
-    expect(sent).toMatchObject({ version: 3, reference: "ع/٢٠٢٦/١٤", approved_on: TODAY });
+    expect(sent).toMatchObject({ version: 3, reference: "ع/2026/14", approved_on: TODAY });
   });
 
   it("refuses an approval without its reference or before the request, before sending", async () => {
@@ -347,7 +347,7 @@ describe("one expense request", () => {
     const user = userEvent.setup();
     renderApp("/expenses/requests/5");
 
-    await user.type(await screen.findByRole("textbox", { name: new RegExp(`^${t("expenseRequests.reference")}`) }), "ع/١");
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(`^${t("expenseRequests.reference")}`) }), "ع/1");
     await user.click(screen.getByRole("button", { name: t("expenseRequests.approvalSubmit") }));
 
     expect(await screen.findByText(/هو الآن في نسخته 2/)).toBeVisible();
@@ -424,7 +424,7 @@ describe("one expense request", () => {
 
     const cancelled = await screen.findByRole("region", { name: t("expenseRequest.cancelled") });
     expect(cancelled).toHaveTextContent("أُجّلت الصيانة");
-    expect(screen.getByRole("region", { name: t("expenseRequests.approvalRecorded") })).toHaveTextContent("ع/٢٠٢٦/١٤");
+    expect(screen.getByRole("region", { name: t("expenseRequests.approvalRecorded") })).toHaveTextContent("ع/2026/14");
     expect(screen.queryByRole("link", { name: t("expenseRequests.change") })).toBeNull();
     expect(screen.queryByRole("button", { name: t("expenseRequests.cancel") })).toBeNull();
     expect(bodies(server.callsTo("POST", `${REQUESTS}5/cancel/`))[0]).toMatchObject({ reason: "أُجّلت الصيانة" });

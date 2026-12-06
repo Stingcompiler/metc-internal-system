@@ -63,7 +63,7 @@ export const DEATH = {
   timing: "",
   timing_label: "—",
   reason: "توفي الطالب",
-  reference: "خطاب الأسرة ١٢",
+  reference: "خطاب الأسرة 12",
   approved_at: "2026-12-02T08:00:00Z",
   permits: [],
 };

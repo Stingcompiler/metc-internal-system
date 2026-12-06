@@ -17,7 +17,7 @@ const FROZEN = {
   id: 1,
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   enrollment: 201,
   department_name: IT.name,
   program_name: "علوم الحاسوب",
@@ -36,7 +36,7 @@ const LEAVING = {
   ...FROZEN,
   id: 2,
   student: 102,
-  name_ar: "طالب تجريبي ٢",
+  name_ar: "طالب تجريبي 2",
   kind: "withdrawal",
   kind_label: "انسحاب",
   reason: "ظروف عائلية",
@@ -77,7 +77,7 @@ describe("requests awaiting payment", () => {
     const table = await screen.findByRole("table", { name: t("reports.awaiting") });
 
     expect(within(section()).getByLabelText(t("reports.filters"))).toHaveTextContent(
-      `${t("reports.request")}: ${t("reports.allRequests")} · ${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.count")}: ٢`,
+      `${t("reports.request")}: ${t("reports.allRequests")} · ${t("reports.department")}: ${t("reports.allDepartments")} · ${t("reports.count")}: 2`,
     );
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.student"),
@@ -87,7 +87,7 @@ describe("requests awaiting payment", () => {
       t("reports.permit"),
     ]);
     const [frozen, leaving] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(frozen as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(frozen as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(frozen).toHaveTextContent("تجميد");
     expect(frozen).toHaveTextContent("قبل الحد الفاصل");
     expect(within(frozen as HTMLElement).getByText("2026-2027")).toHaveAttribute("dir", "ltr");
@@ -100,9 +100,9 @@ describe("requests awaiting payment", () => {
     expect(frozen).toHaveTextContent(t("permit.expired"));
     expect(frozen).not.toHaveTextContent(t("permit.issued"));
 
-    expect(frozen).toHaveTextContent("١٠٠ دولار");
+    expect(frozen).toHaveTextContent("100 دولار");
     expect(leaving).toHaveTextContent("انسحاب");
-    expect(leaving).toHaveTextContent("٢٠٬٠٠٠ ج.س");
+    expect(leaving).toHaveTextContent("20,000 ج.س");
     expect(leaving).toHaveTextContent(t("permit.issued"));
     expect(leaving).not.toHaveTextContent(t("permit.expired"));
   });
@@ -126,7 +126,7 @@ describe("requests awaiting payment", () => {
     const line = within(section()).getByLabelText(t("reports.filters"));
     await waitFor(() =>
       expect(line).toHaveTextContent(
-        `${t("reports.request")}: ${t("reports.freezes")} · ${t("reports.department")}: ${IT.name} · ${t("reports.count")}: ١`,
+        `${t("reports.request")}: ${t("reports.freezes")} · ${t("reports.department")}: ${IT.name} · ${t("reports.count")}: 1`,
       ),
     );
     expect(within(section()).getAllByRole("row")).toHaveLength(2);

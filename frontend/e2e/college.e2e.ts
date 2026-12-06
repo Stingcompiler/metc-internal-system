@@ -11,7 +11,7 @@ function amount(page: Page, label: string, currency: "SDG" | "USD") {
 test("the chief registrar opens a year and prices a program for its cohort", async ({ page }) => {
   await signIn(page, PEOPLE.chief);
   await visit(page, "nav.college");
-  await expect(page.getByRole("link", { name: /2026-2027/ })).toContainText("١٠٠٬٠٠٠ ج.س");
+  await expect(page.getByRole("link", { name: /2026-2027/ })).toContainText("100,000 ج.س");
   expect(await violations(page)).toEqual([]);
 
   // A fee that does not halve to the cent is refused by the server, in words.
@@ -29,9 +29,9 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await page.getByRole("button", { name: text["yearNew.submit"] }).click();
   await expect(page.getByText(text["year.created"])).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "2027-2028" })).toBeVisible();
-  await expect(page.getByText("١٢٠٬٠٠٠ ج.س")).toBeVisible();
-  await expect(page.getByText("١٢٠ دولار")).toBeVisible();
-  await expect(page.getByText("١ سبتمبر ٢٠٢٧").first()).toBeVisible();
+  await expect(page.getByText("120,000 ج.س")).toBeVisible();
+  await expect(page.getByText("120 دولار")).toBeVisible();
+  await expect(page.getByText("1 سبتمبر 2027").first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
   // The word about opening belongs to the moment after it: a reload does not repeat it.
   await page.reload();
@@ -46,14 +46,14 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await amount(page, text["yearNew.fee"], "USD").fill("2");
   await page.getByRole("button", { name: text["yearNew.submit"] }).click();
   await page.getByRole("link", { name: text["yearNew.openExisting"] }).click();
-  await expect(page.getByText("١٢٠٬٠٠٠ ج.س")).toBeVisible();
+  await expect(page.getByText("120,000 ج.س")).toBeVisible();
 
   // The cutoff of the first term is chosen; until then it was the start of the term.
   await page.getByRole("link", { name: `${text["year.setDates"]}: الفصل الأول` }).click();
   await expect(page.getByLabel(text["year.start"])).toHaveValue("2027-09-01");
   await page.getByLabel(text["year.cutoff"]).fill("2027-10-15");
   await page.getByRole("button", { name: text["termDates.submit"] }).click();
-  await expect(page.getByText("١٥ أكتوبر ٢٠٢٧")).toBeVisible();
+  await expect(page.getByText("15 أكتوبر 2027")).toBeVisible();
 
   // The flat withdrawal fee: none yet, then one before the cutoff and one after, in both currencies.
   const withdrawal = page.getByRole("region", { name: text["withdrawalFee.heading"] });
@@ -69,11 +69,11 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await amount(page, text["withdrawalFee.after"], "USD").fill("٥٠");
   await page.getByRole("button", { name: text["withdrawalFee.submit"] }).click();
   await expect(page.getByText(text["withdrawalFee.saved"])).toBeVisible();
-  await expect(withdrawal).toContainText("٢٠٬٠٠٠ ج.س");
-  await expect(withdrawal).toContainText("٥٠ دولار");
+  await expect(withdrawal).toContainText("20,000 ج.س");
+  await expect(withdrawal).toContainText("50 دولار");
   await page.reload();
-  await expect(withdrawal).toContainText("٥٠٬٠٠٠ ج.س");
-  await expect(withdrawal).toContainText("٢٠ دولار");
+  await expect(withdrawal).toContainText("50,000 ج.س");
+  await expect(withdrawal).toContainText("20 دولار");
 
   // The seeded program without a tariff gets one for the new cohort.
   await visit(page, "nav.college");
@@ -89,13 +89,13 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await page.getByRole("button", { name: text["tariff.submit"] }).click();
   await expect(page.getByText(text["tariff.saved"])).toBeVisible();
   const tariffs = page.getByRole("region", { name: text["program.tariffs"] });
-  await expect(tariffs).toContainText("٧٠٠٬٠٠٠ ج.س");
-  await expect(tariffs).toContainText("٧٠٠٫٥٠ دولار");
+  await expect(tariffs).toContainText("700,000 ج.س");
+  await expect(tariffs).toContainText("700.50 دولار");
   expect(await violations(page)).toEqual([]);
 
   // What was saved is what the server holds, not only what the screen kept.
   await page.reload();
-  await expect(tariffs).toContainText("٧٠٠٫٥٠ دولار");
+  await expect(tariffs).toContainText("700.50 دولار");
 });
 
 test("a new program is added and the same one is refused the second time", async ({ page }) => {

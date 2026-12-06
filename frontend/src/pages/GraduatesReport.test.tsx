@@ -69,23 +69,23 @@ describe("the graduates of a year", () => {
     const rows = within(table).getAllByRole("row") as HTMLElement[];
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent(BA.name);
-    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["١", "٠"]);
+    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["1", "0"]);
 
     const science = rows[2] as HTMLElement;
     expect(
-      within(science).getByRole("link", { name: `علوم الحاسوب · ${t("reports.graduated")}: ٣` }),
+      within(science).getByRole("link", { name: `علوم الحاسوب · ${t("reports.graduated")}: 3` }),
     ).toHaveAttribute("href", "/reports/graduates/list?year=5&program=7");
     expect(
-      within(science).getByRole("link", { name: `علوم الحاسوب · ${t("reports.stillOwing")}: ٢` }),
+      within(science).getByRole("link", { name: `علوم الحاسوب · ${t("reports.stillOwing")}: 2` }),
     ).toHaveAttribute("href", "/reports/graduates/list?year=5&program=7&owing=1");
 
     const totals = rows[3] as HTMLElement;
-    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٤", "٢"]);
+    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["4", "2"]);
     expect(
-      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.stillOwing")}: ٢` }),
+      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.stillOwing")}: 2` }),
     ).toHaveAttribute("href", "/reports/graduates/list?year=5&owing=1");
     expect(
-      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.graduated")}: ٤` }),
+      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.graduated")}: 4` }),
     ).toHaveAttribute("href", "/reports/graduates/list?year=5");
   });
 
@@ -103,7 +103,7 @@ describe("the graduates of a year", () => {
     const line = within(section()).getByLabelText(t("reports.filters"));
     await waitFor(() => expect(line).toHaveTextContent(`${t("reports.department")}: ${IT.name}`));
     expect(
-      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.stillOwing")}: ٢` }),
+      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.stillOwing")}: 2` }),
     ).toHaveAttribute("href", "/reports/graduates/list?year=5&department=1&program=7&owing=1");
   });
 
@@ -149,11 +149,11 @@ const OWING = {
   student: 101,
   system_no: "METC-2026-0001",
   university_no: "U-2023-0007",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   department_name: IT.name,
   program_name: "علوم الحاسوب",
   term: { id: 9, year_name: "2026-2027", half_label: "الفصل الثاني" },
-  reference: "قرار مجلس الشؤون العلمية ٤",
+  reference: "قرار مجلس الشؤون العلمية 4",
   approved_at: "2026-11-30T09:00:00Z",
   owed: "150.00",
   currency: "USD",
@@ -170,7 +170,7 @@ describe("the graduates behind a number", () => {
     expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent(
       `${t("reports.year")}: 2026-2027 · ${t("reports.program")}: علوم الحاسوب · ${t("reports.stillOwing")}`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.student"),
       t("reports.graduationTerm"),
@@ -178,12 +178,12 @@ describe("the graduates behind a number", () => {
       t("reports.owedNow"),
     ]);
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(within(row as HTMLElement).getByText("U-2023-0007")).toHaveAttribute("dir", "ltr");
     const [term, reference, owed] = within(row as HTMLElement).getAllByRole("cell");
     expect(term).toHaveTextContent(/^الفصل الثاني 2026-2027$/);
-    expect(reference).toHaveTextContent(`قرار مجلس الشؤون العلمية ٤${formatDate("2026-11-30T09:00:00Z")}`);
-    expect(owed).toHaveTextContent(/^١٥٠ دولار$/);
+    expect(reference).toHaveTextContent(`قرار مجلس الشؤون العلمية 4${formatDate("2026-11-30T09:00:00Z")}`);
+    expect(owed).toHaveTextContent(/^150 دولار$/);
   });
 
   it("leaves out the university number a student was not given yet", async () => {
@@ -191,7 +191,7 @@ describe("the graduates behind a number", () => {
     serveList(server, LIST, [{ ...OWING, university_no: "" }], "year=5");
     renderApp("/reports/graduates/list?year=5");
     const table = await screen.findByRole("table", { name: t("reports.graduatesBehind") });
-    expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent(/^طالب تجريبي ١METC-2026-0001 · علوم الحاسوب$/);
+    expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent(/^طالب تجريبي 1METC-2026-0001 · علوم الحاسوب$/);
     expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent(/^[^·]*$/);
   });
 

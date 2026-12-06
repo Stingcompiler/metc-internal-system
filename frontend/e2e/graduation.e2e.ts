@@ -69,14 +69,14 @@ test("a registrar documents the graduation of a student who owes, and the debt i
   await page.getByLabel(text["decisions.reason"]).fill("أكمل متطلبات البرنامج");
   await page.getByRole("button", { name: text["graduate.submit"] }).click();
   await expect(page.getByText(text["field.required"])).toBeVisible();
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار التخرج الاصطناعي ٤");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار التخرج الاصطناعي 4");
   await page.getByRole("button", { name: text["graduate.submit"] }).click();
 
   await expect(page.getByText(text["decisions.decided"])).toBeVisible();
   await expect(enrollment.getByText(text["enrollment.graduated"], { exact: true })).toBeVisible();
   const graduation = enrollment.getByRole("article", { name: "تخرج" });
   await expect(graduation.getByText(text["decision.approved"])).toBeVisible();
-  await expect(graduation).toContainText("قرار التخرج الاصطناعي ٤");
+  await expect(graduation).toContainText("قرار التخرج الاصطناعي 4");
   // Nothing more is asked of a graduate, and no new term is registered.
   for (const key of ["decisions.graduate", "decisions.withdraw", "decisions.freeze"] as const) {
     await expect(enrollment.getByRole("link", { name: text[key] })).toHaveCount(0);
@@ -100,16 +100,16 @@ test("a registrar documents the graduation of a student who owes, and the debt i
   const report = page.getByRole("region", { name: text["reports.graduates"] });
   await report.getByLabel(text["reports.year"]).selectOption({ label: "2026-2027" });
   await expect(
-    report.getByRole("link", { name: `${PROGRAM} · ${text["reports.graduated"]}: ١` }),
+    report.getByRole("link", { name: `${PROGRAM} · ${text["reports.graduated"]}: 1` }),
   ).toBeVisible();
   expect(await violations(page)).toEqual([]);
-  await report.getByRole("link", { name: `${PROGRAM} · ${text["reports.stillOwing"]}: ١` }).click();
+  await report.getByRole("link", { name: `${PROGRAM} · ${text["reports.stillOwing"]}: 1` }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: text["reports.graduatesBehind"] }),
   ).toBeVisible();
   await expect(page.getByLabel(text["reports.filters"])).toContainText(text["reports.stillOwing"]);
   const row = page.getByRole("row", { name: /ياسر الطيب حسن/ });
-  await expect(row).toContainText("قرار التخرج الاصطناعي ٤");
+  await expect(row).toContainText("قرار التخرج الاصطناعي 4");
   await expect(row).toContainText("الفصل الثاني 2026-2027");
   await expect(row).toContainText(text["currency.SDG"]);
   expect(await violations(page)).toEqual([]);

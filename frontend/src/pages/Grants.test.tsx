@@ -218,7 +218,7 @@ describe("grant requests list", () => {
 
     expect(await screen.findByText("سبب رقم 50")).toBeInTheDocument();
     expect(screen.queryByText("سبب رقم 51")).not.toBeInTheDocument();
-    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢");
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة 1 من 2");
 
     await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
     expect(await screen.findByText("سبب رقم 70")).toBeInTheDocument();
@@ -227,7 +227,7 @@ describe("grant requests list", () => {
 
     await user.click(screen.getByRole("radio", { name: t("grants.showAll") }));
     expect(await screen.findByText("سبب رقم 1")).toBeInTheDocument();
-    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢");
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة 1 من 2");
     expect(server.callsTo("GET", listPath("/access/grant-requests/", "", 0))).toHaveLength(1);
     expect(server.callsTo("GET", listPath("/access/grant-requests/", "", 50))).toHaveLength(0);
   });

@@ -84,23 +84,23 @@ describe("the freezes and withdrawals report", () => {
     const rows = within(report).getAllByRole("row") as HTMLElement[];
     expect(rows).toHaveLength(4);
     expect(rows[1]).toHaveTextContent("المحاسبة");
-    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٠", "٠", "٠", "١", "٠", "٠"]);
+    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["0", "0", "0", "1", "0", "0"]);
     // A zero opens nothing.
     expect(within(rows[1] as HTMLElement).getAllByRole("link")).toHaveLength(1);
 
     const science = rows[2] as HTMLElement;
     const opens = (label: string, count: string) =>
       within(science).getByRole("link", { name: `علوم الحاسوب · ${label}: ${count}` }).getAttribute("href");
-    expect(opens(t("reports.changes.frozen"), "٣")).toBe("/reports/status-changes/decisions?program=7&change=frozen");
-    expect(opens(t("reports.changes.unfrozen"), "١")).toBe("/reports/status-changes/decisions?program=7&change=unfrozen");
-    expect(opens(t("reports.changes.voluntary"), "٢")).toBe("/reports/status-changes/decisions?program=7&change=voluntary");
-    expect(opens(t("reports.changes.dropout"), "١")).toBe("/reports/status-changes/decisions?program=7&change=dropout");
-    expect(opens(t("reports.changes.returned"), "١")).toBe("/reports/status-changes/decisions?program=7&change=returned");
+    expect(opens(t("reports.changes.frozen"), "3")).toBe("/reports/status-changes/decisions?program=7&change=frozen");
+    expect(opens(t("reports.changes.unfrozen"), "1")).toBe("/reports/status-changes/decisions?program=7&change=unfrozen");
+    expect(opens(t("reports.changes.voluntary"), "2")).toBe("/reports/status-changes/decisions?program=7&change=voluntary");
+    expect(opens(t("reports.changes.dropout"), "1")).toBe("/reports/status-changes/decisions?program=7&change=dropout");
+    expect(opens(t("reports.changes.returned"), "1")).toBe("/reports/status-changes/decisions?program=7&change=returned");
 
     const totals = rows[3] as HTMLElement;
-    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٣", "١", "٢", "١", "١", "١"]);
+    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["3", "1", "2", "1", "1", "1"]);
     expect(
-      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.changes.death")}: ١` }),
+      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("reports.changes.death")}: 1` }),
     ).toHaveAttribute("href", "/reports/status-changes/decisions?change=death");
   });
 
@@ -126,7 +126,7 @@ describe("the freezes and withdrawals report", () => {
       ),
     );
     expect(
-      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.changes.frozen")}: ٣` }),
+      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("reports.changes.frozen")}: 3` }),
     ).toHaveAttribute("href", "/reports/status-changes/decisions?from=2026-11-01&to=2026-11-30&department=1&program=7&change=frozen");
   });
 
@@ -162,7 +162,7 @@ const LEAVER = {
   id: 1,
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   enrollment: 201,
   department_name: IT.name,
   program_name: "علوم الحاسوب",
@@ -182,14 +182,14 @@ const DIED = {
   ...LEAVER,
   id: 2,
   student: 102,
-  name_ar: "طالب تجريبي ٢",
+  name_ar: "طالب تجريبي 2",
   cause: "death",
   cause_label: "وفاة",
   term: null,
   timing: "",
   timing_label: "—",
   reason: "توفي الطالب",
-  reference: "خطاب الأسرة ١٢",
+  reference: "خطاب الأسرة 12",
 };
 
 describe("the decisions behind a number", () => {
@@ -203,9 +203,9 @@ describe("the decisions behind a number", () => {
     expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent(
       `${t("reports.days")}: ${formatDate("2026-11-01")} – … · ${t("reports.program")}: علوم الحاسوب · ${t("reports.changes.voluntary")}`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(row).toHaveTextContent("انسحاب اختياري");
     expect(row).toHaveTextContent("قبل الحد الفاصل");
     expect(within(row as HTMLElement).getByText("2026-2027")).toHaveAttribute("dir", "ltr");
@@ -224,7 +224,7 @@ describe("the decisions behind a number", () => {
       `${t("reports.days")}: ${t("reports.allDays")} · ${t("reports.changes.death")}`,
     );
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(row).toHaveTextContent(`${t("reports.reference")}: خطاب الأسرة ١٢`);
+    expect(row).toHaveTextContent(`${t("reports.reference")}: خطاب الأسرة 12`);
     expect(row).toHaveTextContent("وفاة");
     expect(row).not.toHaveTextContent("قبل الحد الفاصل");
     // No term, and no timing beside it.

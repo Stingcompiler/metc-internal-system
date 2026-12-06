@@ -60,8 +60,8 @@ describe("the cash box today", () => {
 
     const today = await screen.findByRole("region", { name: t("cash.box") });
     expect(await within(today).findByText(t("cash.open"))).toBeInTheDocument();
-    expect(today).toHaveTextContent("٣٥١٬٥٠٠ ج.س");
-    expect(today).toHaveTextContent("٢٠ دولار");
+    expect(today).toHaveTextContent("351,500 ج.س");
+    expect(today).toHaveTextContent("20 دولار");
     expect(within(today).getByRole("link", { name: t("cash.openSession") })).toHaveAttribute(
       "href",
       "/treasury/sessions/8",
@@ -102,15 +102,15 @@ describe("opening the box", () => {
     renderApp("/treasury/open");
 
     const pounds = await screen.findByRole("group", { name: "ج.س" });
-    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ١٬٥٠٠ ج.س`);
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: 1,500 ج.س`);
     const dollars = screen.getByRole("group", { name: "دولار" });
-    expect(dollars).toHaveTextContent(`${t("cash.expected")}: ٠ دولار`);
+    expect(dollars).toHaveTextContent(`${t("cash.expected")}: 0 دولار`);
 
     await user.type(counted("ج.س"), "١٥٠٠");
-    expect(pounds).toHaveTextContent(`${t("cash.difference")}: ٠ ج.س`);
+    expect(pounds).toHaveTextContent(`${t("cash.difference")}: 0 ج.س`);
     expect(within(pounds).queryByRole("textbox", { name: t("cash.explanation") })).toBeNull();
     await user.type(counted("دولار"), "20");
-    expect(dollars).toHaveTextContent(`${t("cash.difference")}: ٢٠ دولار`);
+    expect(dollars).toHaveTextContent(`${t("cash.difference")}: 20 دولار`);
 
     await user.click(screen.getByRole("button", { name: t("cash.openBox") }));
     expect(await within(dollars).findByText(t("cash.explainRequired"))).toBeInTheDocument();
@@ -138,7 +138,7 @@ describe("opening the box", () => {
     renderApp("/treasury/open");
 
     const pounds = await screen.findByRole("group", { name: "ج.س" });
-    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ٠ ج.س`);
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: 0 ج.س`);
   });
 
   it("asks for every count and sends nothing without them", async () => {
@@ -216,12 +216,12 @@ describe("a session of the box", () => {
 
     const pounds = await screen.findByRole("region", { name: "ج.س" });
     const fact = (label: string) => within(pounds).getByText(label).nextSibling;
-    expect(fact(t("cash.openingCounted"))).toHaveTextContent(/^١٬٥٠٠ ج\.س$/);
-    expect(fact(t("cash.in"))).toHaveTextContent(/^٣٥٠٬٠٠٠ ج\.س$/);
-    expect(fact(t("cash.out"))).toHaveTextContent(/^٠ ج\.س$/);
-    expect(fact(t("cash.expectedNow"))).toHaveTextContent(/^٣٥١٬٥٠٠ ج\.س$/);
+    expect(fact(t("cash.openingCounted"))).toHaveTextContent(/^1,500 ج\.س$/);
+    expect(fact(t("cash.in"))).toHaveTextContent(/^350,000 ج\.س$/);
+    expect(fact(t("cash.out"))).toHaveTextContent(/^0 ج\.س$/);
+    expect(fact(t("cash.expectedNow"))).toHaveTextContent(/^351,500 ج\.س$/);
     const dollars = screen.getByRole("region", { name: "دولار" });
-    expect(dollars).toHaveTextContent(`${t("cash.difference")}: ٢٠ دولار · ورقة وُجدت في الدرج`);
+    expect(dollars).toHaveTextContent(`${t("cash.difference")}: 20 دولار · ورقة وُجدت في الدرج`);
     const ledger = screen.getByRole("list", { name: t("cash.ledger") });
     expect(await within(ledger).findByRole("listitem")).toHaveTextContent(
       "داخل · موظف الحسابات التجريبي",
@@ -268,12 +268,12 @@ describe("a session of the box", () => {
       "listitem",
     );
     expect(rows.map((row) => row.textContent)).toEqual([
-      `${t("cash.flowOther")} · ${t("cash.in")}${t("cash.documents")} ١١٠٬٠٠٠ ج.س`,
-      `${t("cash.flowPaper")}${t("cash.documents")} ٢٧٬٠٠٠ ج.س`,
-      `${t("cash.flowReceipts")}${t("cash.documents")} ٣٣٥٢٬٠٠٠ ج.س`,
-      `${t("cash.flowChange")}${t("cash.documents")} ٢٢٬٠٠٠ ج.س`,
-      `${t("cash.flowExpenses")}${t("cash.documents")} ١٥٬٠٠٠ ج.س`,
-      `${t("cash.flowDeposits")}${t("cash.documents")} ١٣٠٠٬٠٠٠ ج.س`,
+      `${t("cash.flowOther")} · ${t("cash.in")}${t("cash.documents")} 110,000 ج.س`,
+      `${t("cash.flowPaper")}${t("cash.documents")} 27,000 ج.س`,
+      `${t("cash.flowReceipts")}${t("cash.documents")} 3352,000 ج.س`,
+      `${t("cash.flowChange")}${t("cash.documents")} 22,000 ج.س`,
+      `${t("cash.flowExpenses")}${t("cash.documents")} 15,000 ج.س`,
+      `${t("cash.flowDeposits")}${t("cash.documents")} 1300,000 ج.س`,
     ]);
     // Nothing moved in dollars, so there is nothing to tell.
     const none = screen.getByRole("region", { name: "دولار" });
@@ -312,7 +312,7 @@ describe("closing the box", () => {
     renderApp("/treasury/sessions/8/close");
 
     const pounds = await screen.findByRole("group", { name: "ج.س" });
-    expect(pounds).toHaveTextContent(`${t("cash.expected")}: ٣٥١٬٥٠٠ ج.س`);
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: 351,500 ج.س`);
     await user.type(counted("ج.س"), "351500");
     await user.type(counted("دولار"), "20");
     await user.click(screen.getByRole("button", { name: t("cash.closeBox") }));

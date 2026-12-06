@@ -343,7 +343,7 @@ def grant_discount_delegation(
         raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع قرار التفويض.")
     if max_percent != max_percent.quantize(_PERCENT) or not 0 < max_percent <= 100:
         raise InvalidInput(
-            "PERCENT_INVALID", "السقف نسبة أكبر من صفر وحتى ١٠٠، بخانتين عشريتين على الأكثر."
+            "PERCENT_INVALID", "السقف نسبة أكبر من صفر وحتى 100، بخانتين عشريتين على الأكثر."
         )
     if valid_to < valid_from:
         raise InvalidInput("PERIOD_INVALID", "آخر يوم في التفويض لا يسبق أوله.")

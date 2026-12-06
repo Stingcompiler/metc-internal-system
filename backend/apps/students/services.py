@@ -126,7 +126,7 @@ def _phone(text: str, *, whose: str) -> str:
     plain = _PHONE_FILLER.sub("", searchable(text))
     if not _PHONE.fullmatch(plain):
         raise InvalidInput(
-            "PHONE_INVALID", f"اكتب هاتف {whose} بالأرقام، من ٧ إلى ١٥ رقماً.", whose=whose
+            "PHONE_INVALID", f"اكتب هاتف {whose} بالأرقام، من 7 إلى 15 رقماً.", whose=whose
         )
     return plain
 

@@ -31,7 +31,7 @@ test("the registry counts who studies a term, and each number opens the students
   // Registered and not paid yet: counted under the first semester as not registered.
   const owing = report.getByRole("link", {
     name: new RegExp(
-      `^علوم الحاسوب · ${text["reports.semester"]} ١ · ${text["payment.unregistered"]}: `,
+      `^علوم الحاسوب · ${text["reports.semester"]} 1 · ${text["payment.unregistered"]}: `,
     ),
   });
   await expect(owing).toBeVisible();

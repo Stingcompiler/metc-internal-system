@@ -87,15 +87,15 @@ describe("what students owe", () => {
       t("reports.amount"),
     ]);
     const [, certificate, tuition, dollars, poundsTotal, dollarsTotal] = table.getAllByRole("row") as HTMLElement[];
-    expect(certificate).toHaveTextContent(/^رسم الشهادة١٤٠٬٠٠٠ ج\.س$/);
-    expect(dollars).toHaveTextContent(/^رسوم الدراسة٢٩٠٠ دولار$/);
-    expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة · ج.س: ٢" })).toHaveAttribute(
+    expect(certificate).toHaveTextContent(/^رسم الشهادة140,000 ج\.س$/);
+    expect(dollars).toHaveTextContent(/^رسوم الدراسة2900 دولار$/);
+    expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة · ج.س: 2" })).toHaveAttribute(
       "href",
       "/reports/arrears/students?fee=tuition&currency=SDG",
     );
-    expect(poundsTotal).toHaveTextContent(`${t("reports.total")} · ج.س٢٦٤٠٬٠٠٠ ج.س`);
+    expect(poundsTotal).toHaveTextContent(`${t("reports.total")} · ج.س2640,000 ج.س`);
     expect(
-      within(dollarsTotal as HTMLElement).getByRole("link", { name: `${t("reports.total")} · دولار: ٢` }),
+      within(dollarsTotal as HTMLElement).getByRole("link", { name: `${t("reports.total")} · دولار: 2` }),
     ).toHaveAttribute("href", "/reports/arrears/students?currency=USD");
   });
 
@@ -127,7 +127,7 @@ describe("what students owe", () => {
         `${t("reports.department")}: ${BA.name} · ${t("reports.standing")}: ${t("enrollment.withdrawn")}`,
       ),
     );
-    expect(within(section()).getByRole("link", { name: "رسوم الدراسة · ج.س: ٢" })).toHaveAttribute(
+    expect(within(section()).getByRole("link", { name: "رسوم الدراسة · ج.س: 2" })).toHaveAttribute(
       "href",
       "/reports/arrears/students?department=2&status=withdrawn&fee=tuition&currency=SDG",
     );
@@ -179,7 +179,7 @@ const DEBTOR = {
   enrollment: 201,
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   department_name: IT.name,
   program_name: "علوم الحاسوب",
   admin_status: "withdrawn",
@@ -196,7 +196,7 @@ describe("the debtors behind a number", () => {
     serveList(
       server,
       STUDENTS,
-      [DEBTOR, { ...DEBTOR, enrollment: 202, student: 102, name_ar: "طالب تجريبي ٢", owed: "1000.00" }],
+      [DEBTOR, { ...DEBTOR, enrollment: 202, student: 102, name_ar: "طالب تجريبي 2", owed: "1000.00" }],
       "department=1&status=withdrawn&fee=tuition&currency=SDG",
     );
     renderApp("/reports/arrears/students?department=1&status=withdrawn&fee=tuition&currency=SDG");
@@ -206,19 +206,19 @@ describe("the debtors behind a number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.department")}: ${IT.name} · ${t("reports.standing")}: ${t("enrollment.withdrawn")} · ${t("reports.fee")}: رسوم الدراسة · ${t("reports.currency")}: ج.س`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ٢`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 2`);
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.student"),
       t("reports.owed"),
       t("reports.owingSince"),
     ]);
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(within(row as HTMLElement).getByRole("rowheader")).toHaveTextContent(
-      `طالب تجريبي ١METC-2026-0001 · علوم الحاسوب${t("enrollment.withdrawn")}`,
+      `طالب تجريبي 1METC-2026-0001 · علوم الحاسوب${t("enrollment.withdrawn")}`,
     );
     const [owed, since] = within(row as HTMLElement).getAllByRole("cell");
-    expect(owed).toHaveTextContent(/^٣٥٠٬٠٠٠ ج\.س$/);
+    expect(owed).toHaveTextContent(/^350,000 ج\.س$/);
     expect(since).toHaveTextContent(/^الفصل الأول 2026-2027$/);
   });
 
@@ -227,7 +227,7 @@ describe("the debtors behind a number", () => {
     serveList(server, STUDENTS, [{ ...DEBTOR, admin_status: "active", admin_status_label: "نشط", fee_label: "" }], "status=active");
     renderApp("/reports/arrears/students?status=active");
     const table = await screen.findByRole("table", { name: t("reports.arrearsBehind") });
-    expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent(/^طالب تجريبي ١METC-2026-0001 · علوم الحاسوب$/);
+    expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent(/^طالب تجريبي 1METC-2026-0001 · علوم الحاسوب$/);
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.standing")}: ${t("reports.activeStanding")}`,
     );

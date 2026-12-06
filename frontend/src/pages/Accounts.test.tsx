@@ -114,13 +114,13 @@ describe("accounts list", () => {
 
     expect(await screen.findByText("موظف رقم 50")).toBeInTheDocument();
     expect(screen.queryByText("موظف رقم 51")).not.toBeInTheDocument();
-    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٣");
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة 1 من 3");
     expect(within(pager()).getByRole("button", { name: t("pager.previous") })).toBeDisabled();
 
     await user.click(within(pager()).getByRole("button", { name: t("pager.next") }));
     expect(await screen.findByText("موظف رقم 51")).toBeInTheDocument();
     expect(screen.queryByText("موظف رقم 50")).not.toBeInTheDocument();
-    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ٢ من ٣");
+    expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة 2 من 3");
     // The reader is taken back to the top of the list, not left at its end.
     expect(screen.getByRole("heading", { name: t("accounts.title") })).toHaveFocus();
 
@@ -158,7 +158,7 @@ describe("accounts list", () => {
     await user.paste("رقم");
 
     await waitFor(() =>
-      expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة ١ من ٢"),
+      expect(within(pager()).getByRole("status")).toHaveTextContent("صفحة 1 من 2"),
     );
     expect(screen.getByText("موظف رقم 1")).toBeInTheDocument();
     expect(server.callsTo("GET", listPath("/identity/users/", filters, 0))).toHaveLength(1);

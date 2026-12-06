@@ -79,13 +79,13 @@ describe("reconciling a bank account with the bank's statement", () => {
     ).toBeVisible();
     const history = await screen.findByRole("list", { name: t("reconcile.history") });
     const [more, less] = within(history).getAllByRole("listitem") as [HTMLElement, HTMLElement];
-    expect(within(more).getByLabelText(t("reconcile.bankMore"))).toHaveTextContent(/^\+٢٥٠ ج\.س$/);
-    expect(within(less).getByLabelText(t("reconcile.bankLess"))).toHaveTextContent(/^−٥٬٠٠٠ ج\.س$/);
+    expect(within(more).getByLabelText(t("reconcile.bankMore"))).toHaveTextContent(/^\+250 ج\.س$/);
+    expect(within(less).getByLabelText(t("reconcile.bankLess"))).toHaveTextContent(/^−5,000 ج\.س$/);
     expect(within(less).getByText(t("reconcile.ledgerBalance")).nextSibling).toHaveTextContent(
-      /^١٬٠٠٠٬٠٠٠ ج\.س$/,
+      /^1,000,000 ج\.س$/,
     );
     expect(within(less).getByText(t("reconcile.bankBalance")).nextSibling).toHaveTextContent(
-      /^٩٩٥٬٠٠٠ ج\.س$/,
+      /^995,000 ج\.س$/,
     );
     expect(screen.getByText(t("reconcile.through")).nextSibling).toHaveTextContent(
       formatDate(dayAfter(-5)),
@@ -118,7 +118,7 @@ describe("reconciling a bank account with the bank's statement", () => {
     expect(date).toHaveValue(yesterday);
     expect(date).toHaveAttribute("min", dayAfter(-4));
     expect(date).toHaveAttribute("max", yesterday);
-    await fill(user, "1٬000٬000");
+    await fill(user, "1,000,000");
     await user.click(within(form()).getByRole("button", { name: t("reconcile.send") }));
 
     expect(await screen.findByText(t("reconcile.done"))).toBeVisible();
@@ -213,8 +213,8 @@ describe("reconciling a bank account with the bank's statement", () => {
     await user.click(within(form()).getByRole("button", { name: t("reconcile.send") }));
 
     const warning = await screen.findByText(new RegExp(t("reconcile.differenceFound")));
-    expect(warning).toHaveTextContent("١٬٠٠٠٬٠٠٠ ج.س");
-    expect(within(warning).getByLabelText(t("reconcile.bankLess"))).toHaveTextContent(/^−٢٠ ج\.س$/);
+    expect(warning).toHaveTextContent("1,000,000 ج.س");
+    expect(within(warning).getByLabelText(t("reconcile.bankLess"))).toHaveTextContent(/^−20 ج\.س$/);
     expect(screen.getByLabelText(t("reconcile.explanation"))).toHaveAccessibleDescription(
       new RegExp(t("reconcile.explanationRequired")),
     );

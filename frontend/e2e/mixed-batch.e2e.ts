@@ -19,7 +19,7 @@ test.describe.configure({ mode: "serial", timeout: 90_000 });
 
 const YEAR = "2031-2032";
 const NEXT = "2032-2033";
-const LIST = "كشف نتائج المستوى الأول ٢٠٣١ الاصطناعي";
+const LIST = "كشف نتائج المستوى الأول 2031 الاصطناعي";
 const STUDENTS = {
   hamid: { nameAr: "حامد يوسف الأمين", nameEn: "Hamid Yousif Alamin", idNo: "P0310001" },
   iman: { nameAr: "إيمان صالح موسى", nameEn: "Iman Salih Musa", idNo: "P0310002" },
@@ -121,7 +121,7 @@ test("the batch shows who gets a permit and who is left out, then does just that
   const toIssue = listed(page, text["batch.toIssue"]);
   await expect(toIssue.getByRole("listitem")).toHaveCount(2);
   for (const who of ["iman", "osman"] as const) {
-    await expect(row(toIssue, who)).toContainText("٤٠٠٬٠٠٠ ج.س");
+    await expect(row(toIssue, who)).toContainText("400,000 ج.س");
   }
   const left = listed(page, text["batch.excluded"]);
   await expect(left.getByRole("listitem")).toHaveCount(1);
@@ -142,7 +142,7 @@ test("the batch shows who gets a permit and who is left out, then does just that
   await row(issued, "iman").getByRole("link", { name: new RegExp(text["permit.title"]) }).click();
   const details = page.getByRole("region", { name: text["permit.details"] });
   await expect(details).toContainText(STUDENTS.iman.nameAr);
-  await expect(details).toContainText("٤٠٠٬٠٠٠ ج.س");
+  await expect(details).toContainText("400,000 ج.س");
 
   // A second batch of the semester is not offered: the report is.
   await yearAction(page, YEAR, "batch.title");
@@ -157,10 +157,10 @@ test("the batch shows who gets a permit and who is left out, then does just that
   const permits = page.getByRole("region", { name: text["reports.permits"] });
   await permits.getByLabel(text["reports.year"]).selectOption({ label: YEAR });
   await expect(
-    permits.getByRole("link", { name: `علوم الحاسوب · ${text["permit.issued"]}: ٣` }),
+    permits.getByRole("link", { name: `علوم الحاسوب · ${text["permit.issued"]}: 3` }),
   ).toBeVisible();
   expect(await violations(page)).toEqual([]);
-  await permits.getByRole("link", { name: "له إذن قائم أو منتهٍ لم يُلغَ: ١" }).click();
+  await permits.getByRole("link", { name: "له إذن قائم أو منتهٍ لم يُلغَ: 1" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: text["reports.excludedBehind"] }),
   ).toBeVisible();
@@ -248,7 +248,7 @@ test("each file says where the review left the student, and a later review corre
 
   // The repeater starts the level again in the next year.
   await page.goto(files.iman!);
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي ١ · المستوى ١ · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
 
   // The suspended one is not registered next year; the decision is on the last term.
   await page.goto(files.osman!);
@@ -258,7 +258,7 @@ test("each file says where the review left the student, and a later review corre
   // The one moved on approved is corrected to a repeat on a later list.
   await page.goto(files.hamid!);
   const moved = term("الفصل الأول", NEXT);
-  await expect(moved).toContainText("الفصل الدراسي ٣ · المستوى ٢");
+  await expect(moved).toContainText("الفصل الدراسي 3 · المستوى 2");
   await moved.getByRole("link", { name: text["registrationCorrection.open"] }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: text["registrationCorrection.title"] }),
@@ -272,7 +272,7 @@ test("each file says where the review left the student, and a later review corre
   await page.getByRole("button", { name: text["registrationCorrection.submit"] }).click();
 
   await expect(page.getByText(text["registrationCorrection.done"])).toBeVisible();
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي ١ · المستوى ١ · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
   await page.reload();
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي ١ · المستوى ١ · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
 });

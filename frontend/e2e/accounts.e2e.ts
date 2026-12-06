@@ -57,7 +57,7 @@ test("every account can be reached from the list, a page at a time", async ({ pa
   // The seed creates fifty-five of these, five more than a page holds
   // (backend/apps/access/seed.py). No other test creates a matching name.
   await page.getByLabel(text["accounts.search"]).fill("موظف اصطناعي");
-  await expect(page.getByText(`${text["accounts.count"]}: ٥٥`)).toBeVisible();
+  await expect(page.getByText(`${text["accounts.count"]}: 55`)).toBeVisible();
 
   const heading = page.getByRole("heading", { name: text["accounts.title"] });
   const pager = page.getByRole("navigation", { name: text["pager.label"] });
@@ -65,13 +65,13 @@ test("every account can be reached from the list, a page at a time", async ({ pa
   const previous = pager.getByRole("button", { name: text["pager.previous"] });
   const rows = page.getByRole("listitem");
 
-  await expect(pager.getByRole("status")).toHaveText("صفحة ١ من ٢");
+  await expect(pager.getByRole("status")).toHaveText("صفحة 1 من 2");
   await expect(previous).toBeDisabled();
   await expect(rows).toHaveCount(50);
   const firstPage = await rows.locator("bdi").allTextContents();
 
   await next.click();
-  await expect(pager.getByRole("status")).toHaveText("صفحة ٢ من ٢");
+  await expect(pager.getByRole("status")).toHaveText("صفحة 2 من 2");
   await expect(rows).toHaveCount(5);
   await expect(next).toBeDisabled();
   // The reader is back at the top of the list, not left where its end used to be.

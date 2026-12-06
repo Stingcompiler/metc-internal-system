@@ -80,21 +80,21 @@ describe("the permits issued and left out", () => {
     ]);
     const rows = within(table).getAllByRole("row") as HTMLElement[];
     expect(rows).toHaveLength(4);
-    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["١", "٠", "٠", "٠", "٠"]);
+    expect(within(rows[1] as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["1", "0", "0", "0", "0"]);
 
     const science = rows[2] as HTMLElement;
     const opens = (label: string, count: string) =>
       within(science).getByRole("link", { name: `علوم الحاسوب · ${label}: ${count}` }).getAttribute("href");
-    expect(opens(t("permit.issued"), "٢")).toBe("/reports/permits/list?year=5&program=7&state=issued");
-    expect(opens(t("permit.expired"), "١")).toBe("/reports/permits/list?year=5&program=7&state=expired");
-    expect(opens(t("permit.collected"), "٣")).toBe("/reports/permits/list?year=5&program=7&state=collected");
-    expect(opens(t("permit.cancelled"), "١")).toBe("/reports/permits/list?year=5&program=7&state=cancelled");
-    expect(opens(t("permit.replaced"), "١")).toBe("/reports/permits/list?year=5&program=7&state=replaced");
+    expect(opens(t("permit.issued"), "2")).toBe("/reports/permits/list?year=5&program=7&state=issued");
+    expect(opens(t("permit.expired"), "1")).toBe("/reports/permits/list?year=5&program=7&state=expired");
+    expect(opens(t("permit.collected"), "3")).toBe("/reports/permits/list?year=5&program=7&state=collected");
+    expect(opens(t("permit.cancelled"), "1")).toBe("/reports/permits/list?year=5&program=7&state=cancelled");
+    expect(opens(t("permit.replaced"), "1")).toBe("/reports/permits/list?year=5&program=7&state=replaced");
 
     const totals = rows[3] as HTMLElement;
-    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["٣", "١", "٣", "١", "١"]);
+    expect(within(totals).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["3", "1", "3", "1", "1"]);
     expect(
-      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("permit.collected")}: ٣` }),
+      within(totals).getByRole("link", { name: `${t("reports.total")} · ${t("permit.collected")}: 3` }),
     ).toHaveAttribute("href", "/reports/permits/list?year=5&state=collected");
   });
 
@@ -108,16 +108,16 @@ describe("the permits issued and left out", () => {
     const rows = within(table).getAllByRole("row") as HTMLElement[];
     expect(rows.map((row) => row.textContent)).toEqual([
       `${t("reports.reason")}${t("reports.count")}`,
-      "ليس نشطاً٢",
-      "مستند القبول لم يكتمل١",
-      `${t("reports.total")}٣`,
+      "ليس نشطاً2",
+      "مستند القبول لم يكتمل1",
+      `${t("reports.total")}3`,
     ]);
-    expect(within(table).getByRole("link", { name: "ليس نشطاً: ٢" })).toHaveAttribute(
+    expect(within(table).getByRole("link", { name: "ليس نشطاً: 2" })).toHaveAttribute(
       "href",
       "/reports/permits/excluded?year=5&reason=ENROLLMENT_NOT_ACTIVE",
     );
     expect(
-      within(table).getByRole("link", { name: `${t("reports.excluded")} · ${t("reports.total")}: ٣` }),
+      within(table).getByRole("link", { name: `${t("reports.excluded")} · ${t("reports.total")}: 3` }),
     ).toHaveAttribute("href", "/reports/permits/excluded?year=5");
   });
 
@@ -155,10 +155,10 @@ describe("the permits issued and left out", () => {
       ),
     );
     expect(
-      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("permit.issued")}: ٢` }),
+      within(section()).getByRole("link", { name: `علوم الحاسوب · ${t("permit.issued")}: 2` }),
     ).toHaveAttribute("href", "/reports/permits/list?year=5&department=1&kind=batch&program=7&state=issued");
     // A batch's exclusions are of no kind but the batch's: they keep the year and department.
-    expect(within(section()).getByRole("link", { name: "ليس نشطاً: ٢" })).toHaveAttribute(
+    expect(within(section()).getByRole("link", { name: "ليس نشطاً: 2" })).toHaveAttribute(
       "href",
       "/reports/permits/excluded?year=5&department=1&reason=ENROLLMENT_NOT_ACTIVE",
     );
@@ -208,7 +208,7 @@ const REPLACED = {
   number: 260041,
   student: 101,
   system_no: "METC-2026-0001",
-  name_ar: "طالب تجريبي ١",
+  name_ar: "طالب تجريبي 1",
   department_name: IT.name,
   program_name: "علوم الحاسوب",
   year_name: "2026-2027",
@@ -226,7 +226,7 @@ const LEFT_OUT = {
   id: 5,
   student: 102,
   system_no: "METC-2026-0002",
-  name_ar: "طالب تجريبي ٢",
+  name_ar: "طالب تجريبي 2",
   department_name: IT.name,
   program_name: "علوم الحاسوب",
   semester_no: 3,
@@ -249,12 +249,12 @@ describe("the permits behind a number", () => {
       `${t("reports.year")}: 2026-2027 · ${t("reports.program")}: علوم الحاسوب · ${t("reports.permitKind")}: ${t("reports.permitKinds.batch")} · ${t("permit.replaced")}`,
     );
     expect(within(screen.getByLabelText(t("reports.filters"))).getByText("2026-2027")).toHaveAttribute("dir", "ltr");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(row as HTMLElement).getByRole("link", { name: "260041" })).toHaveAttribute("href", "/permits/41");
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ١" })).toHaveAttribute("href", "/students/101");
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 1" })).toHaveAttribute("href", "/students/101");
     expect(row).toHaveTextContent("جماعي");
-    expect(row).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(row).toHaveTextContent("350,000 ج.س");
     expect(row).toHaveTextContent(t("permit.replaced"));
     expect(row).toHaveTextContent(`${t("permit.expiresOn")}: ${formatDate("2026-12-12")}`);
     expect(row).toHaveTextContent(formatDateTime("2026-11-20T09:00:00Z"));
@@ -280,8 +280,8 @@ describe("who a batch left out for a reason", () => {
       `${t("reports.year")}: 2026-2027 · ${t("reports.reason")}: مستند القبول لم يكتمل`,
     );
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي ٢" })).toHaveAttribute("href", "/students/102");
-    expect(within(row as HTMLElement).getAllByRole("cell")[0]).toHaveTextContent(/^٣الفصل الأول 2026-2027$/);
+    expect(within(row as HTMLElement).getByRole("link", { name: "طالب تجريبي 2" })).toHaveAttribute("href", "/students/102");
+    expect(within(row as HTMLElement).getAllByRole("cell")[0]).toHaveTextContent(/^3الفصل الأول 2026-2027$/);
     expect(row).toHaveTextContent("مستند القبول ناقص: أصل الشهادة");
   });
 

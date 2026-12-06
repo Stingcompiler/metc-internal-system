@@ -53,13 +53,13 @@ test("a registrar transfers a student to another program, and the file links bot
   await expect(page.getByRole("heading", { level: 1, name: text["transfer.title"] })).toBeVisible();
   await page.getByLabel(text["transfer.program"]).selectOption({ label: `${TO} · تقانة المعلومات` });
   // The new program's price for the student's cohort, in the pounds fixed at admission.
-  await expect(page.getByText("٤٠٠٬٠٠٠ ج.س")).toBeVisible();
+  await expect(page.getByText("400,000 ج.س")).toBeVisible();
   await expect(page.getByText(text["transfer.money"])).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByLabel(text["decisions.reason"]).fill("رغبة الطالبة بعد موافقة القسم");
   await page.getByRole("button", { name: text["transfer.submit"] }).click();
   await expect(page.getByText(text["field.required"])).toBeVisible();
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار تحويل اصطناعي ١١");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار تحويل اصطناعي 11");
   await page.getByRole("button", { name: text["transfer.submit"] }).click();
 
   await expect(page.getByText(text["transfer.done"])).toBeVisible();
@@ -67,7 +67,7 @@ test("a registrar transfers a student to another program, and the file links bot
   await expect(old.getByText(text["enrollment.transferred"], { exact: true })).toBeVisible();
   const decision = old.getByRole("article", { name: "تحويل داخلي" });
   await expect(decision.getByText(text["decision.approved"])).toBeVisible();
-  await expect(decision).toContainText("قرار تحويل اصطناعي ١١");
+  await expect(decision).toContainText("قرار تحويل اصطناعي 11");
   for (const key of ["decisions.transfer", "decisions.withdraw", "decisions.freeze"] as const) {
     await expect(old.getByRole("link", { name: text[key] })).toHaveCount(0);
   }
@@ -77,6 +77,6 @@ test("a registrar transfers a student to another program, and the file links bot
   await expect(fresh.getByRole("link", { name: FROM })).toHaveAttribute("href", /#enrollment-\d+$/);
   await expect(fresh).toContainText("تحويل");
   await expect(fresh.getByRole("heading", { name: "الفصل الأول 2026-2027" })).toBeVisible();
-  await expect(fresh).toContainText("٢٠٠٬٠٠٠ ج.س");
+  await expect(fresh).toContainText("200,000 ج.س");
   expect(await violations(page)).toEqual([]);
 });

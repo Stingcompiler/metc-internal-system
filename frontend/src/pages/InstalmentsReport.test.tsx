@@ -90,17 +90,17 @@ describe("instalments and advance payments", () => {
     const [week, later, overdue] = within(due).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(week as HTMLElement).getByRole("rowheader")).toHaveTextContent(/^يحل خلال سبعة أيام · ج\.س$/);
     expect(within(week as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "٢",
-      "٣٠٠٬٠٠٠ ج.س",
-      "٢",
-      "١٥٠٬٠٠٠ ج.س",
+      "2",
+      "300,000 ج.س",
+      "2",
+      "150,000 ج.س",
     ]);
     expect(
-      within(week as HTMLElement).getByRole("link", { name: `يحل خلال سبعة أيام · ج.س · ${t("reports.livePermits")}: ٢` }),
+      within(week as HTMLElement).getByRole("link", { name: `يحل خلال سبعة أيام · ج.س · ${t("reports.livePermits")}: 2` }),
     ).toHaveAttribute("href", "/reports/instalments/permits?window=week&currency=SDG");
     expect(
       within(overdue as HTMLElement).getByRole("link", {
-        name: `فات آخر يوم له · دولار · ${t("reports.instalmentsCount")}: ١`,
+        name: `فات آخر يوم له · دولار · ${t("reports.instalmentsCount")}: 1`,
       }),
     ).toHaveAttribute("href", "/reports/instalments/permits?window=overdue&currency=USD&partial=1");
     // Nothing to open where there is no instalment.
@@ -120,12 +120,12 @@ describe("instalments and advance payments", () => {
     ]);
     const [term, total] = within(ahead).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(term as HTMLElement).getByRole("rowheader")).toHaveTextContent("الفصل الثاني 2026-2027ج.س");
-    expect(within(term as HTMLElement).getByRole("link", { name: "الفصل الثاني 2026-2027 · ج.س: ١" })).toHaveAttribute(
+    expect(within(term as HTMLElement).getByRole("link", { name: "الفصل الثاني 2026-2027 · ج.س: 1" })).toHaveAttribute(
       "href",
       "/reports/instalments/advance?term=8&currency=SDG",
     );
-    expect(within(term as HTMLElement).getAllByRole("cell")[1]).toHaveTextContent(/^٣٥٠٬٠٠٠ ج\.س$/);
-    expect(total).toHaveTextContent(`${t("reports.total")} · ج.س١٣٥٠٬٠٠٠ ج.س`);
+    expect(within(term as HTMLElement).getAllByRole("cell")[1]).toHaveTextContent(/^350,000 ج\.س$/);
+    expect(total).toHaveTextContent(`${t("reports.total")} · ج.س1350,000 ج.س`);
   });
 
   it("is read for the department chosen, and its numbers open with it", async () => {
@@ -143,9 +143,9 @@ describe("instalments and advance payments", () => {
       ),
     );
     expect(
-      within(section()).getByRole("link", { name: `يحل خلال سبعة أيام · ج.س · ${t("reports.livePermits")}: ٢` }),
+      within(section()).getByRole("link", { name: `يحل خلال سبعة أيام · ج.س · ${t("reports.livePermits")}: 2` }),
     ).toHaveAttribute("href", `/reports/instalments/permits?department=${BA.id}&window=week&currency=SDG`);
-    expect(within(section()).getByRole("link", { name: "الفصل الثاني 2026-2027 · ج.س: ١" })).toHaveAttribute(
+    expect(within(section()).getByRole("link", { name: "الفصل الثاني 2026-2027 · ج.س: 1" })).toHaveAttribute(
       "href",
       `/reports/instalments/advance?department=${BA.id}&term=8&currency=SDG`,
     );
@@ -209,7 +209,7 @@ describe("the permits behind a due number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.dueWindow")}: فات آخر يوم له · ${t("reports.currency")}: دولار · ${t("reports.instalmentsOnly")}`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       t("reports.permit"),
       t("reports.student"),
@@ -223,8 +223,8 @@ describe("the permits behind a due number", () => {
     expect(within(row as HTMLElement).getByRole("link", { name: "أحمد علي" })).toHaveAttribute("href", "/students/7");
     expect(within(row as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       `أحمد عليIT-00007 · ${IT.name}`,
-      "١٠٠ دولار",
-      "٣٥٠ دولار",
+      "100 دولار",
+      "350 دولار",
       `${formatDate("2026-12-03")}فات آخر يوم له`,
     ]);
   });
@@ -281,9 +281,9 @@ describe("the students behind an advance payment", () => {
     expect(within(row as HTMLElement).getByRole("link", { name: "منى صالح" })).toHaveAttribute("href", "/students/9");
     expect(within(row as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       "الفصل الثاني 2026-2027",
-      "٥٠٬٠٠٠ ج.س",
-      "٣٠٠٬٠٠٠ ج.س",
-      "٣٥٠٬٠٠٠ ج.س",
+      "50,000 ج.س",
+      "300,000 ج.س",
+      "350,000 ج.س",
     ]);
   });
 

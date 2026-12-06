@@ -29,7 +29,7 @@ test("a registrar admits a student, and the file shows the currency and tuition 
 
   await fillAdmission(page, who);
   // The tuition is shown before anything is saved, in the currency of the certificate.
-  await expect(page.getByText(text["admit.tuitionFixed"])).toContainText("٦٠٠ دولار");
+  await expect(page.getByText(text["admit.tuitionFixed"])).toContainText("600 دولار");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["admit.submit"] }).click();
 
@@ -40,12 +40,12 @@ test("a registrar admits a student, and the file shows the currency and tuition 
   // The server keeps numbers in one form: upper case, Western digits.
   await expect(identity).toContainText("P0100001");
   await expect(identity).toContainText("جواز السفر");
-  await expect(identity).toContainText("١٥ مارس ٢٠٠٧");
+  await expect(identity).toContainText("15 مارس 2007");
   await expect(page.getByRole("region", { name: text["student.contact"] })).toContainText(
     "0912345678",
   );
   const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` });
-  await expect(enrollment).toContainText("٦٠٠ دولار");
+  await expect(enrollment).toContainText("600 دولار");
   await expect(enrollment).toContainText("قبول جديد");
   await expect(enrollment).toContainText(text["statement.empty"]);
   expect(await violations(page)).toEqual([]);
@@ -54,7 +54,7 @@ test("a registrar admits a student, and the file shows the currency and tuition 
   const address = page.url();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: who.nameAr })).toBeVisible();
-  await expect(enrollment).toContainText("٦٠٠ دولار");
+  await expect(enrollment).toContainText("600 دولار");
   await expect(page.getByText(text["student.admitted"])).toHaveCount(0);
 
   // The same passport cannot open a second file; the refusal leads to the first.
@@ -150,7 +150,7 @@ test("a file is seen by its department and by finance, and by no other departmen
   const address = page.url();
   await expect(
     page.getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` }),
-  ).toContainText("٦٠٠٬٠٠٠ ج.س");
+  ).toContainText("600,000 ج.س");
   await signOut(page);
 
   // The registrar of another department neither finds the file nor opens it by its address.
@@ -247,20 +247,20 @@ test("a registrar registers the student for a term, and the statement shows what
   const first = page.getByRole("region", { name: "الفصل الأول 2026-2027" });
   await expect(first.getByRole("listitem")).toHaveCount(2);
   await expect(first.getByRole("listitem").filter({ hasText: "رسم التسجيل" })).toContainText(
-    owed("٥٠ دولار"),
+    owed("50 دولار"),
   );
-  await expect(first.getByRole("listitem").nth(1)).toContainText(owed("٣٠٠ دولار"));
+  await expect(first.getByRole("listitem").nth(1)).toContainText(owed("300 دولار"));
   await expect(first.getByText(text["payment.unregistered"])).toBeVisible();
   const second = page.getByRole("region", { name: "الفصل الثاني 2026-2027" });
   await expect(second).toContainText(text["statement.noRegistration"]);
-  await expect(second).toContainText(owed("٣٥٠ دولار"));
-  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+  await expect(second).toContainText(owed("350 دولار"));
+  await expect(enrollment).toContainText(owed("700 دولار"));
   expect(await violations(page)).toEqual([]);
 
   // Held by the server, not by the screen; and the word about it is not repeated.
   await page.reload();
   await expect(first.getByRole("listitem")).toHaveCount(2);
-  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+  await expect(enrollment).toContainText(owed("700 دولار"));
   await expect(page.getByText(text["register.done"])).toHaveCount(0);
 
   // The first term is no longer offered; the second takes the next semester and raises nothing twice.
@@ -274,7 +274,7 @@ test("a registrar registers the student for a term, and the statement shows what
   await expect(second.getByRole("listitem")).toHaveCount(2);
   await expect(second.getByText(text["payment.unregistered"])).toBeVisible();
   await expect(second).not.toContainText(text["statement.noRegistration"]);
-  await expect(enrollment).toContainText(owed("٧٠٠ دولار"));
+  await expect(enrollment).toContainText(owed("700 دولار"));
 });
 
 test("a registrar keeps a file right: contact, a documented correction and the documents", async ({

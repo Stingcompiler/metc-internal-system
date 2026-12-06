@@ -80,7 +80,7 @@ def _halves_evenly(amounts: dict[str, Decimal]) -> None:
             raise InvalidInput(
                 "REGISTRATION_FEE_NOT_EVEN",
                 f"رسم التسجيل بعملة {currency} يُقسم على فصلين بالتساوي، "
-                "فاختر قيمة تقبل القسمة على ٢ بلا كسر.",
+                "فاختر قيمة تقبل القسمة على 2 بلا كسر.",
                 currency=currency,
             )
 
@@ -130,7 +130,7 @@ def create_program(
             "UNKNOWN_DEGREE", "الدرجة العلمية غير معروفة.", degree_level=degree_level
         )
     if not 1 <= last_semester_no <= 10:
-        raise InvalidInput("LAST_SEMESTER_OUT_OF_RANGE", "آخر فصل معتمد يكون من ١ إلى ١٠.")
+        raise InvalidInput("LAST_SEMESTER_OUT_OF_RANGE", "آخر فصل معتمد يكون من 1 إلى 10.")
     try:
         department = Department.objects.select_for_update().get(pk=department_id)
     except Department.DoesNotExist:

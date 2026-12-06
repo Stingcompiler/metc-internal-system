@@ -35,14 +35,14 @@ describe("the approved rates", () => {
     renderApp("/treasury/rates");
 
     const card = await usd();
-    expect(card).toHaveTextContent("١ دولار = ٢٬٥٠٠ ج.س");
+    expect(card).toHaveTextContent("1 دولار = 2,500 ج.س");
     expect(card).toHaveTextContent("سلمى عثمان");
     expect(card).toHaveTextContent("نشرة البنك المركزي");
     const before = within(card).getByRole("list", { name: `${t("rates.history")} دولار أمريكي` });
     const [later, earlier, ...more] = within(before).getAllByRole("listitem");
     expect(more).toEqual([]);
-    expect(later).toHaveTextContent(/^١ دولار = ٢٬٤٠٠٫٥ ج.س/);
-    expect(earlier).toHaveTextContent(/^١ دولار = ٢٬٣٠٠ ج.س/);
+    expect(later).toHaveTextContent(/^1 دولار = 2,400.5 ج.س/);
+    expect(earlier).toHaveTextContent(/^1 دولار = 2,300 ج.س/);
     expect(screen.getByText(new RegExp("جنيه سوداني"))).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t("rates.set") })).toBeNull();
   });
@@ -102,15 +102,15 @@ describe("approving a rate", () => {
 
     const dialog = await screen.findByRole("dialog", { name: t("rates.setTitle") });
     expect(within(dialog).getByText(t("rates.newRate")).nextSibling).toHaveTextContent(
-      "١ دولار = ٢٬٦٥٠٫٢٥ ج.س",
+      "1 دولار = 2,650.25 ج.س",
     );
     expect(within(dialog).getByText(t("rates.current")).nextSibling).toHaveTextContent(
-      "١ دولار = ٢٬٥٠٠ ج.س",
+      "1 دولار = 2,500 ج.س",
     );
     expect(server.callsTo("POST", "/treasury/rates/")).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: t("rates.set") }));
 
-    expect(await screen.findByText(/٢٬٦٥٠٫٢٥/, { selector: "p span" })).toBeVisible();
+    expect(await screen.findByText(/2,650.25/, { selector: "p span" })).toBeVisible();
     expect(server.callsTo("POST", "/treasury/rates/").map((call) => call.body)).toEqual([
       { currency: "USD", rate: "2650.250000", note: "سعر السوق" },
     ]);

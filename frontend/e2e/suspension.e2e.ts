@@ -74,7 +74,7 @@ test("the close suspends a student who paid nothing of the year, and the registr
   const listed = page.getByRole("list", { name: `${text["close.toSuspend"]}: 1` });
   await expect(listed).toContainText(STUDENT);
   expect(await violations(page)).toEqual([]);
-  await page.getByLabel(text["close.reference"]).fill("محضر إقفال اصطناعي ٢٠٣٠");
+  await page.getByLabel(text["close.reference"]).fill("محضر إقفال اصطناعي 2030");
   await page.getByRole("button", { name: text["close.submit"] }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(text["close.confirmSuspend"]);
@@ -90,7 +90,7 @@ test("the close suspends a student who paid nothing of the year, and the registr
     enrollment.getByText(text["enrollment.financially_suspended"], { exact: true }),
   ).toBeVisible();
   const suspension = enrollment.getByRole("article", { name: "إيقاف مالي" });
-  await expect(suspension).toContainText("محضر إقفال اصطناعي ٢٠٣٠");
+  await expect(suspension).toContainText("محضر إقفال اصطناعي 2030");
   await expect(enrollment.getByRole("link", { name: text["enrollment.register"] })).toHaveCount(0);
   await expect(enrollment.getByRole("link", { name: text["enrollment.issuePermit"] })).toHaveCount(0);
   await expect(enrollment.getByRole("link", { name: text["decisions.freeze"] })).toHaveCount(0);
@@ -102,7 +102,7 @@ test("the close suspends a student who paid nothing of the year, and the registr
   await page.getByLabel(text["decisions.reason"]).fill("تعهد بالسداد");
   await page.getByRole("button", { name: text["unsuspend.submit"] }).click();
   await expect(page.getByText(text["field.required"])).toBeVisible();
-  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار المسجل الاصطناعي ٥");
+  await page.getByLabel(text["decisions.reference"], { exact: true }).fill("قرار المسجل الاصطناعي 5");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["unsuspend.submit"] }).click();
 
@@ -111,7 +111,7 @@ test("the close suspends a student who paid nothing of the year, and the registr
     enrollment.getByText(text["enrollment.financially_suspended"], { exact: true }),
   ).toHaveCount(0);
   await expect(enrollment.getByRole("article", { name: "رفع الإيقاف المالي" })).toContainText(
-    "قرار المسجل الاصطناعي ٥",
+    "قرار المسجل الاصطناعي 5",
   );
   await expect(enrollment.getByRole("link", { name: text["decisions.freeze"] })).toBeVisible();
 });

@@ -40,7 +40,7 @@ describe("permits in the student file", () => {
     const list = await screen.findByRole("list", { name: t("enrollment.permits") });
     const row = within(list).getByRole("link");
     expect(row).toHaveAttribute("href", "/permits/21");
-    expect(row).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(row).toHaveTextContent("350,000 ج.س");
     expect(row).toHaveTextContent(t("permit.issued"));
     expect(screen.getByRole("link", { name: t("enrollment.issuePermit") })).toHaveAttribute(
       "href",
@@ -82,7 +82,7 @@ describe("issuing a permit", () => {
         element?.tagName === "P" &&
         (element.textContent ?? "").startsWith(`${t("issue.remaining")}:`),
     );
-    expect(left).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+    expect(left).toHaveTextContent("200,000 ج.س");
     await user.click(screen.getByRole("button", { name: t("issue.submit") }));
 
     expect(
@@ -114,7 +114,7 @@ describe("issuing a permit", () => {
         element?.tagName === "P" &&
         (element.textContent ?? "").startsWith(`${t("issue.remainingAhead")}:`),
     );
-    expect(ahead).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(ahead).toHaveTextContent("350,000 ج.س");
     await user.click(screen.getByRole("button", { name: t("issue.submit") }));
 
     await screen.findByText(t("permit.issuedDone"));
@@ -235,8 +235,8 @@ describe("a permit", () => {
 
     const facts = await screen.findByRole("region", { name: t("permit.details") });
     expect(fact(facts, t("permit.student"))).toHaveTextContent("منى أحمد علي");
-    expect(fact(facts, t("permit.total"))).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
-    expect(fact(facts, t("permit.expiresOn"))).toHaveTextContent("٩ ديسمبر ٢٠٢٦");
+    expect(fact(facts, t("permit.total"))).toHaveTextContent("350,000 ج.س");
+    expect(fact(facts, t("permit.expiresOn"))).toHaveTextContent("9 ديسمبر 2026");
     const lines = screen.getByRole("region", { name: t("permit.lines") });
     expect(within(lines).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       expect.stringContaining("رسم التسجيل"),

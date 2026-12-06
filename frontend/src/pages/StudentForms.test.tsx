@@ -224,7 +224,7 @@ describe("changing how to reach a student", () => {
   it("shows the server's refusal, as a whole or under its field", async () => {
     const server = desk();
     server.on("POST", "/students/3/contact/", () =>
-      apiError(400, "PHONE_INVALID", "اكتب هاتف الطالب بالأرقام، من ٧ إلى ١٥ رقماً."),
+      apiError(400, "PHONE_INVALID", "اكتب هاتف الطالب بالأرقام، من 7 إلى 15 رقماً."),
     );
     const user = userEvent.setup();
     renderApp("/students/3/contact");
@@ -487,17 +487,17 @@ describe("registering for a term", () => {
     await user.selectOptions(term, "الفصل الأول 2026-2027");
     // Odd semesters in the first term, up to the program's last (the eighth).
     expect(offered(semesterField())).toEqual([
-      semesterName("١", "١"),
-      semesterName("٣", "٢"),
-      semesterName("٥", "٣"),
-      semesterName("٧", "٤"),
+      semesterName("1", "1"),
+      semesterName("3", "2"),
+      semesterName("5", "3"),
+      semesterName("7", "4"),
     ]);
     await user.selectOptions(term, "الفصل الثاني 2026-2027");
     expect(offered(semesterField())).toEqual([
-      semesterName("٢", "١"),
-      semesterName("٤", "٢"),
-      semesterName("٦", "٣"),
-      semesterName("٨", "٤"),
+      semesterName("2", "1"),
+      semesterName("4", "2"),
+      semesterName("6", "3"),
+      semesterName("8", "4"),
     ]);
   });
 

@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
 import { usePagedList } from "../api/paging";
-import { formatDate, formatDateTime } from "../design/format";
+import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
@@ -260,7 +260,7 @@ export function AccountDetailPage() {
             />
             <p className="m-0 text-sm text-muted">
               {t("codeDialog.validFor")}:{" "}
-              {issueCode.data.valid_for_hours.toLocaleString("ar-SD-u-nu-arab")}
+              {formatCount(issueCode.data.valid_for_hours)}
             </p>
           </>
         )}

@@ -72,7 +72,7 @@ describe("paying a term from the student's credit", () => {
       within(await term(/الفصل الأول/)).getByRole("button", { name: t("spendCredit.action") }),
     );
     const dialog = await screen.findByRole("dialog", { name: t("spendCredit.title") });
-    expect(dialog).toHaveTextContent("٢٠٠٬٠٠٠ ج.س");
+    expect(dialog).toHaveTextContent("200,000 ج.س");
     expect(server.callsTo("POST", SPEND)).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: t("spendCredit.confirm") }));
     expect(await within(dialog).findByText("الخادم مشغول")).toBeVisible();

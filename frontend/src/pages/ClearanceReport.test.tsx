@@ -109,17 +109,17 @@ describe("clearance and certificate fees", () => {
       t("reports.foundOwed"),
     ]);
     const [, statement, transcript, dollars, poundsTotal] = within(reviews).getAllByRole("row") as HTMLElement[];
-    expect(statement).toHaveTextContent(/^إفادة · ج\.س٠١٢٥٬٠٠٠ ج\.س$/);
+    expect(statement).toHaveTextContent(/^إفادة · ج\.س0125,000 ج\.س$/);
     expect(
-      within(statement as HTMLElement).getByRole("link", { name: "إفادة · ج.س · عليه مستحقات: ١" }),
+      within(statement as HTMLElement).getByRole("link", { name: "إفادة · ج.س · عليه مستحقات: 1" }),
     ).toHaveAttribute("href", "/reports/clearance/reviews?kind=3&outcome=settlement&currency=SDG");
     // Nothing to open behind a zero.
     expect(within(statement as HTMLElement).getAllByRole("link")).toHaveLength(1);
-    expect(transcript).toHaveTextContent(/^كشف درجات · ج\.س٢٠٠ ج\.س$/);
-    expect(dollars).toHaveTextContent(/^كشف درجات · دولار١٠٠ دولار$/);
-    expect(poundsTotal).toHaveTextContent(/^المجموع · ج\.س٢١٢٥٬٠٠٠ ج\.س$/);
+    expect(transcript).toHaveTextContent(/^كشف درجات · ج\.س200 ج\.س$/);
+    expect(dollars).toHaveTextContent(/^كشف درجات · دولار100 دولار$/);
+    expect(poundsTotal).toHaveTextContent(/^المجموع · ج\.س2125,000 ج\.س$/);
     expect(
-      within(poundsTotal as HTMLElement).getByRole("link", { name: "المجموع · ج.س · خالي الطرف: ٢" }),
+      within(poundsTotal as HTMLElement).getByRole("link", { name: "المجموع · ج.س · خالي الطرف: 2" }),
     ).toHaveAttribute("href", "/reports/clearance/reviews?outcome=cleared&currency=SDG");
 
     const fees = within(report).getByRole("table", { name: t("reports.certificateFees") });
@@ -131,15 +131,15 @@ describe("clearance and certificate fees", () => {
     ]);
     const [, , feeTranscript, feeDollars] = within(fees).getAllByRole("row") as HTMLElement[];
     expect(feeTranscript).toHaveTextContent(
-      `كشف درجات · ج.س١${t("reports.feeRemaining")}: ٢٥٬٠٠٠ ج.س١٠`,
+      `كشف درجات · ج.س1${t("reports.feeRemaining")}: 25,000 ج.س10`,
     );
     expect(
-      within(feeTranscript as HTMLElement).getByRole("link", { name: "كشف درجات · ج.س · لم يُسدَّد كاملاً: ١" }),
+      within(feeTranscript as HTMLElement).getByRole("link", { name: "كشف درجات · ج.س · لم يُسدَّد كاملاً: 1" }),
     ).toHaveAttribute("href", "/reports/clearance/fees?stage=unpaid&kind=2&currency=SDG");
     expect(
-      within(feeTranscript as HTMLElement).getByRole("link", { name: "كشف درجات · ج.س · سُدِّد ولم يؤكَّد: ١" }),
+      within(feeTranscript as HTMLElement).getByRole("link", { name: "كشف درجات · ج.س · سُدِّد ولم يؤكَّد: 1" }),
     ).toHaveAttribute("href", "/reports/clearance/fees?stage=unconfirmed&kind=2&currency=SDG");
-    expect(feeDollars).toHaveTextContent(`كشف درجات · دولار٠٠١${t("reports.feeConfirmedAmount")}: ٤٠ دولار`);
+    expect(feeDollars).toHaveTextContent(`كشف درجات · دولار001${t("reports.feeConfirmedAmount")}: 40 دولار`);
   });
 
   it("is read for the department and days chosen, and its numbers open with them", async () => {
@@ -162,9 +162,9 @@ describe("clearance and certificate fees", () => {
       ),
     );
     expect(
-      within(section()).getByRole("link", { name: "كشف درجات · دولار · أُكِّد في الأيام: ١" }),
+      within(section()).getByRole("link", { name: "كشف درجات · دولار · أُكِّد في الأيام: 1" }),
     ).toHaveAttribute("href", `/reports/clearance/fees?stage=confirmed&${chosen}&kind=2&currency=USD`);
-    expect(within(section()).getByRole("link", { name: "إفادة · ج.س · عليه مستحقات: ١" })).toHaveAttribute(
+    expect(within(section()).getByRole("link", { name: "إفادة · ج.س · عليه مستحقات: 1" })).toHaveAttribute(
       "href",
       `/reports/clearance/reviews?${chosen}&kind=3&outcome=settlement&currency=SDG`,
     );
@@ -224,14 +224,14 @@ describe("the reviews behind a clearance number", () => {
     expect(screen.getByLabelText(t("reports.filters")).textContent).toBe(
       `${t("reports.clearanceDays")}: ${t("reports.today")} · ${t("reports.certificateKind")}: إفادة · ${t("reports.outcome")}: عليه مستحقات · ${t("reports.currency")}: ج.س`,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: ١`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("reports.count")}: 1`);
     const [row] = within(table).getAllByRole("row").slice(1) as HTMLElement[];
     expect(within(row as HTMLElement).getByRole("link", { name: "1012" })).toHaveAttribute("href", "/certificates/12");
     expect(within(row as HTMLElement).getByRole("link", { name: "أحمد علي" })).toHaveAttribute("href", "/students/7");
     expect(within(row as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       `أحمد عليIT-00007 · ${IT.name}`,
       "عليه مستحقات",
-      "٢٥٬٠٠٠ ج.س",
+      "25,000 ج.س",
       `المدير المالي${formatDateTime("2026-12-06T09:00:00Z")}`,
     ]);
   });
@@ -280,8 +280,8 @@ describe("the requests behind a fee number", () => {
     expect(within(row as HTMLElement).getByRole("link", { name: "1012" })).toHaveAttribute("href", "/certificates/12");
     expect(within(row as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
       `أحمد عليIT-00007 · ${IT.name}`,
-      "٤٠٬٠٠٠ ج.س",
-      "٢٥٬٠٠٠ ج.س",
+      "40,000 ج.س",
+      "25,000 ج.س",
       formatDateTime("2026-12-04T08:00:00Z"),
     ]);
   });

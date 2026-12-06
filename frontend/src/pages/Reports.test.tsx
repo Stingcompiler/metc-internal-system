@@ -42,7 +42,7 @@ const IN_FORCE = {
   max_percent: "50.00",
   valid_from: "2026-12-01",
   valid_to: "2026-12-31",
-  reference: "قرار الشؤون العلمية ١٢",
+  reference: "قرار الشؤون العلمية 12",
   granted_by_name: "عميد الشؤون العلمية",
   state: "in_force",
   revoked_at: null,
@@ -144,7 +144,7 @@ describe("the certificate tracking report", () => {
     const waiting = rowOf(shown, "بانتظار الاعتماد العلمي");
     expect(waiting).toHaveTextContent("الشؤون العلمية");
     expect(waiting).toHaveTextContent(formatDateTime(OLDEST));
-    expect(within(waiting).getByRole("link", { name: "بانتظار الاعتماد العلمي: ٣" })).toHaveAttribute(
+    expect(within(waiting).getByRole("link", { name: "بانتظار الاعتماد العلمي: 3" })).toHaveAttribute(
       "href",
       "/certificates?status=academic_review&order=waiting",
     );
@@ -153,7 +153,7 @@ describe("the certificate tracking report", () => {
     expect(delivered).not.toHaveTextContent(formatDateTime("2026-10-01T08:00:00Z"));
     // A status with none in it has nothing to open.
     expect(within(rowOf(shown, "بانتظار خلو الطرف")).queryByRole("link")).toBeNull();
-    expect(rowOf(shown, t("reports.total"))).toHaveTextContent("٩");
+    expect(rowOf(shown, t("reports.total"))).toHaveTextContent("9");
 
     const line = within(tracking()).getByLabelText(t("reports.filters"));
     expect(line).toHaveTextContent(t("reports.allKinds"));
@@ -174,9 +174,9 @@ describe("the certificate tracking report", () => {
     await user.selectOptions(within(tracking()).getByLabelText(t("certificates.kind")), "شهادة تخرج");
     await user.selectOptions(within(tracking()).getByLabelText(t("reports.department")), "إدارة الأعمال");
 
-    const link = await screen.findByRole("link", { name: "قيد إعداد المسجل: ١" });
+    const link = await screen.findByRole("link", { name: "قيد إعداد المسجل: 1" });
     expect(link).toHaveAttribute("href", "/certificates?status=submitted&kind=2&department=8&order=waiting");
-    expect(rowOf(await table(), t("reports.total"))).toHaveTextContent("١");
+    expect(rowOf(await table(), t("reports.total"))).toHaveTextContent("1");
     const line = within(tracking()).getByLabelText(t("reports.filters"));
     expect(line).toHaveTextContent("شهادة تخرج");
     expect(line).toHaveTextContent("إدارة الأعمال");
@@ -237,16 +237,16 @@ describe("academic affairs' decisions", () => {
     const it = rowOf(shown, "كشف درجات");
     expect(it).toHaveTextContent("تقانة المعلومات");
     expect(
-      within(it).getByRole("link", { name: `كشف درجات · تقانة المعلومات · ${t("certificates.outcome.incomplete")}: ٢` }),
+      within(it).getByRole("link", { name: `كشف درجات · تقانة المعلومات · ${t("certificates.outcome.incomplete")}: 2` }),
     ).toHaveAttribute("href", "/certificates?decision=incomplete&kind=1&department=7");
     // Nothing decided that way, nothing to open.
     expect(within(it).queryByRole("link", { name: new RegExp(t("certificates.outcome.ineligible")) })).toBeNull();
     const total = rowOf(shown, t("reports.total"));
-    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.eligible")}: ٣` })).toHaveAttribute(
+    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.eligible")}: 3` })).toHaveAttribute(
       "href",
       "/certificates?decision=eligible",
     );
-    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.ineligible")}: ١` })).toBeInTheDocument();
+    expect(within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.ineligible")}: 1` })).toBeInTheDocument();
 
     const returns = screen.getByRole("list", { name: t("reports.returns") });
     const [first, second] = within(returns).getAllByRole("listitem") as [HTMLElement, HTMLElement];
@@ -282,7 +282,7 @@ describe("academic affairs' decisions", () => {
     );
     const total = rowOf(await decisionsTable(), t("reports.total"));
     expect(
-      within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.incomplete")}: ٢` }),
+      within(total).getByRole("link", { name: `${t("reports.total")} · ${t("certificates.outcome.incomplete")}: 2` }),
     ).toHaveAttribute(
       "href",
       "/certificates?decision=incomplete&kind=1&decided_from=2026-12-01&decided_to=2026-12-04",
@@ -299,7 +299,7 @@ describe("academic affairs' decisions", () => {
     await decisionsTable();
 
     expect(
-      screen.getByText(`${t("reports.returnsShown")} ٢ ${t("reports.returnsOf")} ٢٥٠`),
+      screen.getByText(`${t("reports.returnsShown")} 2 ${t("reports.returnsOf")} 250`),
     ).toBeInTheDocument();
   });
 
@@ -391,20 +391,20 @@ describe("discount delegations", () => {
 
     const shown = await screen.findByRole("table", { name: t("reports.delegations") });
     const current = rowOf(shown, "سارة المسجلة");
-    expect(current).toHaveTextContent("٥٠٪");
+    expect(current).toHaveTextContent("50%");
     expect(current).toHaveTextContent(`${formatDate("2026-12-01")} – ${formatDate("2026-12-31")}`);
-    expect(current).toHaveTextContent("قرار الشؤون العلمية ١٢");
+    expect(current).toHaveTextContent("قرار الشؤون العلمية 12");
     expect(current).toHaveTextContent(`${t("reports.grantedBy")}: عميد الشؤون العلمية`);
     expect(current).toHaveTextContent(t("delegation.in_force"));
-    expect(current).toHaveTextContent("١٥٠٬٠٠٠");
-    expect(current).toHaveTextContent("١٢٠٫٥٠");
-    expect(current).toHaveTextContent("٢٥٪");
+    expect(current).toHaveTextContent("150,000");
+    expect(current).toHaveTextContent("120.50");
+    expect(current).toHaveTextContent("25%");
     expect(
-      within(current).getByRole("link", { name: `سارة المسجلة · ${t("reports.discountCount")}: ٣` }),
+      within(current).getByRole("link", { name: `سارة المسجلة · ${t("reports.discountCount")}: 3` }),
     ).toHaveAttribute("href", "/reports/delegations/5");
 
     const withdrawn = rowOf(shown, "خالد المسجل");
-    expect(withdrawn).toHaveTextContent("١٢٫٥٪");
+    expect(withdrawn).toHaveTextContent("12.5%");
     expect(withdrawn).toHaveTextContent(t("delegation.revoked"));
     expect(withdrawn).toHaveTextContent(`${t("reports.revoked")} ${formatDate("2026-11-20T09:00:00Z")}: انتهى الغرض`);
     // Nothing reduced under it, nothing to open.
@@ -514,8 +514,8 @@ describe("the discounts under one delegation", () => {
     const row = rowOf(shown, /منى أحمد علي/);
     expect(row).toHaveTextContent("IT-2026-0012");
     expect(row).toHaveTextContent("2026/2027 · الفصل الأول");
-    expect(row).toHaveTextContent("٢٥٪");
-    expect(row).toHaveTextContent("١٥٠٬٠٠٠");
+    expect(row).toHaveTextContent("25%");
+    expect(row).toHaveTextContent("150,000");
     expect(row).toHaveTextContent("ظروف أسرية موثقة");
     expect(row).toHaveTextContent(formatDateTime("2026-12-03T09:00:00Z"));
     expect(within(row).getByRole("link", { name: "منى أحمد علي" })).toHaveAttribute("href", "/students/77");
@@ -523,7 +523,7 @@ describe("the discounts under one delegation", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: `${t("reports.delegationDiscounts")} · سارة المسجلة` }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent("قرار الشؤون العلمية ١٢");
+    expect(screen.getByLabelText(t("reports.filters"))).toHaveTextContent("قرار الشؤون العلمية 12");
     expect(screen.getByRole("link", { name: t("reports.backToReports") })).toHaveAttribute("href", "/reports");
   });
 

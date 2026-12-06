@@ -122,7 +122,7 @@ describe("collecting a permit", () => {
     );
     await user.type(
       await screen.findByRole("textbox", { name: new RegExp(t("collect.cash")) }),
-      "٣٥٠٬٠٠٠",
+      "350,000",
     );
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
@@ -136,8 +136,8 @@ describe("collecting a permit", () => {
     expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
     const paid = screen.getByRole("region", { name: t("receipt.allocations") });
     expect(within(paid).getAllByRole("listitem")).toHaveLength(2);
-    expect(paid).toHaveTextContent(`${t("receipt.remainingNow")}: ٣٥٠٬٠٠٠ ج.س`);
-    expect(screen.getByRole("link", { name: "٢ ديسمبر ٢٠٢٦" })).toHaveAttribute(
+    expect(paid).toHaveTextContent(`${t("receipt.remainingNow")}: 350,000 ج.س`);
+    expect(screen.getByRole("link", { name: "2 ديسمبر 2026" })).toHaveAttribute(
       "href",
       "/treasury/sessions/8",
     );
@@ -160,7 +160,7 @@ describe("collecting a permit", () => {
     expect(await screen.findByText(t("field.required"))).toBeInTheDocument();
     await user.type(cash(), "300000");
     expect(screen.getByText(`${t("cash.difference")}:`, { exact: false })).toHaveTextContent(
-      "-٥٠٬٠٠٠ ج.س",
+      "-50,000 ج.س",
     );
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
@@ -209,7 +209,7 @@ describe("collecting a permit", () => {
     expect(await screen.findByText(t("attempt.lostEarlier"))).toBeInTheDocument();
     const sent = screen.getByRole("list", { name: t("attempt.sent") });
     expect(sent).toHaveTextContent(t("collect.by.cash"));
-    expect(sent).toHaveTextContent("٣٥٠٬٠٠٠ ج.س");
+    expect(sent).toHaveTextContent("350,000 ج.س");
     expect(screen.queryByRole("button", { name: t("collect.submit") })).toBeNull();
     await user.click(screen.getByRole("button", { name: t("attempt.check") }));
 
@@ -367,7 +367,7 @@ describe("collecting a permit", () => {
     await user.type(transferred(), "٤٠٠٬٠٠٠");
     await user.type(reference(), " FT-2611-0001 ");
     expect(screen.getByRole("status")).toHaveTextContent(
-      `${t("collect.overToCredit")}: ٥٠٬٠٠٠ ج.س`,
+      `${t("collect.overToCredit")}: 50,000 ج.س`,
     );
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
@@ -383,15 +383,15 @@ describe("collecting a permit", () => {
     ]);
     // The receipt says what came in; what it paid is the permit, the rest is credit.
     expect(screen.getByRole("region", { name: t("receipt.details") })).toHaveTextContent(
-      `${t("receipt.total")}٤٠٠٬٠٠٠ ج.س`,
+      `${t("receipt.total")}400,000 ج.س`,
     );
     const parts = screen.getByRole("region", { name: t("receipt.parts") });
     expect(parts).toHaveTextContent(
       `تحويل بنكي · بنك الخرطوم · حساب الرسوم (SDG) · ${t("receipt.reference")} FT-2611-0001`,
     );
-    expect(parts).toHaveTextContent(`${t("receipt.credited")}: ٥٠٬٠٠٠ ج.س`);
+    expect(parts).toHaveTextContent(`${t("receipt.credited")}: 50,000 ج.س`);
     // Taken into a bank, the receipt has no day in the box to lead to.
-    expect(screen.queryByRole("link", { name: "٢ ديسمبر ٢٠٢٦" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "2 ديسمبر 2026" })).toBeNull();
   });
 
   it("takes cash and a transfer together as two parts", async () => {
@@ -444,7 +444,7 @@ describe("collecting a permit", () => {
     await user.selectOptions(account(), "3");
     await user.type(transferred(), "5000");
     await user.type(reference(), "FT-1");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: ١٥٬٠٠٠ ج.س`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: 15,000 ج.س`);
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(transferred()).toHaveAccessibleDescription(
@@ -500,7 +500,7 @@ describe("collecting a permit", () => {
     renderApp("/permits/21/collect");
 
     await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "360000");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ١٠٬٠٠٠ ج.س`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: 10,000 ج.س`);
     // Handed back in pounds, the permit's currency: no rate is read for it.
     expect(changeIn()).toHaveValue("SDG");
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
@@ -524,9 +524,9 @@ describe("collecting a permit", () => {
     await user.type(await inDollarsField(), "١٤١");
     // The rate and what the permit is worth in dollars are read before anything is sent.
     const line = await screen.findByRole("note", { name: t("collect.rate") });
-    expect(line).toHaveTextContent("١ دولار = ٢٬٥٠٠ ج.س");
-    expect(line).toHaveTextContent(`${t("collect.permitIn")}: ١٤٠ دولار`);
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ٢٬٥٠٠ ج.س`);
+    expect(line).toHaveTextContent("1 دولار = 2,500 ج.س");
+    expect(line).toHaveTextContent(`${t("collect.permitIn")}: 140 دولار`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: 2,500 ج.س`);
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
@@ -546,7 +546,7 @@ describe("collecting a permit", () => {
 
     await user.type(await inDollarsField(), "141");
     await user.selectOptions(await screen.findByRole("combobox", { name: t("collect.changeCurrency") }), "USD");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ١ دولار`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: 1 دولار`);
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
@@ -566,7 +566,7 @@ describe("collecting a permit", () => {
     await user.type(await inDollarsField(), "144");
     await user.selectOptions(await screen.findByRole("combobox", { name: t("collect.changeCurrency") }), "USD");
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${t("collect.change")}: ٠٫٤٣ دولار`,
+      `${t("collect.change")}: 0.43 دولار`,
     );
   });
 
@@ -602,7 +602,7 @@ describe("collecting a permit", () => {
 
     await user.type(await inDollarsField(), "139.99");
     await screen.findByRole("note", { name: t("collect.rate") });
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: -٢٥ ج.س`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("cash.difference")}: -25 ج.س`);
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(inDollars()).toHaveAccessibleDescription(expect.stringContaining(t("collect.short")));
@@ -638,7 +638,7 @@ describe("collecting a permit", () => {
     expect(await screen.findByText(/تغيّر السعر المعتمد/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole("note", { name: t("collect.rate") })).toHaveTextContent(
-        "١ دولار = ٢٬٠٠٠ ج.س",
+        "1 دولار = 2,000 ج.س",
       ),
     );
     // At 2,000 the 175 dollars pay the permit exactly.
@@ -708,7 +708,7 @@ describe("collecting a permit", () => {
     await user.type(transferred(), "141");
     await user.type(reference(), "FT-7");
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${t("collect.overToCredit")}: ٢٬٥٠٠ ج.س`,
+      `${t("collect.overToCredit")}: 2,500 ج.س`,
     );
     expect(screen.queryByRole("combobox", { name: t("collect.changeCurrency") })).toBeNull();
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
@@ -739,10 +739,10 @@ describe("collecting a permit", () => {
 
     await user.type(await screen.findByRole("textbox", { name: /المقبوض نقداً/ }), "400");
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${t("collect.change")}: ١٢٥٬٠٠٠ ج.س`,
+      `${t("collect.change")}: 125,000 ج.س`,
     );
     await user.selectOptions(changeIn(), "USD");
-    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: ٥٠ دولار`);
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("collect.change")}: 50 دولار`);
     await user.click(screen.getByRole("button", { name: t("collect.submit") }));
 
     expect(await screen.findByText(t("receipt.collectedDone"))).toBeInTheDocument();
@@ -802,14 +802,14 @@ describe("receipts", () => {
 
     const parts = await screen.findByRole("region", { name: t("receipt.parts") });
     expect(parts).toHaveTextContent(
-      `نقد · ${t("receipt.atRate")} ٢٬٥٠٠ · ${t("receipt.worth")} ٣٥٢٬٥٠٠ ج.س١٤١ دولار`,
+      `نقد · ${t("receipt.atRate")} 2,500 · ${t("receipt.worth")} 352,500 ج.س141 دولار`,
     );
     expect(parts).toHaveTextContent(
-      `${t("receipt.change")}: ١ دولار · ${t("receipt.atRate")} ٢٬٥٠٠ · ${t("receipt.worth")} ٢٬٥٠٠ ج.س`,
+      `${t("receipt.change")}: 1 دولار · ${t("receipt.atRate")} 2,500 · ${t("receipt.worth")} 2,500 ج.س`,
     );
     // What came in is worth the permit and the change together.
     expect(screen.getByRole("region", { name: t("receipt.details") })).toHaveTextContent(
-      `${t("receipt.total")}٣٥٢٬٥٠٠ ج.س`,
+      `${t("receipt.total")}352,500 ج.س`,
     );
   });
 
@@ -841,7 +841,7 @@ describe("receipts", () => {
     renderApp("/receipts/54");
 
     const parts = await screen.findByRole("region", { name: t("receipt.parts") });
-    expect(parts).toHaveTextContent(`${t("receipt.change")}: ١٠٬٠٠٠ ج.س`);
+    expect(parts).toHaveTextContent(`${t("receipt.change")}: 10,000 ج.س`);
     expect(parts).not.toHaveTextContent(t("receipt.atRate"));
   });
 

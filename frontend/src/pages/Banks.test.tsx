@@ -55,13 +55,13 @@ describe("the bank accounts", () => {
 
     const fees = await screen.findByRole("region", { name: "بنك الخرطوم · حساب رسوم الطلاب" });
     expect(within(fees).getByText(t("banks.balance")).nextSibling).toHaveTextContent(
-      "١٬٥٠٠٬٠٠٠ ج.س",
+      "1,500,000 ج.س",
     );
     expect(fees).toHaveTextContent("0011223344");
     expect(fees).toHaveTextContent("كشف 30 نوفمبر");
     expect(within(fees).queryByText(t("banks.inactive"))).toBeNull();
     const dollars = screen.getByRole("region", { name: "بنك الخرطوم · حساب الدولار" });
-    expect(dollars).toHaveTextContent("٣٠٠ دولار");
+    expect(dollars).toHaveTextContent("300 دولار");
     expect(within(dollars).getByText(t("banks.inactive"))).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: t("banks.addTitle") })).toBeNull();
   });
@@ -102,7 +102,7 @@ describe("the bank accounts", () => {
 });
 
 describe("adding a bank account", () => {
-  async function fill(user: ReturnType<typeof userEvent.setup>, balance = "١٬٥٠٠٬٠٠٠") {
+  async function fill(user: ReturnType<typeof userEvent.setup>, balance = "1,500,000") {
     await user.type(await screen.findByRole("textbox", { name: t("banks.bankName") }), " بنك الخرطوم ");
     await user.type(field(t("banks.accountName")), "حساب رسوم الطلاب");
     await user.type(field(t("banks.number")), "0011223344");

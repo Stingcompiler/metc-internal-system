@@ -51,12 +51,16 @@ const start: Partial<Record<"SDG" | "USD", Figures>> = {};
 let paperPermit = "";
 let paperPermitNumber = "";
 
-/** The first number as the screens write it, Arabic digits and separators, read back. */
+/**
+ * The first number as the screens write it, read back: Western digits with "," for
+ * thousands, and Arabic-Indic digits and separators folded too, should a screen still
+ * write them.
+ */
 function read(shown: string): number {
   const latin = shown
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[٬,]/g, "")
-    .replace(/٫/g, ".");
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u066c,]/g, "")
+    .replace(/\u066b/g, ".");
   const found = /\d+(\.\d+)?/.exec(latin);
   if (!found) {
     throw new Error(`no number in «${shown}»`);
@@ -199,7 +203,7 @@ test("finance reads what the day's box holds in each currency before the day's w
   // The dollar stands at 2,500 pounds, as the collection day approved it, for the payment
   // in dollars below.
   await page.goto("/treasury/rates");
-  await expect(page.getByText("١ دولار = ٢٬٥٠٠ ج.س").first()).toBeVisible();
+  await expect(page.getByText("1 دولار = 2,500 ج.س").first()).toBeVisible();
 
   // The account the day's cash is deposited into, empty.
   await page.goto("/treasury/banks/new");
@@ -296,7 +300,7 @@ test("cash goes from the box to the bank, and the bank's statement shows it", as
   const lines = page.getByRole("list", { name: text["bankStatement.lines"] }).getByRole("listitem");
   await expect(lines).toHaveCount(1);
   await expect(lines.first()).toContainText("DEP-DAY-0001");
-  await expect(lines.first()).toContainText("٢٠٠٬٠٠٠ ج.س");
+  await expect(lines.first()).toContainText("200,000 ج.س");
 
   // The reconciliation report: the account as the ledger holds it, never matched, and the
   // deposit among what the bank has not matched yet, from the day's box.
@@ -306,7 +310,7 @@ test("cash goes from the box to the bank, and the bank's statement shows it", as
     .getByRole("table", { name: text["reports.bankAccounts"] })
     .getByRole("row")
     .filter({ hasText: ACCOUNT });
-  await expect(line).toHaveText(`${BANK} · ${ACCOUNT}ج.س٢٠٠٬٠٠٠ ج.س${text["reports.neverReconciled"]}١`);
+  await expect(line).toHaveText(`${BANK} · ${ACCOUNT}ج.س200,000 ج.س${text["reports.neverReconciled"]}1`);
   expect(await violations(page)).toEqual([]);
   await report
     .getByRole("link", {
@@ -319,7 +323,7 @@ test("cash goes from the box to the bank, and the bank's statement shows it", as
     .getByRole("row")
     .filter({ hasText: "DEP-DAY-0001" });
   await expect(deposit).toContainText(`${BANK} · ${ACCOUNT}`);
-  await expect(deposit).toContainText("٢٠٠٬٠٠٠ ج.س");
+  await expect(deposit).toContainText("200,000 ج.س");
   await expect(deposit).toContainText(text["transfer.pending"]);
   expect(await violations(page)).toEqual([]);
   await deposit.getByRole("link", { name: text["banks.fromBox"] }).click();
@@ -372,7 +376,7 @@ test("the day's end matches its start, receipts and deposits in each currency, a
     await group
       .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
       .fill(String(held.expected));
-    await expect(group).toContainText(`${text["cash.difference"]}: ٠ ${currency}`);
+    await expect(group).toContainText(`${text["cash.difference"]}: 0 ${currency}`);
   }
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["cash.closeBox"] }).click();
