@@ -62,7 +62,7 @@ export function LoginPage() {
       <form
         onSubmit={(event) => void submit(event)}
         noValidate
-        className="grid gap-4 rounded-control border border-line bg-surface p-4"
+        className="grid gap-4 rounded-control border border-line bg-surface p-4 wide:p-6"
       >
         <Field
           id="login-email"

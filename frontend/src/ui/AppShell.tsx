@@ -81,21 +81,23 @@ const NAV: NavItem[] = [
 /** A phone's bottom bar holds this many places and no more. */
 const BAR_PLACES = 5;
 
-// A phone's place is an icon over its name; a wide screen's is a row with the icon first.
+// A place is an icon over its name on a phone's bar and on a tablet's rail, and a row
+// with the icon first in a wide screen's list.
 const PLACE =
   "relative min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 " +
   "text-center text-xs leading-tight no-underline " +
-  "wide:min-h-11 wide:flex-none wide:flex-row wide:justify-start wide:gap-3 " +
-  "wide:rounded-control wide:px-3 wide:text-start wide:text-base";
-// The page open now: bold and in the link colour on a phone; on a wide screen the
-// raised background with the accent bar on its leading edge.
+  "tablet:min-h-16 tablet:flex-none tablet:rounded-control tablet:py-2 " +
+  "wide:min-h-11 wide:flex-row wide:justify-start wide:gap-3 wide:px-3 wide:py-0 " +
+  "wide:text-start wide:text-base";
+// The page open now: bold and in the link colour on a phone; on the rail and the list
+// the raised background with the accent bar on its leading edge.
 const LINK =
   `${PLACE} text-muted aria-[current=page]:font-bold aria-[current=page]:text-link ` +
-  "wide:text-sidebar-text wide:hover:bg-sidebar-active/60 " +
-  "wide:aria-[current=page]:bg-sidebar-active wide:aria-[current=page]:text-on-sidebar-active " +
-  "wide:aria-[current=page]:before:absolute wide:aria-[current=page]:before:inset-y-2 " +
-  "wide:aria-[current=page]:before:start-0 wide:aria-[current=page]:before:w-1 " +
-  "wide:aria-[current=page]:before:rounded-pill wide:aria-[current=page]:before:bg-accent";
+  "tablet:text-sidebar-text tablet:hover:bg-sidebar-active/60 " +
+  "tablet:aria-[current=page]:bg-sidebar-active tablet:aria-[current=page]:text-on-sidebar-active " +
+  "tablet:aria-[current=page]:before:absolute tablet:aria-[current=page]:before:inset-y-2 " +
+  "tablet:aria-[current=page]:before:start-0 tablet:aria-[current=page]:before:w-1 " +
+  "tablet:aria-[current=page]:before:rounded-pill tablet:aria-[current=page]:before:bg-accent";
 const ICON = "size-6 shrink-0 wide:size-5";
 
 function Place({ item }: { item: NavItem }) {
@@ -103,7 +105,7 @@ function Place({ item }: { item: NavItem }) {
   return (
     <>
       <Icon aria-hidden className={ICON} strokeWidth={1.75} />
-      <span className="max-w-full truncate wide:overflow-visible wide:whitespace-normal">
+      <span className="max-w-full truncate tablet:overflow-visible tablet:whitespace-normal">
         {t(item.label)}
       </span>
     </>
@@ -115,9 +117,10 @@ function leadsTo(item: NavItem, pathname: string): boolean {
 }
 
 /**
- * Bottom bar on a phone, side list on a wide screen. Items depend on the user's
- * permissions. The side list shows them all; the bar shows five places, and when there
- * are more items than places the fifth opens the rest.
+ * Bottom bar on a phone, a rail of icons over names on a tablet, a side list on a wide
+ * screen. Items depend on the user's permissions. The rail and the list show them all;
+ * the bar shows five places, and when there are more items than places the fifth opens
+ * the rest.
  */
 export function AppShell() {
   const account = useAccount();
@@ -145,19 +148,19 @@ export function AppShell() {
   const inRest = rest.some((item) => leadsTo(item, pathname));
 
   return (
-    <div className="min-h-screen bg-canvas text-ink wide:grid wide:grid-cols-[14rem_1fr]">
-      <aside className="wide:sticky wide:top-0 wide:flex wide:h-screen wide:flex-col wide:overflow-y-auto wide:bg-sidebar">
-        <div className="hidden items-center gap-3 border-b border-sidebar-active px-4 py-4 wide:flex">
+    <div className="min-h-screen bg-canvas text-ink tablet:grid tablet:grid-cols-[6.5rem_1fr] wide:grid-cols-[14rem_1fr]">
+      <aside className="tablet:sticky tablet:top-0 tablet:flex tablet:h-screen tablet:flex-col tablet:overflow-y-auto tablet:bg-sidebar">
+        <div className="hidden items-center justify-center gap-3 border-b border-sidebar-active px-4 py-4 tablet:flex wide:justify-start">
           <span className="grid size-10 shrink-0 place-items-center rounded-control bg-accent text-sidebar">
             <GraduationCap aria-hidden className="size-6" strokeWidth={1.75} />
           </span>
-          <span className="text-sm font-bold leading-snug text-on-sidebar-active">
+          <span className="hidden text-sm font-bold leading-snug text-on-sidebar-active wide:inline">
             {t("app.name")}
           </span>
         </div>
         <nav
           aria-label={t("nav.label")}
-          className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface wide:static wide:flex-col wide:gap-1 wide:border-t-0 wide:bg-sidebar wide:p-3"
+          className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-surface tablet:static tablet:flex-col tablet:gap-1 tablet:border-t-0 tablet:bg-sidebar tablet:p-2 wide:p-3"
         >
           {kept.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.to === "/"} className={`flex ${LINK}`}>
@@ -165,14 +168,14 @@ export function AppShell() {
             </NavLink>
           ))}
           {rest.map((item) => (
-            <NavLink key={item.to} to={item.to} className={`hidden wide:flex ${LINK}`}>
+            <NavLink key={item.to} to={item.to} className={`hidden tablet:flex ${LINK}`}>
               <Place item={item} />
             </NavLink>
           ))}
           {rest.length > 0 && (
             <Dialog.Root open={moreOpen} onOpenChange={setMoreOpen}>
               <Dialog.Trigger
-                className={`flex cursor-pointer border-0 bg-transparent wide:hidden ${PLACE} ${
+                className={`flex cursor-pointer border-0 bg-transparent tablet:hidden ${PLACE} ${
                   inRest ? "font-bold text-link" : "text-muted"
                 }`}
               >
@@ -215,20 +218,20 @@ export function AppShell() {
           )}
         </nav>
       </aside>
-      <div className="min-w-0 pb-20 wide:pb-0">
-        <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text wide:border-b wide:border-line wide:bg-surface wide:px-8 wide:py-3 wide:text-ink">
+      <div className="min-w-0 pb-20 tablet:pb-0">
+        <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text tablet:border-b tablet:border-line tablet:bg-surface tablet:px-6 tablet:py-3 tablet:text-ink wide:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden
-              className="hidden size-9 shrink-0 place-items-center rounded-pill bg-info-bg text-base font-bold text-info-text wide:grid"
+              className="hidden size-9 shrink-0 place-items-center rounded-pill bg-info-bg text-base font-bold text-info-text tablet:grid"
             >
               {account.full_name.trim().charAt(0)}
             </span>
             <div className="min-w-0">
-              <p className="m-0 truncate text-base font-bold text-on-sidebar-active wide:hidden">
+              <p className="m-0 truncate text-base font-bold text-on-sidebar-active tablet:hidden">
                 {t("app.name")}
               </p>
-              <p className="m-0 truncate text-sm wide:text-base wide:font-semibold wide:text-heading">
+              <p className="m-0 truncate text-sm tablet:text-base tablet:font-semibold tablet:text-heading">
                 {account.full_name}
               </p>
             </div>

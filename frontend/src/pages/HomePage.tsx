@@ -26,9 +26,9 @@ export function HomePage() {
   const failed = me.error ?? departments.error;
 
   return (
-    <div className="grid content-start gap-4 wide:grid-cols-2 wide:gap-5">
+    <div className="grid content-start gap-4 tablet:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-5">
       {failed && (
-        <div className="wide:col-span-2">
+        <div className="col-span-full">
           <Alert tone="danger">{failed.message}</Alert>
         </div>
       )}

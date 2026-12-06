@@ -38,7 +38,7 @@ export function ConfirmDialog({
         <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
         <Dialog.Content
           dir="rtl"
-          className="fixed inset-0 z-30 grid content-start gap-4 overflow-auto bg-surface-raised p-4 text-ink wide:inset-auto wide:start-1/2 wide:top-24 wide:w-[32rem] wide:translate-x-1/2 wide:rounded-control wide:border wide:border-line"
+          className="fixed inset-0 z-30 grid content-start gap-4 overflow-auto bg-surface-raised p-4 text-ink tablet:inset-auto tablet:start-1/2 tablet:top-24 tablet:w-[32rem] tablet:translate-x-1/2 tablet:rounded-control tablet:border tablet:border-line"
         >
           <Dialog.Title className="m-0 text-lg font-bold text-heading">{title}</Dialog.Title>
           <Dialog.Description className="m-0 text-base text-muted">{description}</Dialog.Description>

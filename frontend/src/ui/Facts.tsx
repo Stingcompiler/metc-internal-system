@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
  */
 export function Facts({ children }: { children: ReactNode }) {
   return (
-    <dl className="m-0 grid gap-x-6 gap-y-3 tablet:grid-cols-2 wide:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+    <dl className="m-0 grid gap-x-6 gap-y-3 tablet:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
       {children}
     </dl>
   );

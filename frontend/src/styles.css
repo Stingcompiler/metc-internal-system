@@ -55,6 +55,7 @@
   --text-field: 16px;
   --text-lg: 18px;
   --text-xl: 21px;
+  --text-2xl: 26px;
 }
 
 @layer base {

@@ -50,11 +50,11 @@ describe("a bar with more pages than places", () => {
       expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
     }
     for (const moved of ["nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const) {
-      // Out of the phone's bar, back in the side list of a wide screen.
-      expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "wide:flex");
+      // Out of the phone's bar, back on a tablet's rail and in a wide screen's side list.
+      expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "tablet:flex");
     }
-    // The reverse for the button: on a wide screen there is nothing left to open.
-    expect(more).toHaveClass("wide:hidden");
+    // The reverse for the button: from a tablet up there is nothing left to open.
+    expect(more).toHaveClass("tablet:hidden");
     expect(more).not.toHaveClass("hidden");
   });
 

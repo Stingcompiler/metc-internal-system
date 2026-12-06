@@ -7,7 +7,7 @@ export function Tiles({ label, children }: { label?: string; children: ReactNode
   return (
     <ul
       aria-label={label}
-      className="m-0 grid list-none gap-3 p-0 tablet:grid-cols-2 wide:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
+      className="m-0 grid list-none gap-3 p-0 tablet:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
     >
       {children}
     </ul>
