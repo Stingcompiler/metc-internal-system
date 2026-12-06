@@ -32,9 +32,9 @@ else
   echo "nothing running yet: no backup before the first start"
 fi
 
-docker compose up -d --wait db
+docker compose up -d --wait --wait-timeout 120 db
 docker compose run --rm --no-deps backend python manage.py migrate --noinput
-docker compose up -d --remove-orphans --wait
+docker compose up -d --remove-orphans --wait --wait-timeout 180
 
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 "https://$domain/api/v1/health/" >/dev/null; then

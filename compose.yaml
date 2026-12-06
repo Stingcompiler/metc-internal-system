@@ -45,11 +45,19 @@ services:
     restart: unless-stopped
     environment:
       METC_DOMAIN: ${METC_DOMAIN}
-      METC_ACME_EMAIL: ${METC_ACME_EMAIL:-}
+      # Caddy refuses to start without it: its global email takes one address.
+      METC_ACME_EMAIL: ${METC_ACME_EMAIL:?set METC_ACME_EMAIL in .env}
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    # Caddy answers on its admin address only once its configuration loaded: a Caddyfile it
+    # refuses keeps the container restarting, and this keeps `up --wait` from calling it started.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     volumes:
       - caddy_data:/data
       - caddy_config:/config

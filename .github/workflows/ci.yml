@@ -157,6 +157,7 @@ jobs:
         run: |
           {
             echo "METC_DOMAIN=localhost"
+            echo "METC_ACME_EMAIL=ci@example.com"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "DJANGO_SECRET_KEY=$(openssl rand -hex 48)"
             echo "DJANGO_DEBUG=0"
@@ -167,9 +168,9 @@ jobs:
         run: docker compose build
       - name: Migrate and start
         run: |
-          docker compose up -d --wait db
+          docker compose up -d --wait --wait-timeout 120 db
           docker compose run --rm --no-deps backend python manage.py migrate --noinput
-          docker compose up -d --wait
+          docker compose up -d --wait --wait-timeout 180
       - name: Check from outside
         run: python3 ops/smoke.py https://localhost --insecure
       - name: The database is not reachable from outside
