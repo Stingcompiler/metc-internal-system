@@ -3,13 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
-import type { ThemePreference } from "../design/theme";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { useMe } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
-import { ThemeSwitch } from "../ui/ThemeSwitch";
 
 export function HomePage() {
   const account = useAccount();
@@ -18,11 +16,6 @@ export function HomePage() {
     queryKey: ["departments", account.id],
     queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
   });
-
-  function saveTheme(preference: ThemePreference) {
-    // The device already switched; the account remembers it for other devices.
-    void api("/auth/me/theme/", { method: "PUT", body: { ui_theme: preference } }).catch(() => {});
-  }
 
   const failed = me.error ?? departments.error;
 
@@ -83,10 +76,6 @@ export function HomePage() {
             {t("home.mfaManage")}
           </ButtonLink>
         )}
-      </section>
-
-      <section className="grid content-start gap-3 card">
-        <ThemeSwitch onChoose={saveTheme} />
       </section>
     </div>
   );

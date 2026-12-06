@@ -198,6 +198,7 @@ describe("signing in", () => {
 
     await screen.findByText(AMNA.full_name);
     expect(document.documentElement.dataset.theme).toBe("warm");
+    await userEvent.click(screen.getByRole("button", { name: AMNA.full_name }));
     expect(screen.getByRole("radio", { name: t("theme.warm") })).toBeChecked();
   });
 });
@@ -303,11 +304,12 @@ describe("signed in", () => {
     expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
   });
 
-  it("saves a theme change to the account", async () => {
+  it("saves a theme change, made from the account menu, to the account", async () => {
     const server = signedInServer();
     server.on("PUT", "/auth/me/theme/", () => json({ ui_theme: "dark" }));
     renderApp();
 
+    await userEvent.click(await screen.findByRole("button", { name: AMNA.full_name }));
     await userEvent.click(await screen.findByRole("radio", { name: t("theme.dark") }));
 
     expect(document.documentElement.dataset.theme).toBe("dark");

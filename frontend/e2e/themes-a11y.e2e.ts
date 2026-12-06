@@ -21,14 +21,20 @@ test("the sign-in page passes the automated accessibility checks in every theme"
   }
 });
 
-test("the home page switches theme at once, keeps it, and stays accessible", async ({ page }) => {
+test("the account menu switches theme at once, keeps it, and stays accessible", async ({ page }) => {
   await signIn(page, PEOPLE.registrarIt);
   await expect(page.getByText("مسجل القسم")).toBeVisible();
+  const name = page.getByRole("button", { name: PEOPLE.registrarIt.name });
+  const menu = page.getByRole("dialog", { name: text["accountMenu.title"] });
 
   for (const theme of THEMES) {
-    await page.getByRole("radio", { name: theme.label, exact: true }).check();
+    await name.click();
+    await menu.getByRole("radio", { name: theme.label, exact: true }).check();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme.key);
+    expect(await violations(page), `account menu, ${theme.key} theme`).toEqual([]);
 
+    await menu.getByRole("button", { name: text["common.close"] }).click();
+    await expect(menu).toHaveCount(0);
     expect(await violations(page), `home page, ${theme.key} theme`).toEqual([]);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -39,5 +45,6 @@ test("the home page switches theme at once, keeps it, and stays accessible", asy
   // The last choice follows the account: it is still there after a reload.
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "warm");
-  await expect(page.getByRole("radio", { name: text["theme.warm"], exact: true })).toBeChecked();
+  await name.click();
+  await expect(menu.getByRole("radio", { name: text["theme.warm"], exact: true })).toBeChecked();
 });
