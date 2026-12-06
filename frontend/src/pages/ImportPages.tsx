@@ -14,7 +14,7 @@ import {
 } from "../api/imports";
 import type { Difference, ImportBatchDetail, ImportRow } from "../api/imports";
 import { useAttemptKey } from "../api/permits";
-import { formatDateTime } from "../design/format";
+import { formatCount, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
@@ -156,7 +156,7 @@ export function ImportsPage() {
               <li key={batch.id} className="grid gap-1 border-t border-line pt-2">
                 <span className="flex flex-wrap items-center gap-2">
                   <Link to={`/imports/${batch.id}`} className="text-link">
-                    {batch.file_name}
+                    <bdi>{batch.file_name}</bdi>
                   </Link>
                   <StatusBadge status={IMPORT_STATE[batch.status]} />
                 </span>
@@ -393,7 +393,7 @@ function Amount({ line, value }: { line: Difference; value: string | null }) {
   return line.kind === "money" ? (
     <Money amount={value} currency={line.currency} />
   ) : (
-    <Latin>{value}</Latin>
+    formatCount(Number(value))
   );
 }
 
@@ -461,7 +461,8 @@ function Batch({ batch, uploadedNow }: { batch: ImportBatchDetail; uploadedNow: 
   const measured = batch.tried_at !== null || progress.tried > 0;
   return (
     <>
-      {uploadedNow && (
+      {/* Said once, on arrival from the upload, while the next step is still the trial. */}
+      {uploadedNow && (batch.status === "problems" || batch.status === "ready") && (
         <Alert tone={batch.status === "problems" ? "danger" : "success"}>
           {t(batch.status === "problems" ? "imports.uploadedProblems" : "imports.uploadedReady")}
         </Alert>
@@ -503,25 +504,25 @@ function Batch({ batch, uploadedNow }: { batch: ImportBatchDetail; uploadedNow: 
         <Facts>
           {SHEETS.map((sheet) => (
             <Fact key={sheet} label={t(SHEET_LABEL[sheet])}>
-              <Latin>{summary.rows[sheet] ?? 0}</Latin>
+              {formatCount(summary.rows[sheet] ?? 0)}
             </Fact>
           ))}
           {Object.entries(summary.students_by_department).map(([code, count]) => (
             <Fact key={code} label={`${t("imports.studentsIn")} ${code}`}>
-              <Latin>{count}</Latin>
+              {formatCount(count)}
             </Fact>
           ))}
           <Fact label={t("imports.tried")}>
-            <Latin>{progress.tried}</Latin> / <Latin>{progress.students}</Latin>
+            {formatCount(progress.tried)} / {formatCount(progress.students)}
           </Fact>
           {progress.posted + progress.posted_refused > 0 && (
             <Fact label={t("imports.posted")}>
-              <Latin>{progress.posted}</Latin> / <Latin>{progress.students}</Latin>
+              {formatCount(progress.posted)} / {formatCount(progress.students)}
             </Fact>
           )}
           {progress.skipped > 0 && (
             <Fact label={t("imports.skipped")}>
-              <Latin>{progress.skipped}</Latin>
+              {formatCount(progress.skipped)}
             </Fact>
           )}
         </Facts>
@@ -531,7 +532,7 @@ function Batch({ batch, uploadedNow }: { batch: ImportBatchDetail; uploadedNow: 
 
       <section aria-labelledby="imports-flagged" className={CARD}>
         <h2 id="imports-flagged" className="m-0 text-lg font-semibold text-heading">
-          {t("imports.flagged")}: <Latin>{batch.flagged.length}</Latin>
+          {t("imports.flagged")}: {formatCount(batch.flagged.length)}
         </h2>
         <Flagged rows={batch.flagged} />
       </section>
@@ -550,7 +551,7 @@ export function ImportBatchPage() {
   return (
     <>
       <h1 className="m-0 text-xl font-bold text-heading">
-        {batch.data ? batch.data.file_name : t("imports.batch")}
+        {batch.data ? <bdi>{batch.data.file_name}</bdi> : t("imports.batch")}
       </h1>
       {batch.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
       {batch.error && <Alert tone="danger">{batch.error.message}</Alert>}
