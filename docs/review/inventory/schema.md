@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 93 | 0 |
+| المحفِّزات | 95 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -41,8 +41,8 @@
 | `treasury_bankfee` | ✓ | ✓ | ✓ |
 | `treasury_bankreconciliation` | ✓ | ✓ | ✓ |
 | `treasury_bankwithdrawal` | ✓ | ✓ | ✓ |
-| `treasury_cashcount` | ✓ | ✓ | — |
-| `treasury_cashsession` | ✓ | ✓ | — |
+| `treasury_cashcount` | ✓ | ✓ | ✓ |
+| `treasury_cashsession` | ✓ | ✓ | ✓ |
 | `treasury_currency` | — | — | — |
 | `treasury_exchangerate` | ✓ | ✓ | ✓ |
 | `treasury_moneymovement` | ✓ | ✓ | ✓ |
@@ -605,8 +605,8 @@
 | `treasury_bankfee` | 1 | 1 | 0 | 4 | 2 |
 | `treasury_bankreconciliation` | 4 | 1 | 0 | 2 | 2 |
 | `treasury_bankwithdrawal` | 4 | 1 | 0 | 4 | 2 |
-| `treasury_cashcount` | 3 | 1 | 0 | 2 | 1 |
-| `treasury_cashsession` | 1 | 2 | 0 | 2 | 1 |
+| `treasury_cashcount` | 3 | 1 | 0 | 2 | 2 |
+| `treasury_cashsession` | 1 | 2 | 0 | 2 | 2 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 0 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
 | `treasury_moneymovement` | 7 | 1 | 0 | 4 | 11 |
@@ -651,6 +651,7 @@
 - `treasury_count_difference_explained`: `CHECK (((difference = (0)::numeric) OR (NOT (explanation = ''::text))))`
 - `treasury_count_difference_is_counted_less_expected`: `CHECK ((difference = (counted - expected)))`
 - `treasury_count_once_per_currency`: `UNIQUE (session_id, currency_id, kind)`
+- محفِّز `treasury_closing_count_expects_the_ledger`: BEFORE INSERT، ينفّذ `treasury_closing_count_expects_the_ledger()`
 - محفِّز `treasury_count_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_row_is_fixed()`
 
 ### `treasury_cashsession`
@@ -658,6 +659,7 @@
 - `treasury_cashsession_business_date_key`: `UNIQUE (business_date)`
 - `treasury_session_closed_by_someone`: `CHECK ((((closed_at IS NOT NULL) AND (closed_by_id IS NOT NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NULL) AND (closed_by_id IS NULL) AND ((status)::text = 'open'::text))))`
 - `treasury_session_single_open`: فهرس تفرد على `btree (status)` حيث `((status)::text = 'open'::text)`
+- محفِّز `treasury_session_closes_counted`: BEFORE INSERT/UPDATE، ينفّذ `treasury_session_closes_counted()`
 - محفِّز `treasury_session_no_rewrite_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_session_is_fixed()`
 
 ### `treasury_currency`
