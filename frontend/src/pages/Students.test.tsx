@@ -631,6 +631,21 @@ describe("admitting a student", () => {
     expect(within(year).queryByRole("option", { name: "2025-2026" })).not.toBeInTheDocument();
   });
 
+  it("asks no department before the departments arrive, so no field shows only to vanish", async () => {
+    const server = desk();
+    let answer: (response: Response) => void = () => {};
+    server.on("GET", "/college/departments/", () => new Promise<Response>((resolve) => (answer = resolve)));
+    renderApp("/students/new");
+
+    // The form is up, the departments are on their way: no department field to take away later.
+    await screen.findByLabelText(t("enrollment.program"));
+    expect(screen.queryByLabelText(t("programs.department"))).not.toBeInTheDocument();
+
+    answer(json([IT]));
+    await screen.findByRole("option", { name: "علوم الحاسوب (بكالوريوس)" });
+    expect(screen.queryByLabelText(t("programs.department"))).not.toBeInTheDocument();
+  });
+
   it("asks someone with several departments to choose one, then offers its programs", async () => {
     const server = desk([IT, BA]);
     const user = userEvent.setup();

@@ -300,7 +300,10 @@ function AdmitForm({
       <form onSubmit={submit} noValidate className="grid gap-4">
         <fieldset className={FIELDSET}>
           <legend className={LEGEND}>{t("enrollment.title")}</legend>
-          {!onlyDepartment && (
+          {/* Asked only once the departments say there is a choice: a field shown while they
+              load, then taken away for a registrar of one department, would move every field
+              after it. */}
+          {!departments.isPending && !onlyDepartment && (
             <SelectField
               id="admit-department"
               label={t("programs.department")}
