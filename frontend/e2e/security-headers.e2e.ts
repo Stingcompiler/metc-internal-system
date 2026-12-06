@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
-import headers from "../../ops/security-headers.json";
 import { openMore, PEOPLE, signIn, text } from "./support/app";
+
+// Outside the interface's folder, so read rather than imported: Playwright loads it natively.
+const headers = JSON.parse(
+  readFileSync(new URL("../../ops/security-headers.json", import.meta.url), "utf8"),
+) as Record<string, string>;
 
 declare global {
   interface Window {
