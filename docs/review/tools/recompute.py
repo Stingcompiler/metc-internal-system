@@ -3177,6 +3177,9 @@ def check_over_time(w: World, rep: Report) -> None:
             (charge["id"], left)
             for charge in w.charges_of[enrollment_id]
             if charge["term_id"] == term_id
+            # A charge raised after the permit (a withdrawal fee asked for days later) was
+            # not there to be asked for. The random load showed 13 such permits misread.
+            and charge["created_at"] <= permit["created_at"]
             and (left := w.left_at(charge["id"], permit["created_at"])) > 0
         )
         system = sorted((x["charge_id"], x["amount"]) for x in w.lines_of[permit["id"]])
