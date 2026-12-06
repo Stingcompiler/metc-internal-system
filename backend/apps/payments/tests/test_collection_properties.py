@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 from django.db import transaction
-from hypothesis import HealthCheck, assume, event, given, settings
+from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 
 from apps.fees.models import Charge
@@ -71,9 +71,6 @@ def pay(
     in_foreign = (
         treasury.paying(rest, own, foreign, approved) + extra * CENT if rest or extra else ZERO
     )
-    # A part worth nothing in the permit's currency is left out: the command lets it through
-    # to the database's check instead of refusing it (review finding F-019).
-    assume(in_foreign == 0 or treasury.worth(in_foreign, foreign, own, approved) > 0)
     parts = [
         services.Part("cash", currency, amount)
         for currency, amount in ((own, in_own), (foreign, in_foreign))
@@ -88,7 +85,7 @@ def pay(
             accountant, permit, parts=parts, rate_id=approved.pk, change_currency=change_in
         )
     except DomainError as refusal:
-        # Refused whole: change too small to hand back, or more than the box holds.
+        # Refused whole: a part or the change too small to count, or more than the box holds.
         event(f"refused: {refusal.code}")
         nothing_written(permit)
         return

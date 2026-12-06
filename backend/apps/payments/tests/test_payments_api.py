@@ -11,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from apps.college.models import AcademicYear, Program, Term
 from apps.fees import services as fees
 from apps.identity.models import User
+from apps.payments.models import Receipt
 from apps.payments.tests.conftest import KEY, OTHER_KEY, collect
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
@@ -229,6 +230,25 @@ def test_a_stale_rate_over_http_answers_409_with_the_one_in_force(
     assert response.status_code == 409, response.content
     assert response.json()["code"] == "RATE_CHANGED"
     assert response.json()["current_state"]["rate_id"] == newer.pk
+
+
+@pytest.mark.django_db
+def test_a_part_worth_nothing_over_http_answers_400_and_not_a_server_error(
+    client_for: ClientFor, accountant: User, finance_manager: User, permit: Permit
+) -> None:
+    rate = treasury.set_rate(actor=finance_manager, currency="USD", rate=Decimal("2500"))
+    parts = [
+        {"method": "cash", "currency": "USD", "amount": "350.00"},
+        {"method": "cash", "currency": "SDG", "amount": "10.00"},
+    ]
+
+    response = client_for(accountant).post(
+        RECEIPTS, request(permit, parts=parts, rate_id=rate.pk), format="json"
+    )
+
+    assert response.status_code == 400, response.content
+    assert response.json()["code"] == "PART_TOO_SMALL"
+    assert not Receipt.objects.exists()
 
 
 @pytest.mark.django_db

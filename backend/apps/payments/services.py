@@ -294,6 +294,18 @@ def _value(
         None if rate is None else treasury.worth(part.amount, part.currency, into, rate)
         for part, rate in zip(parts, rates, strict=True)
     ]
+    for part, equivalent in zip(parts, equivalents, strict=True):
+        # Ten pounds are not a cent of a dollar at 2,500. The database refuses a part worth
+        # nothing; the clerk is told which part, and to take the money without it.
+        if equivalent is not None and equivalent <= 0:
+            raise InvalidInput(
+                "PART_TOO_SMALL",
+                f"الجزء {part.amount} {part.currency} لا يبلغ سنتاً بعملة الإذن {into}. "
+                "اقبض المبلغ دونه، أو زِده.",
+                currency=part.currency,
+                amount=str(part.amount),
+                into=into,
+            )
     worths = [
         part.amount if equivalent is None else equivalent
         for part, equivalent in zip(parts, equivalents, strict=True)

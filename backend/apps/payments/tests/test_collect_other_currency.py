@@ -458,6 +458,29 @@ def test_change_that_is_not_a_cent_in_its_currency_is_refused(
     nothing_written(pounds_permit)
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize("pounds", ["0.01", "10.00", "12.49"])
+def test_a_part_worth_nothing_in_the_permit_currency_is_refused_by_name(
+    accountant: User, permit: Permit, rate: ExchangeRate, box: CashSession, pounds: str
+) -> None:
+    """Ten pounds beside 350 dollars are worth 0.00 dollars at 2,500.
+
+    The part reached the database's check, and the clerk saw a server error
+    (review finding F-019).
+    """
+    with pytest.raises(InvalidInput) as refusal:
+        collect(
+            accountant,
+            permit,
+            parts=[cash("350.00", "USD"), cash(pounds, "SDG")],
+            rate_id=rate.pk,
+        )
+
+    assert refusal.value.code == "PART_TOO_SMALL"
+    assert refusal.value.state == {"currency": "SDG", "amount": pounds, "into": "USD"}
+    nothing_written(permit)
+
+
 # A transfer in the other currency.
 
 
