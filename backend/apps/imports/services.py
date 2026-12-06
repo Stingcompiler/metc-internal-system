@@ -54,7 +54,7 @@ def can_read(user: User) -> bool:
 
 def batches_for(user: User) -> QuerySet[ImportBatch]:
     if not can_read(user):
-        raise NotAllowed("NOT_ALLOWED", "الاستيراد لكبير المسجلين والمدير المالي.")
+        raise NotAllowed("ROLE_REQUIRED", "الاستيراد لكبير المسجلين والمدير المالي.")
     return ImportBatch.objects.select_related("uploaded_by")
 
 

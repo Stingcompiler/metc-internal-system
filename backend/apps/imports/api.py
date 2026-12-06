@@ -111,7 +111,7 @@ class ImportTemplateView(APIView):
     )
     def get(self, request: Request) -> HttpResponse:
         if not services.can_read(current_user(request)):
-            raise NotAllowed("NOT_ALLOWED", "الاستيراد لكبير المسجلين والمدير المالي.")
+            raise NotAllowed("ROLE_REQUIRED", "الاستيراد لكبير المسجلين والمدير المالي.")
         answer = HttpResponse(template.build(), content_type=XLSX)
         answer["Content-Disposition"] = 'attachment; filename="metc-start-up-template.xlsx"'
         return answer
