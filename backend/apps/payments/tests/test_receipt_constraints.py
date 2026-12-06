@@ -24,6 +24,7 @@ from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit, certificate
 from apps.treasury.models import BankAccount, CashSession, ExchangeRate, MoneyMovement
+from apps.treasury.tests.conftest import open_today
 
 pytestmark = pytest.mark.usefixtures("box")
 
@@ -546,6 +547,12 @@ def in_pounds(
             },
         ],
     )
+
+
+@pytest.fixture
+def box(keeper: User) -> CashSession:
+    """Today's box, opened with pounds in it: change is handed back out of what it holds."""
+    return open_today(keeper, sdg="200000.00", why_sdg="عهدة الباقي")
 
 
 def _out(receipt: Receipt, currency: str, amount: str, actor: User, box: CashSession) -> None:
