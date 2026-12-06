@@ -42,8 +42,28 @@ test("the shell carries the shield on the banner's navy, and the tab shows the s
   expect(await aside.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(rgb("brand-navy"));
   await expect(aside.locator("[data-shield]")).toBeVisible();
 
-  const icon = await page.locator('link[rel="icon"]').getAttribute("href");
+  const icon = await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute("href");
   const served = await (await page.request.get(icon ?? "")).text();
   expect(served).toContain(hex("brand-red"));
   expect(served).toContain(hex("brand-blue-deep"));
+});
+
+test("every tab icon the page names is served, and the ICO sits at the root where browsers look", async ({
+  page,
+}) => {
+  await page.goto("/login");
+
+  const links = await page.locator('link[rel="icon"]').evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute("href") ?? ""),
+  );
+  expect(links).toEqual(expect.arrayContaining(["/favicon.ico", "/favicon-32.png", "/icon.svg"]));
+  for (const href of links) {
+    const served = await page.request.get(href);
+    expect(served.ok(), href).toBe(true);
+  }
+
+  // An ICO file: a zero, type 1, then how many pictures it holds, small to large.
+  const ico = await (await page.request.get("/favicon.ico")).body();
+  expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+  expect(ico.readUInt16LE(4)).toBe(3);
 });
