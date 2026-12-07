@@ -312,6 +312,32 @@ def test_the_registrar_corrects_the_wording_while_preparing_it(
 
 
 @pytest.mark.django_db
+def test_sent_again_with_its_key_a_correction_is_made_once(
+    registrar: User, enrollment: Enrollment, graduation: CertificateKind
+) -> None:
+    request = submit(registrar, enrollment, graduation)
+    corrected = replace(WORDING, name_en="Ahmed Ibrahim Moustafa")
+    attempt = key()
+
+    def correct(wording: services.Wording) -> CertificateRequest:
+        return services.change_request(
+            actor=registrar, request_id=request.pk, version=1, wording=wording, attempt_key=attempt
+        )
+
+    first = correct(corrected)
+    # The answer was lost on the way: the page still shows version 1 and sends it again.
+    again = correct(corrected)
+    reused = refused(Conflict, lambda: correct(replace(WORDING, name_en="Ahmad Mustafa")))
+
+    assert again == first
+    assert (again.version, again.name_en) == (2, "Ahmed Ibrahim Moustafa")
+    assert reused.code == "ATTEMPT_KEY_REUSED"
+    request.refresh_from_db()
+    assert (request.version, request.name_en) == (2, "Ahmed Ibrahim Moustafa")
+    assert AuditEvent.objects.filter(action=services.CHANGE).count() == 1
+
+
+@pytest.mark.django_db
 def test_a_correction_needs_the_version_shown_and_a_change(
     registrar: User, enrollment: Enrollment, transcript: CertificateKind
 ) -> None:
@@ -484,6 +510,33 @@ def test_the_registrar_cancels_a_request_with_why(
         "to": Status.CANCELLED,
         "reason": "عدل الطالب عن طلبه",
     }
+
+
+@pytest.mark.django_db
+def test_sent_again_with_its_key_a_request_is_cancelled_once(
+    registrar: User, enrollment: Enrollment, transcript: CertificateKind
+) -> None:
+    request = submit(registrar, enrollment, transcript)
+    attempt = key()
+
+    def cancel(reason: str) -> CertificateRequest:
+        return services.cancel_request(
+            actor=registrar, request_id=request.pk, reason=reason, attempt_key=attempt
+        )
+
+    first = cancel("عدل الطالب عن طلبه")
+    # A cancelled request is not cancelled again, yet the same attempt is answered as before.
+    again = cancel("  عدل   الطالب عن طلبه ")
+    reused = refused(Conflict, lambda: cancel("خطأ في النوع"))
+
+    assert again == first
+    assert (again.status, again.cancel_reason) == (Status.CANCELLED, "عدل الطالب عن طلبه")
+    assert reused.code == "ATTEMPT_KEY_REUSED"
+    assert steps(again) == [
+        ("", Status.SUBMITTED, "registry", ""),
+        (Status.SUBMITTED, Status.CANCELLED, "registry", "عدل الطالب عن طلبه"),
+    ]
+    assert AuditEvent.objects.filter(action=services.CANCEL).count() == 1
 
 
 @pytest.mark.django_db
