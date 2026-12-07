@@ -28,6 +28,20 @@ import {
   charge,
 } from "../test/students";
 
+/** A device slow to finish forgetting a draft: what follows the removal waits for this. */
+const device = vi.hoisted(() => ({ afterDrop: null as Promise<void> | null }));
+vi.mock("../api/drafts", async (original) => {
+  const real = await original<Record<string, unknown>>();
+  const drop = real.dropDraft as (scope: string) => Promise<void>;
+  return {
+    ...real,
+    dropDraft: async (scope: string) => {
+      await drop(scope);
+      await device.afterDrop;
+    },
+  };
+});
+
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read"];
 function query(filters: Record<string, string>): string {
@@ -542,6 +556,36 @@ describe("admitting a student", () => {
     expect(server.callsTo("POST", "/students/")[0]?.body).toEqual(SENT);
     // Admitted, the draft has done its work.
     await waitFor(async () => expect(await readDraft(ADMISSION_DRAFT, ADMIN.id)).toBeNull());
+  });
+
+  it("keeps nothing more once the student is admitted, however long the page stays open", async () => {
+    const server = desk();
+    server.on("POST", "/students/", () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
+      return json(STUDENT, 201);
+    });
+    // The form stays on screen after the answer, longer than the moment a draft waits.
+    let release = () => {};
+    device.afterDrop = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(() => {
+      device.afterDrop = null;
+    });
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    // Sent at once: what was typed last is still waiting to be kept when the answer comes.
+    await fill(user);
+    await submit(user);
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    release();
+
+    expect(await screen.findByText(t("student.admitted"))).toBeInTheDocument();
+    expect(await readDraft(ADMISSION_DRAFT, ADMIN.id)).toBeNull();
   });
 
   it("starts a blank form when asked, and forgets the draft", async () => {
