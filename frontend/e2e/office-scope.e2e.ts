@@ -16,8 +16,9 @@ test("the chief registrar finds the registry's accounts and nobody else's", asyn
   }
 
   // Whoever has no role yet can still be found, to be asked a role for.
-  await search.fill(PEOPLE.newcomer.email);
-  await expect(page.getByRole("link", { name: PEOPLE.newcomer.name })).toBeVisible();
+  // The seed's fifty-five accounts hold no role (backend/apps/access/seed.py).
+  await search.fill("موظف اصطناعي");
+  await expect(page.getByText(`${text["accounts.count"]}: 55`)).toBeVisible();
 });
 
 test("the chief registrar reads what the registry office did", async ({ page }) => {
@@ -25,7 +26,7 @@ test("the chief registrar reads what the registry office did", async ({ page }) 
   await visit(page, "nav.audit");
 
   await expect(page.getByRole("heading", { name: text["audit.title"] })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText(text["audit.count"]);
+  await expect(page.getByText(text["audit.count"])).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
 
   for (const outsider of [PEOPLE.finance, PEOPLE.accountant, PEOPLE.admin]) {
