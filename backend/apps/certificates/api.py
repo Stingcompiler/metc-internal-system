@@ -394,13 +394,13 @@ class CertificateRequestListCreateView(generics.ListAPIView[CertificateRequest])
             requests = requests.filter(status=wanted)
         params = self.request.query_params
         enrollment = params.get("enrollment", "")
-        if enrollment.isdigit():
+        if enrollment.isdecimal():
             requests = requests.filter(enrollment_id=int(enrollment))
         kind = params.get("kind", "")
-        if kind.isdigit():
+        if kind.isdecimal():
             requests = requests.filter(kind_id=int(kind))
         department = params.get("department", "")
-        if department.isdigit():
+        if department.isdecimal():
             requests = requests.filter(enrollment__program__department_id=int(department))
         decision = params.get("decision", "")
         if decision in services.OUTCOMES:

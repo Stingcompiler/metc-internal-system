@@ -218,7 +218,7 @@ class AssignmentListView(generics.ListAPIView[RoleAssignment]):
         if self.request.query_params.get("open") == "true":
             assignments = assignments.filter(revoked_at__isnull=True)
         holder = self.request.query_params.get("user")
-        if holder and holder.isdigit():
+        if holder and holder.isdecimal():
             assignments = assignments.filter(user_id=int(holder))
         return assignments
 

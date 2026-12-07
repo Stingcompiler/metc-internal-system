@@ -257,7 +257,7 @@ class ProgramListCreateView(generics.ListAPIView[Program]):
     def get_queryset(self) -> QuerySet[Program]:
         programs = policy.programs_for(current_user(self.request))
         department = self.request.query_params.get("department")
-        if department and department.isdigit():
+        if department and department.isdecimal():
             programs = programs.filter(department_id=int(department))
         return programs
 

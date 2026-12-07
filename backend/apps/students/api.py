@@ -289,7 +289,7 @@ class StudentListCreateView(generics.ListAPIView[Student]):
         params = self.request.query_params
         for name, field in (("department", "program__department_id"), ("program", "program_id")):
             value = params.get(name)
-            if value and value.isdigit():
+            if value and value.isdecimal():
                 enrollments = enrollments.filter(**{field: int(value)})
                 students = students.filter(
                     pk__in=enrollments.values("student_id"),
