@@ -104,6 +104,10 @@ class Student(models.Model):
         verbose_name_plural = "الطلاب"
         ordering: ClassVar = ["system_no"]
         constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(id_document_kind__in=["national_id", "passport"]),
+                name="students_student_id_document_kind_known",
+            ),
             models.UniqueConstraint(
                 fields=["university_no"],
                 condition=~Q(university_no=""),
@@ -233,6 +237,28 @@ class Enrollment(models.Model):
         verbose_name_plural = "الالتحاقات"
         ordering: ClassVar = ["-admission_year__start_year", "id"]
         constraints: ClassVar = [
+            # The words the commands write, and no other.
+            models.CheckConstraint(
+                condition=Q(admission_path__in=["regular", "transfer", "bridging"]),
+                name="students_enrollment_admission_path_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(docs_status__in=["complete", "pending"]),
+                name="students_enrollment_docs_status_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    admin_status__in=[
+                        "active",
+                        "frozen",
+                        "withdrawn",
+                        "graduated",
+                        "financially_suspended",
+                        "transferred",
+                    ]
+                ),
+                name="students_enrollment_admin_status_known",
+            ),
             models.UniqueConstraint(
                 fields=["student", "program", "admission_year"],
                 name="students_enrollment_one_per_program_and_year",
@@ -348,6 +374,27 @@ class TermRegistration(models.Model):
         verbose_name_plural = "القيود الفصلية"
         ordering: ClassVar = ["term__year__start_year", "term__half", "id"]
         constraints: ClassVar = [
+            # The words the commands write, and no other.
+            models.CheckConstraint(
+                condition=Q(kind__in=["regular", "repeat", "historical"]),
+                name="students_registration_kind_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    academic_decision__in=[
+                        "pending_review",
+                        "approved",
+                        "repeat",
+                        "suspended_academic",
+                        "cancelled",
+                    ]
+                ),
+                name="students_registration_academic_decision_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(payment_status__in=["unregistered", "registered", "fully_registered"]),
+                name="students_registration_payment_status_known",
+            ),
             models.UniqueConstraint(
                 fields=["enrollment", "term"], name="students_registration_one_per_term"
             ),

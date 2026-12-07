@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 63 | 8 |
-| قيود التحقق | 180 | 4 |
+| قيود التحقق | 187 | 4 |
 | قيود وفهارس التفرد | 81 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 177 | 6 |
-| المحفِّزات | 106 | 0 |
+| المحفِّزات | 109 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -521,18 +521,21 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `students_enrollment` | 7 | 2 | 0 | 7 | 1 |
+| `students_enrollment` | 10 | 2 | 0 | 7 | 2 |
 | `students_externalexaminee` | 2 | 1 | 0 | 4 | 1 |
 | `students_priorcertificatetype` | 2 | 2 | 0 | 1 | 0 |
 | `students_promotiondecision` | 1 | 1 | 0 | 3 | 2 |
 | `students_registrationcorrection` | 6 | 0 | 0 | 2 | 1 |
 | `students_statusdecision` | 10 | 1 | 0 | 4 | 1 |
-| `students_student` | 2 | 3 | 0 | 2 | 0 |
-| `students_termregistration` | 6 | 1 | 0 | 3 | 0 |
+| `students_student` | 3 | 3 | 0 | 2 | 1 |
+| `students_termregistration` | 9 | 1 | 0 | 3 | 1 |
 
 ### `students_enrollment`
 
+- `students_enrollment_admin_status_known`: `CHECK (((admin_status)::text = ANY ((ARRAY['active'::character varying, 'frozen'::character varying, 'withdrawn'::character varying, 'graduated'::character varying, 'financially_suspended'::character varying, 'transferred'::character varying])::text[])))`
+- `students_enrollment_admission_path_known`: `CHECK (((admission_path)::text = ANY ((ARRAY['regular'::character varying, 'transfer'::character varying, 'bridging'::character varying])::text[])))`
 - `students_enrollment_charging_currency`: `CHECK (((currency_id)::text = ANY ((ARRAY['SDG'::character varying, 'USD'::character varying])::text[])))`
+- `students_enrollment_docs_status_known`: `CHECK (((docs_status)::text = ANY ((ARRAY['complete'::character varying, 'pending'::character varying])::text[])))`
 - `students_enrollment_entry_level_in_range`: `CHECK (((entry_level_no >= 1) AND (entry_level_no <= 5)))`
 - `students_enrollment_entry_level_no_check`: `CHECK ((entry_level_no >= 0))`
 - `students_enrollment_net_is_base_less_discount`: `CHECK (((tuition_annual_base > (0)::numeric) AND (entry_discount >= (0)::numeric) AND (tuition_annual_net >= (0)::numeric) AND (tuition_annual_net = (tuition_annual_base - entry_discount))))`
@@ -541,6 +544,7 @@
 - `students_enrollment_transfer_is_documented`: `CHECK (((((admission_path)::text = 'regular'::text) AND (entry_level_no = 1)) OR ((NOT ((admission_path)::text = 'regular'::text)) AND (NOT ((prior_qualification)::text = ''::text)) AND (NOT ((entry_decision_reference)::text = ''::text)))))`
 - `students_enrollment_transferred_from_id_key`: `UNIQUE (transferred_from_id)`
 - `students_enrollment_transferred_on_the_transfer_path`: `CHECK (((transferred_from_id IS NULL) OR ((admission_path)::text = 'transfer'::text)))`
+- محفِّز `students_enrollment_kept`: BEFORE UPDATE، ينفّذ `students_enrollment_is_kept()`
 - محفِّز `students_transfer_rules`: BEFORE INSERT/UPDATE، ينفّذ `students_transfer_rules()`
 
 ### `students_externalexaminee`
@@ -591,21 +595,27 @@
 
 ### `students_student`
 
+- `students_student_id_document_kind_known`: `CHECK (((id_document_kind)::text = ANY ((ARRAY['national_id'::character varying, 'passport'::character varying])::text[])))`
 - `students_student_id_document_no_key`: `UNIQUE (id_document_no)`
 - `students_student_numbers_upper`: `CHECK ((((id_document_no)::text = upper((id_document_no)::text)) AND ((university_no)::text = upper((university_no)::text))))`
 - `students_student_required_text`: `CHECK (((NOT ((system_no)::text = ''::text)) AND (NOT ((name_ar)::text = ''::text)) AND (NOT ((name_en)::text = ''::text)) AND (NOT ((name_search)::text = ''::text)) AND (NOT ((id_document_no)::text = ''::text)) AND (NOT ((nationality)::text = ''::text)) AND (NOT ((phone)::text = ''::text)) AND (NOT ((guardian_name)::text = ''::text)) AND (NOT ((guardian_phone)::text = ''::text))))`
 - `students_student_system_no_key`: `UNIQUE (system_no)`
 - `students_student_university_no_unique`: فهرس تفرد على `btree (university_no)` حيث `(NOT ((university_no)::text = ''::text))`
+- محفِّز `students_student_kept`: BEFORE UPDATE، ينفّذ `students_student_is_kept()`
 
 ### `students_termregistration`
 
+- `students_registration_academic_decision_known`: `CHECK (((academic_decision)::text = ANY ((ARRAY['pending_review'::character varying, 'approved'::character varying, 'repeat'::character varying, 'suspended_academic'::character varying, 'cancelled'::character varying])::text[])))`
 - `students_registration_cancelled_is_unpaid`: `CHECK (((NOT ((academic_decision)::text = 'cancelled'::text)) OR ((payment_status)::text = 'unregistered'::text)))`
+- `students_registration_kind_known`: `CHECK (((kind)::text = ANY ((ARRAY['regular'::character varying, 'repeat'::character varying, 'historical'::character varying])::text[])))`
 - `students_registration_level_matches_semester`: `CHECK (((semester_no = (level_no * 2)) OR (semester_no = ((level_no * 2) - 1))))`
 - `students_registration_one_per_term`: `UNIQUE (enrollment_id, term_id)`
+- `students_registration_payment_status_known`: `CHECK (((payment_status)::text = ANY ((ARRAY['unregistered'::character varying, 'registered'::character varying, 'fully_registered'::character varying])::text[])))`
 - `students_registration_repeat_is_a_repeater`: `CHECK (((((academic_decision)::text = 'repeat'::text) AND ((kind)::text = 'repeat'::text)) OR ((NOT ((kind)::text = 'repeat'::text)) AND (NOT ((academic_decision)::text = 'repeat'::text)))))`
 - `students_registration_semester_in_range`: `CHECK (((semester_no >= 1) AND (semester_no <= 10)))`
 - `students_termregistration_level_no_check`: `CHECK ((level_no >= 0))`
 - `students_termregistration_semester_no_check`: `CHECK ((semester_no >= 0))`
+- محفِّز `students_registration_kept`: BEFORE UPDATE، ينفّذ `students_registration_is_kept()`
 
 ## `treasury` الخزينة والبنوك
 
