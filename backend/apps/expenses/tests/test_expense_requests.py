@@ -803,6 +803,16 @@ def test_a_kind_of_expense_is_never_removed(kind: ExpenseType) -> None:
     assert db_refuses(ExpenseType.objects.filter(pk=kind.pk).delete)
 
 
+@pytest.mark.django_db
+def test_a_kind_of_expense_keeps_who_added_it_and_when(kind: ExpenseType, keeper: User) -> None:
+    rows = ExpenseType.objects.filter(pk=kind.pk)
+
+    assert db_refuses(lambda: rows.update(created_by=keeper))
+    assert db_refuses(lambda: rows.update(created_at=timezone.now()))
+    # Its name and whether it is in use are changed by their command.
+    assert not db_refuses(lambda: rows.update(name="صيانة", is_active=False))
+
+
 # Over HTTP.
 
 
