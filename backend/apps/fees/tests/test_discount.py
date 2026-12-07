@@ -24,6 +24,7 @@ from apps.fees.models import Charge, Discount
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
 from apps.payments import services as payments
+from apps.payments.tests.paying import pay
 from apps.permits import services as permits
 from apps.students.models import Enrollment, TermRegistration
 from apps.treasury.models import CashSession
@@ -471,7 +472,7 @@ def test_a_discount_below_what_was_paid_is_refused(
 ) -> None:
     delegate(registrar, academic)
     tuition = share(registered, first_term)
-    Charge.objects.filter(pk=tuition.pk).update(paid=Decimal("280000.00"))
+    pay(registrar, [tuition], "280000.00")
 
     assert refusal(lambda: discount(registrar, tuition, "10")) == "PAID_BEYOND_DISCOUNT"
     assert discount(registrar, tuition, "5").amount == Decimal("15000.00")
@@ -482,10 +483,8 @@ def test_a_discount_that_covers_what_is_left_completes_the_term(
     registrar: User, academic: User, registered: Enrollment, first_term: Term
 ) -> None:
     delegate(registrar, academic)
-    Charge.objects.filter(pk=share(registered, first_term, FeeType.REGISTRATION).pk).update(
-        paid=Decimal("50000.00")
-    )
-    Charge.objects.filter(pk=share(registered, first_term).pk).update(paid=Decimal("270000.00"))
+    pay(registrar, [share(registered, first_term, FeeType.REGISTRATION)], "50000.00")
+    pay(registrar, [share(registered, first_term)], "270000.00")
     TermRegistration.objects.filter(enrollment=registered).update(
         payment_status=TermRegistration.Payment.REGISTERED
     )

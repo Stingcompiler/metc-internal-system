@@ -1,7 +1,5 @@
 """Registration and the statement over HTTP: what is returned, and to whom."""
 
-from decimal import Decimal
-
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -10,6 +8,7 @@ from apps.access.models import Role
 from apps.college.models import AcademicYear, Program, Term
 from apps.fees.models import Charge
 from apps.identity.models import User
+from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment, TermRegistration
 from apps.students.tests.conftest import admit
 from conftest import Assign, ClientFor, MakeUser
@@ -76,7 +75,7 @@ def test_the_statement_shows_what_was_paid_and_what_remains(
     client.post(
         register_url(dollar_enrollment), {"term_id": first_term.pk, "semester_no": 1}, format="json"
     )
-    Charge.objects.filter(term=first_term, fee_type="registration").update(paid=Decimal("20.00"))
+    pay(registrar, Charge.objects.filter(term=first_term, fee_type="registration"), "20.00")
 
     body = client.get(statement_url(dollar_enrollment)).json()
 

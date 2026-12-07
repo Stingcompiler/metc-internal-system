@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from django.db import DataError, IntegrityError, connection, transaction
+from django.db.models import F
 from django.utils import timezone
 
 from apps.college.models import AcademicYear, Program, Term
@@ -91,6 +92,8 @@ def write(
     lines = [(line.charge, str(line.amount)) for line in permit.lines.order_by("id")]
     for charge, amount in allocations if allocations is not None else lines:
         Allocation.objects.create(receipt=written, charge=charge, amount=amount)
+        # What it allocates is what the charge has paid, as collecting writes it.
+        Charge.objects.filter(pk=charge.pk).update(paid=F("paid") + Decimal(amount))
     return written
 
 

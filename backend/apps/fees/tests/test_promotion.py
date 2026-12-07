@@ -8,13 +8,11 @@ its own payments, and what is owed for the earlier term stays in that term.
 import threading
 import time
 from collections.abc import Callable
-from decimal import Decimal
 from functools import partial
 from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
@@ -24,6 +22,7 @@ from apps.fees import services
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import DomainError, InvalidState
+from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment, PromotionDecision, TermRegistration
 from apps.students.tests.conftest import admit, priced
 from conftest import Assign, ClientFor, MakeUser
@@ -61,8 +60,8 @@ def three(
     for enrollment in enrollments:
         register(registrar, enrollment, first_term)
     shares = Charge.objects.filter(term=first_term)
-    shares.filter(enrollment=enrollments[1], fee_type="registration").update(paid=Decimal("20"))
-    shares.filter(enrollment=enrollments[2]).update(paid=F("net"))
+    pay(registrar, shares.filter(enrollment=enrollments[1], fee_type="registration"), "20")
+    pay(registrar, shares.filter(enrollment=enrollments[2]))
     TermRegistration.objects.filter(enrollment=enrollments[1]).update(payment_status="registered")
     TermRegistration.objects.filter(enrollment=enrollments[2]).update(
         payment_status="fully_registered"
@@ -175,10 +174,12 @@ def test_a_term_paid_in_advance_arrives_paid(
     chief: User, three: list[Enrollment], first_term: Term, second_term: Term
 ) -> None:
     ahead = Charge.objects.filter(enrollment=three[0], term=second_term)
-    ahead.filter(fee_type="registration").update(paid=Decimal("50000.00"))
-    ahead.filter(fee_type="tuition").update(paid=Decimal("300000.00"))
-    Charge.objects.filter(enrollment=three[1], term=second_term, fee_type="registration").update(
-        paid=Decimal("10000.00")
+    pay(chief, ahead.filter(fee_type="registration"), "50000.00")
+    pay(chief, ahead.filter(fee_type="tuition"), "300000.00")
+    pay(
+        chief,
+        Charge.objects.filter(enrollment=three[1], term=second_term, fee_type="registration"),
+        "10000.00",
     )
 
     done = services.promote_within_year(actor=chief, year_id=first_term.year_id)
@@ -194,8 +195,10 @@ def test_a_term_paid_in_advance_arrives_paid(
 def test_a_registrar_registering_a_term_paid_in_advance_sees_it_paid(
     registrar: User, three: list[Enrollment], first_term: Term, second_term: Term
 ) -> None:
-    Charge.objects.filter(enrollment=three[0], term=second_term, fee_type="registration").update(
-        paid=Decimal("10000.00")
+    pay(
+        registrar,
+        Charge.objects.filter(enrollment=three[0], term=second_term, fee_type="registration"),
+        "10000.00",
     )
 
     register(registrar, three[0], second_term, semester_no=2)

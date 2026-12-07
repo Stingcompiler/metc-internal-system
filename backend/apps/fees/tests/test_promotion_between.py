@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
@@ -30,6 +29,7 @@ from apps.fees.models import Charge
 from apps.fees.tests.conftest import set_fee
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
+from apps.payments.tests.paying import pay
 from apps.permits import services as permits
 from apps.students import services as students
 from apps.students.models import Enrollment, PromotionDecision, TermRegistration
@@ -438,8 +438,9 @@ def test_students_move_on_from_a_year_already_closed(
 ) -> None:
     # They paid something of the year, so the close does not suspend them
     # (payments/tests/test_financial_suspension.py: who paid nothing stays behind).
-    Charge.objects.filter(enrollment__in=four, term__year=year, fee_type="registration").update(
-        paid=F("net")
+    pay(
+        chief,
+        Charge.objects.filter(enrollment__in=four, term__year=year, fee_type="registration"),
     )
     permits.close_year(actor=chief, year_id=year.pk, reference="محضر إقفال ٢٠٢٦")
 

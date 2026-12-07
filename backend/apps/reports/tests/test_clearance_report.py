@@ -8,7 +8,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db.models import F
 from django.utils import timezone
 
 from apps.certificates import services as certificates
@@ -24,6 +23,7 @@ from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
 from apps.payments.tests.conftest import ba_accountant  # noqa: F401 - a fixture
+from apps.payments.tests.paying import pay
 from apps.reports import services
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit
@@ -84,7 +84,7 @@ def requests(
     priced(chief, year, transcript)
     term = year.terms.get(half=Term.Half.SECOND)
     unpaid = eligible(registrar, finance_manager, academic, enrollment, transcript, term)
-    Charge.objects.filter(pk=charge_of(unpaid).pk).update(paid=D("15000.00"))
+    pay(finance_manager, [charge_of(unpaid)], "15000.00")
     another = admit(
         registrar,
         program,
@@ -96,10 +96,10 @@ def requests(
     second = eligible(registrar, finance_manager, academic, another, transcript, term)
 
     unconfirmed = eligible(chief, finance_manager, academic, ba_enrollment, transcript, term)
-    Charge.objects.filter(pk=charge_of(unconfirmed).pk).update(paid=F("net"))
+    pay(finance_manager, [charge_of(unconfirmed)])
 
     confirmed = eligible(registrar, finance_manager, academic, dollar_enrollment, transcript, term)
-    Charge.objects.filter(pk=charge_of(confirmed).pk).update(paid=F("net"))
+    pay(finance_manager, [charge_of(confirmed)])
     confirm(finance_manager, confirmed)
     dollar_statement = cleared_for(registrar, finance_manager, dollar_enrollment, statement)
 

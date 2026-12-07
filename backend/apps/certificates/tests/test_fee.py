@@ -13,7 +13,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db.models import F
 
 from apps.audit.models import AuditEvent
 from apps.certificates import services
@@ -30,6 +29,7 @@ from apps.fees.tests.conftest import dollar_enrollment, fee, first_term  # noqa:
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.payments.tests.conftest import box, collect, permit  # noqa: F401 - fixtures shared
+from apps.payments.tests.paying import pay
 from apps.payments.tests.test_student_credit import move, moved_to, share  # noqa: F401
 from apps.permits import services as permits
 from apps.permits.models import Permit
@@ -454,7 +454,8 @@ def test_finance_confirms_the_fee_paid_and_it_is_ready_to_print(
 def test_a_fee_not_paid_in_full_is_not_confirmed(
     accountant: User, fee_due: CertificateRequest
 ) -> None:
-    Charge.objects.filter(certificate_request=fee_due).update(paid=F("net") - 1)
+    due = Charge.objects.get(certificate_request=fee_due)
+    pay(accountant, [due], due.net - 1)
 
     error = refused(InvalidState, lambda: confirm(accountant, fee_due))
 
@@ -479,7 +480,7 @@ def test_only_finance_of_the_students_department_confirms(
     finance_manager: User,
     fee_due: CertificateRequest,
 ) -> None:
-    Charge.objects.filter(certificate_request=fee_due).update(paid=F("net"))
+    pay(finance_manager, Charge.objects.filter(certificate_request=fee_due))
 
     outside = refused(InvalidState, lambda: confirm(ba_accountant, fee_due))
     by_registry = refused(NotAllowed, lambda: confirm(registrar, fee_due))
@@ -494,7 +495,7 @@ def test_only_finance_of_the_students_department_confirms(
 def test_sent_again_with_its_key_a_confirmation_is_written_once(
     accountant: User, fee_due: CertificateRequest
 ) -> None:
-    Charge.objects.filter(certificate_request=fee_due).update(paid=F("net"))
+    pay(accountant, Charge.objects.filter(certificate_request=fee_due))
 
     first = confirm(accountant, fee_due, attempt_key="certificate-confirm-0001")
     again = confirm(accountant, fee_due, attempt_key="certificate-confirm-0001")
@@ -553,6 +554,7 @@ def test_a_request_before_its_fee_holds_no_charge(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("box")
 def test_over_http_the_fee_is_asked_shown_and_confirmed(
     client_for: ClientFor,
     registrar: User,
@@ -566,7 +568,7 @@ def test_over_http_the_fee_is_asked_shown_and_confirmed(
         {"term_id": term.pk, "expires_on": str(next_week()), "attempt_key": key()},
         format="json",
     )
-    Charge.objects.filter(fee_type=FeeType.CERTIFICATE).update(paid=F("net"))
+    collect(accountant, fee_permit(eligible))
     confirmed = client_for(accountant).post(
         f"{REQUESTS}{eligible.pk}/confirm-fee/", {"attempt_key": key()}, format="json"
     )

@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 from django.db import transaction
-from django.db.models import F
 
 from apps.audit.models import AuditEvent
 from apps.college.models import Term
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
+from apps.payments.tests.paying import pay
 from apps.permits import services
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import KEY, issue, next_week
@@ -90,7 +90,7 @@ def test_an_amount_that_stops_short_of_the_second_term_or_passes_both_is_refused
 def test_with_the_first_term_paid_it_is_for_the_second_alone(
     registrar: User, registered: Enrollment, first_term: Term
 ) -> None:
-    Charge.objects.filter(enrollment=registered, term=first_term).update(paid=F("net"))
+    pay(registrar, Charge.objects.filter(enrollment=registered, term=first_term))
 
     permit = issue(registrar, registered, first_term, advance=True)
 
@@ -104,7 +104,7 @@ def test_with_the_first_term_paid_it_is_for_the_second_alone(
 def test_with_the_second_term_paid_there_is_nothing_ahead(
     registrar: User, registered: Enrollment, first_term: Term, second_term: Term
 ) -> None:
-    Charge.objects.filter(enrollment=registered, term=second_term).update(paid=F("net"))
+    pay(registrar, Charge.objects.filter(enrollment=registered, term=second_term))
 
     assert refusal(lambda: issue(registrar, registered, first_term, advance=True)).code == (
         "NOTHING_DUE_AHEAD"
@@ -193,7 +193,7 @@ def test_with_the_first_term_paid_its_replacement_is_for_the_second(
     registrar: User, registered: Enrollment, first_term: Term
 ) -> None:
     """Found trying it by hand: the replacement took the second term for the first."""
-    Charge.objects.filter(enrollment=registered, term=first_term).update(paid=F("net"))
+    pay(registrar, Charge.objects.filter(enrollment=registered, term=first_term))
     permit = issue(registrar, registered, first_term, advance=True)
 
     replacement = services.replace_permit(

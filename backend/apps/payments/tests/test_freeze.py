@@ -34,6 +34,7 @@ from apps.fees.models import Charge, ChargeRelief
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
 from apps.payments.tests.conftest import collect
+from apps.payments.tests.paying import pay
 from apps.permits import services
 from apps.permits.models import Permit, PermitLine
 from apps.permits.tests.conftest import issue, next_week
@@ -260,7 +261,7 @@ def test_approved_at_once_it_still_lifts_the_tuition_nobody_paid(
     registrar: User, registered: Enrollment, ahead: Term
 ) -> None:
     # The year's registration is paid (the counter is not this test's concern).
-    Charge.objects.filter(enrollment=registered, fee_type=FeeType.REGISTRATION).update(paid=50)
+    pay(registrar, Charge.objects.filter(enrollment=registered, fee_type=FeeType.REGISTRATION))
 
     decision = freeze(registrar, registered, ahead)
 
