@@ -40,6 +40,7 @@ def test_me_lists_what_the_interface_may_offer(
     assert permissions(approver) == {"accounts.browse", "grants.decide", "assignments.revoke"}
     assert permissions(chief) == {
         "accounts.browse",
+        "audit.registry",
         "grants.request",
         "grants.decide",
         "assignments.revoke",

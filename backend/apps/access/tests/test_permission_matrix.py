@@ -1693,6 +1693,7 @@ CALLS: dict[tuple[str, str], Call] = {
         _url("grant-request-cancel", pk=w.pending(Role.REGISTRAR).pk)
     ),
     ("assignment-revoke", "POST"): _revoke,
+    ("audit-registry", "GET"): lambda w, a, c, _: c.get(_url("audit-registry")),
     ("accounts", "GET"): lambda w, a, c, _: c.get(_url("accounts")),
     ("account", "GET"): lambda w, a, c, _: c.get(_url("account", pk=w.staff.pk)),
     ("accounts", "POST"): lambda w, a, c, _: c.post(

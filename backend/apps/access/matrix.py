@@ -1232,6 +1232,14 @@ RULES: tuple[Rule, ...] = (
         "إنهاء تكليف",
         frozenset({Role.SYSTEM_ADMIN.value, Role.ROLE_APPROVER.value}),
     ),
+    # The audit trail.
+    Rule(
+        "audit-registry",
+        "GET",
+        "سجل تدقيق مكتب التسجيل",
+        CHIEF_REGISTRAR_ONLY,
+        reach="ما فعله موظفو مكتب التسجيل وهم في أدوارهم",
+    ),
     # Accounts.
     Rule("accounts", "GET", "قائمة الحسابات", BROWSES_ACCOUNTS),
     Rule("account", "GET", "قراءة حساب", BROWSES_ACCOUNTS),

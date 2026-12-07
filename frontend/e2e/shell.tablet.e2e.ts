@@ -25,6 +25,7 @@ test("on a tablet every place sits on a rail at the right, its icon over its nam
         "nav.reports",
         "nav.college",
         "nav.imports",
+        "nav.audit",
         "nav.accounts",
         "nav.grants",
         "nav.security",
