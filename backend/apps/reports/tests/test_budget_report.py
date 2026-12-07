@@ -9,14 +9,22 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
+from apps.college.models import AcademicYear, Program, Term
 from apps.expenses import services as expenses
 from apps.expenses.models import ExpenseVoucher
+from apps.fees import services as fees
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
+from apps.payments import services as payments
 from apps.payments.models import Receipt
-from apps.payments.tests.conftest import ba_accountant  # noqa: F401 - a fixture
+from apps.payments.tests.conftest import ba_accountant, collect  # noqa: F401 - a fixture
+from apps.permits.tests.conftest import issue
 from apps.reports import services
-from apps.reports.tests.test_collection_report import collected  # noqa: F401 - a fixture
+from apps.reports.tests.test_collection_report import (
+    collected,  # noqa: F401 - a fixture
+    student,
+)
+from apps.students.tests.conftest import certificate
 from apps.treasury import services as treasury
 from apps.treasury.tests.conftest import keeper, open_today  # noqa: F401 - a fixture
 from conftest import ClientFor
@@ -86,6 +94,51 @@ def kinds(month: dict[str, Any]) -> dict[str, str]:
         voucher.request.type.name: str(voucher.request.type_id)
         for voucher in (month["pounds"], month["dollars"])
     }
+
+
+@pytest.mark.django_db
+def test_a_receipts_worth_of_a_fee_is_rounded_once_however_many_charges_it_paid(
+    registrar: User,
+    chief: User,
+    finance_manager: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,
+    second_term: Term,
+    collected: dict[str, Receipt],  # noqa: F811
+) -> None:
+    """One receipt pays two terms ahead: 50 dollars of registration twice, at 2,500.0001.
+
+    Each 50 is worth 125,000.005 pounds, and the 100 the receipt took for the fee is worth
+    250,000.01. Rounding each charge's share alone would read 250,000.02, a cent the
+    receipt never took.
+    """
+    treasury.set_rate(actor=finance_manager, currency="USD", rate=D("2500.0001"))
+    ahead = student(
+        registrar, program, year, 3, prior_certificate_type_id=certificate("foreign").pk
+    )
+    fees.register_for_term(
+        actor=chief, enrollment_id=ahead.pk, term_id=first_term.pk, semester_no=1
+    )
+    permit = issue(registrar, ahead, first_term, advance=True, attempt_key="budget-ahead-key-1")
+    receipt = collect(
+        finance_manager,
+        permit,
+        parts=[payments.Part("cash", "USD", D("700.00"))],
+        attempt_key="budget-ahead-pay-1",
+    )
+    assert sorted(
+        receipt.allocations.filter(charge__fee_type="registration").values_list("amount", flat=True)
+    ) == [D("50.00"), D("50.00")]
+
+    found = services.budget(finance_manager, month=timezone.localdate())
+
+    by_fee = {(line.key, line.currency): line for line in found.revenue}
+    registration = by_fee["registration", "USD"]
+    # The collection day's 50 at 2,500, and this receipt's 100 at 2,500.0001.
+    assert (registration.amount, registration.base_amount) == (D("150.00"), D("375000.01"))
+    tuition = by_fee["tuition", "USD"]
+    assert (tuition.amount, tuition.base_amount) == (D("900.00"), D("2250000.06"))
 
 
 @pytest.mark.django_db
