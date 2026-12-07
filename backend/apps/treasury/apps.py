@@ -8,6 +8,7 @@ class TreasuryConfig(AppConfig):
     verbose_name = "الخزينة وحركة الأموال"
 
     def ready(self) -> None:
-        from apps.treasury.reference import ensure_base_currencies
+        from apps.treasury.reference import ensure_base_currencies, ensure_document_kinds
 
         post_migrate.connect(ensure_base_currencies, sender=self)
+        post_migrate.connect(ensure_document_kinds, sender=self)

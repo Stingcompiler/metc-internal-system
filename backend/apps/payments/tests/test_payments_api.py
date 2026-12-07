@@ -18,6 +18,7 @@ from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.students.tests.conftest import admit
 from apps.treasury import services as treasury
+from apps.treasury.tests.conftest import stand_in
 from conftest import ClientFor
 
 pytestmark = pytest.mark.usefixtures("box")
@@ -177,6 +178,7 @@ def test_pounds_taken_on_a_dollar_permit_over_http_carry_their_rate_and_the_chan
     }
 
     # 900,000 pounds are 360 dollars: 10 over, handed back in dollars from the box.
+    stand_in(permit)
     treasury.take_cash(
         actor=keeper,
         session=treasury.lock_todays_session(),

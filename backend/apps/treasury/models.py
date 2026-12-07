@@ -203,6 +203,24 @@ class BankAccount(models.Model):
         return str(self)
 
 
+class DocumentKind(models.Model):
+    """A kind of document that moves the college's money: the ledger takes rows for no other.
+
+    A row, not code: a new kind of document comes with the migration that brings its table.
+    The code is the model's label, as `MoneyMovement.document_type` writes it.
+    """
+
+    code = models.CharField("الرمز", max_length=60, primary_key=True)
+
+    class Meta:
+        verbose_name = "نوع مستند مالي"
+        verbose_name_plural = "أنواع المستندات المالية"
+        ordering: ClassVar = ["code"]
+
+    def __str__(self) -> str:
+        return self.code
+
+
 class MoneyMovement(models.Model):
     """One amount entering or leaving an account of the college. The ledger: added to, never edited.
 

@@ -18,7 +18,7 @@ from apps.treasury.models import (
     MoneyMovement,
     Transfer,
 )
-from apps.treasury.tests.conftest import open_today
+from apps.treasury.tests.conftest import open_today, stand_in
 
 D = Decimal
 
@@ -250,6 +250,7 @@ def test_a_row_names_a_transfer_that_exists(keeper: User, box: CashSession) -> N
 
 @pytest.mark.django_db
 def test_rows_of_other_documents_are_left_alone(keeper: User, box: CashSession) -> None:
+    stand_in(box)
     services.take_cash(
         actor=keeper, session=box, document=box, currency="SDG", amount=D("5.00"), direction="out"
     )

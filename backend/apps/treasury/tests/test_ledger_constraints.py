@@ -11,8 +11,8 @@ from django.utils import timezone
 
 from apps.identity.models import User
 from apps.treasury import services
-from apps.treasury.models import CashCount, CashSession, MoneyMovement
-from apps.treasury.tests.conftest import counts, open_today, take
+from apps.treasury.models import CashCount, CashSession, DocumentKind, MoneyMovement
+from apps.treasury.tests.conftest import counts, open_today, stand_in, take
 
 
 def refused(action: Callable[[], Any]) -> bool:
@@ -30,6 +30,7 @@ def refused(action: Callable[[], Any]) -> bool:
 
 def movement(session: CashSession | None, actor: User, **changes: Any) -> MoneyMovement:
     # The session stands in for a document, as it does in `take`.
+    stand_in("treasury.cashsession")
     values: dict[str, Any] = {
         "document_type": "treasury.cashsession",
         "document_id": session.pk if session else 1,
@@ -69,6 +70,35 @@ def test_a_movement_is_a_real_amount_in_or_out_of_a_known_currency_for_a_documen
     session = open_today(keeper)
 
     assert refused(lambda: movement(session, keeper, **change))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("unknown", ["x.y", "payments.reciept", "treasury.cashcount"])
+def test_a_movement_names_a_kind_of_document_the_ledger_knows(keeper: User, unknown: str) -> None:
+    session = open_today(keeper)
+
+    assert refused(lambda: movement(session, keeper, document_type=unknown))
+
+
+@pytest.mark.django_db
+def test_the_ledger_knows_the_documents_that_move_money() -> None:
+    assert set(DocumentKind.objects.values_list("code", flat=True)) >= {
+        "expenses.expensevoucher",
+        "payments.emergencyreceipt",
+        "payments.receipt",
+        "treasury.bankaccount",
+        "treasury.bankfee",
+        "treasury.bankwithdrawal",
+        "treasury.transfer",
+    }
+
+
+@pytest.mark.django_db
+def test_a_kind_of_document_keeps_its_code_and_is_never_removed() -> None:
+    kind = DocumentKind.objects.get(code="payments.receipt")
+
+    assert refused(lambda: DocumentKind.objects.filter(pk=kind.pk).update(code="payments.other"))
+    assert refused(lambda: DocumentKind.objects.filter(pk=kind.pk).delete())
 
 
 @pytest.mark.django_db

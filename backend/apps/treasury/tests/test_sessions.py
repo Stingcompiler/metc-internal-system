@@ -13,7 +13,7 @@ from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.treasury import services
 from apps.treasury.models import CashCount, CashSession
-from apps.treasury.tests.conftest import counts, open_today, past_day, take
+from apps.treasury.tests.conftest import counts, open_today, past_day, stand_in, take
 
 
 def figures(session: CashSession) -> dict[str, services.Figures]:
@@ -226,6 +226,7 @@ def test_what_moved_is_told_by_document_and_way_with_how_many_documents(
     take(keeper, session, "SDG", "2000.00", direction="out")
     take(keeper, session, "USD", "300.00")
     # Two documents of another kind, one of them in two parts.
+    stand_in(keeper)
     for document, amount in ((keeper, "1000.00"), (keeper, "250.00"), (finance_manager, "500.00")):
         services.take_cash(
             actor=keeper, session=session, document=document, currency="SDG", amount=Decimal(amount)

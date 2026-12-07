@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 62 | 8 |
+| الجداول | 63 | 8 |
 | قيود التحقق | 180 | 4 |
 | قيود وفهارس التفرد | 81 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 105 | 0 |
+| المفاتيح الأجنبية | 177 | 6 |
+| المحفِّزات | 106 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -44,6 +44,7 @@
 | `treasury_cashcount` | ✓ | ✓ | ✓ |
 | `treasury_cashsession` | ✓ | ✓ | ✓ |
 | `treasury_currency` | ✓ | ✓ | — |
+| `treasury_documentkind` | ✓ | ✓ | — |
 | `treasury_exchangerate` | ✓ | ✓ | ✓ |
 | `treasury_moneymovement` | ✓ | ✓ | ✓ |
 | `treasury_transfer` | ✓ | ✓ | ✓ |
@@ -617,8 +618,9 @@
 | `treasury_cashcount` | 3 | 1 | 0 | 2 | 2 |
 | `treasury_cashsession` | 1 | 2 | 0 | 2 | 2 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 1 |
+| `treasury_documentkind` | 0 | 0 | 0 | 0 | 1 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
-| `treasury_moneymovement` | 7 | 1 | 0 | 4 | 12 |
+| `treasury_moneymovement` | 7 | 1 | 0 | 5 | 12 |
 | `treasury_transfer` | 7 | 1 | 0 | 6 | 2 |
 
 ### `treasury_bankaccount`
@@ -679,6 +681,10 @@
 - `treasury_currency_name_not_blank`: `CHECK ((NOT ((name)::text = ''::text)))`
 - `treasury_currency_single_base`: فهرس تفرد على `btree (is_base)` حيث `is_base`
 - محفِّز `treasury_currency_kept`: BEFORE UPDATE/DELETE، ينفّذ `treasury_currency_is_kept()`
+
+### `treasury_documentkind`
+
+- محفِّز `treasury_document_kind_kept`: BEFORE UPDATE/DELETE، ينفّذ `treasury_document_kind_is_kept()`
 
 ### `treasury_exchangerate`
 

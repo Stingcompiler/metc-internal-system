@@ -17,7 +17,7 @@ from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, NotAllowed
 from apps.treasury import services
 from apps.treasury.models import BankAccount, Currency, MoneyMovement
-from apps.treasury.tests.conftest import open_today, take
+from apps.treasury.tests.conftest import open_today, stand_in, take
 from conftest import ClientFor
 
 BANKS = "/api/v1/treasury/banks/"
@@ -227,6 +227,7 @@ def test_each_account_shows_the_sum_of_its_rows(finance_manager: User, accountan
         currency="USD",
         opening_balance=Decimal("300.00"),
     )
+    stand_in("test.document")
     MoneyMovement.objects.create(
         document_type="test.document",
         document_id=1,
@@ -279,6 +280,8 @@ def test_a_bank_row_names_its_account_in_its_currency_and_has_no_session(
 ) -> None:
     account = add(finance_manager, opening_balance=Decimal("0"), opening_reference="")
     session = open_today(keeper)
+
+    stand_in("test.document")
 
     def row(**changes: Any) -> MoneyMovement:
         values: dict[str, Any] = {

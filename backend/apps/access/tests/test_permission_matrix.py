@@ -71,6 +71,7 @@ from apps.treasury.models import (
     MoneyMovement,
     Transfer,
 )
+from apps.treasury.tests.conftest import stand_in
 from config.urls import api_v1
 from conftest import (
     Assign,
@@ -535,6 +536,7 @@ class World:
         """Today's session with pounds in the box to deposit."""
         session = self.session()
         if not MoneyMovement.objects.filter(session=session, direction="in").exists():
+            stand_in(session)
             MoneyMovement.objects.create(
                 document_type="treasury.cashsession",
                 document_id=session.pk,
