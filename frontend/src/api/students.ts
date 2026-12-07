@@ -63,6 +63,11 @@ export function adminStatusKey(status: AdminStatus | undefined): StatusKey | nul
   return status === undefined || status === "active" ? null : ADMIN_STATUS[status];
 }
 
+/** The badge of a row in the student list, where every enrollment says how it stands. */
+export function standingKey(status: AdminStatus | undefined): StatusKey {
+  return adminStatusKey(status) ?? "enrollment.active";
+}
+
 type PaymentStatus = NonNullable<Schemas["Registration"]["payment_status"]>;
 
 export const PAYMENT_STATUS: Record<PaymentStatus, StatusKey> = {

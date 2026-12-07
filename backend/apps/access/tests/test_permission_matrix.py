@@ -1251,6 +1251,9 @@ CALLS: dict[tuple[str, str], Call] = {
     ("decision-cancel", "POST"): lambda w, a, c, _: c.post(
         _url("decision-cancel", pk=w.decision().pk), {"reason": "للاختبار"}, format="json"
     ),
+    ("enrollments-owed", "GET"): lambda w, a, c, _: c.get(
+        _url("enrollments-owed"), {"enrollment": w.enrollment().pk}
+    ),
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)
     ),

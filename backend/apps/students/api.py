@@ -25,6 +25,7 @@ from apps.students.models import (
     PriorCertificateType,
     RegistrationCorrection,
     Student,
+    TermRegistration,
 )
 
 ERRORS = {
@@ -126,6 +127,29 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
         return moved.pk if moved is not None else None
 
 
+class CurrentRegistrationSerializer(serializers.ModelSerializer[TermRegistration]):
+    """Where an enrollment stands now: its last term studied."""
+
+    term_half = serializers.IntegerField(source="term.half", read_only=True)
+    year_name = serializers.CharField(source="term.year.name", read_only=True)
+
+    class Meta:
+        model = TermRegistration
+        fields = ("id", "year_name", "term_half", "level_no", "semester_no", "payment_status")
+        read_only_fields = fields
+
+
+def current_registrations() -> Prefetch[Any]:
+    """Each enrollment's terms studied, oldest first, read once for a whole page of rows."""
+    return Prefetch(
+        "registrations",
+        queryset=TermRegistration.objects.studied()
+        .select_related("term__year")
+        .order_by("term__year__start_year", "term__half"),
+        to_attr="studied_terms",
+    )
+
+
 class EnrollmentBriefSerializer(serializers.ModelSerializer[Enrollment]):
     """An enrollment as a row of the student list shows it."""
 
@@ -133,6 +157,7 @@ class EnrollmentBriefSerializer(serializers.ModelSerializer[Enrollment]):
     department_code = serializers.CharField(source="program.department.code", read_only=True)
     admission_year_name = serializers.CharField(source="admission_year.name", read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
+    current = serializers.SerializerMethodField()
 
     class Meta:
         model = Enrollment
@@ -144,7 +169,14 @@ class EnrollmentBriefSerializer(serializers.ModelSerializer[Enrollment]):
             "currency",
             "docs_status",
             "admin_status",
+            "current",
         )
+
+    @extend_schema_field(CurrentRegistrationSerializer(allow_null=True))
+    def get_current(self, enrollment: Enrollment) -> dict[str, Any] | None:
+        """The last term studied, or nothing for an enrollment never registered in a term."""
+        studied = enrollment.studied_terms  # type: ignore[attr-defined]
+        return dict(CurrentRegistrationSerializer(studied[-1]).data) if studied else None
 
 
 class StudentBriefSerializer(serializers.ModelSerializer[Student]):
@@ -295,7 +327,7 @@ class StudentListCreateView(generics.ListAPIView[Student]):
                     pk__in=enrollments.values("student_id"),
                 )
         return services.search(students, params.get("q", "")).prefetch_related(
-            Prefetch("enrollments", queryset=enrollments)
+            Prefetch("enrollments", queryset=enrollments.prefetch_related(current_registrations()))
         )
 
     @extend_schema(

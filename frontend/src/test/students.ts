@@ -96,6 +96,14 @@ export const BRIEF = {
       currency: "SDG",
       docs_status: "complete",
       admin_status: "active",
+      current: null as null | {
+        id: number;
+        year_name: string;
+        term_half: number;
+        level_no: number;
+        semester_no: number;
+        payment_status: string;
+      },
     },
   ],
 };

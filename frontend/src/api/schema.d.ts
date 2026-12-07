@@ -1009,6 +1009,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/owed/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What many enrollments owe, asked at once by the list of students. */
+        get: operations["enrollments_owed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -4286,6 +4303,28 @@ export interface components {
             /** Format: decimal */
             amount: string;
         };
+        /** @description Where an enrollment stands now: its last term studied. */
+        CurrentRegistration: {
+            readonly id: number;
+            readonly year_name: string;
+            readonly term_half: number;
+            /** المستوى */
+            readonly level_no: number;
+            /**
+             * الفصل الدراسي في البرنامج
+             * @description من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+             */
+            readonly semester_no: number;
+            /**
+             * سداد الفصل
+             * @description مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.
+             *
+             *     * `unregistered` - غير مسجل
+             *     * `registered` - مسجل
+             *     * `fully_registered` - تم التسجيل
+             */
+            readonly payment_status: components["schemas"]["PaymentStatusEnum"];
+        };
         /**
          * @description * `ok` - ok
          *     * `unreachable` - unreachable
@@ -4733,6 +4772,7 @@ export interface components {
             docs_status?: components["schemas"]["DocsStatusEnum"];
             /** الحالة الإدارية */
             admin_status?: components["schemas"]["AdminStatusEnum"];
+            readonly current: components["schemas"]["CurrentRegistration"] | null;
         };
         /** @description Documents the error body in the OpenAPI contract. */
         Error: {
@@ -5559,6 +5599,12 @@ export interface components {
             expires_on: string;
             /** @description issued أو expired. */
             readonly state: string;
+        };
+        Owed: {
+            enrollment: number;
+            currency: string;
+            /** Format: decimal */
+            owed: string;
         };
         /** @description The oldest term a student still owes for, its year and half apart. */
         OwingSince: {
@@ -11278,6 +11324,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollments_owed: {
+        parameters: {
+            query?: {
+                /** @description رقم الالتحاق، ويتكرر لكل التحاق */
+                enrollment?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Owed"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
