@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
@@ -362,6 +362,23 @@ def _voucher(request: ExpenseRequest, session: CashSession, by: User, **fields: 
     return lambda: ExpenseVoucher.objects.create(**values)
 
 
+def _with_its_cash(request: ExpenseRequest, session: CashSession, by: User) -> Any:
+    """The voucher and its cash out of the box, as the command writes the two."""
+
+    def write() -> None:
+        voucher = _voucher(request, session, by)()
+        treasury.take_cash(
+            actor=by,
+            session=session,
+            document=voucher,
+            currency=voucher.currency_id,
+            amount=voucher.amount,
+            direction=MoneyMovement.Direction.OUT,
+        )
+
+    return write
+
+
 @pytest.mark.django_db
 def test_the_database_pays_only_an_approved_request_as_it_was_approved(
     keeper: User, kind: ExpenseType, ready: ExpenseRequest, box: CashSession
@@ -378,7 +395,7 @@ def test_the_database_pays_only_an_approved_request_as_it_was_approved(
         {"business_date": box.business_date - timedelta(days=1)},
     ):
         assert db_refuses(_voucher(ready, box, keeper, **wrong)), wrong
-    assert not db_refuses(_voucher(ready, box, keeper))
+    assert not db_refuses(_with_its_cash(ready, box, keeper))
 
 
 @pytest.mark.django_db
@@ -439,6 +456,66 @@ def test_the_database_refuses_a_voucher_that_does_not_add_up(
     keeper: User, ready: ExpenseRequest, box: CashSession, fields: dict[str, Any]
 ) -> None:
     assert db_refuses(_voucher(ready, box, keeper, **fields))
+
+
+def at_the_end() -> None:
+    """Run the checks the database keeps for the end of the transaction, now."""
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+
+def refused_at_the_end(match: str, action: Any) -> None:
+    """The database takes the write and refuses it when the transaction ends."""
+    with transaction.atomic():
+        action()
+        with pytest.raises(IntegrityError, match=match):
+            at_the_end()
+        transaction.set_rollback(True)
+
+
+def again(row: MoneyMovement, **changes: Any) -> MoneyMovement:
+    """The same ledger row a second time, under a new id, with any of it changed."""
+    values = {
+        field.attname: getattr(row, field.attname)
+        for field in MoneyMovement._meta.concrete_fields
+        if not field.primary_key
+    }
+    return MoneyMovement.objects.create(**{**values, **changes})
+
+
+NOT_ONCE = "is not out of the box once as it was paid"
+
+
+@pytest.mark.django_db
+def test_the_database_writes_no_voucher_whose_cash_did_not_leave_the_box(
+    keeper: User, ready: ExpenseRequest, box: CashSession
+) -> None:
+    # Review finding F-010: nothing tied a voucher to its row in the ledger, either way.
+    refused_at_the_end(NOT_ONCE, _voucher(ready, box, keeper))
+
+    assert not ExpenseVoucher.objects.exists()
+    assert not MoneyMovement.objects.exists()
+
+
+@pytest.mark.django_db
+def test_the_database_takes_a_vouchers_cash_out_of_the_box_once_as_it_was_paid(
+    keeper: User, ready: ExpenseRequest, box: CashSession
+) -> None:
+    voucher = pay(keeper, ready)
+    at_the_end()
+    out = MoneyMovement.objects.get(document_type="expenses.expensevoucher")
+
+    refused_at_the_end(NOT_ONCE, lambda: again(out))
+    refused_at_the_end(NOT_ONCE, lambda: again(out, amount=Decimal("1.00")))
+    refused_at_the_end(NOT_ONCE, lambda: again(out, direction="in"))
+    refused_at_the_end(
+        "names expense voucher 999999, which does not exist",
+        lambda: again(out, document_id=999999),
+    )
+
+    assert MoneyMovement.objects.count() == 1
+    assert cash(box) == Decimal("200000.00") - voucher.amount
 
 
 # Over HTTP.

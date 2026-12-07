@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pytest
@@ -302,6 +303,60 @@ def test_a_bank_row_names_its_account_in_its_currency_and_has_no_session(
     )
     row()
     assert MoneyMovement.objects.count() == 1
+
+
+def opening_again(account: BankAccount, **changes: Any) -> MoneyMovement:
+    """What the account opened with, written a second time, with any of it changed."""
+    first = MoneyMovement.objects.filter(document_type="treasury.bankaccount").first()
+    assert first is not None
+    values = {
+        field.attname: getattr(first, field.attname)
+        for field in MoneyMovement._meta.concrete_fields
+        if not field.primary_key
+    }
+    return MoneyMovement.objects.create(**{**values, "document_id": account.pk, **changes})
+
+
+@pytest.mark.django_db
+def test_what_an_account_opened_with_is_one_row_into_it_on_its_opening_day(
+    finance_manager: User,
+) -> None:
+    # Review finding F-010: the opening row could be written a second time, and the
+    # balance of the account, which is the sum of its rows, doubled.
+    account = add(finance_manager)
+    empty = add(
+        finance_manager,
+        key="bank-account-key-0002",
+        account_no="99",
+        opening_balance=Decimal("0.00"),
+    )
+
+    with pytest.raises(IntegrityError, match="treasury_movement_one_opening_per_account"):
+        refused_by_name(lambda: opening_again(account))
+    wrongs: list[dict[str, Any]] = [{"direction": "out"}, {"bank_account_id": account.pk}]
+    for wrong in wrongs:
+        with pytest.raises(IntegrityError, match="treasury_movement_opening_into_its_account"):
+            refused_by_name(partial(opening_again, empty, **wrong))
+    with pytest.raises(IntegrityError, match="names bank account 999999, which does not exist"):
+        refused_by_name(lambda: opening_again(empty, document_id=999999))
+    with pytest.raises(IntegrityError, match="is dated its opening day"):
+        refused_by_name(
+            lambda: opening_again(
+                empty, bank_account_id=empty.pk, business_date=DAY + timedelta(days=1)
+            )
+        )
+
+    assert MoneyMovement.objects.count() == 1
+    assert services.bank_balance(account) == Decimal("1500000.00")
+    # An account opened empty takes its one row, as it would have on its opening day.
+    opening_again(empty, bank_account_id=empty.pk)
+    assert services.bank_balance(empty) == Decimal("1500000.00")
+
+
+def refused_by_name(action: Callable[[], Any]) -> None:
+    """Run the write in its own savepoint, and let the database's refusal through."""
+    with transaction.atomic():
+        action()
 
 
 @pytest.mark.django_db

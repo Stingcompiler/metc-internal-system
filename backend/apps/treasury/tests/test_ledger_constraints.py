@@ -27,9 +27,10 @@ def refused(action: Callable[[], Any]) -> bool:
 
 
 def movement(session: CashSession | None, actor: User, **changes: Any) -> MoneyMovement:
+    # The session stands in for a document, as it does in `take`.
     values: dict[str, Any] = {
-        "document_type": "payments.receipt",
-        "document_id": 1,
+        "document_type": "treasury.cashsession",
+        "document_id": session.pk if session else 1,
         "account_kind": "cash",
         "currency_id": "SDG",
         "direction": "in",

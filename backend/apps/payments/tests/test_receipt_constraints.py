@@ -62,9 +62,10 @@ def write(
         "business_date": timezone.localdate(),
         "received_by": actor,
     }
-    written = Receipt.objects.create(**{**values, **(receipt or {})})
+    box = CashSession.objects.filter(status=CashSession.Status.OPEN).first()
+    written = Receipt.objects.create(**{"session": box, **values, **(receipt or {})})
     for part in parts if parts is not None else [{}]:
-        ReceiptPart.objects.create(
+        taken = ReceiptPart.objects.create(
             **{
                 "receipt": written,
                 "method": "cash",
@@ -73,6 +74,19 @@ def write(
                 **part,
             }
         )
+        if taken.method == "cash":
+            # Its cash is in the box, as collecting writes it: the ledger says what the part says.
+            MoneyMovement.objects.create(
+                document_type="payments.receipt",
+                document_id=written.pk,
+                account_kind="cash",
+                session=box,
+                currency_id=taken.currency_id,
+                direction="in",
+                amount=taken.amount,
+                business_date=written.business_date,
+                created_by=actor,
+            )
     lines = [(line.charge, str(line.amount)) for line in permit.lines.order_by("id")]
     for charge, amount in allocations if allocations is not None else lines:
         Allocation.objects.create(receipt=written, charge=charge, amount=amount)
