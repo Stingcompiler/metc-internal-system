@@ -517,7 +517,7 @@ def test_the_charge_table_accepts_a_discounted_and_partly_paid_tuition(
     Discount.objects.create(
         charge=charge,
         percent=Decimal("33.33"),
-        amount=Decimal("100000.00"),
+        amount=Decimal("99990.00"),
         delegation=DiscountDelegation.objects.create(
             registrar=registrar,
             max_percent=Decimal("50"),
@@ -533,9 +533,9 @@ def test_the_charge_table_accepts_a_discounted_and_partly_paid_tuition(
     refused = _refused_by_the_table(
         Charge,
         charge.pk,
-        discount=Decimal("100000.00"),
-        net=Decimal("200000.00"),
-        paid=Decimal("200000.00"),
+        discount=Decimal("99990.00"),
+        net=Decimal("200010.00"),
+        paid=Decimal("200010.00"),
     )
 
     charge.refresh_from_db()
