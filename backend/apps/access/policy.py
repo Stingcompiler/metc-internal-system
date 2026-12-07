@@ -6,7 +6,7 @@ takes effect on the very next command.
 
 from datetime import datetime
 
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
@@ -373,6 +373,27 @@ def assignments_for(user: User) -> QuerySet[RoleAssignment]:
     if _oversees_access(user):
         return assignments
     return assignments.filter(Q(role__in=_managed_roles(user)) | Q(user=user))
+
+
+def accounts_for(user: User) -> QuerySet[User]:
+    """Accounts the user may look up: all for overseers, the office for its manager.
+
+    A manager's office is whoever was ever given, or asked for, a role the manager
+    oversees, and with them whoever has no role at all yet: a new account has to be
+    found before it can be asked a role for. An account that belongs, or belonged,
+    to another office is not the manager's to see.
+    """
+    accounts = User.objects.all()
+    if _oversees_access(user):
+        return accounts
+    managed = _managed_roles(user)
+    assignments = RoleAssignment.objects.filter(user=OuterRef("pk"))
+    requests = RoleGrantRequest.objects.filter(target_user=OuterRef("pk"))
+    in_office = Exists(assignments.filter(role__in=managed)) | Exists(
+        requests.filter(role__in=managed)
+    )
+    placed = Exists(assignments) | Exists(requests)
+    return accounts.filter(Q(pk=user.pk) | in_office | ~placed)
 
 
 def can_browse_accounts(user: User) -> bool:

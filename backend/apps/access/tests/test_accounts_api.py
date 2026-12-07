@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import pytest
@@ -366,3 +366,49 @@ def test_once_the_role_is_withdrawn_the_account_is_reset_like_any_other(
     assert ended.status_code == 200
     # He comes back as an approver only through a request someone else approves.
     assert code.status_code == 200
+
+
+@pytest.mark.django_db
+def test_an_office_manager_sees_only_the_accounts_of_the_office(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign, admin: User
+) -> None:
+    chief = make_user("كبير المسجلين", email="chief@example.com")
+    assign(chief, Role.CHIEF_REGISTRAR)
+    registrar = make_user("مسجل", email="registrar@example.com")
+    assign(registrar, Role.REGISTRAR)
+    manager = make_user("مدير المالية", email="finance@example.com")
+    assign(manager, Role.FINANCE_MANAGER)
+    accountant = make_user("محاسب", email="accountant@example.com")
+    assign(accountant, Role.ACCOUNTANT)
+    newcomer = make_user("موظف جديد", email="new@example.com")
+
+    def listed(viewer: User) -> set[str]:
+        answer = client_for(viewer).get(USERS)
+        assert answer.status_code == 200
+        return {row["email"] for row in answer.json()["results"]}
+
+    # Own account, own staff, and whoever holds no role yet and may be given one.
+    assert listed(chief) == {chief.email, registrar.email, newcomer.email}
+    assert listed(manager) == {manager.email, accountant.email, newcomer.email}
+    assert len(listed(admin)) == 6
+
+    chief_client = client_for(chief)
+    assert chief_client.get(f"{USERS}{registrar.pk}/").status_code == 200
+    for outsider in (accountant, manager, admin):
+        assert chief_client.get(f"{USERS}{outsider.pk}/").status_code == 404
+    assert chief_client.get(USERS, {"search": "example"}).json()["count"] == 3
+
+
+@pytest.mark.django_db
+def test_an_account_that_left_another_office_does_not_show_up_as_new(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign
+) -> None:
+    chief = make_user("كبير المسجلين", email="chief@example.com")
+    assign(chief, Role.CHIEF_REGISTRAR)
+    former = make_user("محاسب سابق", email="former@example.com")
+    long_ago = datetime.now(tz=UTC) - timedelta(days=30)
+    assign(former, Role.ACCOUNTANT, starts_at=long_ago, ends_at=long_ago + timedelta(days=1))
+
+    answer = client_for(chief).get(USERS)
+
+    assert {row["email"] for row in answer.json()["results"]} == {chief.email}
