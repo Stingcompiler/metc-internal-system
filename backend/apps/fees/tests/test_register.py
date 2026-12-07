@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.access.models import DiscountDelegation
 from apps.audit.models import AuditEvent
-from apps.college.models import AcademicYear, FeeRate, Program, Term
+from apps.college.models import AcademicYear, Department, FeeRate, Program, ProgramTariff, Term
 from apps.college.tests.closing import as_closed
 from apps.fees import services
 from apps.fees.models import Charge, Discount
@@ -21,7 +21,7 @@ from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment, TermRegistration
-from apps.students.tests.conftest import admit
+from apps.students.tests.conftest import admit, priced
 
 
 def register(actor: User, enrollment: Enrollment, term: Term, semester_no: int = 1) -> Any:
@@ -130,11 +130,14 @@ def test_an_annual_amount_splits_over_two_terms_with_the_odd_cent_on_the_second(
 
 @pytest.mark.django_db
 def test_tuition_that_does_not_halve_keeps_every_cent(
-    registrar: User, enrollment: Enrollment, first_term: Term
+    registrar: User, program: Program, year: AcademicYear, first_term: Term
 ) -> None:
-    Enrollment.objects.filter(pk=enrollment.pk).update(
-        tuition_annual_base=Decimal("600000.01"), tuition_annual_net=Decimal("600000.01")
+    # Priced with an odd cent before the student is admitted: an enrollment keeps the
+    # tuition its admission fixed.
+    ProgramTariff.objects.filter(program=program, cohort_year=year, currency_id="SDG").update(
+        annual_amount=Decimal("600000.01")
     )
+    enrollment = admit(registrar, program, year).enrollments.get()
 
     register(registrar, enrollment, first_term)
 
@@ -410,7 +413,7 @@ def test_a_first_registration_in_a_semester_that_cannot_be_is_refused(
 
 @pytest.mark.django_db
 def test_a_later_registration_is_the_next_semester_in_a_later_term(
-    registrar: User, chief: User, enrollment: Enrollment, first_term: Term
+    registrar: User, chief: User, it_department: Department, first_term: Term
 ) -> None:
     following = AcademicYear.objects.create(start_year=2027, opened_by=chief)
     earlier = AcademicYear.objects.create(start_year=2025, opened_by=chief)
@@ -418,7 +421,9 @@ def test_a_later_registration_is_the_next_semester_in_a_later_term(
         for half in Term.Half:
             Term.objects.create(year=target, half=half)
         set_fee(target, chief)
-    Enrollment.objects.filter(pk=enrollment.pk).update(study_start_year=earlier)
+    # Admitted the year before, so a term of that year is not before the study began.
+    old_program = priced(it_department, earlier, chief, name="نظم المعلومات")
+    enrollment = admit(registrar, old_program, earlier).enrollments.get()
     register(registrar, enrollment, first_term)
 
     attempts = {

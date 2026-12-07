@@ -3,10 +3,12 @@ one, the longest admitted first, with the paper still awaited, whatever became o
 
 from datetime import timedelta
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.utils import timezone
 
+from apps.access.models import RoleAssignment
 from apps.college.models import AcademicYear, Department, Program
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
@@ -20,23 +22,25 @@ LIST = "/api/v1/reports/pending-documents/"
 
 
 def student(
-    actor: User, program: Program, year: AcademicYear, n: int, **changes: Any
+    actor: User, program: Program, year: AcademicYear, n: int, days_ago: int = 0, **changes: Any
 ) -> Enrollment:
-    return admit(
-        actor,
-        program,
-        year,
-        id_document_no=f"P88000{n:02d}",
-        name_ar=f"طالب المستندات {n}",
-        name_en=f"Documents Student {n}",
-        **changes,
-    ).enrollments.get()
-
-
-def admitted(enrollment: Enrollment, days_ago: int) -> None:
-    Enrollment.objects.filter(pk=enrollment.pk).update(
-        created_at=timezone.now() - timedelta(days=days_ago)
-    )
+    """Admitted today, or with the clock standing some days back: an enrollment keeps the
+    moment it was admitted at, so a test that needs an older one admits it then."""
+    then = timezone.now() - timedelta(days=days_ago)
+    created_at = Enrollment._meta.get_field("created_at")
+    with (
+        mock.patch("django.utils.timezone.now", return_value=then),
+        mock.patch.object(created_at, "_get_default", return_value=then),
+    ):
+        return admit(
+            actor,
+            program,
+            year,
+            id_document_no=f"P88000{n:02d}",
+            name_ar=f"طالب المستندات {n}",
+            name_en=f"Documents Student {n}",
+            **changes,
+        ).enrollments.get()
 
 
 @pytest.fixture
@@ -46,17 +50,24 @@ def waiting(
     """IT students: 1 admitted twenty days ago without the certificate's original, 2 five days
     ago without the passport and frozen since, 3 without one whose paper came later, 4 with
     every paper. And a business student admitted ten days ago without the certificate."""
-    first = student(registrar, program, year, 1, docs_complete=False, docs_note="أصل الشهادة")
-    second = student(registrar, program, year, 2, docs_complete=False, docs_note="صورة الجواز")
+    # Both held their roles then too.
+    RoleAssignment.objects.filter(user__in=[registrar, chief]).update(
+        starts_at=timezone.now() - timedelta(days=30)
+    )
+    # Admitted out of the order they are listed in.
+    first = student(
+        registrar, program, year, 1, days_ago=20, docs_complete=False, docs_note="أصل الشهادة"
+    )
+    second = student(
+        registrar, program, year, 2, days_ago=5, docs_complete=False, docs_note="صورة الجواز"
+    )
     came = student(registrar, program, year, 3, docs_complete=False, docs_note="شهادة الميلاد")
     student(registrar, program, year, 4)
-    business = student(chief, ba_program, year, 5, docs_complete=False, docs_note="أصل الشهادة")
+    business = student(
+        chief, ba_program, year, 5, days_ago=10, docs_complete=False, docs_note="أصل الشهادة"
+    )
     students.set_docs_status(actor=registrar, enrollment_id=came.pk, complete=True)
     Enrollment.objects.filter(pk=second.pk).update(admin_status=Enrollment.Admin.FROZEN)
-    # Admitted out of the order they are listed in.
-    admitted(second, 5)
-    admitted(first, 20)
-    admitted(business, 10)
     return {"first": first, "second": second, "business": business}
 
 

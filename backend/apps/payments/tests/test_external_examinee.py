@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from apps.audit.models import AuditEvent
 from apps.college import services as college
-from apps.college.models import AcademicYear, Term
+from apps.college.models import AcademicYear, Department, Term
 from apps.college.tests.closing import close_directly
 from apps.fees import services as fees
 from apps.fees.models import Charge
@@ -26,6 +26,7 @@ from apps.permits import services as permits
 from apps.permits.tests.conftest import issue
 from apps.students import services as students
 from apps.students.models import Enrollment, ExternalExaminee, StatusDecision, TermRegistration
+from apps.students.tests.conftest import admit, priced
 from conftest import ClientFor
 
 REASON = "رسب في مادتين ويجلس لامتحانهما"
@@ -190,14 +191,20 @@ def test_a_request_waiting_for_payment_is_decided_first(
 
 @pytest.mark.django_db
 def test_a_year_closed_missing_or_before_the_study_began_is_refused(
-    registrar: User, chief: User, enrollment: Enrollment, year: AcademicYear
+    registrar: User,
+    chief: User,
+    it_department: Department,
+    enrollment: Enrollment,
+    year: AcademicYear,
 ) -> None:
     later = college.open_year(actor=chief, start_year=year.start_year + 1, registration_fee=FEE)
-    Enrollment.objects.filter(pk=enrollment.pk).update(study_start_year=later)
-    before = refusal(lambda: mark(registrar, enrollment, year))
+    # Admitted the year after, so this year is before the study began.
+    late_program = priced(it_department, later, chief, name="نظم المعلومات")
+    late = admit(registrar, late_program, later, id_document_no="119-0000-2027").enrollments.get()
+    before = refusal(lambda: mark(registrar, late, year))
     missing = refusal(lambda: mark(registrar, enrollment, year, year_id=999999))
     close_directly(later.pk)
-    closed = refusal(lambda: mark(registrar, enrollment, later))
+    closed = refusal(lambda: mark(registrar, late, later))
 
     assert (before, missing, closed) == ("YEAR_BEFORE_STUDY_START", "YEAR_NOT_FOUND", "YEAR_CLOSED")
     assert not ExternalExaminee.objects.exists()
