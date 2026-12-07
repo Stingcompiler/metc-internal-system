@@ -167,6 +167,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit/registry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["audit_registry_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/change-password/": {
         parameters: {
             query?: never;
@@ -2955,6 +2971,24 @@ export interface components {
             /** سبب الإنهاء */
             revoke_reason?: string;
         };
+        AuditActor: {
+            readonly id: number;
+            /** الاسم الكامل */
+            full_name: string;
+        };
+        AuditEvent: {
+            readonly id: number;
+            /**
+             * الوقت
+             * Format: date-time
+             */
+            readonly at: string;
+            /** الإجراء */
+            readonly action: string;
+            /** الوصف */
+            readonly summary: string;
+            readonly actor: components["schemas"]["AuditActor"];
+        };
         AwaitingPayment: {
             readonly id: number;
             student: number;
@@ -5560,6 +5594,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Assignment"][];
         };
+        PaginatedAuditEventList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["AuditEvent"][];
+        };
         PaginatedAwaitingPaymentList: {
             /** @example 123 */
             count: number;
@@ -7976,6 +8025,40 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    audit_registry_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description جزء من الوصف أو اسم الموظف */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAuditEventList"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

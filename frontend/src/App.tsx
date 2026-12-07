@@ -88,6 +88,7 @@ import { YearCertificateFeePage, YearExamFeePage, YearFeePage } from "./pages/Ye
 import { YearNewPage } from "./pages/YearNewPage";
 import { ImportBatchPage, ImportsPage } from "./pages/ImportPages";
 import { PermitBatchesPage, PermitBatchPage } from "./pages/PermitBatchPages";
+import { RegistryAuditPage } from "./pages/RegistryAuditPage";
 import { YearBetweenPage } from "./pages/YearBetweenPage";
 import { YearPromotionPage } from "./pages/YearPromotionPage";
 import { YearWithdrawalFeePage } from "./pages/YearWithdrawalFeePage";
@@ -283,6 +284,14 @@ export function App() {
           element={
             <Require anyOf={["students.write"]}>
               <CertificateRequestEditPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/audit"
+          element={
+            <Require anyOf={["audit.registry"]}>
+              <RegistryAuditPage />
             </Require>
           }
         />

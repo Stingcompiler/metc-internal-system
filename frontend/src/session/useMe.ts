@@ -6,6 +6,7 @@ import { useAccount } from "./SessionProvider";
 
 export type Permission =
   | "accounts.browse"
+  | "audit.registry"
   | "accounts.manage"
   | "grants.request"
   | "grants.decide"

@@ -1,6 +1,6 @@
 from django.urls import include, path
 
-from apps.access import accounts_api
+from apps.access import accounts_api, audit_api
 from apps.access import api as access_api
 from apps.certificates import api as certificates_api
 from apps.college import api as college_api
@@ -30,6 +30,7 @@ api_v1 = [
         accounts_api.ChangePasswordView.as_view(),
         name="auth-change-password",
     ),
+    path("audit/registry/", audit_api.RegistryAuditView.as_view(), name="audit-registry"),
     path("identity/users/", accounts_api.AccountListCreateView.as_view(), name="accounts"),
     path("identity/users/<int:pk>/", accounts_api.AccountDetailView.as_view(), name="account"),
     path(

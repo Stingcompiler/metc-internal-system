@@ -19,6 +19,7 @@ from apps.access.models import (
     RoleAssignment,
     RoleGrantRequest,
 )
+from apps.audit.models import AuditEvent
 from apps.college.models import Department, Program
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
@@ -396,6 +397,34 @@ def accounts_for(user: User) -> QuerySet[User]:
     return accounts.filter(Q(pk=user.pk) | in_office | ~placed)
 
 
+# The registry office: its manager and its staff.
+REGISTRY_OFFICE: tuple[str, ...] = (Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value)
+
+
+def can_read_registry_audit(user: User) -> bool:
+    return has_role(user, Role.CHIEF_REGISTRAR)
+
+
+def registry_audit_for(user: User) -> QuerySet[AuditEvent]:
+    """What the registry office did, newest first, for the chief registrar alone.
+
+    An event belongs to the office when whoever did it held a registry role at
+    that moment. What the same person did before the role, or after it ended,
+    stays out, and so does everything the system did by itself.
+    """
+    if not can_read_registry_audit(user):
+        raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق مكتب التسجيل لكبير المسجلين.")
+    moment = OuterRef("at")
+    in_office = RoleAssignment.objects.filter(
+        Q(ends_at__isnull=True) | Q(ends_at__gt=moment),
+        Q(revoked_at__isnull=True) | Q(revoked_at__gt=moment),
+        user=OuterRef("actor_id"),
+        role__in=REGISTRY_OFFICE,
+        starts_at__lte=moment,
+    )
+    return AuditEvent.objects.select_related("actor").filter(Exists(in_office))
+
+
 def can_browse_accounts(user: User) -> bool:
     """Whoever prepares or decides grants needs to look people up by name."""
     return _oversees_access(user) or bool(_managed_roles(user))
@@ -414,6 +443,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("grants.decide")
     if any(can_revoke(user, role) for role in Role.values):
         granted.append("assignments.revoke")
+    if can_read_registry_audit(user):
+        granted.append("audit.registry")
     if has_role(user, Role.CHIEF_REGISTRAR):
         granted.append("college.manage")
         granted.append("imports.read")

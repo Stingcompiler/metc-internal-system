@@ -12,6 +12,7 @@ import {
   LogOut,
   Receipt,
   School,
+  ScrollText,
   UserCheck,
   UserCog,
   Users,
@@ -69,6 +70,7 @@ const NAV: NavItem[] = [
   },
   { to: "/college", label: "nav.college", icon: School, anyOf: ["college.manage"] },
   { to: "/imports", label: "nav.imports", icon: FileSpreadsheet, anyOf: ["imports.read"] },
+  { to: "/audit", label: "nav.audit", icon: ScrollText, anyOf: ["audit.registry"] },
   { to: "/accounts", label: "nav.accounts", icon: UserCog, anyOf: ["accounts.browse"] },
   {
     to: "/grants",
