@@ -14,6 +14,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken, Token, UntypedToken
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
@@ -148,3 +149,21 @@ def sign_out(raw_refresh: str | None) -> None:
         RefreshToken(raw_refresh).blacklist()  # type: ignore[arg-type]
     except TokenError:
         return
+
+
+def end_sessions(user: User) -> None:
+    """End every session the account has open, for good.
+
+    A deactivated account is refused anyway. This is what keeps its old cookies
+    refused after the account is activated again.
+    """
+    RotatedRefreshToken.objects.filter(user=user).delete()
+    BlacklistedToken.objects.bulk_create(
+        [
+            BlacklistedToken(token=token)
+            for token in OutstandingToken.objects.filter(
+                user=user, expires_at__gt=timezone.now(), blacklistedtoken__isnull=True
+            )
+        ],
+        ignore_conflicts=True,
+    )
