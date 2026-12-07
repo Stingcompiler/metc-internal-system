@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 97 | 0 |
+| المحفِّزات | 98 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -43,7 +43,7 @@
 | `treasury_bankwithdrawal` | ✓ | ✓ | ✓ |
 | `treasury_cashcount` | ✓ | ✓ | ✓ |
 | `treasury_cashsession` | ✓ | ✓ | ✓ |
-| `treasury_currency` | — | — | — |
+| `treasury_currency` | ✓ | ✓ | — |
 | `treasury_exchangerate` | ✓ | ✓ | ✓ |
 | `treasury_moneymovement` | ✓ | ✓ | ✓ |
 | `treasury_transfer` | ✓ | ✓ | ✓ |
@@ -608,7 +608,7 @@
 | `treasury_bankwithdrawal` | 4 | 1 | 0 | 4 | 2 |
 | `treasury_cashcount` | 3 | 1 | 0 | 2 | 2 |
 | `treasury_cashsession` | 1 | 2 | 0 | 2 | 2 |
-| `treasury_currency` | 2 | 3 | 0 | 0 | 0 |
+| `treasury_currency` | 2 | 3 | 0 | 0 | 1 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
 | `treasury_moneymovement` | 7 | 1 | 0 | 4 | 12 |
 | `treasury_transfer` | 7 | 1 | 0 | 6 | 2 |
@@ -670,6 +670,7 @@
 - `treasury_currency_name_key`: `UNIQUE (name)`
 - `treasury_currency_name_not_blank`: `CHECK ((NOT ((name)::text = ''::text)))`
 - `treasury_currency_single_base`: فهرس تفرد على `btree (is_base)` حيث `is_base`
+- محفِّز `treasury_currency_kept`: BEFORE UPDATE/DELETE، ينفّذ `treasury_currency_is_kept()`
 
 ### `treasury_exchangerate`
 

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from django.core.management import call_command
 from django.db import DataError, IntegrityError, transaction
@@ -37,6 +39,41 @@ def test_two_currencies_cannot_share_a_code_or_a_name() -> None:
         Currency.objects.create(code="USD", name="دولار آخر")
     with pytest.raises(IntegrityError), transaction.atomic():
         Currency.objects.create(code="USX", name="الدولار الأمريكي")
+
+
+def refused_as(message: str, action: Any) -> None:
+    """The database refuses the write, and for this reason."""
+    with pytest.raises(IntegrityError, match=message), transaction.atomic():
+        action()
+
+
+@pytest.mark.django_db
+def test_a_currency_is_never_removed_and_keeps_its_code() -> None:
+    Currency.objects.create(code="SAR", name="الريال السعودي")
+    riyal = Currency.objects.filter(code="SAR")
+
+    refused_as("currency SAR is never removed", riyal.delete)
+    refused_as("currency SAR keeps its code", lambda: riyal.update(code="SAX"))
+    refused_as("currency SAR keeps its code", lambda: riyal.update(id=riyal.get().pk + 100))
+
+    # Its name and whether it is in use are the college's to change.
+    assert riyal.update(name="ريال", is_active=False) == 1
+
+
+@pytest.mark.django_db
+def test_the_base_currency_stays_the_base() -> None:
+    # Review finding F-014: with the mark lifted nothing is the base and every stored
+    # rate has nothing to be read against; set on the dollar, every rate reads upside down.
+    refused_as(
+        "which currency is the base never changes",
+        lambda: Currency.objects.filter(code="SDG").update(is_base=False),
+    )
+    refused_as(
+        "which currency is the base never changes",
+        lambda: Currency.objects.filter(code="USD").update(is_base=True),
+    )
+
+    assert list(Currency.objects.values_list("code", "is_base")) == [("SDG", True), ("USD", False)]
 
 
 # Emptying the tables is what `make seed` and every transactional test do.
