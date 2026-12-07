@@ -126,6 +126,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "apps.kernel.api.BoundedPagination",
     "PAGE_SIZE": 50,
     # A coarse limit per network address; the per-account lockout is in identity.services.
+    # How many proxies stand in front: Caddy alone on the college's server, none in
+    # development. With one, the client's address is the last the proxy appended to
+    # X-Forwarded-For; whatever the client wrote before it is ignored.
+    "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "0" if DEBUG else "1")),
     "DEFAULT_THROTTLE_RATES": {"login": os.environ.get("DJANGO_LOGIN_RATE", "30/min")},
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],

@@ -12,6 +12,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate
 from django.http import HttpRequest
 from django.utils import timezone
+from rest_framework.throttling import BaseThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -44,7 +45,8 @@ def sign_in(
 ) -> tuple[User, RefreshToken]:
     """Check the credentials and open a session, or refuse without saying which part was wrong."""
     email = email.strip().lower()
-    ip_address = request.META.get("REMOTE_ADDR") or None
+    # The address the throttle counts by: what the proxy saw, not what the client claims.
+    ip_address = BaseThrottle().get_ident(request) or None  # type: ignore[arg-type]
 
     if _recent_failures(email) >= MAX_FAILED_ATTEMPTS:
         raise RateLimited(
