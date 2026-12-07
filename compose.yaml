@@ -26,13 +26,53 @@ services:
       dockerfile: ops/backend.Dockerfile
     image: metc-backend:${METC_VERSION:-local}
     restart: unless-stopped
-    env_file: .env
+    # Named one by one, not `env_file: .env`: the running system gets what it reads and
+    # nothing else. In particular not POSTGRES_PASSWORD, the password of the role that
+    # owns the tables. It connects as metc_app, which reads and writes rows and cannot
+    # empty a table or switch off a trigger (backend/apps/audit/management/commands/app_db_role.py).
     environment:
-      DATABASE_URL: postgres://metc:${POSTGRES_PASSWORD}@db:5432/metc
+      DATABASE_URL: postgres://metc_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}@db:5432/metc
       DJANGO_ALLOWED_HOSTS: ${METC_DOMAIN:?set METC_DOMAIN in .env},localhost
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      MEDIA_ROOT: /app/media
+      # The backup still runs in this container (review F-036 moves it out).
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD_FILE: /run/secrets/restic-password
+      # With no value: passed through from .env when set there, absent otherwise.
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      BACKUP_KEEP_DAILY:
+      BACKUP_KEEP_MONTHLY:
+      DJANGO_LOGIN_RATE:
+      DJANGO_NUM_PROXIES:
+      DJANGO_ACCESS_MINUTES:
+      DJANGO_REFRESH_HOURS:
+      DJANGO_REFRESH_GRACE_SECONDS:
+      DJANGO_SECURE_SSL_REDIRECT:
+      DJANGO_HSTS_INCLUDE_SUBDOMAINS:
+      DJANGO_DB_CONN_MAX_AGE:
     volumes:
       - media:/app/media
       - ${RESTIC_PASSWORD_HOST_FILE:-./.restic-password}:/run/secrets/restic-password:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Run by ops/deploy.sh and never left running: the only place the owner's password goes.
+  # Applies the migrations as the owner of the tables, then gives metc_app its rows-only
+  # grants and its password.
+  migrate:
+    image: metc-backend:${METC_VERSION:-local}
+    profiles: [ops]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://metc:${POSTGRES_PASSWORD}@db:5432/metc
+      APP_DATABASE_PASSWORD: ${POSTGRES_APP_PASSWORD}
+      DJANGO_ALLOWED_HOSTS: ${METC_DOMAIN},localhost
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py app_db_role"]
     depends_on:
       db:
         condition: service_healthy

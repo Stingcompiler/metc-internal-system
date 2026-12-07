@@ -6,7 +6,8 @@
 # In order, stopping at the first failure:
 #   1. build the images, tagged with the commit
 #   2. back up the database as it stands, if the system is running already
-#   3. apply the migrations, which keep the previous version working (CLAUDE.md §5)
+#   3. apply the migrations, which keep the previous version working (CLAUDE.md §5), and
+#      refresh the grants of metc_app, the role the running system connects as
 #   4. start the new version
 #   5. wait until the API answers its health check through Caddy
 #
@@ -33,7 +34,8 @@ else
 fi
 
 docker compose up -d --wait --wait-timeout 120 db
-docker compose run --rm --no-deps backend python manage.py migrate --noinput
+# As the owner of the tables: the migrations, then the grants of the role the system runs as.
+docker compose run --rm migrate
 docker compose up -d --remove-orphans --wait --wait-timeout 180
 
 for _ in $(seq 1 30); do
