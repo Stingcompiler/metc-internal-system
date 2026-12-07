@@ -14651,6 +14651,8 @@ export interface operations {
                 program?: number;
                 /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
                 q?: string;
+                /** @description من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب… */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
             };
             header?: never;
             path?: never;

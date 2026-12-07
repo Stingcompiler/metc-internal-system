@@ -67,4 +67,25 @@ test("the administrator reads what happened to accounts and roles", async ({ pag
 
   await expect(page.getByRole("heading", { name: text["audit.accessTitle"] })).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+
+test("the special cases page gathers the frozen apart from the ordinary list", async ({ page }) => {
+  await signIn(page, PEOPLE.chief);
+  await visit(page, "nav.special");
+
+  await expect(page.getByRole("heading", { name: text["special.title"] })).toBeVisible();
+  const cases = page.getByRole("group", { name: text["special.which"] });
+  await expect(cases.getByRole("button", { name: text["enrollment.frozen"] })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText(text["students.count"])).toBeVisible();
+  // Nobody on this page is in the ordinary state.
+  await expect(page.getByRole("main").getByText(text["enrollment.active"])).toHaveCount(0);
+
+  await cases.getByRole("button", { name: text["enrollment.withdrawn"] }).click();
+  await expect(cases.getByRole("button", { name: text["enrollment.withdrawn"] })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("main").getByText(text["enrollment.frozen"])).toHaveCount(1);
 });

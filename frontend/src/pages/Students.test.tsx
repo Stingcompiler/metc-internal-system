@@ -152,6 +152,38 @@ describe("students list", () => {
     expect(screen.queryByText(t("students.owedUnknown"))).not.toBeInTheDocument();
   });
 
+  it("gathers the frozen, the withdrawn and the other special cases on a page of their own", async () => {
+    const server = serverFor(FINANCE);
+    const frozen = {
+      ...BRIEF,
+      id: 4,
+      system_no: "IT-00002",
+      name_ar: "خالد عمر",
+      enrollments: [{ ...BRIEF.enrollments[0], id: 10, admin_status: "frozen" }],
+    };
+    serveList(server, "/students/", [BRIEF, frozen]);
+    serveList(server, "/students/", [frozen], "status=frozen");
+    server.on("GET", "/fees/owed/?enrollment=10", () => json([]));
+    serveList(server, "/students/", [], "status=withdrawn");
+    renderApp("/special-cases");
+
+    // The frozen come first; the ordinary student is nowhere on this page.
+    expect(await screen.findByRole("heading", { name: t("special.title") })).toBeInTheDocument();
+    expect(await screen.findByText("خالد عمر")).toBeInTheDocument();
+    expect(screen.queryByText("منى أحمد علي")).not.toBeInTheDocument();
+    const cases = screen.getByRole("group", { name: t("special.which") });
+    expect(within(cases).getByRole("button", { name: t("enrollment.frozen") })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(cases).queryByRole("button", { name: t("enrollment.active") })).toBeNull();
+
+    await userEvent.click(within(cases).getByRole("button", { name: t("enrollment.withdrawn") }));
+
+    expect(await screen.findByText(t("special.none"))).toBeInTheDocument();
+    expect(screen.queryByText("خالد عمر")).not.toBeInTheDocument();
+  });
+
   it("still lists the students when what they owe cannot be read", async () => {
     const server = serverFor(FINANCE);
     serveList(server, "/students/", [BRIEF]);

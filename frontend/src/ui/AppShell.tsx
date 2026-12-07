@@ -15,6 +15,7 @@ import {
   ScrollText,
   UserCheck,
   UserCog,
+  UserX,
   Users,
   Vault,
   type LucideIcon,
@@ -56,6 +57,7 @@ const NAV: NavItem[] = [
   { to: "/treasury", label: "nav.treasury", icon: Vault, anyOf: ["treasury.read"] },
   { to: "/receipts", label: "nav.receipts", icon: Receipt, anyOf: ["payments.collect"] },
   { to: "/expenses", label: "nav.expenses", icon: HandCoins, anyOf: ["expenses.spend"] },
+  { to: "/special-cases", label: "nav.special", icon: UserX, anyOf: ["students.read"] },
   {
     to: "/reports",
     label: "nav.reports",

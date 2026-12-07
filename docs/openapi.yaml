@@ -6887,6 +6887,18 @@ paths:
         schema:
           type: string
         description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: 'من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب…'
       tags:
       - students
       security:

@@ -77,6 +77,7 @@ import { StudentContactPage } from "./pages/StudentContactPage";
 import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
 import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
+import { SpecialCasesPage } from "./pages/SpecialCasesPage";
 import { StudentsPage } from "./pages/StudentsPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
 import { BankNewPage, BanksPage } from "./pages/BankPages";
@@ -332,6 +333,14 @@ export function App() {
           element={
             <Require anyOf={["grants.request"]}>
               <GrantNewPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/special-cases"
+          element={
+            <Require anyOf={["students.read"]}>
+              <SpecialCasesPage />
             </Require>
           }
         />

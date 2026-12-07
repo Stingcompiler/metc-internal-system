@@ -30,7 +30,7 @@ describe("a bar with more pages than places", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent);
-    // Daily work comes first; the side list of a wide screen shows all nine in this order.
+    // Daily work comes first; the side list of a wide screen shows all ten in this order.
     expect(names).toEqual(
       (
         [
@@ -38,6 +38,7 @@ describe("a bar with more pages than places", () => {
           "nav.students",
           "nav.permits",
           "nav.certificates",
+          "nav.special",
           "nav.reports",
           "nav.college",
           "nav.accounts",
@@ -49,7 +50,7 @@ describe("a bar with more pages than places", () => {
     for (const kept of ["nav.home", "nav.students", "nav.permits", "nav.certificates"] as const) {
       expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
     }
-    for (const moved of ["nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const) {
+    for (const moved of ["nav.special", "nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const) {
       // Out of the phone's bar, back on a tablet's rail and in a wide screen's side list.
       expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "tablet:flex");
     }
@@ -70,6 +71,7 @@ describe("a bar with more pages than places", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual([
+      t("nav.special"),
       t("nav.reports"),
       t("nav.college"),
       t("nav.accounts"),

@@ -326,6 +326,11 @@ class StudentListCreateView(generics.ListAPIView[Student]):
                 students = students.filter(
                     pk__in=enrollments.values("student_id"),
                 )
+        # The special cases: the frozen, the withdrawn and the rest, each asked for by its state.
+        state = params.get("status")
+        if state in Enrollment.Admin.values:
+            enrollments = enrollments.filter(admin_status=state)
+            students = students.filter(pk__in=enrollments.values("student_id"))
         return services.search(students, params.get("q", "")).prefetch_related(
             Prefetch("enrollments", queryset=enrollments.prefetch_related(current_registrations()))
         )
@@ -336,6 +341,12 @@ class StudentListCreateView(generics.ListAPIView[Student]):
             OpenApiParameter("q", str, description="جزء من الاسم، أو رقم النظام، أو الرقم الجامعي"),
             OpenApiParameter("department", int, description="طلاب قسم بعينه"),
             OpenApiParameter("program", int, description="طلاب برنامج بعينه"),
+            OpenApiParameter(
+                "status",
+                str,
+                enum=Enrollment.Admin.values,
+                description="من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب…",
+            ),
         ],
         responses={200: StudentBriefSerializer(many=True), 403: ErrorSerializer},
     )
