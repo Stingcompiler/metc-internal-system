@@ -78,10 +78,11 @@ def deactivate_account(*, actor: User, user_id: int, reason: str) -> User:
     if not user.is_active:
         raise InvalidState("ACCOUNT_ALREADY_INACTIVE", "الحساب معطَّل من قبل.")
 
-    for role in ESSENTIAL_ROLES:
+    for role in sorted(ESSENTIAL_ROLES):
         holders = list(
             RoleAssignment.objects.select_for_update()
             .filter(role=role, revoked_at__isnull=True)
+            .order_by("pk")
             .values_list("pk", flat=True)
         )
         active = RoleAssignment.objects.active().filter(pk__in=holders)

@@ -137,11 +137,23 @@ def request_grant(
     return request
 
 
+def _lock_open_holders(role: str) -> list[int]:
+    """Lock every open assignment of a role, always in the same order. Their ids."""
+    return list(
+        RoleAssignment.objects.select_for_update()
+        .filter(role=role, revoked_at__isnull=True)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+
+
 def _close_expired_holders(role: str) -> None:
     """An office manager whose term ran out no longer blocks the next appointment."""
     now = timezone.now()
-    expired = RoleAssignment.objects.select_for_update().filter(
-        role=role, revoked_at__isnull=True, ends_at__lte=now
+    expired = (
+        RoleAssignment.objects.select_for_update()
+        .filter(role=role, revoked_at__isnull=True, ends_at__lte=now)
+        .order_by("pk")
     )
     for assignment in expired:
         assignment.revoked_at = assignment.ends_at
@@ -266,9 +278,19 @@ def revoke_assignment(*, actor: User, assignment_id: int, reason: str) -> RoleAs
     reason = reason.strip()
     if not reason:
         raise InvalidInput("REASON_REQUIRED", "اكتب سبب إنهاء التكليف.")
+    role = RoleAssignment.objects.filter(pk=assignment_id).values_list("role", flat=True).first()
+    open_holders: list[int] = []
+    if role in ESSENTIAL_ROLES:
+        # Every open holder is locked, in one order, before this assignment itself: two
+        # revocations then queue here, and neither holds its own row while it waits for
+        # the other's. Locked so they cannot each believe another holder remains.
+        open_holders = _lock_open_holders(role)
     try:
+        # The assignment alone: its user's row is left to whoever manages the account.
         assignment = (
-            RoleAssignment.objects.select_for_update().select_related("user").get(pk=assignment_id)
+            RoleAssignment.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .get(pk=assignment_id)
         )
     except RoleAssignment.DoesNotExist:
         raise InvalidState("ASSIGNMENT_NOT_FOUND", "التكليف غير موجود.") from None
@@ -282,12 +304,6 @@ def revoke_assignment(*, actor: User, assignment_id: int, reason: str) -> RoleAs
         )
 
     if assignment.role in ESSENTIAL_ROLES:
-        # Lock every open holder so two revocations cannot each believe another remains.
-        open_holders = list(
-            RoleAssignment.objects.select_for_update()
-            .filter(role=assignment.role, revoked_at__isnull=True)
-            .values_list("pk", flat=True)
-        )
         still_active = RoleAssignment.objects.active().filter(pk__in=open_holders)
         if not still_active.exclude(pk=assignment.pk).exists():
             raise Conflict(

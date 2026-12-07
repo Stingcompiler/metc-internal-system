@@ -72,3 +72,35 @@ def test_two_candidates_approved_at_once_leave_one_office_manager(
     assert outcomes.count("approved") == 1
     assert set(outcomes) - {"approved"} <= {"OFFICE_MANAGER_EXISTS", "ASSIGNMENT_CONFLICT"}
     assert RoleAssignment.objects.filter(role=Role.FINANCE_MANAGER).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_holders_of_an_essential_role_are_ended_at_once_without_a_deadlock(
+    make_user: MakeUser, assign: Assign
+) -> None:
+    """F-027: each revocation locked its own assignment, then reached for the other's."""
+    admin = make_user()
+    assign(admin, Role.SYSTEM_ADMIN)
+    assign(make_user(), Role.ROLE_APPROVER)  # one always remains
+    failures: list[BaseException] = []
+
+    def revoke(assignment_id: int, barrier: threading.Barrier) -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.revoke_assignment(actor=admin, assignment_id=assignment_id, reason="تدوير")
+        except BaseException as error:
+            failures.append(error)
+        finally:
+            connection.close()
+
+    for _ in range(8):
+        pair = [assign(make_user(), Role.ROLE_APPROVER) for _ in range(2)]
+        barrier = threading.Barrier(2)
+        threads = [threading.Thread(target=revoke, args=(a.pk, barrier)) for a in pair]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+
+    assert failures == []
+    assert RoleAssignment.objects.active().filter(role=Role.ROLE_APPROVER).count() == 1
