@@ -510,7 +510,11 @@ class Load:
 
     # Day 1: the start-up import, the only way an opening balance is written.
 
-    def import_opening(self, students_wanted: int = 8) -> None:
+    def import_opening(self, students_wanted: int = 8, *, post: bool = True) -> int | None:
+        """Upload, try, approve and post one file of opening balances. The batch, or None.
+
+        `post=False` stops at the two approvals: the race tool posts it itself.
+        """
         chief, finance = self.who("chief"), self.who("finance")
         year = AcademicYear.objects.get(start_year=2026)
         programs = list(
@@ -592,10 +596,10 @@ class Load:
             reference=f"سجلات اصطناعية {prefix}",
         )
         if batch is None:
-            return
+            return None
         tried = self.call("imports.try_batch", imports.try_batch, actor=chief, batch_id=batch.pk)
         if tried is None:
-            return
+            return None
         # The same person may not approve both parts.
         self.call(
             "imports.approve",
@@ -613,9 +617,12 @@ class Load:
             part=imports.FINANCE,
             attempt_key=self.key(),
         )
+        if not post:
+            return int(batch.pk)
         self.call("imports.post_batch", imports.post_batch, actor=chief, batch_id=batch.pk)
         # Posted twice: refused, and nothing is written again.
         self.call("imports.post_batch", imports.post_batch, actor=chief, batch_id=batch.pk)
+        return int(batch.pk)
 
     # The cash box, morning and evening.
 
