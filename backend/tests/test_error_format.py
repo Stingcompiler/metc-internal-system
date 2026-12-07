@@ -118,3 +118,36 @@ def test_several_errors_in_several_rows_each_keep_their_place(
         for messages in errors.values()
         for message in messages
     )
+
+
+def _database_error(cause: Exception) -> Exception:
+    """What Django raises when PostgreSQL ends a statement: its own error around psycopg's."""
+    from django.db.utils import OperationalError
+
+    error = OperationalError(str(cause))
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize("ended", ["DeadlockDetected", "LockNotAvailable"])
+def test_a_command_ended_for_a_lock_says_try_again(ended: str) -> None:
+    """F-026: two commands waited for each other and PostgreSQL ended one. Nothing was written."""
+    from psycopg import errors
+
+    from apps.kernel.api import exception_handler
+
+    response = exception_handler(_database_error(getattr(errors, ended)("ended")), {})
+
+    assert response is not None
+    assert response.status_code == 503
+    assert set(response.data) == KEYS
+    assert response.data["code"] == "BUSY_RETRY"
+    assert response["Retry-After"] == "1"
+
+
+def test_another_database_failure_is_not_dressed_as_busy() -> None:
+    from psycopg import errors
+
+    from apps.kernel.api import exception_handler
+
+    assert exception_handler(_database_error(errors.AdminShutdown("gone")), {}) is None
