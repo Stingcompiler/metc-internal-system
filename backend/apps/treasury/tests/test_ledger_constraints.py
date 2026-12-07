@@ -216,6 +216,29 @@ def test_a_session_counted_in_every_currency_closes_and_none_is_written_closed(
 
 
 @pytest.mark.django_db
+def test_the_database_pays_no_more_cash_out_of_the_box_than_it_holds(keeper: User) -> None:
+    # Review finding F-010: the plan has the server refuse more than the box holds, and
+    # only the command did: a row took 99,999,999,999 out of a box holding 360,000,000.
+    session = open_today(keeper, "1000.00", why_sdg="رصيد افتتاحي")
+    take(keeper, session, "SDG", "500.00")
+
+    def out(currency: str, amount: str) -> None:
+        with transaction.atomic():
+            movement(session, keeper, currency_id=currency, direction="out", amount=amount)
+
+    with pytest.raises(IntegrityError, match=r"holds 1500\.00 SDG"):
+        out("SDG", "1500.01")
+    with pytest.raises(IntegrityError, match=r"holds 0\.00 USD"):
+        out("USD", "0.01")
+    # All of it goes out, and then nothing more.
+    out("SDG", "1500.00")
+    with pytest.raises(IntegrityError, match=r"holds 0\.00 SDG"):
+        out("SDG", "0.01")
+
+    assert MoneyMovement.objects.filter(direction="out").count() == 1
+
+
+@pytest.mark.django_db
 def test_one_session_is_open_at_a_time_and_a_day_has_one_session(keeper: User) -> None:
     session = open_today(keeper)
     yesterday = timezone.localdate() - timedelta(days=1)

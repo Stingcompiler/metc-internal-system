@@ -505,9 +505,11 @@ def test_the_database_writes_no_voucher_whose_cash_did_not_leave_the_box(
 
 @pytest.mark.django_db
 def test_the_database_takes_a_vouchers_cash_out_of_the_box_once_as_it_was_paid(
-    keeper: User, ready: ExpenseRequest, box: CashSession
+    finance_manager: User, keeper: User, kind: ExpenseType, box: CashSession
 ) -> None:
-    voucher = pay(keeper, ready)
+    # 50,000 of the box's 200,000: a second row of it is within what the box holds, so
+    # what refuses it is that the voucher has its row already.
+    voucher = pay(keeper, approved(finance_manager, submitted(keeper, kind, "50000.00")))
     at_the_end()
     out = MoneyMovement.objects.get(document_type="expenses.expensevoucher")
 

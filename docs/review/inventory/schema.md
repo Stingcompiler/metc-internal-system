@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 95 | 0 |
+| المحفِّزات | 96 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -609,7 +609,7 @@
 | `treasury_cashsession` | 1 | 2 | 0 | 2 | 2 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 0 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
-| `treasury_moneymovement` | 7 | 1 | 0 | 4 | 11 |
+| `treasury_moneymovement` | 7 | 1 | 0 | 4 | 12 |
 | `treasury_transfer` | 7 | 1 | 0 | 6 | 2 |
 
 ### `treasury_bankaccount`
@@ -691,6 +691,7 @@
 - محفِّز `payments_emergency_cash_holds`: AFTER INSERT، ينفّذ `payments_emergency_holds()`
 - محفِّز `payments_receipt_row_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`
 - محفِّز `treasury_bank_movement_in_its_currency`: BEFORE INSERT، ينفّذ `treasury_bank_movement_in_its_currency()`
+- محفِّز `treasury_box_holds_what_leaves`: BEFORE INSERT، ينفّذ `treasury_box_holds_what_leaves()`
 - محفِّز `treasury_fee_rows_add_up`: AFTER INSERT، ينفّذ `treasury_fee_is_charged_once()`
 - محفِّز `treasury_movement_in_an_open_session`: BEFORE INSERT، ينفّذ `treasury_cash_moves_in_an_open_session()`
 - محفِّز `treasury_movement_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_row_is_fixed()`
