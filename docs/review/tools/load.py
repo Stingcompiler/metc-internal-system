@@ -563,7 +563,7 @@ class Load:
                     "year": 2026,
                     "half": 1,
                     "semester_no": 1,
-                    "fee_type": "رسم التسجيل",
+                    "fee_type": "رسوم التسجيل",
                     "owed": str(50 * unit),
                     "paid": str(50 * unit if n % 5 else 0),
                 },

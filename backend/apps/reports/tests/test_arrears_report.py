@@ -118,10 +118,10 @@ def test_finance_counts_what_is_owed_by_fee_each_currency_apart(
     found = services.arrears(finance_manager)
 
     assert fee_rows(found) == [
-        ("certificate", "رسم الشهادة", "SDG", 1, D("40000.00")),
-        ("registration", "رسم التسجيل", "SDG", 2, D("100000.00")),
+        ("certificate", "رسوم الشهادة", "SDG", 1, D("40000.00")),
+        ("registration", "رسوم التسجيل", "SDG", 2, D("100000.00")),
         ("tuition", "رسوم الدراسة", "SDG", 2, D("600000.00")),
-        ("registration", "رسم التسجيل", "USD", 2, D("150.00")),
+        ("registration", "رسوم التسجيل", "USD", 2, D("150.00")),
         ("tuition", "رسوم الدراسة", "USD", 2, D("900.00")),
     ]
     # A student owing both fees, or two terms, is one student.
@@ -155,7 +155,7 @@ def test_a_student_owing_on_two_enrollments_after_a_transfer_is_one_student(
 
     # The first term's 50 and 300 stay on the old enrollment; the new one owes 50 and 200.
     assert [row for row in fee_rows(found) if row[2] == "USD"] == [
-        ("registration", "رسم التسجيل", "USD", 2, D("150.00")),
+        ("registration", "رسوم التسجيل", "USD", 2, D("150.00")),
         ("tuition", "رسوم الدراسة", "USD", 2, D("800.00")),
     ]
     assert totals(found)[1] == ("USD", 2, D("950.00"))
@@ -172,7 +172,7 @@ def test_the_standing_and_the_department_narrow_it(
 ) -> None:
     withdrawn = services.arrears(finance_manager, status="withdrawn")
     assert fee_rows(withdrawn) == [
-        ("registration", "رسم التسجيل", "SDG", 1, D("50000.00")),
+        ("registration", "رسوم التسجيل", "SDG", 1, D("50000.00")),
         ("tuition", "رسوم الدراسة", "SDG", 1, D("300000.00")),
     ]
     assert totals(withdrawn) == [("SDG", 1, D("350000.00"))]

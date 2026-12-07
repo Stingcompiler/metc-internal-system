@@ -260,7 +260,7 @@ describe("correcting a registration", () => {
 });
 
 const CANCELLED: [string, string] = ["cancelled", "أُلغي بالتعليق الأكاديمي"];
-const EXAM_FEE: [string, string] = ["exam", "رسم الامتحان"];
+const EXAM_FEE: [string, string] = ["exam", "رسوم الامتحان"];
 
 function term(
   at: typeof TERM_NEXT,

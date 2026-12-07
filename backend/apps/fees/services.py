@@ -52,7 +52,7 @@ def _raise_charges(actor: User, enrollment: Enrollment, term: Term) -> list[Char
     if fee is None:
         raise InvalidState(
             "REGISTRATION_FEE_NOT_SET",
-            f"لم يُحدَّد رسم التسجيل للعام {year.name} بعملة {enrollment.currency_id}.",
+            f"لم تُحدَّد رسوم التسجيل للعام {year.name} بعملة {enrollment.currency_id}.",
             year_id=year.pk,
         )
     registration_shares = term_shares(fee)
@@ -716,7 +716,7 @@ def discount_tuition(
     if charge.fee_type != FeeType.TUITION:
         raise InvalidState(
             "NOT_TUITION",
-            "رسم التسجيل واجب بالكامل ولا يُخفَّض."
+            "رسوم التسجيل واجبة بالكامل ولا تُخفَّض."
             if charge.fee_type == FeeType.REGISTRATION
             else "التخفيض على رسوم الدراسة وحدها.",
             fee_type=charge.fee_type,
@@ -899,8 +899,8 @@ def raise_exam_charge(*, actor: User, enrollment: Enrollment, term: Term) -> Cha
     if amount is None:
         raise InvalidState(
             "EXAM_FEE_NOT_SET",
-            f"لم يُحدَّد رسم الامتحانات للعام {term.year.name} بعملة الطالب "
-            f"({enrollment.currency_id}). يحدده كبير المسجلين أولاً.",
+            f"لم تُحدَّد رسوم الامتحانات للعام {term.year.name} بعملة الطالب "
+            f"({enrollment.currency_id}). يحددها كبير المسجلين أولاً.",
             currency=enrollment.currency_id,
         )
     return Charge.objects.create(
@@ -928,8 +928,8 @@ def raise_certificate_charge(
     if amount is None:
         raise InvalidState(
             "CERTIFICATE_FEE_NOT_SET",
-            f"لم يُحدَّد رسم «{kind.name}» للعام {term.year.name} بعملة الطالب "
-            f"({enrollment.currency_id}). يحدده كبير المسجلين أولاً.",
+            f"لم تُحدَّد رسوم «{kind.name}» للعام {term.year.name} بعملة الطالب "
+            f"({enrollment.currency_id}). يحددها كبير المسجلين أولاً.",
             currency=enrollment.currency_id,
         )
     return Charge.objects.create(
@@ -1147,7 +1147,7 @@ def open_balance(
         if line.fee_type not in _OPENING_FEES:
             raise InvalidInput(
                 "FEE_TYPE_NOT_OPENED",
-                "الرصيد الافتتاحي على رسم التسجيل أو رسوم الدراسة لفصل.",
+                "الرصيد الافتتاحي على رسوم التسجيل أو رسوم الدراسة لفصل.",
                 fee_type=line.fee_type,
             )
         if not (line.owed > 0 and 0 <= line.paid <= line.owed):

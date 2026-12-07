@@ -242,7 +242,7 @@ def _check_charges(rows: list[Row], students: list[Row], found: _Lookups) -> Non
         if row.key and student is None:
             _fail(row, "المفتاح", "KEY_UNKNOWN", f"لا طالب بالمفتاح {row.key} في ورقة الطلاب.")
         if lines[(row.key, values["year"], values["half"], values["fee_type"])] > 1:
-            _fail(row, "الرسم", "LINE_REPEATED", "الرسم نفسه للفصل نفسه في أكثر من سطر.")
+            _fail(row, "نوع الرسوم", "LINE_REPEATED", "نوع الرسوم نفسه للفصل نفسه في أكثر من سطر.")
         if values["owed"] and Decimal(values["owed"]) == 0:
             _fail(row, "المستحق", "OWED_REQUIRED", "المستحق أكبر من صفر.")
         if (

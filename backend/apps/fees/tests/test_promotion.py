@@ -241,7 +241,7 @@ def test_a_student_the_registration_refuses_stays_and_the_rest_move(
 
     def raise_charges(actor: User, enrollment: Enrollment, term: Term) -> list[Charge]:
         if enrollment.pk == three[1].pk:
-            raise InvalidState("REGISTRATION_FEE_NOT_SET", "لم يُحدَّد رسم التسجيل.")
+            raise InvalidState("REGISTRATION_FEE_NOT_SET", "لم تُحدَّد رسوم التسجيل.")
         return original(actor, enrollment, term)
 
     monkeypatch.setattr(services, "_raise_charges", raise_charges)

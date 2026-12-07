@@ -156,8 +156,8 @@ def test_the_days_collection_by_employee_fee_and_method_each_currency_apart(
         ("المدير المالي", "USD", 1, D("350.00")),
     }
     assert fee_rows(found) == [
-        ("registration", "رسم التسجيل", "SDG", D("50000.00")),
-        ("registration", "رسم التسجيل", "USD", D("50.00")),
+        ("registration", "رسوم التسجيل", "SDG", D("50000.00")),
+        ("registration", "رسوم التسجيل", "USD", D("50.00")),
         ("tuition", "رسوم الدراسة", "SDG", D("300000.00")),
         ("tuition", "رسوم الدراسة", "USD", D("300.00")),
     ]
@@ -273,7 +273,7 @@ def test_over_http(
     }
     assert report["fees"][0] == {
         "fee_type": "registration",
-        "fee_label": "رسم التسجيل",
+        "fee_label": "رسوم التسجيل",
         "currency": "SDG",
         "amount": "50000.00",
     }

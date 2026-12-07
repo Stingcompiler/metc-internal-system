@@ -27,7 +27,7 @@ class Permit(models.Model):
         FREEZE = "freeze", "تجميد"
         EXAM = "exam", "امتحانات"
         SETTLEMENT = "settlement", "تسوية"
-        CERTIFICATE = "certificate", "رسم شهادة"
+        CERTIFICATE = "certificate", "رسوم شهادة"
 
     class Status(models.TextChoices):
         ISSUED = "issued", "صادر"

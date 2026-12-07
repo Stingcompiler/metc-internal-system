@@ -20,7 +20,7 @@ test("the chief registrar opens a year and prices a program for its cohort", asy
   await amount(page, text["yearNew.fee"], "SDG").fill("120000.01");
   await amount(page, text["yearNew.fee"], "USD").fill("١٢٠");
   await page.getByRole("button", { name: text["yearNew.submit"] }).click();
-  await expect(page.getByRole("alert")).toContainText("يُقسم على فصلين بالتساوي");
+  await expect(page.getByRole("alert")).toContainText("تُقسم على فصلين بالتساوي");
   expect(await violations(page)).toEqual([]);
 
   // Corrected, in Arabic-Indic digits with a thousands separator.

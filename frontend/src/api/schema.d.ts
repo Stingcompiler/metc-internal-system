@@ -3760,7 +3760,7 @@ export interface components {
          *     * `academic_review` - بانتظار الاعتماد العلمي
          *     * `returned_to_registrar` - أُعيد للاستكمال
          *     * `eligible` - مؤهل
-         *     * `fee_due` - بانتظار سداد الرسم
+         *     * `fee_due` - بانتظار سداد الرسوم
          *     * `ready_to_print` - جاهز للطباعة
          *     * `printed` - طُبعت
          *     * `delivered` - سُلِّمت
@@ -3821,7 +3821,7 @@ export interface components {
              *     * `academic_review` - بانتظار الاعتماد العلمي
              *     * `returned_to_registrar` - أُعيد للاستكمال
              *     * `eligible` - مؤهل
-             *     * `fee_due` - بانتظار سداد الرسم
+             *     * `fee_due` - بانتظار سداد الرسوم
              *     * `ready_to_print` - جاهز للطباعة
              *     * `printed` - طُبعت
              *     * `delivered` - سُلِّمت
@@ -4939,11 +4939,11 @@ export interface components {
             amount: string;
         };
         /**
-         * @description * `registration` - رسم التسجيل
+         * @description * `registration` - رسوم التسجيل
          *     * `tuition` - رسوم الدراسة
-         *     * `withdrawal` - رسم الانسحاب
+         *     * `withdrawal` - رسوم الانسحاب
          *     * `exam` - رسوم الامتحانات
-         *     * `certificate` - رسم الشهادة
+         *     * `certificate` - رسوم الشهادة
          *     * `late_fine` - غرامة التأخير
          * @enum {string}
          */
@@ -6254,7 +6254,7 @@ export interface components {
          *     * `freeze` - تجميد
          *     * `exam` - امتحانات
          *     * `settlement` - تسوية
-         *     * `certificate` - رسم شهادة
+         *     * `certificate` - رسوم شهادة
          * @enum {string}
          */
         PermitKindEnum: "individual" | "advance" | "batch" | "withdrawal" | "freeze" | "exam" | "settlement" | "certificate";

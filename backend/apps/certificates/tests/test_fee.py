@@ -135,7 +135,9 @@ def test_an_eligible_request_is_asked_its_fee_and_waits_on_finance(
     assert services.WAITS_ON[asked.status] == "finance"
     assert steps(asked)[-1] == (Status.ELIGIBLE, Status.FEE_DUE, "registry", "")
     moved = AuditEvent.objects.get(action=services.ISSUE_FEE_PERMIT)
-    assert moved.summary == (f"أصدر إذن رسم طلب الشهادة {asked.number} برقم {issued_permit.number}")
+    assert moved.summary == (
+        f"أصدر إذن رسوم طلب الشهادة {asked.number} برقم {issued_permit.number}"
+    )
     assert moved.data["permit_number"] == issued_permit.number
     issued = AuditEvent.objects.get(action=permits.ISSUE_CERTIFICATE)
     assert f"عن «كشف درجات» بطلب الشهادة {asked.number}" in issued.summary
@@ -377,7 +379,7 @@ def test_credit_that_covers_the_fee_pays_it_with_no_permit(
     assert fees.credit_balance(with_credit) == D("260.00")
     assert asked.status == Status.FEE_DUE
     assert AuditEvent.objects.get(action=services.ISSUE_FEE_PERMIT).summary == (
-        f"سدّد رسم طلب الشهادة {asked.number} من رصيد الطالب"
+        f"سدّد رسوم طلب الشهادة {asked.number} من رصيد الطالب"
     )
     assert confirm(accountant, asked).status == Status.READY_TO_PRINT
 
@@ -446,7 +448,7 @@ def test_finance_confirms_the_fee_paid_and_it_is_ready_to_print(
     assert services.WAITS_ON[ready.status] == "registry"
     assert steps(ready)[-1] == (Status.FEE_DUE, Status.READY_TO_PRINT, "finance", "")
     event = AuditEvent.objects.get(action=services.CONFIRM_FEE)
-    assert event.summary == f"أكّد سداد رسم طلب الشهادة {ready.number}، فهو جاهز للطباعة"
+    assert event.summary == f"أكّد سداد رسوم طلب الشهادة {ready.number}، فهو جاهز للطباعة"
     assert event.data["total"] == "40000.00"
 
 

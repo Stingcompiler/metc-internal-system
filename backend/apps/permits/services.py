@@ -671,7 +671,7 @@ def issue_certificate_permit(
         charge = Charge.objects.select_for_update(of=("self",)).get(pk=charge_id)
     due = charge.remaining
     if due <= 0:
-        raise InvalidState("NOTHING_DUE", "رسم الشهادة مسدَّد، ولا يصدر له إذن.")
+        raise InvalidState("NOTHING_DUE", "رسوم الشهادة مسدَّدة، ولا يصدر لها إذن.")
     student = enrollment.student
     about = (
         f"للطالب {student.name_ar} ({student.system_no}) عن «{kind.name}» "
@@ -682,7 +682,7 @@ def issue_certificate_permit(
         record(
             actor=actor,
             action=ISSUE_CERTIFICATE,
-            summary=f"سدّد رسم الشهادة {due} {charge.currency_id} من الرصيد {about}، بلا إذن",
+            summary=f"سدّد رسوم الشهادة {due} {charge.currency_id} من الرصيد {about}، بلا إذن",
             target=enrollment,
             data={
                 "enrollment_id": enrollment.pk,
@@ -707,7 +707,7 @@ def issue_certificate_permit(
         actor=actor,
         action=ISSUE_CERTIFICATE,
         summary=(
-            f"أصدر إذن رسم الشهادة {permit.number} {about} بمبلغ {permit.total} "
+            f"أصدر إذن رسوم الشهادة {permit.number} {about} بمبلغ {permit.total} "
             f"{permit.currency_id}"
         ),
         target=permit,
@@ -876,7 +876,7 @@ def replace_permit(
     certificate = original.kind == Permit.Kind.CERTIFICATE
     if certificate and amount is not None:
         raise InvalidInput(
-            "CERTIFICATE_FEE_IN_FULL", "إذن رسم الشهادة بكامل الرسم، ولا يُستبدل بمبلغ أقل."
+            "CERTIFICATE_FEE_IN_FULL", "إذن رسوم الشهادة بكامل الرسوم، ولا يُستبدل بمبلغ أقل."
         )
     of_request = original.decision_id is not None
     # A freeze or a withdrawal is approved when its permit is collected, so the permit asks
@@ -1068,7 +1068,7 @@ def timing_on(term: Term, day: date) -> str:
     if cutoff is None:
         raise InvalidState(
             "CUTOFF_NOT_SET",
-            f"لم تُحدَّد بداية {term.get_half_display()} ولا حدّه الفاصل، فلا يُعرف الرسم الواجب.",
+            f"لم تُحدَّد بداية {term.get_half_display()} ولا حدّه الفاصل، فلا تُعرف الرسوم الواجبة.",
             term_id=term.pk,
         )
     return StatusDecision.Timing.BEFORE if day < cutoff else StatusDecision.Timing.AFTER
@@ -1107,7 +1107,7 @@ def request_withdrawal(
     if voluntary and (term_id is None or expires_on is None):
         raise InvalidInput(
             "TERM_AND_EXPIRY_REQUIRED",
-            "الانسحاب الاختياري يُسدَّد رسمه أولاً: اختر الفصل وآخر يوم للتحصيل.",
+            "الانسحاب الاختياري تُسدَّد رسومه أولاً: اختر الفصل وآخر يوم للتحصيل.",
         )
     if not voluntary and not reference:
         raise InvalidInput("REFERENCE_REQUIRED", "الوفاة والانقطاع يوثَّقان بمرجع القرار.")
@@ -1195,7 +1195,7 @@ def _request_paid_withdrawal(
     if amount is None:
         raise InvalidState(
             "WITHDRAWAL_FEE_NOT_SET",
-            f"لم يُحدَّد رسم الانسحاب للعام {year.name}. يحدده كبير المسجلين أولاً.",
+            f"لم تُحدَّد رسوم الانسحاب للعام {year.name}. يحددها كبير المسجلين أولاً.",
             year_id=year.pk,
         )
     if fees.credit_balance(enrollment) >= amount:
@@ -1240,7 +1240,7 @@ def _request_paid_withdrawal(
         summary=(
             f"طلب انسحاب الطالب {student.name_ar} ({student.system_no}) "
             f"{decision.get_timing_display()}، وأصدر الإذن {permit.number} "
-            f"برسمه {permit.total} {permit.currency_id}: {reason}"
+            f"برسومه {permit.total} {permit.currency_id}: {reason}"
         ),
         target=decision,
         data={
@@ -1296,7 +1296,7 @@ def _withdraw_on_credit(
         action="permits.withdrawal.approve",
         summary=(
             f"سحب الطالب {student.name_ar} ({student.system_no}) "
-            f"{decision.get_timing_display()} برسمه {amount} {enrollment.currency_id} "
+            f"{decision.get_timing_display()} برسومه {amount} {enrollment.currency_id} "
             f"مخصوماً من رصيده: {reason}"
         ),
         target=decision,

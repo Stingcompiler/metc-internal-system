@@ -86,7 +86,7 @@ class Command(BaseCommand):
                     "year": year,
                     "half": 1,
                     "semester_no": 1,
-                    "fee_type": "رسم التسجيل",
+                    "fee_type": "رسوم التسجيل",
                     "owed": "50000",
                     "paid": "50000",
                 },

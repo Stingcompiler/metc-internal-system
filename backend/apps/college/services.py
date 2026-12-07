@@ -60,13 +60,13 @@ def _both_currencies(amounts: Amounts, *, what: str) -> dict[str, Decimal]:
         if not amount.is_finite() or amount <= 0 or amount > _LARGEST:
             raise InvalidInput(
                 "AMOUNT_NOT_POSITIVE",
-                f"{what} بعملة {currency} يجب أن يكون أكبر من صفر.",
+                f"{what} بعملة {currency} يجب أن تكون أكبر من صفر.",
                 currency=currency,
             )
         if amount != amount.quantize(_CENT):
             raise InvalidInput(
                 "AMOUNT_TOO_PRECISE",
-                f"{what} بعملة {currency} يُكتب بخانتين عشريتين على الأكثر.",
+                f"{what} بعملة {currency} تُكتب بخانتين عشريتين على الأكثر.",
                 currency=currency,
             )
         checked[currency] = amount.quantize(_CENT)
@@ -79,7 +79,7 @@ def _halves_evenly(amounts: dict[str, Decimal]) -> None:
         if half * 2 != amount:
             raise InvalidInput(
                 "REGISTRATION_FEE_NOT_EVEN",
-                f"رسم التسجيل بعملة {currency} يُقسم على فصلين بالتساوي، "
+                f"رسوم التسجيل بعملة {currency} تُقسم على فصلين بالتساوي، "
                 "فاختر قيمة تقبل القسمة على 2 بلا كسر.",
                 currency=currency,
             )
@@ -248,7 +248,7 @@ def open_year(
         raise InvalidInput(
             "YEAR_OUT_OF_RANGE", f"سنة البداية تكون بين {_FIRST_YEAR} و{_LAST_YEAR}."
         )
-    fee = _both_currencies(registration_fee, what="رسم التسجيل السنوي")
+    fee = _both_currencies(registration_fee, what="رسوم التسجيل السنوية")
     _halves_evenly(fee)
     _in_order(first_term_start, second_term_start)
 
@@ -399,7 +399,7 @@ def set_registration_fee(
     Charges already raised keep the amount they were raised with.
     """
     _require_chief_registrar(actor)
-    fee = _both_currencies(amounts, what="رسم التسجيل السنوي")
+    fee = _both_currencies(amounts, what="رسوم التسجيل السنوية")
     _halves_evenly(fee)
     year = _lock_year(year_id)
     _require_open(year)
@@ -410,7 +410,7 @@ def set_registration_fee(
         fee=fee,
         day=effective_from or timezone.localdate(),
         action="college.registration_fee.set",
-        summary="حدّد رسم التسجيل",
+        summary="حدّد رسوم التسجيل",
     )
     return year
 
@@ -432,7 +432,7 @@ def set_exam_fee(
     Permits already issued keep the amount they were issued with.
     """
     _require_chief_registrar(actor)
-    fee = _both_currencies(amounts, what="رسم الامتحانات")
+    fee = _both_currencies(amounts, what="رسوم الامتحانات")
     year = _lock_year(year_id)
     _require_open(year)
     _set_flat_fee(
@@ -442,7 +442,7 @@ def set_exam_fee(
         fee=fee,
         day=effective_from or timezone.localdate(),
         action="college.exam_fee.set",
-        summary="حدّد رسم الامتحانات",
+        summary="حدّد رسوم الامتحانات",
     )
     return year
 
@@ -482,8 +482,8 @@ def set_withdrawal_fee(
     """
     _require_chief_registrar(actor)
     values = {
-        FeeRate.Timing.BEFORE: _both_currencies(before, what="رسم الانسحاب قبل الحد الفاصل"),
-        FeeRate.Timing.AFTER: _both_currencies(after, what="رسم الانسحاب بعد الحد الفاصل"),
+        FeeRate.Timing.BEFORE: _both_currencies(before, what="رسوم الانسحاب قبل الحد الفاصل"),
+        FeeRate.Timing.AFTER: _both_currencies(after, what="رسوم الانسحاب بعد الحد الفاصل"),
     }
     year = _lock_year(year_id)
     _require_open(year)
@@ -523,7 +523,7 @@ def set_withdrawal_fee(
         record(
             actor=actor,
             action="college.withdrawal_fee.set",
-            summary=f"حدّد رسم الانسحاب للعام {year.name} اعتباراً من {day.isoformat()}",
+            summary=f"حدّد رسوم الانسحاب للعام {year.name} اعتباراً من {day.isoformat()}",
             target=year,
             data={
                 "effective_from": day.isoformat(),
@@ -721,7 +721,7 @@ def set_certificate_fee(
     kind = CertificateKind.objects.filter(pk=certificate_kind_id).first()
     if kind is None:
         raise InvalidState("CERTIFICATE_KIND_NOT_FOUND", "نوع الشهادة غير موجود.")
-    fee = _both_currencies(amounts, what=f"رسم «{kind.name}»")
+    fee = _both_currencies(amounts, what=f"رسوم «{kind.name}»")
     year = _lock_year(year_id)
     _require_open(year)
     _set_flat_fee(
@@ -731,7 +731,7 @@ def set_certificate_fee(
         fee=fee,
         day=effective_from or timezone.localdate(),
         action="college.certificate_fee.set",
-        summary=f"حدّد رسم «{kind.name}»",
+        summary=f"حدّد رسوم «{kind.name}»",
         certificate_kind=kind,
     )
     return year

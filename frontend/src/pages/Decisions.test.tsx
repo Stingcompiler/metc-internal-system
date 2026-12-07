@@ -260,7 +260,7 @@ describe("asking for a withdrawal", () => {
 
     // Literal words: the bank's page once took this page's keys, and t() kept the two equal.
     expect(await screen.findByRole("heading", { level: 1, name: "طلب انسحاب" })).toBeVisible();
-    expect(screen.getByText(/^الانسحاب الاختياري يُسدَّد رسمه أولاً بإذن/)).toBeVisible();
+    expect(screen.getByText(/^الانسحاب الاختياري تُسدَّد رسومه أولاً بإذن/)).toBeVisible();
     await user.selectOptions(await screen.findByLabelText(t("withdraw.cause")), t("withdraw.cause.death"));
     expect(screen.getByLabelText(t("decisions.reference"))).toHaveAccessibleDescription(
       "مطلوب للوفاة والانقطاع.",
@@ -367,7 +367,7 @@ describe("asking for a withdrawal", () => {
   it("shows the server's refusal and sends the same key again", async () => {
     const server = desk();
     server.on("POST", "/students/enrollments/9/withdrawal/", () =>
-      apiError(409, "WITHDRAWAL_FEE_NOT_SET", "لم يُحدَّد رسم الانسحاب للعام 2026-2027."),
+      apiError(409, "WITHDRAWAL_FEE_NOT_SET", "لم تُحدَّد رسوم الانسحاب للعام 2026-2027."),
     );
     const user = userEvent.setup();
     renderApp("/students/3/enrollments/9/withdrawal");
@@ -378,7 +378,7 @@ describe("asking for a withdrawal", () => {
     );
     await user.type(screen.getByLabelText(t("decisions.reason")), "سفر");
     await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
-    expect(await screen.findByText("لم يُحدَّد رسم الانسحاب للعام 2026-2027.")).toBeVisible();
+    expect(await screen.findByText("لم تُحدَّد رسوم الانسحاب للعام 2026-2027.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: t("decisions.submit") }));
 
     await waitFor(() => expect(posts(server, "/students/enrollments/9/withdrawal/")).toHaveLength(2));

@@ -36,7 +36,7 @@ class CertificateRequest(models.Model):
         ACADEMIC_REVIEW = "academic_review", "بانتظار الاعتماد العلمي"
         RETURNED_TO_REGISTRAR = "returned_to_registrar", "أُعيد للاستكمال"
         ELIGIBLE = "eligible", "مؤهل"
-        FEE_DUE = "fee_due", "بانتظار سداد الرسم"
+        FEE_DUE = "fee_due", "بانتظار سداد الرسوم"
         READY_TO_PRINT = "ready_to_print", "جاهز للطباعة"
         PRINTED = "printed", "طُبعت"
         DELIVERED = "delivered", "سُلِّمت"
