@@ -345,6 +345,11 @@ def _check_posted(students: list[Row], charges: list[Row], found: _Lookups) -> N
 # Commands.
 
 
+def require_uploader(actor: User) -> None:
+    """Asked before the sent file is read at all."""
+    policy.require_role(actor, Role.CHIEF_REGISTRAR)
+
+
 @transaction.atomic
 def upload(*, actor: User, file_name: str, content: bytes, reference: str) -> ImportBatch:
     """Read a filled template, check it, and keep it as a batch with what was found.

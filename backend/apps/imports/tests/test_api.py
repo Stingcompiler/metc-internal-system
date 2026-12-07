@@ -193,3 +193,13 @@ def test_trying_a_batch_with_problems_is_a_clear_409(
     answer = client.post(f"{IMPORTS}{made['id']}/try/")
     assert answer.status_code == 409
     assert answer.json()["code"] == "BATCH_NOT_READY"
+
+
+def test_an_upload_from_someone_who_may_not_import_is_refused_before_it_is_read(
+    client_for: ClientFor, registrar: User, system: Program
+) -> None:
+    # Nothing a serializer would accept: a refusal for the role, not for the content,
+    # shows the body was not looked at.
+    refused = client_for(registrar).post(IMPORTS, {"file": "not a file"}, format="multipart")
+
+    assert refused.status_code == 403

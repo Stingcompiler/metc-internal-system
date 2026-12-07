@@ -21,6 +21,10 @@
 	}
 
 	handle /api/* {
+		# backend/config/settings.py MAX_REQUEST_BYTES: the same limit, for a body sent in chunks too.
+		request_body {
+			max_size 8MB
+		}
 		reverse_proxy backend:8000
 	}
 

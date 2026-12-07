@@ -213,6 +213,7 @@ class ImportBatchListView(APIView):
         description="يقرأ القالب ويفحص كل سطر ويحفظه دفعة بما وُجد. لا يكتب في ملف طالب.",
     )
     def post(self, request: Request) -> Response:
+        services.require_uploader(current_user(request))
         serializer = UploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         sent = serializer.validated_data["file"]
