@@ -159,6 +159,7 @@ jobs:
             echo "METC_DOMAIN=localhost"
             echo "METC_ACME_EMAIL=ci@example.com"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)"
             echo "DJANGO_SECRET_KEY=$(openssl rand -hex 48)"
             echo "DJANGO_DEBUG=0"
             echo "RESTIC_PASSWORD_HOST_FILE=./.restic-password"
@@ -169,10 +170,34 @@ jobs:
       - name: Migrate and start
         run: |
           docker compose up -d --wait --wait-timeout 120 db
-          docker compose run --rm --no-deps backend python manage.py migrate --noinput
+          docker compose run --rm migrate
           docker compose up -d --wait --wait-timeout 180
       - name: Check from outside
         run: python3 ops/smoke.py https://localhost --insecure
+      - name: The running system cannot empty a record or unmake its guard
+        run: |
+          app_password="$(sed -n 's/^POSTGRES_APP_PASSWORD=//p' .env)"
+          as_app() {
+            docker compose exec -T -e PGPASSWORD="$app_password" db \
+              psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U metc_app -d metc -qAtc "$1"
+          }
+          as_app "select count(*) from audit_auditevent" >/dev/null
+          for statement in \
+            "truncate audit_auditevent" \
+            "truncate payments_receipt cascade" \
+            "alter table audit_auditevent disable trigger all" \
+            "drop trigger audit_event_no_update_or_delete on audit_auditevent" \
+            "create table public.scratch (id int)"; do
+            if as_app "$statement" 2>/dev/null; then
+              echo "the application role was allowed: $statement" >&2
+              exit 1
+            fi
+          done
+          if docker compose exec -T backend env | grep -q '^POSTGRES_PASSWORD='; then
+            echo "the owner's password reached the running container" >&2
+            exit 1
+          fi
+          docker compose exec -T backend python -c "import os; assert '://metc_app:' in os.environ['DATABASE_URL']"
       - name: The database is not reachable from outside
         run: |
           if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then
