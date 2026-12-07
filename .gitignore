@@ -46,3 +46,6 @@ frontend/.schema-check.d.ts
 # End-to-end test output
 frontend/playwright-report/
 frontend/test-results/
+
+# The backup repository key, where compose looks for it by default.
+.restic-password

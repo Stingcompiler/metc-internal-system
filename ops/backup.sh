@@ -11,6 +11,9 @@
 #   MEDIA_ROOT              the attachments folder, backed up with the database if it exists
 #   BACKUP_KEEP_DAILY       daily snapshots kept (default 30)
 #   BACKUP_KEEP_MONTHLY     monthly snapshots kept (default 12)
+#   BACKUP_PRUNE            0 leaves old snapshots alone. For a store whose credentials on
+#                           this server may add and not delete: the pruning is then done
+#                           from another machine, with other credentials (ops/README.md).
 #
 # Alongside the dump goes the ledger manifest: what every table holds, row count and digest,
 # and the figures a person checks by eye. ops/restore.sh compares the restored database with it.
@@ -43,7 +46,9 @@ fi
 
 restic snapshots >/dev/null 2>&1 || restic init
 restic backup --tag metc --host metc "${paths[@]}"
-restic forget --tag metc --host metc --prune \
-  --keep-daily "${BACKUP_KEEP_DAILY:-30}" --keep-monthly "${BACKUP_KEEP_MONTHLY:-12}"
+if [[ "${BACKUP_PRUNE:-1}" != "0" ]]; then
+  restic forget --tag metc --host metc --prune \
+    --keep-daily "${BACKUP_KEEP_DAILY:-30}" --keep-monthly "${BACKUP_KEEP_MONTHLY:-12}"
+fi
 restic check
 echo "backup done: $(restic snapshots --tag metc --host metc --latest 1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["short_id"])')"

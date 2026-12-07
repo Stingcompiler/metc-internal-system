@@ -36,14 +36,7 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in .env}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
       MEDIA_ROOT: /app/media
-      # The backup still runs in this container (review F-036 moves it out).
-      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
-      RESTIC_PASSWORD_FILE: /run/secrets/restic-password
       # With no value: passed through from .env when set there, absent otherwise.
-      AWS_ACCESS_KEY_ID:
-      AWS_SECRET_ACCESS_KEY:
-      BACKUP_KEEP_DAILY:
-      BACKUP_KEEP_MONTHLY:
       DJANGO_LOGIN_RATE:
       DJANGO_NUM_PROXIES:
       DJANGO_ACCESS_MINUTES:
@@ -54,7 +47,6 @@ services:
       DJANGO_DB_CONN_MAX_AGE:
     volumes:
       - media:/app/media
-      - ${RESTIC_PASSWORD_HOST_FILE:-./.restic-password}:/run/secrets/restic-password:ro
     depends_on:
       db:
         condition: service_healthy
@@ -73,6 +65,36 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py app_db_role"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # One backup, then gone: started by the server's timer and by ops/deploy.sh, never left
+  # running. The key of the external store and the store's own credentials exist in this
+  # container alone, for the minutes it lives. The running system holds neither, so
+  # whoever gets into it cannot read the backups or delete them.
+  backup:
+    image: metc-backend:${METC_VERSION:-local}
+    profiles: [ops]
+    restart: "no"
+    # RESTIC_REPOSITORY and the store's credentials as its provider names them. Kept
+    # outside the project folder, readable by root alone (ops/DEPLOY.md).
+    env_file:
+      - path: ${BACKUP_ENV_FILE:-/etc/metc/backup.env}
+        required: false
+    environment:
+      # Reading is all a backup needs, and metc_app reads every table.
+      DATABASE_URL: postgres://metc_app:${POSTGRES_APP_PASSWORD}@db:5432/metc
+      DJANGO_ALLOWED_HOSTS: ${METC_DOMAIN},localhost
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+      MEDIA_ROOT: /app/media
+      RESTIC_PASSWORD_FILE: /run/secrets/restic-password
+    volumes:
+      - media:/app/media:ro
+      # Owned by uid 10001, the user the image runs as, and readable by it alone.
+      - ${RESTIC_PASSWORD_HOST_FILE:-./.restic-password}:/run/secrets/restic-password:ro
+    command: ["/app/ops/backup.sh"]
     depends_on:
       db:
         condition: service_healthy

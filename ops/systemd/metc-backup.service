@@ -7,4 +7,5 @@ Requires=docker.service
 Type=oneshot
 # The project folder on the server.
 WorkingDirectory=/srv/metc
-ExecStart=/usr/bin/docker compose exec -T backend /app/ops/backup.sh
+# Its own short-lived container: the store's key and credentials never reach the running system.
+ExecStart=/usr/bin/docker compose run --rm backup
