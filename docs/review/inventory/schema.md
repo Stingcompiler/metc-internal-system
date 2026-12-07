@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 98 | 0 |
+| المحفِّزات | 99 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -48,7 +48,7 @@
 | `treasury_moneymovement` | ✓ | ✓ | ✓ |
 | `treasury_transfer` | ✓ | ✓ | ✓ |
 | `expenses_expenserequest` | ✓ | ✓ | — |
-| `expenses_expensetype` | — | ✓ | — |
+| `expenses_expensetype` | ✓ | ✓ | — |
 | `expenses_expensevoucher` | ✓ | ✓ | ✓ |
 
 ## `access` الصلاحيات
@@ -214,7 +214,7 @@
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
 | `expenses_expenserequest` | 9 | 1 | 0 | 5 | 3 |
-| `expenses_expensetype` | 1 | 1 | 0 | 1 | 1 |
+| `expenses_expensetype` | 1 | 1 | 0 | 1 | 2 |
 | `expenses_expensevoucher` | 6 | 2 | 0 | 4 | 3 |
 
 ### `expenses_expenserequest`
@@ -238,6 +238,7 @@
 - `expenses_type_named`: `CHECK (((NOT ((name)::text = ''::text)) AND ((name)::text = TRIM(BOTH FROM name))))`
 - `expenses_type_name_once`: فهرس تفرد على `btree (lower((name)::text))`
 - محفِّز `expenses_type_no_delete`: BEFORE DELETE، ينفّذ `expenses_type_is_kept()`
+- محفِّز `expenses_type_who_added_it`: BEFORE UPDATE، ينفّذ `expenses_type_keeps_who_added_it()`
 
 ### `expenses_expensevoucher`
 

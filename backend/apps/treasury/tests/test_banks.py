@@ -369,6 +369,9 @@ def test_an_account_is_never_removed_and_keeps_what_names_it(finance_manager: Us
     assert refused(lambda: same.update(account_no="1"))
     assert refused(lambda: same.update(bank_name="بنك آخر"))
     assert refused(lambda: same.update(opening_date=DAY - timedelta(days=1)))
+    # Review finding F-015: the paper its opening stands on, and when it was written.
+    assert refused(lambda: same.update(opening_reference="كشف آخر"))
+    assert refused(lambda: same.update(opened_at=timezone.now()))
     # Its name and whether it is in use may change.
     same.update(account_name="حساب الرسوم الدراسية", is_active=False)
     account.refresh_from_db()
