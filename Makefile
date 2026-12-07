@@ -5,7 +5,7 @@ export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
 .PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
-	test test-backend test-frontend build openapi matrix seed measure e2e restore-drill
+	test test-backend test-frontend build openapi matrix seed measure e2e restore-drill audit
 
 # End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
 E2E_DATABASE_URL ?= postgres:///metc_e2e
@@ -87,6 +87,14 @@ measure:
 # Back up a database to a throwaway restic repository, restore it beside itself, and check
 # the copy against its manifest. Needs restic, and a database holding at least one receipt.
 DRILL_DATABASE_URL ?= postgres:///$(DEV_DATABASE)
+# Known vulnerabilities in what the server and the browser run. Needs the network, and
+# fails for an advisory nobody here introduced, so it is not part of `make check`: the
+# weekly workflow runs it (.github/workflows/audit.yml).
+audit:
+	cd backend && uv export --frozen --no-dev --no-emit-project --format requirements-txt \
+		| uvx pip-audit --strict --disable-pip -r /dev/stdin
+	cd frontend && pnpm audit --prod
+
 restore-drill:
 	DATABASE_URL=$(DRILL_DATABASE_URL) ops/restore-drill.sh
 
