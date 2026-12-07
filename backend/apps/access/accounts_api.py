@@ -88,9 +88,15 @@ class AccountListCreateView(generics.ListAPIView[User]):
     def get_queryset(self) -> QuerySet[User]:
         if not policy.can_browse_accounts(current_user(self.request)):
             raise NotAllowed("CANNOT_BROWSE_ACCOUNTS", "قائمة الحسابات لمن يدير الأدوار.")
-        accounts_found = User.objects.annotate(
-            has_second_factor=Exists(TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True))
-        ).order_by(*by_name("full_name"), "id")
+        accounts_found = (
+            policy.accounts_for(current_user(self.request))
+            .annotate(
+                has_second_factor=Exists(
+                    TOTPDevice.objects.filter(user=OuterRef("pk"), confirmed=True)
+                )
+            )
+            .order_by(*by_name("full_name"), "id")
+        )
         term = (self.request.query_params.get("search") or "").strip()
         if term:
             accounts_found = accounts_found.filter(
@@ -123,7 +129,7 @@ class AccountDetailView(generics.RetrieveAPIView[User]):
     def get_queryset(self) -> QuerySet[User]:
         if not policy.can_browse_accounts(current_user(self.request)):
             raise NotAllowed("CANNOT_BROWSE_ACCOUNTS", "قائمة الحسابات لمن يدير الأدوار.")
-        return User.objects.all()
+        return policy.accounts_for(current_user(self.request))
 
     @extend_schema(
         operation_id="accounts_retrieve",
