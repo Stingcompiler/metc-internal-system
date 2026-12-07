@@ -10,7 +10,7 @@
 |---|---|---|
 | الجداول | 62 | 8 |
 | قيود التحقق | 180 | 4 |
-| قيود وفهارس التفرد | 80 | 6 |
+| قيود وفهارس التفرد | 81 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
 | المحفِّزات | 99 | 0 |
@@ -260,7 +260,7 @@
 |---|---|---|---|---|---|
 | `fees_charge` | 6 | 2 | 0 | 5 | 4 |
 | `fees_chargerelief` | 1 | 1 | 0 | 3 | 2 |
-| `fees_creditentry` | 3 | 0 | 0 | 5 | 6 |
+| `fees_creditentry` | 3 | 1 | 0 | 5 | 6 |
 | `fees_discount` | 3 | 1 | 0 | 3 | 2 |
 | `fees_openingbalance` | 1 | 1 | 0 | 2 | 1 |
 
@@ -291,6 +291,7 @@
 - `fees_credit_charging_currency`: `CHECK (((currency_id)::text = ANY ((ARRAY['SDG'::character varying, 'USD'::character varying])::text[])))`
 - `fees_credit_in_from_a_document_out_to_a_charge`: `CHECK ((((amount > (0)::numeric) AND (charge_id IS NULL) AND ((source)::text = ANY ((ARRAY['paid_move'::character varying, 'overpaid'::character varying, 'emergency'::character varying, 'opening'::character varying])::text[]))) OR ((amount < (0)::numeric) AND (charge_id IS NOT NULL) AND ((source)::text = 'applied'::text))))`
 - `fees_credit_opening_names_its_balance`: `CHECK ((((opening_id IS NOT NULL) AND ((source)::text = 'opening'::text)) OR ((NOT ((source)::text = 'opening'::text)) AND (opening_id IS NULL))))`
+- `fees_credit_once_per_opening_balance`: فهرس تفرد على `btree (opening_id)` حيث `((source)::text = 'opening'::text)`
 - محفِّز `fees_credit_not_below_zero`: AFTER INSERT، ينفّذ `fees_credit_not_below_zero()`
 - محفِّز `fees_credit_opening_of_its_enrollment`: BEFORE INSERT، ينفّذ `fees_opening_of_its_enrollment()`
 - محفِّز `fees_credit_rules`: BEFORE INSERT/UPDATE/DELETE، ينفّذ `fees_credit_rules()`
