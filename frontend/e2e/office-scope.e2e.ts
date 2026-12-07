@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+
+import { PEOPLE, signIn, text, visit } from "./support/app";
+
+test("the chief registrar finds the registry's accounts and nobody else's", async ({ page }) => {
+  await signIn(page, PEOPLE.chief);
+  await visit(page, "nav.accounts");
+
+  const search = page.getByLabel(text["accounts.search"]);
+  await search.fill(PEOPLE.registrarIt.name);
+  await expect(page.getByRole("link", { name: PEOPLE.registrarIt.name })).toBeVisible();
+
+  for (const outsider of [PEOPLE.finance, PEOPLE.accountant, PEOPLE.admin, PEOPLE.approver]) {
+    await search.fill(outsider.email);
+    await expect(page.getByText(text["accounts.none"])).toBeVisible();
+  }
+
+  // Whoever has no role yet can still be found, to be asked a role for.
+  await search.fill(PEOPLE.newcomer.email);
+  await expect(page.getByRole("link", { name: PEOPLE.newcomer.name })).toBeVisible();
+});
+
+test("the chief registrar reads what the registry office did", async ({ page }) => {
+  await signIn(page, PEOPLE.chief);
+  await visit(page, "nav.audit");
+
+  await expect(page.getByRole("heading", { name: text["audit.title"] })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(text["audit.count"]);
+  await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+
+  for (const outsider of [PEOPLE.finance, PEOPLE.accountant, PEOPLE.admin]) {
+    await page.getByLabel(text["audit.search"]).fill(outsider.name);
+    await expect(page.getByText(text["audit.none"])).toBeVisible();
+  }
+});
+
+test("a registrar is not offered the audit trail and is turned back from its address", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.registrarIt);
+
+  await page.goto("/audit");
+
+  await expect(page.getByRole("heading", { name: text["audit.title"] })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: text["nav.audit"] })).toHaveCount(0);
+});
