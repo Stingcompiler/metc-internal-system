@@ -809,3 +809,54 @@ def test_the_api_asks_for_the_year_and_semester(chief: User, client_for: ClientF
 
     assert answer.status_code == 400
     assert answer.json()["code"] == "YEAR_AND_SEMESTER_REQUIRED"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_run_holds_no_permit_number_while_it_waits_for_a_student(
+    chief: User, five: list[Enrollment], year: AcademicYear
+) -> None:
+    """F-025: a permit of another year locks the student, then takes the next permit number.
+
+    The run took the number for its first student and kept it while it waited for the
+    next one, so the two waited for each other and PostgreSQL ended one of them.
+    """
+    from apps.audit.numbering import next_number
+
+    batch = start(chief, year)
+    last = max(e.pk for e in five)
+    failures: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            services.run_batch(actor=chief, batch_id=batch.pk)
+        except BaseException as error:
+            failures.append(error)
+        finally:
+            connection.close()
+
+    def waiting() -> int:
+        with connection.cursor() as cursor:
+            # Inside a transaction the activity view is read once and kept, unless cleared.
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
+            cursor.execute(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            )
+            return int(cursor.fetchone()[0])
+
+    thread = threading.Thread(target=run)
+    with transaction.atomic():
+        # As the issuer of another year's permit holds it: the student, then the number.
+        Enrollment.objects.select_for_update().get(pk=last)
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not waiting() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert waiting() == 1, "the run never reached the student that is held"
+        next_number("permit")
+    thread.join(timeout=30)
+
+    assert failures == []
+    assert PermitBatch.objects.get(pk=batch.pk).status == PermitBatch.Status.DONE
+    for enrollment in five:
+        assert enrollment.permits.count() == 1
