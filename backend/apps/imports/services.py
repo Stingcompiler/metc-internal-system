@@ -210,11 +210,11 @@ def _check_students(rows: list[Row], found: _Lookups) -> None:
             ("study_start_year", "عام بدء الدراسة"),
             ("last_year", "عام آخر قيد"),
         ):
-            if values[field].isdigit() and int(values[field]) not in found.years:
+            if values[field].isdecimal() and int(values[field]) not in found.years:
                 _fail(row, header, "YEAR_NOT_FOUND", f"العام {values[field]} غير مفتوح في النظام.")
         last = (values["last_year"], values["last_half"])
         if (
-            all(part.isdigit() for part in last)
+            all(part.isdecimal() for part in last)
             and int(values["last_year"]) in found.years
             and (int(last[0]), int(last[1])) not in found.terms
         ):
@@ -253,8 +253,8 @@ def _check_charges(rows: list[Row], students: list[Row], found: _Lookups) -> Non
         ):
             _fail(row, "المسدد", "PAID_ABOVE_OWED", "المسدد أكبر من المستحق.")
         if (
-            values["year"].isdigit()
-            and values["half"].isdigit()
+            values["year"].isdecimal()
+            and values["half"].isdecimal()
             and (int(values["year"]), int(values["half"])) not in found.terms
         ):
             _fail(row, "العام", "TERM_NOT_FOUND", "هذا الفصل غير موجود في النظام.")

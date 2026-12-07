@@ -137,3 +137,37 @@ def test_a_body_that_is_not_json_is_refused(client_for: ClientFor, admin: User) 
 
     assert (broken.status_code, broken.json()["code"]) == (400, "INVALID_INPUT")
     assert (form.status_code, form.json()["code"]) == (415, "UNSUPPORTED_MEDIA_TYPE")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/students/?department=",
+        "/api/v1/students/?program=",
+        f"{ASSIGNMENTS}?user=",
+        "/api/v1/college/programs/?department=",
+    ],
+)
+@pytest.mark.parametrize("value", ["²", "①", "٣", "abc"])
+def test_a_filter_that_only_looks_like_a_number_is_no_server_error(
+    client_for: ClientFor, admin: User, assign: Assign, path: str, value: str
+) -> None:
+    assign(admin, Role.CHIEF_REGISTRAR)
+
+    assert client_for(admin).get(path + value).status_code == 200
+
+
+def test_no_filter_trusts_isdigit_to_mean_int_will_accept_it() -> None:
+    # "²".isdigit() is true and int("²") raises: isdecimal(), or isascii() beside it.
+    from pathlib import Path
+
+    apps = Path(__file__).resolve().parent.parent / "apps"
+    loose = [
+        f"{source.relative_to(apps)}:{number}"
+        for source in apps.rglob("*.py")
+        if "tests" not in source.parts and source.name != "mfa.py"
+        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1)
+        if ".isdigit()" in line and ".isascii()" not in line
+    ]
+    assert loose == []

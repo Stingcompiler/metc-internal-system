@@ -31,7 +31,7 @@ from apps.students.models import Enrollment, PromotionDecision, StatusDecision, 
 def _number(request: Request, name: str) -> int | None:
     """A filter given as a whole number; anything else is no filter."""
     given = request.query_params.get(name, "")
-    return int(given) if given.isdigit() else None
+    return int(given) if given.isdecimal() else None
 
 
 def _day(request: Request, name: str) -> date | None:
@@ -1746,7 +1746,7 @@ class BudgetVouchersView(generics.ListAPIView[ExpenseVoucher]):
     def get_queryset(self) -> QuerySet[ExpenseVoucher]:
         found = services.budget_vouchers(current_user(self.request), month=_month(self.request))
         kind = self.request.query_params.get("type", "")
-        if kind.isdigit():
+        if kind.isdecimal():
             found = found.filter(request__type_id=int(kind))
         currency = self.request.query_params.get("currency", "")
         if currency:
