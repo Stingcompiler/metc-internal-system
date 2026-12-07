@@ -171,3 +171,26 @@ def test_no_filter_trusts_isdigit_to_mean_int_will_accept_it() -> None:
         if ".isdigit()" in line and ".isascii()" not in line
     ]
     assert loose == []
+
+
+def test_a_body_announced_larger_than_any_request_needs_is_refused(
+    api: APIClient, settings: Any
+) -> None:
+    response = api.generic(
+        "POST",
+        "/api/v1/auth/login/",
+        data="{}",
+        content_type="application/json",
+        CONTENT_LENGTH=str(settings.MAX_REQUEST_BYTES + 1),
+    )
+
+    assert response.status_code == 413
+    assert set(response.json()) == KEYS
+    within = api.generic(
+        "POST",
+        "/api/v1/auth/login/",
+        data="{}",
+        content_type="application/json",
+        CONTENT_LENGTH=str(settings.MAX_REQUEST_BYTES),
+    )
+    assert within.status_code != 413

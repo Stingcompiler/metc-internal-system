@@ -61,12 +61,16 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "apps.kernel.middleware.RefuseNullBytes",
+    "apps.kernel.middleware.RefuseHugeBodies",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 X_FRAME_OPTIONS = "DENY"
+
+# The import template is the largest body a command takes, and its command stops at 5 MB.
+MAX_REQUEST_BYTES = 8 * 1024 * 1024
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
