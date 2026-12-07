@@ -43,6 +43,9 @@ class Command(BaseCommand):
         registrar, chief = _client("registrar.it@demo.metc"), _client("chief@demo.metc")
         finance = _client("finance@demo.metc")
         students = Enrollment.objects.count()
+        # What the list asks beside its first page: fifty enrollments at once.
+        page = Enrollment.objects.order_by("student_id").values_list("pk", flat=True)[:50]
+        owed = "&".join(f"enrollment={pk}" for pk in page)
         cases: list[tuple[str, APIClient, str]] = [
             ("البحث بالاسم (مسجل قسم)", registrar, "/api/v1/students/?q=محمد الطيب"),
             ("البحث بالاسم (كبير المسجلين)", chief, "/api/v1/students/?q=اسراء"),
@@ -52,6 +55,7 @@ class Command(BaseCommand):
                 f"/api/v1/students/?q={enrollment.student.id_document_no}",
             ),
             ("قائمة الطلاب، الصفحة الأولى", chief, "/api/v1/students/"),
+            ("المتبقي على صفحة من الطلاب", chief, f"/api/v1/fees/owed/?{owed}"),
             ("ملف الطالب", chief, f"/api/v1/students/{enrollment.student_id}/"),
             ("كشف الحساب", chief, f"/api/v1/fees/enrollments/{enrollment.pk}/statement/"),
             ("تقرير الطلاب", chief, f"/api/v1/reports/students/?term={term.pk}"),
