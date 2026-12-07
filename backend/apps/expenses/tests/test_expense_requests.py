@@ -678,6 +678,107 @@ def test_a_request_moves_forward_through_its_versions(
     assert not db_refuses(lambda: rows.update(version=4, payee="غيره"))
 
 
+def refused_as(message: str, action: Any) -> None:
+    """The database refuses the write, and for this reason and no other."""
+    with pytest.raises(IntegrityError, match=message), transaction.atomic():
+        action()
+
+
+NEW_VERSION = "asks for changes only in a new version"
+WAITS = "waits for its approval"
+VOIDED = "is voided only by a new version"
+AS_RECORDED = "is kept as it was recorded"
+UNAPPROVED = {
+    "status": "awaiting_approval",
+    "approval_reference": "",
+    "approval_date": None,
+    "approval_recorded_by": None,
+    "approval_recorded_at": None,
+}
+ASKED = [
+    {"amount": Decimal("1500000.00")},
+    {"currency_id": "USD"},
+    {"payee": "غيره"},
+    {"purpose": "غيره"},
+    {"expense_date": date(2026, 1, 1)},
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("asked", ASKED)
+def test_the_database_changes_what_an_approved_request_asks_for_only_with_its_approval_voided(
+    finance_manager: User, keeper: User, kind: ExpenseType, asked: dict[str, Any]
+) -> None:
+    request = approve(finance_manager, submit(keeper, kind))
+    rows = ExpenseRequest.objects.filter(pk=request.pk)
+
+    # As it stands, approved: ten times the amount under the approval of a tenth of it.
+    refused_as(NEW_VERSION, lambda: rows.update(**asked))
+    # Counted a new version, and the approval of the old one still on it.
+    refused_as(WAITS, lambda: rows.update(version=2, **asked))
+
+    assert rows.update(version=2, **asked, **UNAPPROVED) == 1
+    assert rows.get().status == "awaiting_approval"
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_the_kind_an_approved_request_was_approved_under(
+    finance_manager: User, keeper: User, kind: ExpenseType
+) -> None:
+    other = services.add_expense_type(actor=finance_manager, name="ضيافة")
+    request = approve(finance_manager, submit(keeper, kind))
+
+    refused_as(NEW_VERSION, lambda: ExpenseRequest.objects.filter(pk=request.pk).update(type=other))
+
+
+@pytest.mark.django_db
+def test_the_database_changes_what_a_waiting_request_asks_for_only_in_a_new_version(
+    keeper: User, kind: ExpenseType
+) -> None:
+    # An approval names the version it was given to, so a version says one thing.
+    request = submit(keeper, kind)
+    rows = ExpenseRequest.objects.filter(pk=request.pk)
+
+    refused_as(NEW_VERSION, lambda: rows.update(amount=Decimal("1500000.00")))
+
+    assert rows.update(amount=Decimal("1500000.00"), version=2) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "recorded",
+    [
+        {"approval_reference": "ع/٢٠٢٦/٩٩"},
+        {"approval_date": date(2026, 1, 1)},
+        {"approval_recorded_at": timezone.now()},
+    ],
+)
+def test_the_database_keeps_an_approval_as_it_was_recorded(
+    finance_manager: User, keeper: User, kind: ExpenseType, recorded: dict[str, Any]
+) -> None:
+    request = approve(finance_manager, submit(keeper, kind))
+    rows = ExpenseRequest.objects.filter(pk=request.pk)
+
+    refused_as(AS_RECORDED, lambda: rows.update(**recorded))
+    refused_as(AS_RECORDED, lambda: rows.update(approval_recorded_by=keeper))
+    # Voided, and nothing said to have changed.
+    refused_as(VOIDED, lambda: rows.update(**UNAPPROVED))
+
+
+@pytest.mark.django_db
+def test_the_database_approves_a_request_as_it_stands(
+    finance_manager: User, keeper: User, kind: ExpenseType
+) -> None:
+    request = submit(keeper, kind)
+    rows = ExpenseRequest.objects.filter(pk=request.pk)
+    approval = {"status": "approved", "approval_recorded_by": finance_manager, **APPROVAL}
+
+    # Approved and rewritten in one write: the approval would be of what nobody saw.
+    refused_as(WAITS, lambda: rows.update(version=2, amount=Decimal("1500000.00"), **approval))
+
+    assert rows.update(**approval) == 1
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("closed", ["paid", "cancelled"])
 def test_a_paid_or_cancelled_request_is_not_touched_again(

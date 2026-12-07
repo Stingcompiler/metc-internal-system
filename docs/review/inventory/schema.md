@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 80 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 96 | 0 |
+| المحفِّزات | 97 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -213,7 +213,7 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `expenses_expenserequest` | 9 | 1 | 0 | 5 | 2 |
+| `expenses_expenserequest` | 9 | 1 | 0 | 5 | 3 |
 | `expenses_expensetype` | 1 | 1 | 0 | 1 | 1 |
 | `expenses_expensevoucher` | 6 | 2 | 0 | 4 | 3 |
 
@@ -231,6 +231,7 @@
 - `expenses_request_version`: `CHECK ((version >= 1))`
 - محفِّز `expenses_request_kept`: BEFORE UPDATE/DELETE، ينفّذ `expenses_request_is_kept()`
 - محفِّز `expenses_request_paid`: BEFORE UPDATE، ينفّذ `expenses_request_paid_by_voucher()`
+- محفِّز `expenses_request_what_was_approved`: BEFORE UPDATE، ينفّذ `expenses_request_keeps_what_was_approved()`
 
 ### `expenses_expensetype`
 
