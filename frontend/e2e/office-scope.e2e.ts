@@ -67,6 +67,7 @@ test("the administrator reads what happened to accounts and roles", async ({ pag
 
   await expect(page.getByRole("heading", { name: text["audit.accessTitle"] })).toBeVisible();
   await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+});
 
 test("the special cases page gathers the frozen apart from the ordinary list", async ({ page }) => {
   await signIn(page, PEOPLE.chief);
