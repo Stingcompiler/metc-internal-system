@@ -1921,23 +1921,43 @@ def budget(user: User, *, month: date) -> Budget:
     the voucher's day. Each line is also worth its amount in the base currency, every
     document at the rate in force when it was posted; the base totals are only given when
     every document of the month had a rate. Nothing from a later month changes a month.
+
+    The worth is rounded to the cent once for each document in a line: what a receipt took
+    for a fee, however many charges of that fee it paid; what it credited; a voucher.
     """
     policy.require_budget(user)
     since = month.replace(day=1)
     until = (since + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     base = Currency.objects.get(is_base=True).code
     receipts = Receipt.objects.filter(business_date__gte=since, business_date__lte=until)
-    fees = (
+    # What each receipt took for each fee, worth what that sum is worth: a receipt that paid
+    # two charges of one fee is one document for the fee, and is rounded once.
+    taken = (
         Allocation.objects.filter(receipt__in=receipts.values("pk"))
-        .annotate(
-            amount_now=F("amount"),
-            base_now=_worth("amount", "charge__currency_id", "receipt__posted_at", base),
-        )
         .order_by()
-        .values("charge__fee_type", "charge__currency_id")
-        .annotate(**_summed())
-        .order_by("charge__fee_type", "charge__currency_id")
+        .values("receipt_id", "receipt__posted_at", "charge__fee_type", "charge__currency_id")
+        .annotate(amount_now=Sum("amount"))
+        .annotate(base_now=_worth("amount_now", "charge__currency_id", "receipt__posted_at", base))
     )
+    by_fee: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in taken:
+        fee, code = str(row["charge__fee_type"]), str(row["charge__currency_id"])
+        fee_line = by_fee.setdefault(
+            (fee, code),
+            {
+                "charge__fee_type": fee,
+                "charge__currency_id": code,
+                "amount": ZERO_MONEY,
+                "base": ZERO_MONEY,
+                "unrated": 0,
+            },
+        )
+        fee_line["amount"] += row["amount_now"]
+        if row["base_now"] is None:
+            fee_line["unrated"] += 1
+        else:
+            fee_line["base"] += row["base_now"]
+    fees = [by_fee[key] for key in sorted(by_fee)]
     credited = (
         receipts.filter(credited__gt=0)
         .annotate(
