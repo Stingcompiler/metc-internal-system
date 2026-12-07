@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -147,6 +147,10 @@ function AdmitForm({
   const [touched, setTouched] = useState(false);
   const [kept, setKept] = useState<Draft<Kept> | null | "lost">(restored);
 
+  // Once the student is admitted the draft is gone for good: nothing typed before the
+  // answer is kept after it, however long this form stays on screen.
+  const admitted = useRef(false);
+
   // Every change is kept on the device a moment after typing stops.
   useEffect(() => {
     if (!touched) {
@@ -154,6 +158,9 @@ function AdmitForm({
     }
     const values = keptOf(typed, chosenDepartment, chosenYear, docsComplete);
     const timer = window.setTimeout(() => {
+      if (admitted.current) {
+        return;
+      }
       void keepDraft(ADMISSION_DRAFT, me.id, values).then((saved) => setKept(saved ?? "lost"));
     }, 400);
     return () => window.clearTimeout(timer);
@@ -222,6 +229,7 @@ function AdmitForm({
       }),
     onSuccess: async (student) => {
       // Admitted, the draft has done its work. A refusal keeps it, to be corrected and sent.
+      admitted.current = true;
       await dropDraft(ADMISSION_DRAFT);
       queryClient.setQueryData(draftKey(ADMISSION_DRAFT, me.id), null);
       await queryClient.invalidateQueries({ queryKey: ["students"] });
