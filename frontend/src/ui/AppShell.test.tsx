@@ -125,7 +125,7 @@ describe("the places' icons", () => {
     const nav = await bar();
     const more = await within(nav).findByRole("button", { name: t("nav.more") });
     const places = [...within(nav).getAllByRole("link"), more];
-    expect(places).toHaveLength(10);
+    expect(places).toHaveLength(11);
     for (const place of places) {
       const icons = place.querySelectorAll("svg");
       expect(icons).toHaveLength(1);
