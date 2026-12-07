@@ -45,6 +45,14 @@
      --admin-email … --admin-name … --approver-email … --approver-name …
    ```
 
+   الحسابان بلا كلمة مرور. لكلٍّ منهما رمز يُصدر من الخادم ويُسلَّم لصاحبه يداً بيد، يصلح 24 ساعة ومرة واحدة:
+
+   ```
+   docker compose exec backend python manage.py account_setup_code --email … --reason "أول دخول"
+   ```
+
+   الأمر نفسه يستعيد حساب مدير نظام أو معتمِد أدوار فقد كلمة مروره، ومع `--reset-second-factor` من فقد هاتفه: هذان الحسابان لا يعيد ضبطهما مدير نظام من داخل النظام. كل تشغيل يُكتب في سجل التدقيق باسم حساب الخادم الذي شغّله وسببه.
+
 7. النسخ الليلي: انسخ `ops/systemd/metc-backup.{service,timer}` إلى `/etc/systemd/system/`، ثم `systemctl enable --now metc-backup.timer`.
 
 ## كل نشر

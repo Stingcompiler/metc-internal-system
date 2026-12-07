@@ -306,3 +306,63 @@ def test_a_reactivated_account_does_not_get_back_the_session_it_was_deactivated_
     assert (
         api.post(LOGIN, {"email": clerk.email, "password": GOOD}, format="json").status_code == 200
     )
+
+
+@pytest.mark.django_db
+def test_one_administrator_cannot_take_over_an_account_the_system_rests_on(
+    client_for: ClientFor, admin: User, make_user: MakeUser, assign: Assign
+) -> None:
+    # Whoever sets the approver's password and second factor approves their own requests.
+    approver, second_admin = make_user("معتمِد الأدوار"), make_user("مدير ثانٍ")
+    assign(approver, Role.ROLE_APPROVER)
+    assign(second_admin, Role.SYSTEM_ADMIN)
+    client = client_for(admin)
+
+    for target in (approver, second_admin):
+        code = client.post(f"{USERS}{target.pk}/password-setup/")
+        reset = client.post(
+            f"{USERS}{target.pk}/reset-second-factor/", {"reason": "فقد هاتفه"}, format="json"
+        )
+        assert (code.status_code, code.json()["code"]) == (409, "ESSENTIAL_ACCOUNT")
+        assert (reset.status_code, reset.json()["code"]) == (409, "ESSENTIAL_ACCOUNT")
+    assert not AuditEvent.objects.filter(
+        action__in=["access.password_setup_issued", "access.mfa_reset"]
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_an_essential_role_that_has_not_started_yet_protects_its_account_already(
+    client_for: ClientFor, admin: User, make_user: MakeUser, assign: Assign
+) -> None:
+    from django.utils import timezone
+
+    coming = make_user("معتمِد قادم")
+    assignment = assign(coming, Role.ROLE_APPROVER)
+    type(assignment).objects.filter(pk=assignment.pk).update(
+        starts_at=timezone.now() + timedelta(days=3)
+    )
+
+    code = client_for(admin).post(f"{USERS}{coming.pk}/password-setup/")
+
+    assert code.json()["code"] == "ESSENTIAL_ACCOUNT"
+
+
+@pytest.mark.django_db
+def test_once_the_role_is_withdrawn_the_account_is_reset_like_any_other(
+    client_for: ClientFor, admin: User, make_user: MakeUser, assign: Assign
+) -> None:
+    first, second = make_user("معتمِد أول"), make_user("معتمِد ثانٍ")
+    assignment = assign(first, Role.ROLE_APPROVER)
+    assign(second, Role.ROLE_APPROVER)
+    client = client_for(admin)
+
+    ended = client.post(
+        f"/api/v1/access/assignments/{assignment.pk}/revoke/",
+        {"reason": "نسي كلمته"},
+        format="json",
+    )
+    code = client.post(f"{USERS}{first.pk}/password-setup/")
+
+    assert ended.status_code == 200
+    # He comes back as an approver only through a request someone else approves.
+    assert code.status_code == 200

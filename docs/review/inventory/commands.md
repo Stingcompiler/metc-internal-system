@@ -14,12 +14,12 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 114 |
+| الأوامر (دوال عامة تكتب) | 115 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 83 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 84 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
-| أوامر يناديها الخارج وتكتب بلا تدقيق | 3 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 7 |
+| أوامر يناديها الخارج وتكتب بلا تدقيق | 4 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 8 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -41,13 +41,14 @@
 
 ### أوامر يناديها الخارج وتكتب بلا تدقيق
 
+- `identity.end_sessions` يكتب في RotatedRefreshToken
 - `identity.rotate_session` يكتب في RotatedRefreshToken
 - `identity.sign_in` يكتب في LoginAttempt
 - `identity.sign_out` يكتب في RotatedRefreshToken
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`audit.record`، `identity.rotate_session`، `identity.sign_in`، `identity.sign_out`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
+`audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.sign_in`، `identity.sign_out`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
 
 ## `access` الصلاحيات
 
@@ -133,6 +134,7 @@
 
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
+| `end_sessions` |  |  |  |  | ✓ | RotatedRefreshToken، ؟ `BlacklistedToken.objects.bulk_create` |
 | `rotate_session` |  |  |  |  | ✓ | RotatedRefreshToken |
 | `sign_in` |  |  |  |  | ✓ | LoginAttempt، ؟ `user.save` |
 | `sign_out` |  |  |  |  | ✓ | RotatedRefreshToken |
