@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -16,6 +17,7 @@ from apps.fees.tests.conftest import (  # noqa: F401 - fixtures shared with the 
     second_term,
 )
 from apps.identity.models import User
+from apps.payments import services as payments
 from apps.permits import services
 from apps.permits.models import Permit
 from apps.students.models import Enrollment
@@ -27,6 +29,8 @@ from apps.students.tests.conftest import (  # noqa: F401 - fixtures shared with 
     registrar,
     year,
 )
+from apps.treasury.models import CashSession
+from apps.treasury.tests.conftest import keeper, open_today  # noqa: F401
 from conftest import Assign, MakeUser
 
 KEY = "permit-attempt-key-0001"
@@ -45,6 +49,29 @@ def issue(actor: User, enrollment: Enrollment, term: Term, **changes: Any) -> Pe
         "attempt_key": KEY,
     }
     return services.issue_permit(actor=actor, **{**values, **changes})
+
+
+@pytest.fixture
+def collect_whole(keeper: User, accountant: User) -> Callable[[Permit], Permit]:  # noqa: F811
+    """Collects a permit as the cashier does: in cash, in full, with its receipt.
+
+    A permit reads "collected" only with the receipt that collected it, and the database
+    holds to that, so a test that needs a collected permit collects one.
+    """
+
+    def collect(permit: Permit) -> Permit:
+        if not CashSession.objects.filter(status=CashSession.Status.OPEN).exists():
+            open_today(keeper)
+        payments.collect(
+            actor=accountant,
+            permit_id=permit.pk,
+            parts=[payments.Part("cash", permit.currency_id, permit.total)],
+            attempt_key=f"collect-whole-key-{permit.pk:04d}",
+        )
+        permit.refresh_from_db()
+        return permit
+
+    return collect
 
 
 def lines(permit: Permit) -> list[tuple[str, Decimal]]:

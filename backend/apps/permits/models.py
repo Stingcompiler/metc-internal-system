@@ -115,6 +115,12 @@ class Permit(models.Model):
                 condition=Q(currency__in=CHARGING_CURRENCIES),
                 name="permits_permit_charging_currency",
             ),
+            # A status is one of the four a permit has. What "collected" needs, its receipt,
+            # is a trigger the payments module adds, since the receipt is its table.
+            models.CheckConstraint(
+                condition=Q(status__in=["issued", "collected", "cancelled", "replaced"]),
+                name="permits_permit_status_known",
+            ),
             # A student holds one live permit at a time. An expired one stays in the
             # way until it is cancelled, so nothing is collected against two papers.
             models.UniqueConstraint(

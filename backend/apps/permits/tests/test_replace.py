@@ -232,16 +232,14 @@ def test_a_last_day_before_today_is_refused(registrar: User, permit: Permit) -> 
 @pytest.mark.django_db
 @pytest.mark.parametrize("status", ["collected", "cancelled"])
 def test_a_permit_no_longer_open_is_not_replaced(
-    registrar: User, permit: Permit, status: str
+    registrar: User, permit: Permit, collect_whole: Callable[[Permit], Permit], status: str
 ) -> None:
-    Permit.objects.filter(pk=permit.pk).update(
-        status=status,
-        **(
-            {"cancel_reason": "خطأ", "cancelled_by": registrar, "cancelled_at": timezone.now()}
-            if status == "cancelled"
-            else {}
-        ),
-    )
+    if status == "cancelled":
+        Permit.objects.filter(pk=permit.pk).update(
+            status=status, cancel_reason="خطأ", cancelled_by=registrar, cancelled_at=timezone.now()
+        )
+    else:
+        collect_whole(permit)
 
     refused = refusal(lambda: replace(registrar, permit))
 

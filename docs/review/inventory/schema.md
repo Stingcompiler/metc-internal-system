@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 62 | 8 |
-| قيود التحقق | 178 | 4 |
+| قيود التحقق | 179 | 4 |
 | قيود وفهارس التفرد | 79 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 85 | 0 |
+| المحفِّزات | 86 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -458,7 +458,7 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `permits_permit` | 5 | 3 | 0 | 7 | 5 |
+| `permits_permit` | 6 | 3 | 0 | 7 | 6 |
 | `permits_permitbatch` | 3 | 1 | 0 | 3 | 1 |
 | `permits_permitbatchrow` | 1 | 2 | 0 | 3 | 1 |
 | `permits_permitline` | 1 | 1 | 0 | 2 | 2 |
@@ -471,8 +471,10 @@
 - `permits_permit_number_check`: `CHECK ((number >= 0))`
 - `permits_permit_number_key`: `UNIQUE (number)`
 - `permits_permit_replaces_id_key`: `UNIQUE (replaces_id)`
+- `permits_permit_status_known`: `CHECK (((status)::text = ANY ((ARRAY['issued'::character varying, 'collected'::character varying, 'cancelled'::character varying, 'replaced'::character varying])::text[])))`
 - `permits_permit_total_positive`: `CHECK ((total > (0)::numeric))`
 - `permits_permit_one_open_per_enrollment`: فهرس تفرد على `btree (enrollment_id)` حيث `((status)::text = 'issued'::text)`
+- محفِّز `payments_collected_permit_has_its_receipt`: AFTER INSERT/UPDATE، ينفّذ `payments_collected_permit_has_its_receipt()`
 - محفِّز `permits_permit_decision_rules`: BEFORE INSERT، ينفّذ `permits_permit_decision_rules()`
 - محفِّز `permits_permit_no_rewrite_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `permits_permit_is_fixed()`
 - محفِّز `permits_permit_total_matches_lines`: AFTER INSERT، ينفّذ `permits_total_matches_lines()`

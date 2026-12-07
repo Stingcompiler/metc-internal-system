@@ -2,6 +2,7 @@
 
 import threading
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -327,11 +328,12 @@ def test_an_expired_permit_stays_in_the_way_until_it_is_cancelled(
 
 @pytest.mark.django_db
 def test_a_collected_permit_does_not_stand_in_the_way_of_the_next(
-    registrar: User, registered: Enrollment, first_term: Term
+    registrar: User,
+    registered: Enrollment,
+    first_term: Term,
+    collect_whole: Callable[[Permit], Permit],
 ) -> None:
-    first = issue(registrar, registered, first_term, amount=Decimal("50.00"))
-    pay(registered, first_term, "registration", "50.00")
-    Permit.objects.filter(pk=first.pk).update(status="collected")
+    collect_whole(issue(registrar, registered, first_term, amount=Decimal("50.00")))
 
     second = issue(registrar, registered, first_term, attempt_key=OTHER_KEY)
 
