@@ -31,6 +31,8 @@ api_v1 = [
         name="auth-change-password",
     ),
     path("audit/registry/", audit_api.RegistryAuditView.as_view(), name="audit-registry"),
+    path("audit/finance/", audit_api.FinanceAuditView.as_view(), name="audit-finance"),
+    path("audit/access/", audit_api.AccessAuditView.as_view(), name="audit-access"),
     path("identity/users/", accounts_api.AccountListCreateView.as_view(), name="accounts"),
     path("identity/users/<int:pk>/", accounts_api.AccountDetailView.as_view(), name="account"),
     path(

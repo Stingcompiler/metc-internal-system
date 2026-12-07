@@ -45,3 +45,26 @@ test("a registrar is not offered the audit trail and is turned back from its add
   await expect(page.getByRole("heading", { name: text["audit.title"] })).toHaveCount(0);
   await expect(page.getByRole("link", { name: text["nav.audit"] })).toHaveCount(0);
 });
+
+test("the finance manager reads what the finance office did, and not the registry's", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.finance);
+  await visit(page, "nav.audit");
+
+  await expect(page.getByRole("heading", { name: text["audit.financeTitle"] })).toBeVisible();
+  await expect(page.getByText(text["audit.count"])).toBeVisible();
+
+  for (const outsider of [PEOPLE.chief, PEOPLE.registrarIt, PEOPLE.admin]) {
+    await page.getByLabel(text["audit.search"]).fill(outsider.name);
+    await expect(page.getByText(text["audit.none"])).toBeVisible();
+  }
+});
+
+test("the administrator reads what happened to accounts and roles", async ({ page }) => {
+  await signIn(page, PEOPLE.admin);
+  await visit(page, "nav.audit");
+
+  await expect(page.getByRole("heading", { name: text["audit.accessTitle"] })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+});

@@ -405,24 +405,70 @@ def can_read_registry_audit(user: User) -> bool:
     return has_role(user, Role.CHIEF_REGISTRAR)
 
 
-def registry_audit_for(user: User) -> QuerySet[AuditEvent]:
-    """What the registry office did, newest first, for the chief registrar alone.
+def _done_in_office(roles: tuple[str, ...]) -> QuerySet[AuditEvent]:
+    """Events whose actor held one of the roles at the moment of the event.
 
-    An event belongs to the office when whoever did it held a registry role at
-    that moment. What the same person did before the role, or after it ended,
-    stays out, and so does everything the system did by itself.
+    What the same person did before the role, or after it ended, stays out,
+    and so does everything the system did by itself.
     """
-    if not can_read_registry_audit(user):
-        raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق مكتب التسجيل لكبير المسجلين.")
     moment = OuterRef("at")
     in_office = RoleAssignment.objects.filter(
         Q(ends_at__isnull=True) | Q(ends_at__gt=moment),
         Q(revoked_at__isnull=True) | Q(revoked_at__gt=moment),
         user=OuterRef("actor_id"),
-        role__in=REGISTRY_OFFICE,
+        role__in=roles,
         starts_at__lte=moment,
     )
     return AuditEvent.objects.select_related("actor").filter(Exists(in_office))
+
+
+def registry_audit_for(user: User) -> QuerySet[AuditEvent]:
+    """What the registry office did, newest first, for the chief registrar alone."""
+    if not can_read_registry_audit(user):
+        raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق مكتب التسجيل لكبير المسجلين.")
+    return _done_in_office(REGISTRY_OFFICE)
+
+
+# The finance office: its manager and its staff.
+FINANCE_OFFICE: tuple[str, ...] = (
+    Role.FINANCE_MANAGER.value,
+    Role.ACCOUNTANT.value,
+    Role.TREASURY_OPERATOR.value,
+)
+
+
+def can_read_finance_audit(user: User) -> bool:
+    return has_role(user, Role.FINANCE_MANAGER)
+
+
+def finance_audit_for(user: User) -> QuerySet[AuditEvent]:
+    """What the finance office did, newest first, for the finance manager alone."""
+    if not can_read_finance_audit(user):
+        raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق المالية للمدير المالي.")
+    return _done_in_office(FINANCE_OFFICE)
+
+
+# What the system administrator keeps: accounts, roles and sign-in, whoever acted.
+ACCESS_ACTIONS: tuple[str, ...] = ("access.", "auth.")
+
+
+def can_read_access_audit(user: User) -> bool:
+    return has_role(user, Role.SYSTEM_ADMIN)
+
+
+def access_audit_for(user: User) -> QuerySet[AuditEvent]:
+    """Every event about accounts, roles and sign-in, for the system administrator alone.
+
+    It goes by what was done, not by who did it: a grant an office manager
+    decided and an assignment the system ended by itself are both here. Student
+    files and money are not the administrator's to see, so nothing else is.
+    """
+    if not can_read_access_audit(user):
+        raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق الحسابات والصلاحيات لمدير النظام.")
+    about_access = Q()
+    for prefix in ACCESS_ACTIONS:
+        about_access |= Q(action__startswith=prefix)
+    return AuditEvent.objects.select_related("actor").filter(about_access)
 
 
 def can_browse_accounts(user: User) -> bool:
@@ -445,6 +491,10 @@ def permissions_for(user: User) -> list[str]:
         granted.append("assignments.revoke")
     if can_read_registry_audit(user):
         granted.append("audit.registry")
+    if can_read_finance_audit(user):
+        granted.append("audit.finance")
+    if can_read_access_audit(user):
+        granted.append("audit.access")
     if has_role(user, Role.CHIEF_REGISTRAR):
         granted.append("college.manage")
         granted.append("imports.read")

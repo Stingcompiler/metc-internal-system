@@ -1694,6 +1694,8 @@ CALLS: dict[tuple[str, str], Call] = {
     ),
     ("assignment-revoke", "POST"): _revoke,
     ("audit-registry", "GET"): lambda w, a, c, _: c.get(_url("audit-registry")),
+    ("audit-finance", "GET"): lambda w, a, c, _: c.get(_url("audit-finance")),
+    ("audit-access", "GET"): lambda w, a, c, _: c.get(_url("audit-access")),
     ("accounts", "GET"): lambda w, a, c, _: c.get(_url("accounts")),
     ("account", "GET"): lambda w, a, c, _: c.get(_url("account", pk=w.staff.pk)),
     ("accounts", "POST"): lambda w, a, c, _: c.post(

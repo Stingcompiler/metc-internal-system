@@ -21,7 +21,7 @@ const OPENED = {
   actor: { id: 3, full_name: "كبير المسجلين" },
 };
 
-describe("registry audit", () => {
+describe("audit trail", () => {
   it("is offered only to whoever may read it", async () => {
     serverFor(["students.read", "students.write"]);
     renderApp("/audit");
@@ -56,5 +56,42 @@ describe("registry audit", () => {
     renderApp("/audit");
 
     expect(await screen.findByText(t("audit.none"))).toBeInTheDocument();
+  });
+
+  it("shows the finance manager the finance trail", async () => {
+    const server = serverFor(["audit.finance"]);
+    serveList(server, "/audit/finance/", [{ ...ENROLLED, summary: "حصّل إذناً" }]);
+    renderApp("/audit");
+
+    expect(
+      await screen.findByRole("heading", { name: t("audit.financeTitle") }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("حصّل إذناً")).toBeInTheDocument();
+    expect(screen.queryByLabelText(t("audit.which"))).not.toBeInTheDocument();
+  });
+
+  it("names the system where nobody acted", async () => {
+    const server = serverFor(["audit.access"]);
+    serveList(server, "/audit/access/", [
+      { ...OPENED, action: "access.assignment_expired", summary: "انتهى تكليف", actor: null },
+    ]);
+    renderApp("/audit");
+
+    expect(await screen.findByRole("heading", { name: t("audit.accessTitle") })).toBeInTheDocument();
+    const row = (await screen.findByText("انتهى تكليف")).closest("li")!;
+    expect(within(row).getByText(t("audit.system"))).toBeInTheDocument();
+  });
+
+  it("lets whoever reads two trails choose between them", async () => {
+    const server = serverFor(["audit.registry", "audit.access"]);
+    serveList(server, "/audit/registry/", [ENROLLED]);
+    serveList(server, "/audit/access/", [{ ...OPENED, summary: "أُنشئ حساب" }]);
+    renderApp("/audit");
+
+    expect(await screen.findByText(ENROLLED.summary)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(t("audit.which")), "access");
+
+    expect(await screen.findByText("أُنشئ حساب")).toBeInTheDocument();
+    expect(screen.queryByText(ENROLLED.summary)).not.toBeInTheDocument();
   });
 });

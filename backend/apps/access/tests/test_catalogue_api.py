@@ -33,6 +33,7 @@ def test_me_lists_what_the_interface_may_offer(
 
     assert permissions(admin) == {
         "accounts.browse",
+        "audit.access",
         "accounts.manage",
         "grants.request",
         "assignments.revoke",
@@ -55,6 +56,7 @@ def test_me_lists_what_the_interface_may_offer(
     assert permissions(cashier) == {"treasury.read", "treasury.keep", "expenses.spend"}
     assert permissions(finance) == {
         "accounts.browse",
+        "audit.finance",
         "grants.request",
         "grants.decide",
         "assignments.revoke",
