@@ -10,6 +10,8 @@ import re
 from decimal import Decimal
 from typing import Any
 
+from django.db.utils import OperationalError
+from psycopg import errors as postgres
 from rest_framework import exceptions, serializers, status
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
@@ -44,6 +46,10 @@ FRAMEWORK_ERRORS: dict[int, tuple[str, str]] = {
     415: ("UNSUPPORTED_MEDIA_TYPE", "صيغة الطلب غير مدعومة."),
     429: ("TOO_MANY_REQUESTS", "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة."),
 }
+
+
+_ENDED_FOR_A_LOCK = (postgres.DeadlockDetected, postgres.LockNotAvailable)
+"""Two commands waited for each other, or one waited past the lock timeout."""
 
 
 class ErrorSerializer(serializers.Serializer[Any]):
@@ -100,6 +106,18 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
         )
         return Response(
             error_body(exc.code, exc.message, current_state=exc.state), status=http_status
+        )
+
+    if isinstance(exc, OperationalError) and isinstance(exc.__cause__, _ENDED_FOR_A_LOCK):
+        # PostgreSQL ended this command so another could go on. Its transaction was rolled
+        # back whole, its attempt key with it: sent again with the same key, it runs once.
+        return Response(
+            error_body(
+                "BUSY_RETRY",
+                "النظام مشغول بعملية أخرى على السجل نفسه، ولم يُكتب شيء. أعد المحاولة.",
+            ),
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Retry-After": "1"},
         )
 
     response = drf_exception_handler(exc, context)
