@@ -194,3 +194,25 @@ if not DEBUG:
 # Whether HSTS covers every subdomain, and preloading, depend on what else the
 # college serves from its domain. Decided when hosting is chosen, not here.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+# A server error is written to the container's output, where `docker compose logs`
+# and journald keep it. Django's default outside debug is mail to ADMINS, and there
+# are none, so an error left no trace. The line carries the path and the traceback:
+# never the query string, the headers, the cookies or the body.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "stderr": {"class": "logging.StreamHandler", "formatter": "plain"},
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["stderr"],
+            "level": "INFO" if DEBUG else "WARNING",
+            "propagate": False,
+        },
+    },
+}

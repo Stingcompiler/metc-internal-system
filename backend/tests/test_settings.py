@@ -117,3 +117,51 @@ def test_production_reuses_database_connections() -> None:
 
 def test_connection_lifetime_can_be_set_from_the_environment() -> None:
     assert conn_max_age(DJANGO_DEBUG="1", DJANGO_DB_CONN_MAX_AGE="30") == "30"
+
+
+def _log_a_server_error(**overrides: str) -> subprocess.CompletedProcess[str]:
+    """What Django does when a view raises: one error on django.request, with the request."""
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("DJANGO_") and name != "DATABASE_URL"
+    }
+    env.update(overrides, DJANGO_SETTINGS_MODULE="config.settings")
+    script = (
+        "import django, logging\n"
+        "from django.test import RequestFactory\n"
+        "django.setup()\n"
+        "request = RequestFactory().post('/api/v1/auth/login/?q=search-words',"
+        " {'password': 'typed-passphrase'}, HTTP_AUTHORIZATION='Bearer carried-token',"
+        " HTTP_COOKIE='metc_refresh=carried-cookie')\n"
+        "try:\n"
+        "    raise ValueError('the cause')\n"
+        "except ValueError:\n"
+        "    logging.getLogger('django.request').error("
+        "'Internal Server Error: %s', request.path, exc_info=True,"
+        " extra={'status_code': 500, 'request': request})\n"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_production_writes_a_server_error_where_the_operator_reads_it() -> None:
+    result = _log_a_server_error(DJANGO_SECRET_KEY=LONG_KEY, DJANGO_ALLOWED_HOSTS="example.org")
+
+    assert result.returncode == 0, result.stderr
+    assert "Internal Server Error: /api/v1/auth/login/" in result.stderr
+    assert "ValueError: the cause" in result.stderr
+
+
+def test_the_error_log_carries_no_token_cookie_password_or_search_words() -> None:
+    result = _log_a_server_error(DJANGO_SECRET_KEY=LONG_KEY, DJANGO_ALLOWED_HOSTS="example.org")
+
+    written = result.stdout + result.stderr
+    for secret in ("carried-token", "carried-cookie", "typed-passphrase", "search-words"):
+        assert secret not in written
