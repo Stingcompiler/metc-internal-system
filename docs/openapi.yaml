@@ -529,6 +529,82 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/audit/access/:
+    get:
+      operationId: audit_access_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: جزء من الوصف أو اسم الموظف
+      tags:
+      - audit
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEventList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/audit/finance/:
+    get:
+      operationId: audit_finance_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: جزء من الوصف أو اسم الموظف
+      tags:
+      - audit
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEventList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/audit/registry/:
     get:
       operationId: audit_registry_list
@@ -9329,8 +9405,8 @@ components:
           readOnly: true
         full_name:
           type: string
+          readOnly: true
           title: الاسم الكامل
-          maxLength: 150
       required:
       - full_name
       - id
@@ -9357,6 +9433,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/AuditActor'
           readOnly: true
+          nullable: true
       required:
       - action
       - actor

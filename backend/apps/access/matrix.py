@@ -1240,6 +1240,20 @@ RULES: tuple[Rule, ...] = (
         CHIEF_REGISTRAR_ONLY,
         reach="ما فعله موظفو مكتب التسجيل وهم في أدوارهم",
     ),
+    Rule(
+        "audit-finance",
+        "GET",
+        "سجل تدقيق المالية",
+        FINANCE_MANAGER_ONLY,
+        reach="ما فعله موظفو المالية وهم في أدوارهم",
+    ),
+    Rule(
+        "audit-access",
+        "GET",
+        "سجل تدقيق الحسابات والصلاحيات",
+        ADMIN_ONLY,
+        reach="أحداث الحسابات والأدوار والدخول وحدها، أياً كان فاعلها",
+    ),
     # Accounts.
     Rule("accounts", "GET", "قائمة الحسابات", BROWSES_ACCOUNTS),
     Rule("account", "GET", "قراءة حساب", BROWSES_ACCOUNTS),

@@ -70,7 +70,7 @@ const NAV: NavItem[] = [
   },
   { to: "/college", label: "nav.college", icon: School, anyOf: ["college.manage"] },
   { to: "/imports", label: "nav.imports", icon: FileSpreadsheet, anyOf: ["imports.read"] },
-  { to: "/audit", label: "nav.audit", icon: ScrollText, anyOf: ["audit.registry"] },
+  { to: "/audit", label: "nav.audit", icon: ScrollText, anyOf: ["audit.registry", "audit.finance", "audit.access"] },
   { to: "/accounts", label: "nav.accounts", icon: UserCog, anyOf: ["accounts.browse"] },
   {
     to: "/grants",
