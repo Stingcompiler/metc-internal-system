@@ -15,6 +15,7 @@ from apps.access.models import Role, RoleAssignment
 from apps.access.services import ESSENTIAL_ROLES
 from apps.audit.services import record
 from apps.identity import mfa
+from apps.identity import services as identity
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed, Unauthenticated
 
@@ -95,6 +96,7 @@ def deactivate_account(*, actor: User, user_id: int, reason: str) -> User:
 
     user.is_active = False
     user.save(update_fields=["is_active"])
+    identity.end_sessions(user)
     record(
         actor=actor,
         action="access.account_deactivated",

@@ -279,3 +279,30 @@ def test_account_endpoints_need_a_signed_in_user(api: APIClient) -> None:
     assert create(api).status_code == 401
     assert api.post(f"{USERS}1/password-setup/").status_code == 401
     assert api.post(CHANGE_PASSWORD, {}, format="json").status_code == 401
+
+
+@pytest.mark.django_db
+def test_a_reactivated_account_does_not_get_back_the_session_it_was_deactivated_with(
+    api: APIClient, client_for: ClientFor, admin: User, make_user: MakeUser
+) -> None:
+    clerk = make_user("مسجل موقوف", email="clerk@example.com", password=GOOD)
+    same_site = {"X-Requested-With": "XMLHttpRequest"}
+    assert (
+        api.post(LOGIN, {"email": clerk.email, "password": GOOD}, format="json").status_code == 200
+    )
+    kept_cookie = api.cookies["metc_refresh"].value
+
+    admin_client = client_for(admin)
+    stopped = admin_client.post(
+        f"{USERS}{clerk.pk}/deactivate/", {"reason": "جهاز مفقود"}, format="json"
+    )
+    assert stopped.status_code == 200
+    assert api.post("/api/v1/auth/refresh/", headers=same_site).status_code == 401
+
+    assert admin_client.post(f"{USERS}{clerk.pk}/activate/").status_code == 200
+    # Whoever holds the lost device still holds this cookie.
+    api.cookies["metc_refresh"] = kept_cookie
+    assert api.post("/api/v1/auth/refresh/", headers=same_site).status_code == 401
+    assert (
+        api.post(LOGIN, {"email": clerk.email, "password": GOOD}, format="json").status_code == 200
+    )
