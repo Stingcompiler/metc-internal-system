@@ -151,6 +151,7 @@ metc/
 | `make openapi` | يولّد العقد وأنواع الواجهة |
 | `make matrix` | يولّد وثيقة مصفوفة الصلاحيات من `apps/access/matrix.py` |
 | `make restore-drill` | ينسخ قاعدة إلى مستودع restic مؤقت ويستعيدها بجانبها ويطابقها ببيانها ([الكتيب](../ops/README.md)) |
+| `make audit` | يفحص اعتماديات الخادم (`pip-audit`) وما يصل المتصفح (`pnpm audit --prod`) مقابل الثغرات المعلنة. يحتاج الشبكة، وليس جزءاً من `make check`: يشغّله خط بناء أسبوعي (`.github/workflows/audit.yml`) |
 
 ## ٨. خط البناء
 
