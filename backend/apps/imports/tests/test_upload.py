@@ -286,8 +286,10 @@ def test_the_finance_manager_reads_the_batches_and_a_registrar_does_not(
 
 
 def test_the_same_file_again_is_another_batch_checked_anew(chief: User, system: Program) -> None:
-    first = upload(chief, good())
-    second = upload(chief, good())
+    # The same bytes: a workbook written twice carries the second it was written in.
+    content = workbook(good())
+    first = upload(chief, content)
+    second = upload(chief, content)
     assert first.file_sha256 == second.file_sha256
     assert ImportBatch.objects.count() == 2
     assert (
