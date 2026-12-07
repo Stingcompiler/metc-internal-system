@@ -28,7 +28,7 @@ echo "deploying $METC_VERSION to $domain"
 docker compose build
 
 if [[ -n "$(docker compose ps --status running -q backend)" ]]; then
-  docker compose exec -T backend /app/ops/backup.sh
+  docker compose run --rm backup
 else
   echo "nothing running yet: no backup before the first start"
 fi

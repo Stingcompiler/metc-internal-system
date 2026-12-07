@@ -163,8 +163,14 @@ jobs:
             echo "DJANGO_SECRET_KEY=$(openssl rand -hex 48)"
             echo "DJANGO_DEBUG=0"
             echo "RESTIC_PASSWORD_HOST_FILE=./.restic-password"
+            echo "BACKUP_ENV_FILE=./.env.backup"
           } > .env
+          # A store inside the backup container itself: enough to see a backup through.
+          echo "RESTIC_REPOSITORY=/tmp/restic-repository" > .env.backup
+          # The key as ops/DEPLOY.md says to keep it: the image's user alone reads it.
           openssl rand -base64 32 > .restic-password
+          chmod 400 .restic-password
+          sudo chown 10001 .restic-password
       - name: Build the images
         run: docker compose build
       - name: Migrate and start
@@ -198,6 +204,18 @@ jobs:
             exit 1
           fi
           docker compose exec -T backend python -c "import os; assert '://metc_app:' in os.environ['DATABASE_URL']"
+      - name: A backup runs in its own container, and the running system holds none of its secrets
+        run: |
+          docker compose run --rm backup | tee backup.log
+          grep -q "^backup done:" backup.log
+          if docker compose exec -T backend env | grep -qE '^(RESTIC_|AWS_)'; then
+            echo "the backup store's settings reached the running container" >&2
+            exit 1
+          fi
+          if docker compose exec -T backend test -e /run/secrets/restic-password; then
+            echo "the repository key is mounted in the running container" >&2
+            exit 1
+          fi
       - name: The database is not reachable from outside
         run: |
           if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then
