@@ -222,7 +222,7 @@ def test_the_fee_of_a_kind_is_set_in_both_currencies(
     }
     event = AuditEvent.objects.get(action="college.certificate_fee.set")
     assert (event.actor, event.object_id) == (chief, str(year.pk))
-    assert event.summary == "حدّد رسم «كشف درجات» للعام 2026-2027 اعتباراً من 2026-08-01"
+    assert event.summary == "حدّد رسوم «كشف درجات» للعام 2026-2027 اعتباراً من 2026-08-01"
     assert event.data == {
         "certificate_kind": transcript.pk,
         "effective_from": "2026-08-01",
@@ -309,7 +309,7 @@ def test_a_fee_that_cannot_stand_is_refused_and_names_the_fee(
     )
 
     assert error.code == "BOTH_CURRENCIES_REQUIRED"
-    assert "رسم «كشف درجات»" in error.message
+    assert "رسوم «كشف درجات»" in error.message
 
 
 @pytest.mark.django_db

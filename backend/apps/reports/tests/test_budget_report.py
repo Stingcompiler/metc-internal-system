@@ -151,8 +151,8 @@ def test_revenue_by_fee_and_spending_by_kind_each_at_its_own_rate(
     # The fees at 2,500 the dollar, the rate when the receipts were posted, and what the
     # transfer paid beyond its permit.
     assert lines(found.revenue) == [
-        ("registration", "رسم التسجيل", "SDG", D("100000.00"), D("100000.00"), 0),
-        ("registration", "رسم التسجيل", "USD", D("50.00"), D("125000.00"), 0),
+        ("registration", "رسوم التسجيل", "SDG", D("100000.00"), D("100000.00"), 0),
+        ("registration", "رسوم التسجيل", "USD", D("50.00"), D("125000.00"), 0),
         ("tuition", "رسوم الدراسة", "SDG", D("600000.00"), D("600000.00"), 0),
         ("tuition", "رسوم الدراسة", "USD", D("300.00"), D("750000.00"), 0),
         ("credited", "زاد على الإذن رصيداً للطالب", "USD", D("10.00"), D("25000.00"), 0),
@@ -244,7 +244,7 @@ def test_the_report_and_its_vouchers_over_the_api(
     )
     assert body["revenue"][1] == {
         "key": "registration",
-        "name": "رسم التسجيل",
+        "name": "رسوم التسجيل",
         "currency": "USD",
         "amount": "50.00",
         "base_amount": "125000.00",

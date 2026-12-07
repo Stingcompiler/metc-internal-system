@@ -115,7 +115,7 @@ export function charge(id: number, fee: [string, string], net: string, paid: str
     remaining: left,
   };
 }
-export const REGISTRATION_FEE: [string, string] = ["registration", "رسم التسجيل"];
+export const REGISTRATION_FEE: [string, string] = ["registration", "رسوم التسجيل"];
 export const TUITION: [string, string] = ["tuition", "الرسوم الدراسية"];
 export const TERM_1 = { id: 11, year_id: 5, year_name: "2026-2027", half: 1, half_label: "الفصل الأول" };
 export const TERM_2 = { id: 12, year_id: 5, year_name: "2026-2027", half: 2, half_label: "الفصل الثاني" };

@@ -11070,7 +11070,7 @@ components:
         * `academic_review` - بانتظار الاعتماد العلمي
         * `returned_to_registrar` - أُعيد للاستكمال
         * `eligible` - مؤهل
-        * `fee_due` - بانتظار سداد الرسم
+        * `fee_due` - بانتظار سداد الرسوم
         * `ready_to_print` - جاهز للطباعة
         * `printed` - طُبعت
         * `delivered` - سُلِّمت
@@ -11195,7 +11195,7 @@ components:
             * `academic_review` - بانتظار الاعتماد العلمي
             * `returned_to_registrar` - أُعيد للاستكمال
             * `eligible` - مؤهل
-            * `fee_due` - بانتظار سداد الرسم
+            * `fee_due` - بانتظار سداد الرسوم
             * `ready_to_print` - جاهز للطباعة
             * `printed` - طُبعت
             * `delivered` - سُلِّمت
@@ -13689,11 +13689,11 @@ components:
       - late_fine
       type: string
       description: |-
-        * `registration` - رسم التسجيل
+        * `registration` - رسوم التسجيل
         * `tuition` - رسوم الدراسة
-        * `withdrawal` - رسم الانسحاب
+        * `withdrawal` - رسوم الانسحاب
         * `exam` - رسوم الامتحانات
-        * `certificate` - رسم الشهادة
+        * `certificate` - رسوم الشهادة
         * `late_fine` - غرامة التأخير
     Finding:
       type: object
@@ -16214,7 +16214,7 @@ components:
         * `freeze` - تجميد
         * `exam` - امتحانات
         * `settlement` - تسوية
-        * `certificate` - رسم شهادة
+        * `certificate` - رسوم شهادة
     PermitLine:
       type: object
       properties:

@@ -332,7 +332,7 @@ describe("student file", () => {
     expect(first).toHaveTextContent(`${t("statement.semester")} 3 · ${t("enrollment.level")} 2`);
     expect(within(first).getByText(t("payment.registered"))).toHaveAttribute("data-tone", "info");
     const [fee, tuition] = within(first).getAllByRole("listitem");
-    expect(fee).toHaveTextContent("رسم التسجيل");
+    expect(fee).toHaveTextContent("رسوم التسجيل");
     expect(fact(fee!, t("statement.net"))).toHaveTextContent("50,000 ج.س");
     expect(fact(fee!, t("statement.paid"))).toHaveTextContent("50,000 ج.س");
     expect(fact(fee!, t("statement.remaining"))).toHaveTextContent("0 ج.س");

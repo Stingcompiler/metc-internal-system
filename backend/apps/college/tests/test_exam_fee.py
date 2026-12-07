@@ -35,7 +35,7 @@ def test_the_fee_is_set_in_both_currencies(chief: User, year: AcademicYear) -> N
     assert {(row.fee_type, row.timing, row.set_by) for row in rows} == {(FeeType.EXAM, "", chief)}
     event = AuditEvent.objects.get(action="college.exam_fee.set")
     assert (event.actor, event.object_id) == (chief, str(year.pk))
-    assert event.summary == "حدّد رسم الامتحانات للعام 2026-2027 اعتباراً من 2026-08-01"
+    assert event.summary == "حدّد رسوم الامتحانات للعام 2026-2027 اعتباراً من 2026-08-01"
     assert event.data == {
         "effective_from": "2026-08-01",
         "before": {},
@@ -181,7 +181,7 @@ def test_a_fee_that_cannot_stand_is_refused_and_names_the_fee(
         set_fee(chief, year, amounts=amounts)
 
     assert refusal.value.code == code
-    assert "رسم الامتحانات" in refusal.value.message
+    assert "رسوم الامتحانات" in refusal.value.message
     assert not FeeRate.objects.filter(fee_type=FeeType.EXAM).exists()
 
 

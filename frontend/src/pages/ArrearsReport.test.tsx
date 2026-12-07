@@ -19,7 +19,7 @@ const ARREARS = {
   department: null,
   status: null,
   fees: [
-    { fee_type: "certificate", fee_label: "رسم الشهادة", currency: "SDG", students: 1, amount: "40000.00" },
+    { fee_type: "certificate", fee_label: "رسوم الشهادة", currency: "SDG", students: 1, amount: "40000.00" },
     { fee_type: "tuition", fee_label: "رسوم الدراسة", currency: "SDG", students: 2, amount: "600000.00" },
     { fee_type: "tuition", fee_label: "رسوم الدراسة", currency: "USD", students: 2, amount: "900.00" },
   ],
@@ -87,7 +87,7 @@ describe("what students owe", () => {
       t("reports.amount"),
     ]);
     const [, certificate, tuition, dollars, poundsTotal, dollarsTotal] = table.getAllByRole("row") as HTMLElement[];
-    expect(certificate).toHaveTextContent(/^رسم الشهادة140,000 ج\.س$/);
+    expect(certificate).toHaveTextContent(/^رسوم الشهادة140,000 ج\.س$/);
     expect(dollars).toHaveTextContent(/^رسوم الدراسة2900 دولار$/);
     expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة · ج.س: 2" })).toHaveAttribute(
       "href",

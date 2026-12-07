@@ -31,7 +31,7 @@ const LABELS: Record<string, string> = {
   academic_review: "بانتظار الاعتماد العلمي",
   returned_to_registrar: "أُعيد للاستكمال",
   eligible: "مؤهل",
-  fee_due: "بانتظار سداد الرسم",
+  fee_due: "بانتظار سداد الرسوم",
   ready_to_print: "جاهز للطباعة",
   printed: "طُبعت",
   delivered: "سُلِّمت",

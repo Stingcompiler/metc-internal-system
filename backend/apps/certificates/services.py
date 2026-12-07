@@ -714,10 +714,10 @@ def issue_fee_permit(
         replayed: CertificateRequest = attempt.result()
         return replayed
     request = _locked(actor, request_id)
-    _refuse_state(request, (Status.ELIGIBLE, Status.FEE_DUE), "يصدر له إذن رسم")
+    _refuse_state(request, (Status.ELIGIBLE, Status.FEE_DUE), "يصدر له إذن رسوم")
     first = request.status == Status.ELIGIBLE
     if first and term_id is None:
-        raise InvalidInput("TERM_REQUIRED", "اختر الفصل الذي يُرفع عليه رسم الشهادة.")
+        raise InvalidInput("TERM_REQUIRED", "اختر الفصل الذي تُرفع عليه رسوم الشهادة.")
     fee = permits.issue_certificate_permit(
         actor=actor,
         enrollment_id=request.enrollment_id,
@@ -738,9 +738,9 @@ def issue_fee_permit(
             office=Office.REGISTRY,
             action=ISSUE_FEE_PERMIT,
             summary=(
-                f"سدّد رسم طلب الشهادة {request.number} من رصيد الطالب"
+                f"سدّد رسوم طلب الشهادة {request.number} من رصيد الطالب"
                 if number is None
-                else f"أصدر إذن رسم طلب الشهادة {request.number} برقم {number}"
+                else f"أصدر إذن رسوم طلب الشهادة {request.number} برقم {number}"
             ),
             data={
                 "charge_id": fee.charge.pk,
@@ -765,13 +765,13 @@ def confirm_fee(*, actor: User, request_id: int, attempt_key: str) -> Certificat
         replayed: CertificateRequest = attempt.result()
         return replayed
     request = _locked_for_finance(actor, request_id)
-    _refuse_state(request, (Status.FEE_DUE,), "يُؤكَّد سداد رسمه")
+    _refuse_state(request, (Status.FEE_DUE,), "يُؤكَّد سداد رسومه")
     # The database keeps a charge on every request whose fee is due.
     charge = Charge.objects.select_for_update(of=("self",)).get(certificate_request=request)
     if charge.remaining > 0:
         raise InvalidState(
             "FEE_NOT_PAID",
-            f"بقي من رسم طلب الشهادة {request.number} {charge.remaining} {charge.currency_id}.",
+            f"بقي من رسوم طلب الشهادة {request.number} {charge.remaining} {charge.currency_id}.",
             remaining=str(charge.remaining),
             currency=charge.currency_id,
         )
@@ -781,7 +781,7 @@ def confirm_fee(*, actor: User, request_id: int, attempt_key: str) -> Certificat
         to=Status.READY_TO_PRINT,
         office=Office.FINANCE,
         action=CONFIRM_FEE,
-        summary=f"أكّد سداد رسم طلب الشهادة {request.number}، فهو جاهز للطباعة",
+        summary=f"أكّد سداد رسوم طلب الشهادة {request.number}، فهو جاهز للطباعة",
         data={"charge_id": charge.pk, "total": str(charge.net), "currency": charge.currency_id},
     )
     attempt.complete(request)
@@ -835,7 +835,7 @@ def record_print(
     if printed_on < ready:
         raise InvalidInput(
             "PRINTED_BEFORE_READY",
-            f"تأكد سداد رسم الطلب في {ready.isoformat()}، فلا يُطبع قبله.",
+            f"تأكد سداد رسوم الطلب في {ready.isoformat()}، فلا يُطبع قبله.",
             ready_on=ready.isoformat(),
         )
     request.printed_on = printed_on

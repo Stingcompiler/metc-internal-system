@@ -27,7 +27,7 @@ export const PERMIT = {
     {
       charge_id: 31,
       fee_type: "registration",
-      fee_label: "رسم التسجيل",
+      fee_label: "رسوم التسجيل",
       term: TERM_1,
       amount: "50000.00",
     },

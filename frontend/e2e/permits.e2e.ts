@@ -58,7 +58,7 @@ test("a registrar issues a permit for part of a term, cancels it with a reason, 
   await expect(details).toContainText("سارة محمد عثمان");
   const lines = page.getByRole("region", { name: text["permit.lines"] }).getByRole("listitem");
   await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toContainText("رسم التسجيل");
+  await expect(lines.nth(0)).toContainText("رسوم التسجيل");
   await expect(lines.nth(0)).toContainText("50 دولار");
   await expect(lines.nth(1)).toContainText("رسوم الدراسة");
   await expect(lines.nth(1)).toContainText("50 دولار");

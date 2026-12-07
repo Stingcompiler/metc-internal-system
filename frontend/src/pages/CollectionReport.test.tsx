@@ -29,7 +29,7 @@ const COLLECTION = {
     { collector: 9, collector_name: "محاسب تقانة المعلومات", currency: "SDG", receipts: 2, amount: "700000.00" },
   ],
   fees: [
-    { fee_type: "registration", fee_label: "رسم التسجيل", currency: "SDG", amount: "100000.00" },
+    { fee_type: "registration", fee_label: "رسوم التسجيل", currency: "SDG", amount: "100000.00" },
     { fee_type: "tuition", fee_label: "رسوم الدراسة", currency: "USD", amount: "300.00" },
   ],
   credited: [{ currency: "USD", amount: "10.00" }],
@@ -103,7 +103,7 @@ describe("the day's collection", () => {
     );
 
     const [registration, tuition, credited] = rowsOf(t("reports.byFee"));
-    expect(registration).toHaveTextContent(/^رسم التسجيل100,000 ج\.س$/);
+    expect(registration).toHaveTextContent(/^رسوم التسجيل100,000 ج\.س$/);
     expect(within(tuition as HTMLElement).getByRole("link", { name: "رسوم الدراسة: 300 دولار" })).toHaveAttribute(
       "href",
       `${BEHIND}&fee=tuition&currency=USD`,

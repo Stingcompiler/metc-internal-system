@@ -57,7 +57,7 @@ def test_registering_over_http_returns_the_statement_with_money_as_text(
         (row["fee_type"], row["fee_label"], row["currency"], row["net"], row["remaining"])
         for row in first["charges"]
     ] == [
-        ("registration", "رسم التسجيل", "USD", "50.00", "50.00"),
+        ("registration", "رسوم التسجيل", "USD", "50.00", "50.00"),
         ("tuition", "رسوم الدراسة", "USD", "300.00", "300.00"),
     ]
     assert (first["net"], first["remaining"]) == ("350.00", "350.00")

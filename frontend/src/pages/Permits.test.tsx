@@ -239,7 +239,7 @@ describe("a permit", () => {
     expect(fact(facts, t("permit.expiresOn"))).toHaveTextContent("9 ديسمبر 2026");
     const lines = screen.getByRole("region", { name: t("permit.lines") });
     expect(within(lines).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      expect.stringContaining("رسم التسجيل"),
+      expect.stringContaining("رسوم التسجيل"),
       expect.stringContaining("الرسوم الدراسية"),
     ]);
     expect(screen.getByText(t("permit.issued"))).toBeInTheDocument();

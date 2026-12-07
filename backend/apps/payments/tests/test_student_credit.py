@@ -937,7 +937,7 @@ def test_credit_that_pays_the_withdrawal_fee_approves_it_at_once(
     assert event.object_id == str(decision.pk)
     assert event.data["credit"] == [{"charge_id": fee.pk, "amount": fee_due}]
     assert (event.data["total"], event.data["currency"]) == (fee_due, "USD")
-    assert f"برسمه {fee_due} USD مخصوماً من رصيده" in event.summary
+    assert f"برسومه {fee_due} USD مخصوماً من رصيده" in event.summary
 
 
 @pytest.mark.django_db

@@ -100,7 +100,7 @@ def test_issuing_over_http_returns_the_permit_with_money_as_text(
         (line["fee_type"], line["fee_label"], line["amount"], line["term"]["half_label"])
         for line in body["lines"]
     ] == [
-        ("registration", "رسم التسجيل", "50.00", "الفصل الأول"),
+        ("registration", "رسوم التسجيل", "50.00", "الفصل الأول"),
         ("tuition", "رسوم الدراسة", "70.00", "الفصل الأول"),
     ]
     assert body["lines"][0]["term"]["year_name"] == "2026-2027"

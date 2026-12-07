@@ -266,11 +266,11 @@ class CertificateKind(models.Model):
 class FeeType(models.TextChoices):
     """What a charge is for. Each kind has its own rules; the amounts are rows."""
 
-    REGISTRATION = "registration", "رسم التسجيل"
+    REGISTRATION = "registration", "رسوم التسجيل"
     TUITION = "tuition", "رسوم الدراسة"
-    WITHDRAWAL = "withdrawal", "رسم الانسحاب"
+    WITHDRAWAL = "withdrawal", "رسوم الانسحاب"
     EXAM = "exam", "رسوم الامتحانات"
-    CERTIFICATE = "certificate", "رسم الشهادة"
+    CERTIFICATE = "certificate", "رسوم الشهادة"
     LATE_FINE = "late_fine", "غرامة التأخير"
 
 

@@ -77,7 +77,7 @@ const KINDS = [
   { id: 1, name: "كشف درجات", needs_passport: false, is_active: true, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
   { id: 2, name: "شهادة تخرج", needs_passport: true, is_active: true, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
   { id: 3, name: "إفادة قديمة", needs_passport: false, is_active: false, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
-  { id: 4, name: "نوع موقوف بلا رسم", needs_passport: false, is_active: false, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
+  { id: 4, name: "نوع موقوف بلا رسوم", needs_passport: false, is_active: false, created_by: "كبير المسجلين", created_at: "2026-12-01T09:00:00Z" },
 ];
 const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
 const PROGRAM = {
@@ -341,7 +341,7 @@ describe("years", () => {
   it("keeps the fee form open and explains when the server refuses the value", async () => {
     const server = college();
     server.on("POST", "/college/years/5/registration-fee/", () =>
-      apiError(400, "REGISTRATION_FEE_NOT_EVEN", "رسم التسجيل يُقسم على فصلين بالتساوي."),
+      apiError(400, "REGISTRATION_FEE_NOT_EVEN", "رسوم التسجيل تُقسم على فصلين بالتساوي."),
     );
     const user = userEvent.setup();
     renderApp("/college/years/5/fee");
@@ -350,7 +350,7 @@ describe("years", () => {
     await user.type(amountField(t("yearNew.fee"), "USD"), "100");
     await user.click(screen.getByRole("button", { name: t("yearFee.submit") }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("يُقسم على فصلين");
+    expect(await screen.findByRole("alert")).toHaveTextContent("تُقسم على فصلين");
     expect(amountField(t("yearNew.fee"), "SDG")).toHaveValue("100.01");
   });
 
@@ -734,7 +734,7 @@ describe("the exam fee", () => {
     renderApp("/college/years/5/exam-fee");
 
     expect(await screen.findByText(t("examFee.none"))).toBeVisible();
-    expect(screen.getByRole("heading", { level: 1, name: /رسم الامتحانات 2026-2027/ })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: /رسوم الامتحانات 2026-2027/ })).toBeVisible();
     await user.type(amountField(t("examFee.amount"), "SDG"), "٣٠٬٠٠٠");
     await user.type(amountField(t("examFee.amount"), "USD"), "30.5");
     await user.type(screen.getByLabelText(t("yearFee.from")), "2026-12-15");
@@ -799,7 +799,7 @@ describe("the kinds of certificate", () => {
       `كشف درجات${t("certificateKinds.withoutPassport")}`,
       `شهادة تخرج${t("certificateKinds.withPassport")}`,
       `إفادة قديمة${t("certificateKind.inactive")}${t("certificateKinds.withoutPassport")}`,
-      `نوع موقوف بلا رسم${t("certificateKind.inactive")}${t("certificateKinds.withoutPassport")}`,
+      `نوع موقوف بلا رسوم${t("certificateKind.inactive")}${t("certificateKinds.withoutPassport")}`,
     ]);
   });
 

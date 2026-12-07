@@ -246,7 +246,7 @@ test("a registrar registers the student for a term, and the statement shows what
   // and the first registration of the year raises both of its terms.
   const first = page.getByRole("region", { name: "الفصل الأول 2026-2027" });
   await expect(first.getByRole("listitem")).toHaveCount(2);
-  await expect(first.getByRole("listitem").filter({ hasText: "رسم التسجيل" })).toContainText(
+  await expect(first.getByRole("listitem").filter({ hasText: "رسوم التسجيل" })).toContainText(
     owed("50 دولار"),
   );
   await expect(first.getByRole("listitem").nth(1)).toContainText(owed("300 دولار"));

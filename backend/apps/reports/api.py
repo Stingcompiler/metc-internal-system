@@ -1930,7 +1930,7 @@ class ClearanceFeesView(generics.ListAPIView[CertificateRequest]):
         stage = self.request.query_params.get("stage", "")
         if stage not in services.CLEARANCE_STAGES:
             raise InvalidInput(
-                "INVALID_STAGE", "اختر مرحلة الرسم: لم يُسدَّد، أو سُدِّد ولم يؤكَّد، أو أُكِّد."
+                "INVALID_STAGE", "اختر مرحلة الرسوم: لم يُسدَّد، أو سُدِّد ولم يؤكَّد، أو أُكِّد."
             )
         since, until = _days(self.request)
         return services.clearance_fees(
