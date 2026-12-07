@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from django.test import override_settings
@@ -315,3 +316,34 @@ def test_a_user_sets_their_own_theme(client_for: ClientFor, amna: User) -> None:
     amna.refresh_from_db()
     assert amna.ui_theme == "warm"
     assert client.get(ME).json()["user"]["ui_theme"] == "warm"
+
+
+@pytest.mark.django_db
+def test_behind_the_proxy_an_attempt_is_recorded_with_the_address_the_proxy_saw(
+    api: APIClient, amna: User, settings: Any
+) -> None:
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
+    # The proxy appends what it saw. Anything before that is the client's own claim.
+    api.post(
+        LOGIN,
+        {"email": amna.email, "password": "wrong"},
+        format="json",
+        HTTP_X_FORWARDED_FOR="10.9.9.9, 203.0.113.7",
+    )
+
+    assert LoginAttempt.objects.get().ip_address == "203.0.113.7"
+
+
+@pytest.mark.django_db
+def test_with_no_proxy_a_forwarded_header_is_only_a_claim(
+    api: APIClient, amna: User, settings: Any
+) -> None:
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 0}
+    api.post(
+        LOGIN,
+        {"email": amna.email, "password": "wrong"},
+        format="json",
+        HTTP_X_FORWARDED_FOR="203.0.113.7",
+    )
+
+    assert LoginAttempt.objects.get().ip_address == "127.0.0.1"
