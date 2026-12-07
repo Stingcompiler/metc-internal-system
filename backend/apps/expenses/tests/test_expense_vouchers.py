@@ -420,8 +420,13 @@ def test_the_database_pays_no_cancelled_request_though_it_keeps_its_approval(
 def test_the_database_pays_nothing_out_of_a_closed_box(
     keeper: User, ready: ExpenseRequest, box: CashSession
 ) -> None:
-    CashSession.objects.filter(pk=box.pk).update(
-        status=CashSession.Status.CLOSED, closed_by=keeper, closed_at=timezone.now()
+    treasury.close_session(
+        actor=keeper,
+        session_id=box.pk,
+        counts=[
+            treasury.Count("SDG", Decimal("200000.00")),
+            treasury.Count("USD", Decimal("0.00")),
+        ],
     )
 
     assert db_refuses(_voucher(ready, box, keeper))

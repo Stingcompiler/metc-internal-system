@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -9,8 +10,9 @@ from django.db import DataError, IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.identity.models import User
+from apps.treasury import services
 from apps.treasury.models import CashCount, CashSession, MoneyMovement
-from apps.treasury.tests.conftest import open_today, take
+from apps.treasury.tests.conftest import counts, open_today, take
 
 
 def refused(action: Callable[[], Any]) -> bool:
@@ -81,10 +83,7 @@ def test_cash_does_not_move_in_a_closed_session_or_on_another_day(keeper: User) 
 
     assert refused(lambda: movement(session, keeper, business_date=other_day))
 
-    CashSession.objects.filter(pk=session.pk).update(
-        status="closed", closed_by=keeper, closed_at=timezone.now()
-    )
-    session.refresh_from_db()
+    session = services.close_session(actor=keeper, session_id=session.pk, counts=counts())
     assert refused(lambda: movement(session, keeper))
 
 
@@ -109,7 +108,7 @@ def test_a_count_is_never_changed_or_removed(keeper: User) -> None:
 
 @pytest.mark.django_db
 def test_a_count_states_its_difference_and_explains_it(keeper: User) -> None:
-    session = open_today(keeper)
+    session = open_today(keeper, "100.00", why_sdg="رصيد افتتاحي")
 
     def count(**changes: Any) -> CashCount:
         values: dict[str, Any] = {
@@ -129,6 +128,91 @@ def test_a_count_states_its_difference_and_explains_it(keeper: User) -> None:
     assert refused(lambda: count(kind="opening", counted="0.00", difference="-100.00"))
     assert not refused(lambda: count())
     assert refused(lambda: count())
+
+
+def closing_count(session: CashSession, currency: str, counted: str, expected: str) -> CashCount:
+    return CashCount.objects.create(
+        session=session,
+        currency_id=currency,
+        kind="closing",
+        counted=counted,
+        expected=expected,
+        difference=str(Decimal(counted) - Decimal(expected)),
+        explanation="" if counted == expected else "فرق عند العد",
+    )
+
+
+@pytest.mark.django_db
+def test_a_closing_count_expects_what_the_ledger_says(keeper: User) -> None:
+    # Review finding F-011: a closing count could expect any figure, and the difference
+    # it states was then a difference from nothing.
+    session = open_today(keeper, "1000.00", why_sdg="رصيد افتتاحي")
+    take(keeper, session, "SDG", "700.00")
+    take(keeper, session, "SDG", "200.00", "out")
+
+    for expected in ("1.00", "1000.00", "700.00", "1700.00"):
+        with (
+            pytest.raises(IntegrityError, match=r"and the ledger says 1500\.00"),
+            transaction.atomic(),
+        ):
+            closing_count(session, "SDG", expected, expected)
+
+    # Counted short, against what the ledger says: the difference is a real one.
+    closing_count(session, "SDG", "1490.00", "1500.00")
+    assert CashCount.objects.filter(kind="closing").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_session_is_closed_only_once_every_currency_it_held_is_counted(keeper: User) -> None:
+    session = open_today(keeper, "1000.00", why_sdg="رصيد افتتاحي")
+    take(keeper, session, "USD", "50.00")
+    rows = CashSession.objects.filter(pk=session.pk)
+    closed = {"status": "closed", "closed_by": keeper, "closed_at": timezone.now()}
+
+    def close() -> None:
+        with transaction.atomic():
+            rows.update(**closed)
+
+    with pytest.raises(IntegrityError, match="in: SDG, USD"):
+        close()
+    closing_count(session, "SDG", "1000.00", "1000.00")
+    with pytest.raises(IntegrityError, match="in: USD"):
+        close()
+    closing_count(session, "USD", "50.00", "50.00")
+    # Cash that moves after the count leaves the session open: the count is no longer of it.
+    take(keeper, session, "SDG", "10.00")
+    with pytest.raises(IntegrityError, match="in: SDG"):
+        close()
+
+    session.refresh_from_db()
+    assert session.status == "open"
+
+
+@pytest.mark.django_db
+def test_a_session_counted_in_every_currency_closes_and_none_is_written_closed(
+    keeper: User,
+) -> None:
+    session = open_today(keeper, "1000.00", why_sdg="رصيد افتتاحي")
+    closing_count(session, "SDG", "1000.00", "1000.00")
+    closing_count(session, "USD", "0.00", "0.00")
+
+    CashSession.objects.filter(pk=session.pk).update(
+        status="closed", closed_by=keeper, closed_at=timezone.now()
+    )
+
+    session.refresh_from_db()
+    assert session.status == "closed"
+    with (
+        pytest.raises(IntegrityError, match="closed only once it is counted"),
+        transaction.atomic(),
+    ):
+        CashSession.objects.create(
+            business_date=session.business_date - timedelta(days=1),
+            status="closed",
+            opened_by=keeper,
+            closed_by=keeper,
+            closed_at=timezone.now(),
+        )
 
 
 @pytest.mark.django_db
@@ -167,7 +251,7 @@ def test_a_session_keeps_its_day_and_opening_and_is_not_touched_once_closed(
 
     assert refused(lambda: rows.update(business_date=timezone.localdate() + timedelta(days=1)))
     assert refused(lambda: rows.update(opened_at=timezone.now()))
-    rows.update(status="closed", closed_by=keeper, closed_at=timezone.now())
+    services.close_session(actor=keeper, session_id=session.pk, counts=counts())
     assert refused(lambda: rows.update(status="open", closed_by=None, closed_at=None))
     removal = pytest.raises(IntegrityError, match="never removed")
     with connection.cursor() as cursor, removal, transaction.atomic():
