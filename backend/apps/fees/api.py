@@ -7,7 +7,7 @@ no rules: the role is checked in the command, the scope in the queryset.
 from typing import Any
 
 from django.http import Http404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -184,6 +184,39 @@ class EnrollmentStatementView(APIView):
     )
     def get(self, request: Request, pk: int) -> Response:
         return Response(_statement(current_user(request), pk))
+
+
+class OwedSerializer(serializers.Serializer[Any]):
+    enrollment = serializers.IntegerField()
+    currency = serializers.CharField()
+    owed = MoneyField()
+
+
+class OwedByManyView(APIView):
+    """What many enrollments owe, asked at once by the list of students."""
+
+    @extend_schema(
+        operation_id="enrollments_owed",
+        parameters=[
+            OpenApiParameter(
+                "enrollment", int, many=True, description="رقم الالتحاق، ويتكرر لكل التحاق"
+            )
+        ],
+        responses={200: OwedSerializer(many=True), 400: ErrorSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        asked = request.query_params.getlist("enrollment")
+        ids = [int(value) for value in asked if value.isdecimal()]
+        rows = services.owed_by_many(current_user(request), ids)
+        return Response(
+            OwedSerializer(
+                [
+                    {"enrollment": enrollment.pk, "currency": enrollment.currency_id, "owed": owed}
+                    for enrollment, owed in rows
+                ],
+                many=True,
+            ).data
+        )
 
 
 class ChargeDiscountView(APIView):

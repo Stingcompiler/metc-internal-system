@@ -224,6 +224,34 @@ def test_the_list_narrows_to_a_department_or_a_program(
 
 
 @pytest.mark.django_db
+def test_the_list_narrows_to_a_state_inside_the_callers_departments(
+    client_for: ClientFor,
+    chief: User,
+    registrar: User,
+    program: Program,
+    ba_program: Program,
+    year: AcademicYear,
+) -> None:
+    studying = enroll_directly(program, year, chief)
+    frozen = enroll_directly(program, year, chief, serial=2)
+    outside = enroll_directly(ba_program, year, chief)
+    Enrollment.objects.filter(pk__in=[frozen.pk, outside.pk]).update(admin_status="frozen")
+
+    def found(viewer: User, state: str) -> list[int]:
+        answer = client_for(viewer).get(STUDENTS, {"status": state})
+        assert answer.status_code == 200
+        return sorted(row["enrollments"][0]["id"] for row in answer.json()["results"])
+
+    assert found(chief, "frozen") == sorted([frozen.pk, outside.pk])
+    assert found(chief, "active") == [studying.pk]
+    assert found(chief, "withdrawn") == []
+    # The IT registrar asks the same and gets the IT student alone.
+    assert found(registrar, "frozen") == [frozen.pk]
+    # A state the system does not know narrows nothing.
+    assert len(found(chief, "nonsense")) == 3
+
+
+@pytest.mark.django_db
 def test_listing_many_students_costs_the_same_few_queries(
     client_for: ClientFor, chief: User, program: Program, year: AcademicYear
 ) -> None:

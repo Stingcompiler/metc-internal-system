@@ -239,6 +239,7 @@ api_v1 = [
         permits_api.DecisionCancelView.as_view(),
         name="decision-cancel",
     ),
+    path("fees/owed/", fees_api.OwedByManyView.as_view(), name="enrollments-owed"),
     path(
         "fees/enrollments/<int:pk>/statement/",
         fees_api.EnrollmentStatementView.as_view(),

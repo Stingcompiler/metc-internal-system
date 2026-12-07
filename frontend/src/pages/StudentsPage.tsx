@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { Schemas } from "../api/client";
 import { usePagedList } from "../api/paging";
-import { adminStatusKey } from "../api/students";
 import type { StudentBrief } from "../api/students";
 import { formatCount } from "../design/format";
 import { t } from "../i18n";
@@ -15,37 +13,10 @@ import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
-import { Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
-import { StatusBadge } from "../ui/StatusBadge";
-
-function Row({ student }: { student: StudentBrief }) {
-  return (
-    <Link
-      to={`/students/${student.id}`}
-      className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
-    >
-      <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="font-semibold">{student.name_ar}</span>
-        <Latin>{student.system_no}</Latin>
-      </span>
-      {student.enrollments.map((enrollment) => {
-        const admin = adminStatusKey(enrollment.admin_status);
-        return (
-          <span key={enrollment.id} className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span>
-              {enrollment.program_name} · <Latin>{enrollment.admission_year_name}</Latin>
-            </span>
-            {enrollment.docs_status === "pending" && <StatusBadge status="admission.docsPending" />}
-            {admin && <StatusBadge status={admin} />}
-          </span>
-        );
-      })}
-    </Link>
-  );
-}
+import { StudentRows } from "./StudentRows";
 
 export function StudentsPage() {
   const me = useAccount();
@@ -131,13 +102,7 @@ export function StudentsPage() {
         <p className="m-0 text-muted">{t(narrowed ? "students.noMatch" : "students.none")}</p>
       )}
 
-      <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("students.list")}>
-        {students.data?.results.map((student) => (
-          <li key={student.id}>
-            <Row student={student} />
-          </li>
-        ))}
-      </ul>
+      <StudentRows students={students.data?.results} />
       <Pager page={students.page} pages={students.pages} onPage={students.goTo} />
     </>
   );

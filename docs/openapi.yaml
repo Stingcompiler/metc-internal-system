@@ -3386,6 +3386,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/fees/owed/:
+    get:
+      operationId: enrollments_owed
+      description: What many enrollments owe, asked at once by the list of students.
+      parameters:
+      - in: query
+        name: enrollment
+        schema:
+          type: array
+          items:
+            type: integer
+        description: رقم الالتحاق، ويتكرر لكل التحاق
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Owed'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/health/:
     get:
       operationId: health
@@ -6850,6 +6887,18 @@ paths:
         schema:
           type: string
         description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: 'من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب…'
       tags:
       - students
       security:
@@ -12320,6 +12369,46 @@ components:
       required:
       - amount
       - currency
+    CurrentRegistration:
+      type: object
+      description: 'Where an enrollment stands now: its last term studied.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        year_name:
+          type: string
+          readOnly: true
+        term_half:
+          type: integer
+          readOnly: true
+        level_no:
+          type: integer
+          readOnly: true
+          title: المستوى
+        semester_no:
+          type: integer
+          readOnly: true
+          title: الفصل الدراسي في البرنامج
+          description: من ١ إلى ١٠. الفردي في الفصل الأول من العام.
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentStatusEnum'
+          readOnly: true
+          title: سداد الفصل
+          description: |-
+            مشتق من التخصيصات، ويُحدَّث داخل معاملة التحصيل.
+
+            * `unregistered` - غير مسجل
+            * `registered` - مسجل
+            * `fully_registered` - تم التسجيل
+      required:
+      - id
+      - level_no
+      - payment_status
+      - semester_no
+      - term_half
+      - year_name
     DatabaseEnum:
       enum:
       - ok
@@ -13233,9 +13322,15 @@ components:
           allOf:
           - $ref: '#/components/schemas/AdminStatusEnum'
           title: الحالة الإدارية
+        current:
+          allOf:
+          - $ref: '#/components/schemas/CurrentRegistration'
+          nullable: true
+          readOnly: true
       required:
       - admission_year_name
       - currency
+      - current
       - department_code
       - id
       - program_name
@@ -15007,6 +15102,21 @@ components:
       - state
       - student
       - total
+    Owed:
+      type: object
+      properties:
+        enrollment:
+          type: integer
+        currency:
+          type: string
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - currency
+      - enrollment
+      - owed
     OwingSince:
       type: object
       description: The oldest term a student still owes for, its year and half apart.

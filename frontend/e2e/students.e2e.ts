@@ -191,6 +191,7 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
   await expect(sheet.getByRole("link")).toHaveText(
     (
       [
+        "nav.special",
         "nav.reports",
         "nav.college",
         "nav.imports",

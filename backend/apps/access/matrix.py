@@ -505,6 +505,13 @@ RULES: tuple[Rule, ...] = (
         reach="طلبات طلاب أقسامه فقط",
     ),
     Rule(
+        "enrollments-owed",
+        "GET",
+        "المتبقي على عدة التحاقات دفعة واحدة",
+        READS_STUDENT_FILES,
+        reach="التحاقات أقسامه، وغيرها يُترك بلا ذكر",
+    ),
+    Rule(
         "enrollment-statement",
         "GET",
         "كشف مستحقات الالتحاق وما سُدِّد منها",

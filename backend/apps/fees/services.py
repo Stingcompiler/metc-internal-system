@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 
 from apps.access import policy
 from apps.access.models import DiscountDelegation, Role
@@ -990,6 +990,30 @@ def owed(enrollment: Enrollment) -> Decimal:
     """
     rows = Charge.objects.filter(enrollment=enrollment).values_list("net", "paid")
     return sum((net - paid for net, paid in rows), ZERO)
+
+
+OWED_AT_ONCE = 100
+
+
+def owed_by_many(user: User, enrollment_ids: list[int]) -> list[tuple[Enrollment, Decimal]]:
+    """What each of many enrollments still owes, for a list that shows it beside each row.
+
+    Only enrollments whose files the user may read are answered: one outside the
+    user's departments is left out without a word, as if it did not exist. Each
+    is answered, at zero when nothing is owed. A credit balance is not taken off.
+    """
+    if len(enrollment_ids) > OWED_AT_ONCE:
+        raise InvalidInput(
+            "TOO_MANY_ENROLLMENTS", f"لا يُسأل عن أكثر من {OWED_AT_ONCE} التحاق في المرة."
+        )
+    enrollments = list(students.enrollments_for(user).filter(pk__in=enrollment_ids).order_by("pk"))
+    rows = (
+        Charge.objects.filter(enrollment__in=enrollments)
+        .values("enrollment_id")
+        .annotate(left=Sum(F("net") - F("paid")))
+    )
+    left = {row["enrollment_id"]: row["left"] for row in rows}
+    return [(enrollment, left.get(enrollment.pk, ZERO)) for enrollment in enrollments]
 
 
 # Student credit: paid money no charge holds, kept per enrollment.
