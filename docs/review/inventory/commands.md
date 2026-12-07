@@ -244,3 +244,4 @@
 | `apps/identity/mfa.py` | `remove` | RecoveryCode.delete |
 | `apps/students/reference.py` | `ensure_certificate_types` | PriorCertificateType.get_or_create |
 | `apps/treasury/reference.py` | `ensure_base_currencies` | **Currency.get_or_create** |
+| `apps/treasury/reference.py` | `ensure_document_kinds` | **DocumentKind.bulk_create** |

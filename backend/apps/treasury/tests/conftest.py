@@ -9,7 +9,7 @@ from apps.access.models import Role
 from apps.college.models import Department
 from apps.identity.models import User
 from apps.treasury import services
-from apps.treasury.models import CashCount, CashSession, MoneyMovement
+from apps.treasury.models import CashCount, CashSession, DocumentKind, MoneyMovement
 from conftest import Assign, MakeUser
 
 
@@ -86,10 +86,25 @@ def past_day(actor: User, days_ago: int, closing: dict[str, str], **changes: Any
     return session
 
 
+def stand_in(*documents: Any) -> None:
+    """Lets a test's stand-in for a document into the ledger.
+
+    The ledger takes rows only for the kinds of document that move money
+    (`DocumentKind`), each with its own check against its document. A test of the box
+    alone has no receipt to write against, so it names what it uses instead, a model or
+    a kind's code, and that kind is known for the length of the test.
+    """
+    codes = [doc if isinstance(doc, str) else doc._meta.label_lower for doc in documents]
+    DocumentKind.objects.bulk_create(
+        [DocumentKind(code=code) for code in codes], ignore_conflicts=True
+    )
+
+
 def take(
     actor: User, session: CashSession, currency: str, amount: str, direction: str = "in"
 ) -> MoneyMovement:
     """Cash in or out, against the session itself standing in for a receipt."""
+    stand_in(session)
     return services.take_cash(
         actor=actor,
         session=session,
