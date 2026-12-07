@@ -9,6 +9,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from apps.access import policy
 from apps.access.models import Role, RoleAssignment
@@ -23,6 +25,31 @@ from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed,
 def _require_admin(actor: User) -> None:
     if not actor.is_active or not policy.has_role(actor, Role.SYSTEM_ADMIN):
         raise NotAllowed("ADMIN_REQUIRED", "إدارة الحسابات لمدير النظام.")
+
+
+def _refuse_essential(user: User) -> None:
+    """One administrator does not reset an account the system rests on.
+
+    Whoever sets the role approver's password and second factor signs in as the
+    approver and approves what they asked for themselves; the same holds for a second
+    administrator. Such an account is reset on the server (`manage.py
+    account_setup_code`), or after its role is withdrawn, and then the role comes back
+    only through a request someone else approves. A role that has not started yet
+    counts: it would start on an account already taken.
+    """
+    held = (
+        RoleAssignment.objects.filter(user=user, role__in=ESSENTIAL_ROLES, revoked_at__isnull=True)
+        .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()))
+        .order_by("pk")
+        .first()
+    )
+    if held is not None:
+        raise Conflict(
+            "ESSENTIAL_ACCOUNT",
+            f"هذا الحساب يحمل دور «{Role(held.role).label}». لا يعيد ضبطه مدير نظام وحده: "
+            "أنهِ تكليفه أولاً ثم يُمنح الدور بطلب يعتمده شخص آخر، أو يُصدر الرمز من الخادم.",
+            role=held.role,
+        )
 
 
 def _lock_account(user_id: int) -> User:
@@ -133,6 +160,7 @@ def issue_password_setup_code(*, actor: User, user_id: int) -> str:
     user = _lock_account(user_id)
     if not user.is_active:
         raise InvalidState("ACCOUNT_INACTIVE", "الحساب معطَّل. فعّله أولاً.")
+    _refuse_essential(user)
     code = default_token_generator.make_token(user)
     record(
         actor=actor,
@@ -197,6 +225,7 @@ def reset_second_factor(*, actor: User, user_id: int, reason: str) -> User:
     if actor.pk == user_id:
         raise NotAllowed("SELF_MFA_RESET", "لا تُعد ضبط مصادقتك بنفسك. يعيدها مدير نظام آخر.")
     user = _lock_account(user_id)
+    _refuse_essential(user)
     if not mfa.is_enabled(user):
         raise InvalidState("MFA_NOT_ENABLED", "المصادقة الثنائية غير مفعّلة على هذا الحساب.")
     mfa.remove(user)
@@ -208,3 +237,41 @@ def reset_second_factor(*, actor: User, user_id: int, reason: str) -> User:
         data={"reason": reason},
     )
     return user
+
+
+@transaction.atomic
+def issue_setup_code_on_server(
+    *, email: str, reason: str, operator: str, reset_second_factor: bool = False
+) -> str:
+    """A setup code issued by whoever holds the server, for the accounts no one inside can reset.
+
+    The first two accounts start without a password, and a lone administrator who loses
+    theirs has no one to ask. There is no signed-in actor: the trace names the server
+    account that ran the command, and why.
+    """
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إصدار الرمز من الخادم.")
+    user = User.objects.select_for_update().filter(email=email.strip().lower()).first()
+    if user is None:
+        raise InvalidState("ACCOUNT_NOT_FOUND", "لا حساب بهذا البريد.")
+    if not user.is_active:
+        raise InvalidState("ACCOUNT_INACTIVE", "الحساب معطَّل. فعّله أولاً.")
+    if reset_second_factor and mfa.is_enabled(user):
+        mfa.remove(user)
+        record(
+            actor=None,
+            action="access.mfa_reset_on_server",
+            target=user,
+            summary=f"إعادة ضبط المصادقة الثنائية للموظف {user.full_name} من الخادم",
+            data={"reason": reason, "operator": operator},
+        )
+    code = default_token_generator.make_token(user)
+    record(
+        actor=None,
+        action="access.password_setup_issued_on_server",
+        target=user,
+        summary=f"إصدار رمز وضع كلمة المرور للموظف {user.full_name} من الخادم",
+        data={"reason": reason, "operator": operator},
+    )
+    return code

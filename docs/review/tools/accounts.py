@@ -27,13 +27,18 @@ with transaction.atomic():
     approver_code = next(c for c in dir(Role) if "APPROV" in c)
     approver = holder(getattr(Role, approver_code), skip={admin.pk})
     print("S-01 admin", admin.email, "target", approver.email, approver_code, "mfa on:", mfa.is_enabled(approver))
-    code = accounts.issue_password_setup_code(actor=admin, user_id=approver.pk)
+    try:
+        code = accounts.issue_password_setup_code(actor=admin, user_id=approver.pk)
+    except Exception as refused:
+        print("S-01 refused:", getattr(refused, "code", type(refused).__name__))
+    else:
+        pw_taken = secrets.token_urlsafe(24)
+        accounts.set_password_with_code(email=approver.email, code=code, password=pw_taken)
+        if mfa.is_enabled(approver):
+            accounts.reset_second_factor(actor=admin, user_id=approver.pk, reason="review")
+        u, tok = ident.sign_in(email=approver.email, password=pw_taken, request=rf.post("/"))
+        print("S-01 TAKEN OVER: signed in as", u.email, "with no second factor")
     pw = secrets.token_urlsafe(24)
-    accounts.set_password_with_code(email=approver.email, code=code, password=pw)
-    if mfa.is_enabled(approver):
-        accounts.reset_second_factor(actor=admin, user_id=approver.pk, reason="review")
-    u, tok = ident.sign_in(email=approver.email, password=pw, request=rf.post("/"))
-    print("S-01 signed in as", u.email, "with no second factor; can begin setup:", bool(mfa.begin_setup(u)))
 
     # S-07 reactivation revives a session
     other_admin = holder(Role.SYSTEM_ADMIN, skip={admin.pk}) if sum(policy.has_role(x, Role.SYSTEM_ADMIN) for x in users) > 1 else None
