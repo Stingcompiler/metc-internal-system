@@ -10,7 +10,6 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from django.db.models import F
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
@@ -34,6 +33,7 @@ from apps.college.models import CertificateKind
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import InvalidInput, InvalidState, NotAllowed
+from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment
 from conftest import ClientFor
 
@@ -66,7 +66,7 @@ def deliver(actor: User, request: CertificateRequest, **changes: Any) -> Certifi
 
 @pytest.fixture
 def ready(accountant: User, fee_due: CertificateRequest) -> CertificateRequest:  # noqa: F811
-    Charge.objects.filter(certificate_request=fee_due).update(paid=F("net"))
+    pay(accountant, Charge.objects.filter(certificate_request=fee_due))
     return confirm(accountant, fee_due)
 
 

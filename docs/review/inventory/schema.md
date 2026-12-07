@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 81 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 176 | 6 |
-| المحفِّزات | 100 | 0 |
+| المحفِّزات | 105 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -258,9 +258,9 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `fees_charge` | 6 | 2 | 0 | 5 | 4 |
+| `fees_charge` | 6 | 2 | 0 | 5 | 6 |
 | `fees_chargerelief` | 1 | 1 | 0 | 3 | 2 |
-| `fees_creditentry` | 3 | 1 | 0 | 5 | 6 |
+| `fees_creditentry` | 3 | 1 | 0 | 5 | 7 |
 | `fees_discount` | 3 | 1 | 0 | 3 | 3 |
 | `fees_openingbalance` | 1 | 1 | 0 | 2 | 1 |
 
@@ -278,6 +278,8 @@
 - محفِّز `fees_charge_is_kept`: BEFORE UPDATE/DELETE، ينفّذ `fees_charge_is_kept()`
 - محفِّز `fees_charge_opening_of_its_enrollment`: BEFORE INSERT/UPDATE، ينفّذ `fees_opening_of_its_enrollment()`
 - محفِّز `fees_charge_relief_matches_record`: AFTER INSERT/UPDATE، ينفّذ `fees_charge_relief_matches()`
+- محفِّز `payments_charge_paid_changed`: AFTER UPDATE، ينفّذ `payments_charge_paid_is_documented()`
+- محفِّز `payments_charge_written_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 
 ### `fees_chargerelief`
 
@@ -297,6 +299,7 @@
 - محفِّز `fees_credit_rules`: BEFORE INSERT/UPDATE/DELETE، ينفّذ `fees_credit_rules()`
 - محفِّز `payments_credit_has_its_move`: AFTER INSERT، ينفّذ `payments_credit_has_its_move()`
 - محفِّز `payments_credit_has_its_receipt`: AFTER INSERT، ينفّذ `payments_credit_has_its_receipt()`
+- محفِّز `payments_credit_spent_is_in_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 - محفِّز `payments_emergency_credit_is_named`: AFTER INSERT، ينفّذ `payments_emergency_is_named()`
 
 ### `fees_discount`
@@ -384,9 +387,9 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `payments_allocation` | 1 | 1 | 0 | 2 | 2 |
+| `payments_allocation` | 1 | 1 | 0 | 2 | 3 |
 | `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 2 |
-| `payments_paidmove` | 1 | 1 | 0 | 4 | 2 |
+| `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
 | `payments_receipt` | 4 | 3 | 0 | 6 | 4 |
 | `payments_receiptchange` | 2 | 1 | 0 | 3 | 3 |
@@ -397,6 +400,7 @@
 - `payments_allocation_amount_positive`: `CHECK ((amount > (0)::numeric))`
 - `payments_allocation_one_per_charge`: `UNIQUE (receipt_id, charge_id)`
 - محفِّز `payments_allocation_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
+- محفِّز `payments_allocation_is_in_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 - محفِّز `payments_allocation_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_emergencyreceipt`
@@ -417,6 +421,7 @@
 - `payments_move_amount_positive`: `CHECK ((amount > (0)::numeric))`
 - `payments_paidmove_credit_id_key`: `UNIQUE (credit_id)`
 - محفِّز `payments_move_adds_up`: AFTER INSERT، ينفّذ `payments_move_adds_up()`
+- محفِّز `payments_move_is_out_of_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 - محفِّز `payments_move_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_paidmoveline`

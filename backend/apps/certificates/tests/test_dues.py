@@ -5,7 +5,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db.models import F
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
@@ -25,6 +24,7 @@ from apps.fees.models import Charge
 from apps.fees.tests.conftest import fee, first_term  # noqa: F401 - fixtures shared
 from apps.identity.models import User
 from apps.kernel.errors import DomainError, InvalidState, NotAllowed
+from apps.payments.tests import paying
 from apps.payments.tests.conftest import box, collect  # noqa: F401 - fixtures shared
 from apps.permits import services as permits
 from apps.permits.tests.conftest import next_week
@@ -68,12 +68,13 @@ def review(actor: User, request: CertificateRequest, **changes: Any) -> Certific
 
 
 def pay(enrollment: Enrollment, amount: Decimal | None = None) -> None:
-    """Pay charges directly, as a receipt would: all of them, or this much of the first."""
+    """Pay charges as a receipt would: all that is left of them, or this much of the first."""
     charges = Charge.objects.filter(enrollment=enrollment).order_by("id")
+    by = charges[0].created_by
     if amount is None:
-        charges.update(paid=F("net"))
+        paying.pay(by, charges)
     else:
-        Charge.objects.filter(pk=charges[0].pk).update(paid=amount)
+        paying.pay(by, [charges[0]], amount)
 
 
 # Reviewing.

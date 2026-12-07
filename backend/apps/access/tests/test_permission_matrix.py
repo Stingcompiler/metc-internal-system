@@ -52,6 +52,7 @@ from apps.imports import template as import_template
 from apps.imports.models import ImportBatch
 from apps.payments import services as payment_services
 from apps.payments.models import Allocation, EmergencyReceipt, PaidMove, Receipt, ReceiptPart
+from apps.payments.tests.paying import pay
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
 from apps.students.models import (
@@ -236,10 +237,7 @@ class World:
         What the first enrollment paid for its share is moved to the second as credit,
         by the paid-move document, as a transfer moves it.
         """
-        allocation = self.receipt().allocations.get()
-        # The receipt here is written directly; the charge's paid follows its allocation.
-        Charge.objects.filter(pk=allocation.charge_id).update(paid=allocation.amount)
-        paid = allocation.charge
+        paid = self.receipt().allocations.get().charge
         old, target = self.transferable()
         term = self.first_term()
         new = Enrollment.objects.create(
@@ -648,6 +646,8 @@ class World:
             created_by=self.preparer,
         )
         Allocation.objects.create(receipt=receipt, charge=line.charge, amount=line.amount)
+        # What it allocates is what the charge has paid, as the database holds a charge to.
+        Charge.objects.filter(pk=line.charge_id).update(paid=line.amount)
         return receipt
 
     def expense_request(self) -> ExpenseRequest:
@@ -811,9 +811,10 @@ class World:
                 currency_id=enrollment.currency_id,
                 original="40.00",
                 net="40.00",
-                paid="40.00",
                 created_by=self.preparer,
             )
+            # Paid by a receipt, as the database holds what a charge has paid to.
+            pay(self.preparer, [charge])
             CertificateTransition.objects.create(
                 request=request,
                 from_status="eligible",

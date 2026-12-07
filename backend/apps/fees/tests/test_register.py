@@ -19,6 +19,7 @@ from apps.fees.models import Charge, Discount
 from apps.fees.tests.conftest import set_fee
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
+from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment, TermRegistration
 from apps.students.tests.conftest import admit
 
@@ -531,12 +532,10 @@ def test_the_charge_table_accepts_a_discounted_and_partly_paid_tuition(
     )
 
     refused = _refused_by_the_table(
-        Charge,
-        charge.pk,
-        discount=Decimal("99990.00"),
-        net=Decimal("200010.00"),
-        paid=Decimal("200010.00"),
+        Charge, charge.pk, discount=Decimal("99990.00"), net=Decimal("200010.00")
     )
+    # Paid by a receipt: what a charge has paid is what its documents say (payments 0014).
+    pay(registrar, [charge])
 
     charge.refresh_from_db()
     assert not refused

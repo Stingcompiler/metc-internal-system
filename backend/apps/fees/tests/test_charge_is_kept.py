@@ -16,6 +16,7 @@ from apps.college.models import Term
 from apps.fees import services
 from apps.fees.models import Charge
 from apps.identity.models import User
+from apps.payments.tests.paying import pay
 from apps.students.models import Enrollment
 
 REMOVED = "a charge is never removed"
@@ -114,7 +115,7 @@ def test_the_database_never_changes_who_raised_a_charge_or_when(share: Charge, c
 @pytest.mark.django_db
 def test_the_database_still_takes_what_the_commands_write_on_a_charge(share: Charge) -> None:
     """The paid amount moves with every settlement, and a row saved whole changes nothing fixed."""
-    Charge.objects.filter(pk=share.pk).update(paid=Decimal("100.00"))
+    pay(share.created_by, [share], "100.00")
     share.refresh_from_db()
     share.save()
 

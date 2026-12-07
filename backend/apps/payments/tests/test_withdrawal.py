@@ -17,7 +17,6 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
@@ -29,6 +28,7 @@ from apps.fees.models import Charge, ChargeRelief
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
 from apps.payments.tests.conftest import collect
+from apps.payments.tests.paying import pay
 from apps.permits import services
 from apps.permits.models import Permit, PermitLine
 from apps.permits.tests.conftest import issue, next_week
@@ -353,7 +353,7 @@ def test_relief_lifts_only_what_remains_and_leaves_a_paid_charge_alone(
 ) -> None:
     decision = withdraw(registrar, registered, priced)
     fee = Charge.objects.get(fee_type=FeeType.WITHDRAWAL)
-    Charge.objects.filter(pk=fee.pk).update(paid=Decimal("8.00"))
+    pay(registrar, [fee], "8.00")
 
     relief = fees.relieve(
         actor=registrar, charge_id=fee.pk, decision=decision, reason="request_cancelled"
@@ -364,7 +364,7 @@ def test_relief_lifts_only_what_remains_and_leaves_a_paid_charge_alone(
     assert relief.amount == Decimal("12.00")
     assert (fee.relief, fee.net, fee.paid) == (Decimal("12.00"), Decimal("8.00"), Decimal("8.00"))
     tuition = Charge.objects.get(fee_type=FeeType.TUITION, term=priced)
-    Charge.objects.filter(pk=tuition.pk).update(paid=F("net"))
+    pay(registrar, [tuition])
     assert (
         fees.relieve(
             actor=registrar,

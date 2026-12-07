@@ -13,7 +13,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db.models import F
 from django.utils import timezone
 
 from apps.access.models import RoleAssignment
@@ -26,6 +25,7 @@ from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import DomainError
 from apps.payments.tests.conftest import collect
+from apps.payments.tests.paying import pay
 from apps.payments.tests.test_student_credit import move, moved_to, owing, share  # noqa: F401
 from apps.permits import services as permits
 from apps.permits.models import Permit
@@ -177,7 +177,7 @@ def test_debt_of_a_closed_year_waits_on_its_decision(
 
 @pytest.mark.django_db
 def test_nothing_owed_is_refused(registrar: User, registered: Enrollment) -> None:
-    Charge.objects.filter(enrollment=registered).update(paid=F("net"))
+    pay(registrar, Charge.objects.filter(enrollment=registered))
 
     assert refusal(lambda: settle(registrar, registered)) == "NOTHING_DUE"
 

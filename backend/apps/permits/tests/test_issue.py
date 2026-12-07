@@ -19,6 +19,7 @@ from apps.fees import services as fees
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
+from apps.payments.tests import paying
 from apps.permits import services
 from apps.permits.models import Permit, PermitLine
 from apps.permits.tests.conftest import KEY, OTHER_KEY, issue, lines, next_week
@@ -38,10 +39,9 @@ def nothing_issued() -> bool:
 
 
 def pay(enrollment: Enrollment, term: Term, fee_type: str, amount: str) -> None:
-    """Mark part of a charge as paid, as a collection would."""
-    Charge.objects.filter(enrollment=enrollment, term=term, fee_type=fee_type).update(
-        paid=Decimal(amount)
-    )
+    """Pay part of a charge, as a collection would."""
+    charge = Charge.objects.get(enrollment=enrollment, term=term, fee_type=fee_type)
+    paying.pay(charge.created_by, [charge], amount)
 
 
 # What a permit says.
@@ -197,7 +197,10 @@ def test_no_permit_is_issued_when_nothing_remains(
         issue(registrar, registered, first_term)
 
     assert refusal.value.code == "NOTHING_DUE"
-    assert nothing_issued()
+    # The permits here are the two that paid the term. None was issued for it.
+    assert not Permit.objects.filter(status="issued").exists()
+    assert not IdempotencyKey.objects.exists()
+    assert not AuditEvent.objects.filter(action="permits.issue").exists()
 
 
 @pytest.mark.django_db

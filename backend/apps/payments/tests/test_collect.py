@@ -21,6 +21,7 @@ from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState
 from apps.payments import services
 from apps.payments.models import Allocation, Receipt, ReceiptPart
 from apps.payments.tests.conftest import OTHER_KEY, cash, collect
+from apps.payments.tests.paying import pay
 from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
@@ -329,7 +330,7 @@ def test_nothing_is_collected_while_the_box_is_not_open_today(
 def test_a_charge_that_changed_after_the_permit_stops_the_collection(
     accountant: User, permit: Permit
 ) -> None:
-    Charge.objects.filter(fee_type="tuition", term__half=1).update(paid=Decimal("100.00"))
+    pay(accountant, Charge.objects.filter(fee_type="tuition", term__half=1), "100.00")
 
     with pytest.raises(InvalidState) as refusal:
         collect(accountant, permit)
@@ -337,7 +338,8 @@ def test_a_charge_that_changed_after_the_permit_stops_the_collection(
     assert refusal.value.code == "CHARGE_CHANGED"
     assert refusal.value.state["remaining"] == "200.00"
     permit.refresh_from_db()
-    assert (permit.status, Receipt.objects.count()) == ("issued", 0)
+    # The one receipt is the one that paid the 100, not the permit's.
+    assert (permit.status, Receipt.objects.filter(permit=permit).count()) == ("issued", 0)
     assert Charge.objects.get(fee_type="registration", term__half=1).paid == Decimal("0.00")
 
 

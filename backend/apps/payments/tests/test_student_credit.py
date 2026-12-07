@@ -14,7 +14,8 @@ from typing import Any
 
 import pytest
 from django.db import DataError, IntegrityError, connection, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
+from django.db.models.functions import Greatest
 from django.utils import timezone
 
 from apps.access.models import Role, RoleAssignment
@@ -233,10 +234,14 @@ def test_paid_that_its_documents_do_not_account_for_is_not_moved(
     registrar: User, registered: Enrollment, moved_to: Enrollment, first_term: Term
 ) -> None:
     tuition = share(registered, first_term, FeeType.TUITION)
-    Charge.objects.filter(pk=tuition.pk).update(paid=D("100.00"))
+    # The database refuses such a charge when the transaction ends (migration 0014); the
+    # command does not wait for that, and the write is undone before it would be seen.
+    with transaction.atomic():
+        Charge.objects.filter(pk=tuition.pk).update(paid=D("100.00"))
 
-    assert refusal(lambda: move(registrar, tuition, moved_to)) == "PAID_UNTRACED"
-    assert fees.credit_balance(moved_to) == 0
+        assert refusal(lambda: move(registrar, tuition, moved_to)) == "PAID_UNTRACED"
+        assert fees.credit_balance(moved_to) == 0
+        transaction.set_rollback(True)
 
 
 # Spending credit when a permit is issued.
@@ -1356,7 +1361,11 @@ def entry(enrollment: Enrollment, actor: User, amount: str, **changes: Any) -> C
         "source": CreditEntry.Source.APPLIED,
         "created_by": actor,
     }
-    return CreditEntry.objects.create(**{**values, **changes})
+    written = CreditEntry.objects.create(**{**values, **changes})
+    if written.charge_id is not None:
+        # Credit spent on a charge is what the charge has paid, as the command writes it.
+        Charge.objects.filter(pk=written.charge_id).update(paid=F("paid") - written.amount)
+    return written
 
 
 @pytest.mark.django_db
@@ -1459,6 +1468,9 @@ def written(
             applied=source if isinstance(source, CreditEntry) else None,
             amount=D(part),
         )
+    # What is moved off a charge is no longer paid on it, as the command writes it. Never
+    # below nothing: a faulty move is then refused for what it is, not for the column.
+    Charge.objects.filter(pk=charge.pk).update(paid=Greatest(F("paid") - D(amount), D("0")))
     return done
 
 
