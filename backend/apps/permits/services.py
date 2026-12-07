@@ -1906,6 +1906,7 @@ def _work_on(actor: User, batch_id: int) -> bool:
 
     The year is locked first, as every command in it locks it, then the batch,
     so two runs of one batch take turns and neither repeats the other's rows.
+    Then the students of the part, and only then the permit numbers.
     """
     batch = PermitBatch.objects.get(pk=batch_id)
     _year_for_batch(batch.year_id, lock=True)
@@ -1917,6 +1918,15 @@ def _work_on(actor: User, batch_id: int) -> bool:
         _batch_registrations(batch.term, batch.semester_no)
         .exclude(Exists(worked))
         .order_by("pk")[:BATCH_CHUNK]
+    )
+    # Every student of the part is locked before the first permit takes its number, in
+    # one order. The number is then held with no student left to wait for: a permit of
+    # another year locks its student first and the number after, as this now does.
+    list(
+        Enrollment.objects.select_for_update(of=("self",))
+        .filter(pk__in=[registration.enrollment_id for registration in chunk])
+        .order_by("pk")
+        .values_list("pk", flat=True)
     )
     for registration in chunk:
         _issue_in_batch(actor, batch, registration)
