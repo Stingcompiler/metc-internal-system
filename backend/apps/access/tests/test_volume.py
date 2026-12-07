@@ -68,7 +68,7 @@ def test_every_request_measured_is_answered(demo: None) -> None:
     call_command("measure", rounds=1, stdout=out)
 
     rows = [line for line in out.getvalue().splitlines() if line.count("|") == 4][1:]
-    assert len(rows) == 12
+    assert len(rows) == 13
     assert all(" | 200 | " in row for row in rows), rows
 
 
