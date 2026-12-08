@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { isGeneral } from "../api/college";
 import { useAttemptKey } from "../api/permits";
-import { statementKey, useStatement } from "../api/students";
+import { ACADEMIC_STATUS, statementKey, useStatement } from "../api/students";
 import type { Enrollment, Statement, Student, TermStatement } from "../api/students";
 import { formatCount, sumAmounts } from "../design/format";
 import { t } from "../i18n";
@@ -14,6 +14,7 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
+import { StatusBadge } from "../ui/StatusBadge";
 import { Money } from "../ui/Money";
 import { TextAreaField } from "../ui/TextAreaField";
 import { StudentFormPage } from "./StudentFormPage";
@@ -80,10 +81,12 @@ function RegistrationFacts({ heading, entry }: { heading: string; entry: Registe
       <p className="m-0 font-semibold">
         {term.half_label} <Latin>{term.year_name}</Latin>
       </p>
-      <p className="m-0 text-sm">
-        {t("statement.semester")} {formatCount(registration.semester_no)} · {t("enrollment.level")}{" "}
-        {formatCount(registration.level_no)} · {registration.kind_label} ·{" "}
-        {registration.academic_decision_label}
+      <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
+        <span>
+          {t("statement.semester")} {formatCount(registration.semester_no)} ·{" "}
+          {t("enrollment.level")} {formatCount(registration.level_no)} · {registration.kind_label}
+        </span>
+        <StatusBadge status={ACADEMIC_STATUS[registration.academic_decision ?? "approved"]} />
       </p>
     </section>
   );

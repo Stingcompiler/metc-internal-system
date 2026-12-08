@@ -284,8 +284,8 @@
 
 ### `fees_chargerelief`
 
-- `fees_chargerelief_charge_id_key`: `UNIQUE (charge_id)`
 - `fees_relief_amount_positive`: `CHECK ((amount > (0)::numeric))`
+- `fees_relief_once_per_charge_and_decision`: `UNIQUE (charge_id, decision_id)`
 - محفِّز `fees_relief_matches_charge`: AFTER INSERT، ينفّذ `fees_charge_relief_matches()`
 - محفِّز `fees_relief_rules`: BEFORE INSERT/UPDATE/DELETE، ينفّذ `fees_relief_rules()`
 

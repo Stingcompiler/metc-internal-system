@@ -168,8 +168,12 @@ describe("moving last year's students into the year", () => {
       { mode: "direct", reference: "", repeat: [], suspended: [] },
     ]);
     const moved = screen.getByRole("list", { name: `${t("between.moved")}: 2` });
-    expect(within(moved).getAllByRole("listitem")[1]).toHaveTextContent(
-      `${t("between.registered")} 5 · بانتظار المراجعة`,
+    const second = within(moved).getAllByRole("listitem")[1]!;
+    expect(second).toHaveTextContent(`${t("between.registered")} 5`);
+    // The decision is a state from the guide: worded there, and coloured there.
+    expect(within(second).getByText(t("registration.pending_review"))).toHaveAttribute(
+      "data-tone",
+      "warning",
     );
     expect(screen.getByText(`${t("between.already")}:`, { exact: false })).toHaveTextContent("3");
     expect(screen.queryByRole("button", { name: t("between.submit") })).not.toBeInTheDocument();
@@ -233,8 +237,11 @@ describe("moving last year's students into the year", () => {
     expect(server.callsTo("POST", PATH).map((call) => call.body)).toEqual([
       { mode: "review_first", reference: "كشف 2027/3", repeat: [2], suspended: [4] },
     ]);
-    expect(screen.getByRole("list", { name: `${t("between.repeated")}: 1` })).toHaveTextContent(
-      `${t("between.registered")} 3 · معيد`,
+    const repeated = screen.getByRole("list", { name: `${t("between.repeated")}: 1` });
+    expect(repeated).toHaveTextContent(`${t("between.registered")} 3`);
+    expect(within(repeated).getByText(t("registration.repeat"))).toHaveAttribute(
+      "data-tone",
+      "info",
     );
     expect(
       within(screen.getByRole("list", { name: `${t("between.suspended")}: 1` })).getByText(

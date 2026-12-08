@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { useBetweenYearsPreview, useYears } from "../api/college";
 import type { ArrivalRow, BetweenYears } from "../api/college";
+import { ACADEMIC_STATUS } from "../api/students";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -13,6 +14,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { SelectField } from "../ui/SelectField";
+import { StatusBadge } from "../ui/StatusBadge";
 
 const CARD = "grid gap-3 card";
 
@@ -101,9 +103,11 @@ function Registered({ row }: { row: ArrivalRow }) {
     return null;
   }
   return (
-    <span className="text-sm text-ink">
-      {t("between.registered")} <Latin>{row.registration.semester_no}</Latin> ·{" "}
-      {row.registration.academic_decision_label}
+    <span className="flex flex-wrap items-center gap-2 text-sm text-ink">
+      <span>
+        {t("between.registered")} <Latin>{row.registration.semester_no}</Latin>
+      </span>
+      <StatusBadge status={ACADEMIC_STATUS[row.registration.academic_decision ?? "approved"]} />
     </span>
   );
 }
