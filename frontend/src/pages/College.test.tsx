@@ -197,6 +197,16 @@ describe("years", () => {
     expect(server.callsTo("POST", "/college/years/")).toHaveLength(0);
   });
 
+  it("gives the start year's hint as an example, not as words to type (F-044)", async () => {
+    college();
+    renderApp("/college/years/new");
+
+    const field = await screen.findByLabelText(t("yearNew.startYear"));
+    // A registrar typed the whole old hint, «اكتب 2026 للعام 2026-2027.», and was refused.
+    expect(field).toHaveAccessibleDescription(expect.stringMatching(/^مثال: 2026\b/));
+    expect(t("yearNew.startYearHint")).not.toMatch(/^اكتب/);
+  });
+
   it("opens a year, sending amounts as plain text whichever digits were typed", async () => {
     const server = college();
     const opened = { ...YEAR, id: 6, start_year: 2027, name: "2027-2028" };
