@@ -202,3 +202,8 @@ a.card:hover {
     box-shadow: none;
   }
 }
+
+/* A report reached from the list at the top of its page stops a little below the edge. */
+[id^="report-"] {
+  scroll-margin-top: 1rem;
+}

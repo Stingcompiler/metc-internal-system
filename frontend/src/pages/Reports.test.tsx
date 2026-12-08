@@ -212,6 +212,24 @@ describe("the certificate tracking report", () => {
     print.mockRestore();
   });
 
+  it("lists its reports at the top, each line going to its report", async () => {
+    reports([...REGISTRAR, "payments.collect", "treasury.read", "reports.budget"]);
+    renderApp("/reports");
+    await table();
+
+    const index = screen.getByRole("navigation", { name: t("reports.index") });
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .filter((heading) => heading.id.startsWith("report-"));
+    const links = within(index).getAllByRole("link");
+    // The page is many screens long (review F-070): no report is reached by scrolling alone.
+    expect(headings.length).toBeGreaterThan(10);
+    expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual(
+      headings.map((heading) => [`#${heading.id}`, heading.textContent]),
+    );
+    expect(index.closest("[data-print='hide']")).not.toBeNull();
+  });
+
   it("says why when the report cannot be read", async () => {
     const server = reports(REGISTRAR);
     server.on("GET", REPORT, () => apiError(403, "FORBIDDEN", "لا تملك قراءة هذا التقرير"));
