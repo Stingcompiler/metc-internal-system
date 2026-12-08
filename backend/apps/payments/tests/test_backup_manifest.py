@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 import pytest
@@ -234,3 +235,18 @@ def test_the_tools_are_taken_from_pg_bin_when_it_is_set(
     assert pgtools.matching("pg_restore") == str(tmp_path / "bin" / "pg_restore")
     with pytest.raises(pgtools.ToolProblem, match="PG_BIN"):
         pgtools.matching("pg_dump")
+
+
+@pytest.mark.django_db
+def test_the_dump_takes_its_password_from_the_environment_not_its_command_line(
+    settings: Any,
+) -> None:
+    """F-042: a process's arguments are read by anyone on the machine who lists processes."""
+    from apps.audit.management.commands.backup_dump import _conninfo
+
+    with patch.dict(connection.settings_dict, {"PASSWORD": "a/synthetic+secret"}):
+        conninfo, env = _conninfo()
+
+    assert "a/synthetic+secret" not in conninfo
+    assert "password" not in conninfo
+    assert env["PGPASSWORD"] == "a/synthetic+secret"

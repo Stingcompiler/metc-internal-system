@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -412,3 +413,26 @@ def test_an_account_that_left_another_office_does_not_show_up_as_new(
     answer = client_for(chief).get(USERS)
 
     assert {row["email"] for row in answer.json()["results"]} == {chief.email}
+
+
+@pytest.mark.django_db
+def test_the_current_password_is_guessed_no_faster_than_one_signs_in(
+    api: APIClient, make_user: MakeUser, settings: Any
+) -> None:
+    """F-042: a session left open let anyone at the desk guess the password without limit."""
+    rate = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["login"]
+    allowed = int(rate.split("/")[0])
+    staff = make_user("موظف", email="desk@example.com", password=GOOD)
+    token = api.post(LOGIN, {"email": staff.email, "password": GOOD}, format="json").json()[
+        "access"
+    ]
+    api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def guess() -> int:
+        body = {"current_password": "guess", "new_password": "an-entirely-new-passphrase-5"}
+        return api.post(CHANGE_PASSWORD, body, format="json").status_code
+
+    answers = [guess() for _ in range(allowed)]
+
+    assert set(answers) == {403}
+    assert guess() == 429

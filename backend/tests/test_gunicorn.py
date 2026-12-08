@@ -14,3 +14,15 @@ def test_a_request_outlasts_the_permit_batch_at_the_college_s_size() -> None:
     settings = runpy.run_path(str(CONFIG))
     assert settings["timeout"] >= 3 * BATCH_AT_COLLEGE_SIZE
     assert settings["bind"] == "0.0.0.0:8000"
+
+
+def test_the_access_log_keeps_no_search_text() -> None:
+    """F-042: a list's search is a student's name or number; the log keeps neither."""
+    from gunicorn.config import AccessLogFormat
+
+    settings = runpy.run_path(str(CONFIG))
+    line = settings.get("access_log_format", AccessLogFormat.default)
+    # %(r)s is the request line with its query, %(q)s the query, %(f)s the page it came from.
+    for atom in ("%(r)s", "%(q)s", "%(f)s", "%({"):
+        assert atom not in line
+    assert "%(U)s" in line, "The path is still logged, without its query."
