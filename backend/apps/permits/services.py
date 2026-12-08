@@ -1315,6 +1315,14 @@ def _withdraw_on_credit(
     return decision
 
 
+# Whose death or dropout is recorded as a withdrawal: a student still on the college's books.
+_LEAVES_BY_DEATH_OR_DROPOUT = (
+    Enrollment.Admin.ACTIVE,
+    Enrollment.Admin.FROZEN,
+    Enrollment.Admin.FINANCIALLY_SUSPENDED,
+)
+
+
 def _record_unpaid_withdrawal(
     *,
     actor: User,
@@ -1329,6 +1337,15 @@ def _record_unpaid_withdrawal(
     if enrollment.admin_status == Enrollment.Admin.WITHDRAWN:
         raise InvalidState(
             "ALREADY_WITHDRAWN", "الطالب منسحب من قبل.", admin_status=enrollment.admin_status
+        )
+    if enrollment.admin_status not in _LEAVES_BY_DEATH_OR_DROPOUT:
+        # A graduate has left with a certificate, and a transferred file is closed beside the
+        # one that replaced it: withdrawn, either could be brought back active by a return.
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، "
+            "والوفاة والانقطاع يوثَّقان لمن يدرس أو جُمِّد أو أُوقف مالياً.",
+            admin_status=enrollment.admin_status,
         )
     _refuse_pending(enrollment)
     _refuse_open_permit(enrollment, today)
