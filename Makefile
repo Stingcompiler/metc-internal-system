@@ -4,7 +4,7 @@
 export DJANGO_DEBUG ?= 1
 DEV_DATABASE ?= metc_dev
 
-.PHONY: setup dev dev-backend dev-frontend check check-backend check-frontend \
+.PHONY: e2e-alone setup dev dev-backend dev-frontend check check-backend check-frontend \
 	test test-backend test-frontend build openapi matrix seed measure e2e restore-drill audit
 
 # End-to-end tests use their own database, rebuilt from the synthetic seed on every run.
@@ -108,3 +108,14 @@ e2e:
 	cd backend && DATABASE_URL=$(E2E_DATABASE_URL) uv run python manage.py seed_demo --reset --e2e
 	cd frontend && pnpm build
 	cd frontend && E2E_DATABASE_URL=$(E2E_DATABASE_URL) pnpm exec playwright test
+
+# Each end-to-end file alone over a fresh seed, last name first: what `make e2e` cannot
+# see, a file that leans on an earlier one. Slow: weekly in the pipeline, and by hand.
+e2e-alone:
+	@if [ "$(E2E_DATABASE_URL)" = "postgres:///metc_e2e" ]; then \
+		psql -d postgres -Atc "select 1 from pg_database where datname='metc_e2e'" | grep -q 1 \
+			|| createdb metc_e2e; \
+	fi
+	cd backend && DATABASE_URL=$(E2E_DATABASE_URL) uv run python manage.py migrate
+	cd frontend && pnpm build
+	E2E_DATABASE_URL=$(E2E_DATABASE_URL) sh frontend/e2e/alone.sh

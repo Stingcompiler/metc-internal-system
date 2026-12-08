@@ -1,0 +1,64 @@
+name: End to end, each file alone
+
+# Weekly, and by hand. Every end-to-end file over a fresh seed, last name first: a file that
+# leans on what an earlier one left passes in the regular run and fails here (F-064).
+# Not on every push: it takes several times the regular run.
+on:
+  schedule:
+    - cron: "43 3 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  alone:
+    name: Each file alone
+    # Pinned with the regular end-to-end job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: metc_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/metc_e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+          working-directory: backend
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: |
+          cd backend && uv sync --locked
+          cd ../frontend && pnpm install --frozen-lockfile
+      - name: Install the test browser
+        timeout-minutes: 5
+        run: cd frontend && pnpm exec playwright install chromium
+      - name: Each file alone
+        run: make e2e-alone
+      - name: Keep the report when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-alone
+          path: frontend/playwright-report
+          retention-days: 7
