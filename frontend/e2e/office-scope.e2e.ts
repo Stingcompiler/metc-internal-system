@@ -63,10 +63,22 @@ test("the finance manager reads what the finance office did, and not the registr
 
 test("the administrator reads what happened to accounts and roles", async ({ page }) => {
   await signIn(page, PEOPLE.admin);
+  // Something of the administrator's own to read: on a fresh database nothing has happened
+  // to any account yet, and what other files leave is not this file's to count on.
+  const name = "حساب أُنشئ ليُقرأ في السجل";
+  await visit(page, "nav.accounts");
+  await page.getByRole("link", { name: text["accounts.new"] }).click();
+  await page.getByLabel(text["accountNew.fullName"]).fill(name);
+  await page.getByLabel(text["login.email"]).fill(`audit.${Date.now()}@demo.metc`);
+  await page.getByRole("button", { name: text["accountNew.submit"] }).click();
+  await expect(page.getByText(text["accountDetail.created"])).toBeVisible();
+
   await visit(page, "nav.audit");
 
   await expect(page.getByRole("heading", { name: text["audit.accessTitle"] })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("listitem").filter({ hasText: name }).first(),
+  ).toBeVisible();
 });
 
 test("the special cases page gathers the frozen apart from the ordinary list", async ({ page }) => {

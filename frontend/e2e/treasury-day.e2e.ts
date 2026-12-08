@@ -4,7 +4,8 @@
  * without its cash taken twice.
  *
  * The box opens once a day and the tests share one database: the day's box is the one
- * the collection day opened, and what it held then is read here, not assumed. Its last
+ * the collection day opened, or, run on its own, one this file opens with nothing in it.
+ * What it held then is read here, not assumed. Its last
  * test closes the box, so it runs after every other test that uses it.
  *
  * | Step | Pounds | Dollars |
@@ -20,7 +21,7 @@
 import { expect, test } from "@playwright/test";
 import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
+import { daySession, dollarAt2500, PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit } from "./support/students";
 import type { Applicant } from "./support/students";
 
@@ -189,10 +190,7 @@ test("finance reads what the day's box holds in each currency before the day's w
   page,
 }) => {
   await signIn(page, PEOPLE.finance);
-  await page.goto("/treasury");
-  const today = page.getByRole("region", { name: text["cash.box"] });
-  await today.getByRole("link", { name: text["cash.openSession"] }).click();
-  await expect(page).toHaveURL(/\/treasury\/sessions\/\d+$/);
+  await daySession(page);
   session = new URL(page.url()).pathname;
   start.SDG = await figures(page, "SDG");
   start.USD = await figures(page, "USD");
@@ -200,10 +198,9 @@ test("finance reads what the day's box holds in each currency before the day's w
   addsUp(start.SDG);
   addsUp(start.USD);
 
-  // The dollar stands at 2,500 pounds, as the collection day approved it, for the payment
-  // in dollars below.
-  await page.goto("/treasury/rates");
-  await expect(page.getByText("1 دولار = 2,500 ج.س").first()).toBeVisible();
+  // The dollar stands at 2,500 pounds for the payment in dollars below: as the collection
+  // day approved it, or approved here when this file runs on its own.
+  await dollarAt2500(page);
 
   // The account the day's cash is deposited into, empty.
   await page.goto("/treasury/banks/new");
