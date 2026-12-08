@@ -1395,6 +1395,7 @@
   "certificateFee.saved": "حُفظت رسوم الشهادة.",
   "nav.reports": "التقارير",
   "reports.title": "التقارير",
+  "reports.index": "تقارير هذه الصفحة",
   "reports.intro": "ما يخص مكتبك من عمل الكلية. كل رقم يفتح المستندات التي يتكون منها، وفي حدود ما تقرؤه.",
   "reports.print": "طباعة",
   "reports.filters": "الفلاتر",

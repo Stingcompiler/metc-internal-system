@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -23,6 +24,7 @@ import {
 import type { DelegationUse } from "../api/discounts";
 import { formatCount, formatDate, formatDateTime, formatPercent } from "../design/format";
 import { t } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
@@ -663,6 +665,32 @@ export function ReportsPage() {
   const readsBudget = can("reports.budget");
   const readsCertificates = readsStudents || decides;
 
+  // In the order of the page. The list at the top is made of the same rows, so a report
+  // cannot be on the page and missing from it.
+  const reports: ReadonlyArray<{ show: boolean; id: string; title: MessageKey; report: ReactNode }> = [
+    { show: readsStudents, id: "report-students", title: "reports.students", report: <StudentCountsReport /> },
+    { show: readsStudents, id: "report-moves", title: "reports.moves", report: <MovesReport /> },
+    { show: readsStudents, id: "report-status-changes", title: "reports.statusChanges", report: <StatusChangesReport /> },
+    { show: readsStudents, id: "report-awaiting", title: "reports.awaiting", report: <AwaitingPaymentReport /> },
+    { show: readsStudents, id: "report-permits", title: "reports.permits", report: <PermitsReport /> },
+    { show: readsStudents, id: "report-pending-documents", title: "reports.pendingDocuments", report: <PendingDocumentsReport /> },
+    { show: readsStudents, id: "report-graduates", title: "reports.graduates", report: <GraduatesReport /> },
+    { show: collects, id: "report-collection", title: "reports.collection", report: <CollectionReport /> },
+    { show: collects, id: "report-comparison", title: "reports.comparison", report: <CollectionComparison /> },
+    { show: readsTreasury, id: "report-cash-counts", title: "reports.cashCounts", report: <CashCountsReport /> },
+    { show: readsTreasury, id: "report-transfers", title: "reports.transfers", report: <TransfersReport /> },
+    { show: collects, id: "report-arrears", title: "reports.arrears", report: <ArrearsReport /> },
+    { show: collects, id: "report-instalments", title: "reports.instalments", report: <InstalmentsReport /> },
+    { show: collects, id: "report-credits", title: "reports.credits", report: <CreditsReport /> },
+    { show: collects, id: "report-unsettled", title: "reports.unsettled", report: <UnsettledReceiptsReport /> },
+    { show: collects, id: "report-clearance", title: "reports.clearance", report: <ClearanceReport /> },
+    { show: readsBudget, id: "report-budget", title: "reports.budget", report: <BudgetReport /> },
+    { show: readsCertificates, id: "report-certificates", title: "reports.certificates", report: <CertificateTrackingReport /> },
+    { show: readsCertificates, id: "report-decisions", title: "reports.decisions", report: <AcademicDecisionsReport /> },
+    { show: seesDelegations, id: "report-delegations", title: "reports.delegations", report: <DelegationsReport /> },
+  ];
+  const shown = reports.filter((row) => row.show);
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -681,26 +709,22 @@ export function ReportsPage() {
           {t("reports.awaitingMyDecision")}
         </Link>
       )}
-      {readsStudents && <StudentCountsReport />}
-      {readsStudents && <MovesReport />}
-      {readsStudents && <StatusChangesReport />}
-      {readsStudents && <AwaitingPaymentReport />}
-      {readsStudents && <PermitsReport />}
-      {readsStudents && <PendingDocumentsReport />}
-      {readsStudents && <GraduatesReport />}
-      {collects && <CollectionReport />}
-      {collects && <CollectionComparison />}
-      {readsTreasury && <CashCountsReport />}
-      {readsTreasury && <TransfersReport />}
-      {collects && <ArrearsReport />}
-      {collects && <InstalmentsReport />}
-      {collects && <CreditsReport />}
-      {collects && <UnsettledReceiptsReport />}
-      {collects && <ClearanceReport />}
-      {readsBudget && <BudgetReport />}
-      {readsCertificates && <CertificateTrackingReport />}
-      {readsCertificates && <AcademicDecisionsReport />}
-      {seesDelegations && <DelegationsReport />}
+      {shown.length > 1 && (
+        <nav aria-label={t("reports.index")} data-print="hide">
+          <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+            {shown.map((row) => (
+              <li key={row.id}>
+                <a href={`#${row.id}`} className="inline-block py-2 text-base text-link">
+                  {t(row.title)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {shown.map((row) => (
+        <Fragment key={row.id}>{row.report}</Fragment>
+      ))}
     </>
   );
 }
