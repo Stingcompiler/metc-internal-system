@@ -182,10 +182,11 @@ class ThemeView(APIView):
         responses={200: ThemeSerializer, 400: ErrorSerializer, 401: ErrorSerializer},
     )
     def put(self, request: Request) -> Response:
-        serializer = ThemeSerializer(current_user(request), data=request.data)
+        user = current_user(request)
+        serializer = ThemeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
+        services.set_theme(user, serializer.validated_data["ui_theme"])
+        return Response(ThemeSerializer(user).data)
 
 
 class MfaSetupView(APIView):

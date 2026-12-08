@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.identity import services
 from apps.identity.models import LoginAttempt, RotatedRefreshToken, User
 from conftest import ClientFor, MakeUser
 
@@ -316,6 +317,20 @@ def test_a_user_sets_their_own_theme(client_for: ClientFor, amna: User) -> None:
     amna.refresh_from_db()
     assert amna.ui_theme == "warm"
     assert client.get(ME).json()["user"]["ui_theme"] == "warm"
+
+
+@pytest.mark.django_db
+def test_the_theme_is_kept_by_a_command_that_touches_nothing_else() -> None:
+    """F-068: the route wrote the account from its serializer; a command writes it now."""
+    amna = User.objects.create_user(email="amna-theme@example.com", full_name="آمنة")
+    User.objects.filter(pk=amna.pk).update(full_name="آمنة علي")
+
+    services.set_theme(amna, "dark")
+
+    amna.refresh_from_db()
+    assert amna.ui_theme == "dark"
+    # Only the theme is written: a name changed elsewhere meanwhile is not put back.
+    assert amna.full_name == "آمنة علي"
 
 
 @pytest.mark.django_db
