@@ -168,8 +168,10 @@ for (const [who, person] of Object.entries(PEOPLE)) {
 
       const unreachable = await keyboard(page);
       for (const theme of themes) {
-        await page.evaluate((key) => {
+        await page.evaluate(async (key) => {
           document.documentElement.dataset.theme = key;
+          // Two frames, so that no colour is read between one theme and the next.
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
         }, theme);
         const objections = await violations(page).catch((error: unknown) => [`axe: ${String(error)}`]);
         const sideways = await page.evaluate(
@@ -204,8 +206,9 @@ test("sweep of the pages before sign-in", async ({ page }, info) => {
       .catch(() => null);
     const unreachable = await keyboard(page);
     for (const theme of THEMES) {
-      await page.evaluate((key) => {
+      await page.evaluate(async (key) => {
         document.documentElement.dataset.theme = key;
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       }, theme);
       const objections = await violations(page).catch((error: unknown) => [`axe: ${String(error)}`]);
       const sideways = await page.evaluate(
