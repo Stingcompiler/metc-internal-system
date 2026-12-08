@@ -235,6 +235,7 @@
 | `apps/access/management/commands/bootstrap_access.py` | `Command.handle` | RoleAssignment.create |
 | `apps/access/seed.py` | `seed` | Department.create، RoleAssignment.create |
 | `apps/audit/attempts.py` | `claim` | SQL مباشر |
+| `apps/audit/management/commands/app_db_role.py` | `Command.handle` | SQL مباشر |
 | `apps/audit/management/commands/backup_dump.py` | `Command.handle` | SQL مباشر |
 | `apps/audit/manifest.py` | `_tables` | SQL مباشر |
 | `apps/audit/manifest.py` | `_digest` | SQL مباشر |
