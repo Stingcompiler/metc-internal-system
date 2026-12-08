@@ -14,12 +14,12 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 115 |
+| الأوامر (دوال عامة تكتب) | 116 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 84 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 85 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
-| أوامر يناديها الخارج وتكتب بلا تدقيق | 4 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 8 |
+| أوامر يناديها الخارج وتكتب بلا تدقيق | 5 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 10 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -43,18 +43,19 @@
 
 - `identity.end_sessions` يكتب في RotatedRefreshToken
 - `identity.rotate_session` يكتب في RotatedRefreshToken
+- `identity.set_theme` يكتب في User
 - `identity.sign_in` يكتب في LoginAttempt
 - `identity.sign_out` يكتب في RotatedRefreshToken
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.sign_in`، `identity.sign_out`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
+`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
 
 ## `access` الصلاحيات
 
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
-| `approve_grant` | ✓ |  | RoleAssignment، RoleGrantRequest | ✓ | ✓ | AuditEvent، RoleAssignment، ؟ `assignment.save`، `request.save` |
+| `approve_grant` |  |  | RoleAssignment، RoleGrantRequest | ✓ | ✓ | AuditEvent، RoleAssignment، ؟ `assignment.save`، `request.save` |
 | `cancel_grant` | ✓ |  | RoleGrantRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
 | `grant_discount_delegation` | ✓ |  | User | ✓ | ✓ | AuditEvent، DiscountDelegation |
 | `reject_grant` | ✓ |  | RoleGrantRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
@@ -136,6 +137,7 @@
 |---|---|---|---|---|---|---|
 | `end_sessions` |  |  |  |  | ✓ | RotatedRefreshToken، ؟ `BlacklistedToken.objects.bulk_create` |
 | `rotate_session` |  |  |  |  | ✓ | RotatedRefreshToken |
+| `set_theme` |  |  |  |  | ✓ | User |
 | `sign_in` |  |  |  |  | ✓ | LoginAttempt، ؟ `user.save` |
 | `sign_out` |  |  |  |  | ✓ | RotatedRefreshToken |
 

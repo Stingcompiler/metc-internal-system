@@ -58,7 +58,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `awaiting_payment` | بانتظار السداد | `permits.cancel_request`، `reports.awaiting_payment`، `students.approve_decision`، `students.pending_decision`، `students.request_decision` | ✓ |
+| `awaiting_payment` | بانتظار السداد | `permits.cancel_request`، `reports.awaiting_payment`، `students.approve_decision`، `students.awaiting_payment`، `students.pending_decision`، `students.request_decision` | ✓ |
 | `approved` | معتمد | `reports._changes_read_by`، `reports._graduations_read_by`، `students.approve_decision`، `students.decide_at_once`، `students.frozen_terms` | ✓ |
 | `cancelled` | ملغى | `students.cancel_decision` | ✓ |
 
@@ -146,7 +146,7 @@
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
 | `pending` | بانتظار الاعتماد | `access._require_pending` | ✓ |
-| `approved` | معتمد | `access.approve_grant` | ✓ |
+| `approved` | معتمد | `access._approve_grant` | ✓ |
 | `rejected` | مرفوض | `access.reject_grant` | ✓ |
 | `cancelled` | ملغى | `access.cancel_grant` | ✓ |
 
