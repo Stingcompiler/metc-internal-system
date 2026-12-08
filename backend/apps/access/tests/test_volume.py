@@ -11,7 +11,7 @@ from apps.access import seed, volume
 from apps.fees.models import Charge
 from apps.payments.models import Receipt
 from apps.permits.models import Permit
-from apps.students.models import Enrollment, Student, TermRegistration
+from apps.students.models import Enrollment, StatusDecision, Student, TermRegistration
 
 
 @pytest.fixture
@@ -40,6 +40,21 @@ def test_students_are_made_through_the_offices_commands_and_half_are_collected(
         paid = sum(c.paid for c in Charge.objects.filter(currency_id=currency))
         taken = sum(r.total for r in Receipt.objects.filter(currency_id=currency))
         assert paid == taken
+
+
+@pytest.mark.django_db
+def test_some_students_freeze_withdraw_or_move_program_so_special_cases_are_measured_full(
+    demo: None,
+) -> None:
+    filled = volume.fill(60)
+
+    assert filled.frozen >= 1
+    assert filled.withdrawn >= 1
+    assert filled.transferred >= 1
+    waiting = StatusDecision.objects.filter(state="awaiting_payment")
+    assert waiting.filter(kind="freeze").count() == filled.frozen
+    assert Enrollment.objects.filter(admin_status="withdrawn").count() == filled.withdrawn
+    assert Enrollment.objects.filter(admin_status="transferred").count() == filled.transferred
 
 
 @pytest.mark.django_db
