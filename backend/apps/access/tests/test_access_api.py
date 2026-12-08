@@ -2,7 +2,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.access import policy
-from apps.access.models import Role, RoleAssignment
+from apps.access.models import Role, RoleAssignment, RoleGrantRequest
 from apps.audit.models import AuditEvent
 from apps.college.models import Department
 from apps.identity.models import User
@@ -81,6 +81,29 @@ def test_self_approval_is_refused_over_http(
 
     assert response.status_code == 403
     assert response.json()["code"] == "SELF_APPROVAL"
+    assert not policy.has_role(approver, Role.REVIEWER)
+
+
+@pytest.mark.django_db
+def test_an_attempt_to_approve_a_role_for_oneself_is_refused_and_recorded(
+    client_for: ClientFor, admin: User, approver: User
+) -> None:
+    """Plan §14: "the server refuses it and records the attempt"."""
+    created = client_for(admin).post(
+        GRANTS,
+        {"target_user_id": approver.pk, "role": "reviewer", "reason": "مراجعة"},
+        format="json",
+    )
+
+    response = client_for(approver).post(f"{GRANTS}{created.json()['id']}/approve/")
+
+    assert response.status_code == 403
+    attempt = AuditEvent.objects.get(action="access.grant_self_approval_refused")
+    assert attempt.actor == approver
+    assert attempt.object_id == str(created.json()["id"])
+    assert attempt.data == {"role": "reviewer"}
+    # The request is as it was: still waiting for someone else.
+    assert RoleGrantRequest.objects.get(pk=created.json()["id"]).status == "pending"
     assert not policy.has_role(approver, Role.REVIEWER)
 
 

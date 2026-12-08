@@ -167,8 +167,34 @@ def _close_expired_holders(role: str) -> None:
         )
 
 
-@transaction.atomic
 def approve_grant(*, actor: User, request_id: int) -> RoleAssignment:
+    """Approve a request, and keep a record of anyone who tries to approve a role for themselves.
+
+    The refusal undoes whatever its transaction wrote, so the attempt is written after it,
+    in a transaction of its own (plan §14: "the server refuses it and records the attempt").
+    """
+    try:
+        return _approve_grant(actor=actor, request_id=request_id)
+    except NotAllowed as refusal:
+        if refusal.code == "SELF_APPROVAL":
+            _record_self_approval(actor, request_id)
+        raise
+
+
+@transaction.atomic
+def _record_self_approval(actor: User, request_id: int) -> None:
+    request = RoleGrantRequest.objects.get(pk=request_id)
+    record(
+        actor=actor,
+        action="access.grant_self_approval_refused",
+        target=request,
+        summary=f"حاول {actor.full_name} اعتماد دور «{_role_label(request.role)}» لنفسه فرُفض",
+        data={"role": request.role},
+    )
+
+
+@transaction.atomic
+def _approve_grant(*, actor: User, request_id: int) -> RoleAssignment:
     request = _lock_request(request_id)
     _require_pending(request)
     _require_decider(actor, request)
