@@ -314,7 +314,9 @@ describe("depositing cash in the bank", () => {
   it("deposits nothing from a box not open today, or into no account", async () => {
     box(KEEPER, { ...TODAY, business_date: dayAfter(-1) });
     const { unmount } = renderApp("/treasury/deposits/new");
-    expect(await screen.findByText(t("deposit.noSession"))).toBeVisible();
+    const word = await screen.findByText(t("deposit.noSession"));
+    // It says where the box is opened (review F-074): the page had «back» and nothing else.
+    expect(within(word).getByRole("link", { name: t("cash.title") })).toHaveAttribute("href", "/treasury");
     expect(screen.queryByRole("button", { name: t("deposit.send") })).toBeNull();
     unmount();
 
