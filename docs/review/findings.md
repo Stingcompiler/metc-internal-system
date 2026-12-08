@@ -960,8 +960,9 @@
 
 ### F-068
 
-**منخفضة · المرحلة 10 · مفتوحة**
+**منخفضة · المرحلة 10 · مغلقة**
 
+- **ما أُصلح:** النصوص الأربعة حُذفت من `ar.json`. وضع الواجهة يحفظه الأمر `identity.services.set_theme` ويكتب عموده وحده، واختبار يحرس ذلك كُسر مرة. **ما تُرك كما هو، بسبب:** `save()` في القسم والعملة تنظيف مدخل لا قاعدة عمل، والقاعدة نفسها قيد في القاعدة (`college_department_code_upper`، `treasury_currency_code_three_capitals`) واختباران يثبّتان التنظيف عمداً، ولا أمر يكتب الجدولين اليوم. و`department_scope` تبقى باختباراتها: لا تضر، وحذفها حذف لاختبارات نطاق القسم.
 - أربعة نصوص في `ar.json` لا يقرؤها كود: `grants.note`، `admit.choosePath`، `between.lastNote`، `reports.timing`.
 - `access.policy.department_scope` لا يناديها إلا اختبار.
 - `save()` في `college.Department` و`treasury.Currency` ينظّف الرمز والاسم (حروف كبيرة وقصّ الفراغ)، والقاعدة «لا منطق في `save()`».

@@ -169,3 +169,13 @@ def end_sessions(user: User) -> None:
         ],
         ignore_conflicts=True,
     )
+
+
+def set_theme(user: User, theme: str) -> None:
+    """The look the person chose, kept with the account so the next device opens in it.
+
+    The value is one of `User.Theme`: the interface's serializer has refused any other,
+    and the table's own constraint refuses it again.
+    """
+    user.ui_theme = theme
+    user.save(update_fields=["ui_theme"])
