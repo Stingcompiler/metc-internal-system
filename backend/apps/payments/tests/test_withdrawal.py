@@ -544,10 +544,12 @@ def test_death_is_not_recorded_on_a_file_that_is_closed(
     """
     Enrollment.objects.filter(pk=registered.pk).update(admin_status=status)
 
-    for cause in ("death", "dropout"):
-        assert refusal(lambda cause=cause: record_death(registrar, registered, cause=cause)) == (
-            "ENROLLMENT_NOT_ACTIVE"
-        )
+    assert refusal(lambda: record_death(registrar, registered, cause="death")) == (
+        "ENROLLMENT_NOT_ACTIVE"
+    )
+    assert refusal(lambda: record_death(registrar, registered, cause="dropout")) == (
+        "ENROLLMENT_NOT_ACTIVE"
+    )
 
     registered.refresh_from_db()
     assert registered.admin_status == status
