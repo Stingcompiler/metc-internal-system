@@ -130,7 +130,9 @@ def test_a_suspension_after_payment_keeps_the_receipt_and_makes_the_year_credit(
     for charge in year_charges(enrollment, this_year):
         assert (charge.net, charge.paid) == (ZERO, ZERO)
         assert charge.relief == charge.original - charge.discount
-        assert charge.relief_record.reason == ChargeRelief.Reason.ACADEMIC_SUSPENSION
+        assert [relief.reason for relief in charge.relief_records.all()] == [
+            ChargeRelief.Reason.ACADEMIC_SUSPENSION
+        ]
     assert fees.credit_balance(enrollment) == paid
     moves = PaidMove.objects.filter(charge__enrollment=enrollment)
     assert sum((m.amount for m in moves), ZERO) == paid

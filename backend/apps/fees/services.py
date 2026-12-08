@@ -976,8 +976,9 @@ def relieve(
     relief = ChargeRelief.objects.create(
         charge=charge, amount=lifted, reason=reason, decision=decision, decided_by=actor
     )
-    charge.relief = lifted
-    charge.net = charge.original - charge.discount - lifted
+    # An earlier decision may have lifted part of it already: a freeze, before this transfer.
+    charge.relief += lifted
+    charge.net = charge.original - charge.discount - charge.relief
     charge.save(update_fields=["relief", "net"])
     _mark_term(charge.enrollment_id, charge.term_id)
     return relief

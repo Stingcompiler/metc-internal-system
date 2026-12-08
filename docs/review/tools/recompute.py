@@ -211,7 +211,10 @@ class World:
         self.decisions = {d["id"]: d for d in rows("SELECT * FROM students_statusdecision")}
         self.charges = {c["id"]: c for c in rows("SELECT * FROM fees_charge ORDER BY id")}
         self.discounts = {d["charge_id"]: d for d in rows("SELECT * FROM fees_discount")}
-        self.reliefs = {r["charge_id"]: r for r in rows("SELECT * FROM fees_chargerelief")}
+        # A charge may be relieved more than once, each time by another decision (F-046).
+        self.reliefs: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for relief in rows("SELECT * FROM fees_chargerelief ORDER BY id"):
+            self.reliefs[relief["charge_id"]].append(relief)
         self.delegations = {d["id"]: d for d in rows("SELECT * FROM access_discountdelegation")}
         self.openings = {o["id"]: o for o in rows("SELECT * FROM fees_openingbalance")}
         self.credits = rows("SELECT * FROM fees_creditentry ORDER BY id")
@@ -287,12 +290,15 @@ class World:
         self.allocated, self.moved, self.applied = allocated, moved, applied
         for charge_id, charge in self.charges.items():
             discount = self.discounts.get(charge_id, {}).get("amount", ZERO)
-            relief = self.reliefs.get(charge_id, {}).get("amount", ZERO)
-            self.net[charge_id] = charge["original"] - discount - relief
+            self.net[charge_id] = charge["original"] - discount - self.relieved(charge_id)
             self.paid[charge_id] = allocated[charge_id] - moved[charge_id] + applied[charge_id]
         self.balance: dict[int, Decimal] = defaultdict(lambda: ZERO)
         for entry in self.credits:
             self.balance[entry["enrollment_id"]] += entry["amount"]
+
+    def relieved(self, charge_id: int) -> Decimal:
+        """What the reliefs of a charge lift off it together."""
+        return sum((r["amount"] for r in self.reliefs.get(charge_id, [])), ZERO)
 
     def remaining(self, charge_id: int) -> Decimal:
         return self.net[charge_id] - self.paid[charge_id]
@@ -301,7 +307,7 @@ class World:
         """What was left on a charge at a moment, from the documents posted up to it."""
         charge = self.charges[charge_id]
         left = charge["original"]
-        for document in (self.discounts.get(charge_id), self.reliefs.get(charge_id)):
+        for document in (self.discounts.get(charge_id), *self.reliefs.get(charge_id, [])):
             if document and document["decided_at"] <= moment:
                 left -= document["amount"]
         for item in self.allocations_on[charge_id]:
@@ -384,7 +390,7 @@ def check_charges(w: World, rep: Report) -> None:
     )
     for charge_id, charge in w.charges.items():
         discount = w.discounts.get(charge_id, {}).get("amount", ZERO)
-        relief = w.reliefs.get(charge_id, {}).get("amount", ZERO)
+        relief = w.relieved(charge_id)
         net.compare(
             "fees_charge",
             charge_id,
@@ -480,7 +486,7 @@ def check_discounts_and_reliefs(w: World, rep: Report) -> None:
         "transfer": ("transfer",),
         "academic_suspension": ("academic_suspension",),
     }
-    for charge_id, relief in w.reliefs.items():
+    for charge_id, reliefs in w.reliefs.items():
         charge = w.charges[charge_id]
         nothing_left.expect(
             w.remaining(charge_id) == 0,
@@ -488,29 +494,35 @@ def check_discounts_and_reliefs(w: World, rep: Report) -> None:
             charge_id,
             f"left {charge['net'] - charge['paid']}",
             f"left {w.remaining(charge_id)}, not zero",
-            f"relief {relief['amount']} ({relief['reason']}), recomputed paid {w.paid[charge_id]}",
+            f"relief {[(r['amount'], r['reason']) for r in reliefs]}, "
+            f"recomputed paid {w.paid[charge_id]}",
         )
-        decision = w.decisions[relief["decision_id"]]
-        problems = []
-        if charge["fee_type"] == "registration" and relief["reason"] not in (
-            "transfer",
-            "academic_suspension",
-        ):
-            problems.append("registration share relieved outside a transfer")
-        if charge["fee_type"] not in ("registration", "tuition", "withdrawal"):
-            problems.append(f"relief on a {charge['fee_type']} charge")
-        if decision["kind"] not in kinds.get(relief["reason"], ()):
-            problems.append(f"reason {relief['reason']} on a {decision['kind']} decision")
-        if decision["enrollment_id"] != charge["enrollment_id"]:
-            problems.append("decision of another enrollment")
-        allowed.expect(
-            not problems,
-            "fees_chargerelief",
-            relief["id"],
-            relief["reason"],
-            "allowed",
-            "; ".join(problems),
-        )
+        decided: set[int] = set()
+        for relief in reliefs:
+            decision = w.decisions[relief["decision_id"]]
+            problems = []
+            if charge["fee_type"] == "registration" and relief["reason"] not in (
+                "transfer",
+                "academic_suspension",
+            ):
+                problems.append("registration share relieved outside a transfer")
+            if charge["fee_type"] not in ("registration", "tuition", "withdrawal"):
+                problems.append(f"relief on a {charge['fee_type']} charge")
+            if decision["kind"] not in kinds.get(relief["reason"], ()):
+                problems.append(f"reason {relief['reason']} on a {decision['kind']} decision")
+            if decision["enrollment_id"] != charge["enrollment_id"]:
+                problems.append("decision of another enrollment")
+            if relief["decision_id"] in decided:
+                problems.append("a second relief of the charge by the same decision")
+            decided.add(relief["decision_id"])
+            allowed.expect(
+                not problems,
+                "fees_chargerelief",
+                relief["id"],
+                relief["reason"],
+                "allowed",
+                "; ".join(problems),
+            )
 
 
 def check_charge_amounts(w: World, rep: Report) -> None:
@@ -2196,7 +2208,7 @@ def api_statements(w: World, rep: Report, api: Api) -> None:
                     check.differ(table, f"charge {item['id']}", "listed", "not its charge")
                     continue
                 discount = w.discounts.get(item["id"], {}).get("amount", ZERO)
-                relief = w.reliefs.get(item["id"], {}).get("amount", ZERO)
+                relief = w.relieved(item["id"])
                 system = tuple(
                     dec(item[k])
                     for k in ("original", "discount", "relief", "net", "paid", "remaining")
