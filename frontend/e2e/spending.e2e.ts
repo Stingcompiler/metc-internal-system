@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { daySession, PEOPLE, signIn, signOut, text, violations } from "./support/app";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 
@@ -74,12 +74,7 @@ async function expected(page: Page): Promise<number> {
 
 test("finance keeps a kind of expense and an account to draw cash from", async ({ page }) => {
   await signIn(page, PEOPLE.finance);
-  await page.goto("/treasury");
-  await page
-    .getByRole("region", { name: text["cash.box"] })
-    .getByRole("link", { name: text["cash.openSession"] })
-    .click();
-  await expect(page).toHaveURL(/\/treasury\/sessions\/\d+$/);
+  await daySession(page);
   session = new URL(page.url()).pathname;
 
   await page.goto("/expenses/types");

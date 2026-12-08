@@ -88,3 +88,57 @@ export async function violations(page: Page): Promise<string[]> {
     (violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
   );
 }
+
+/**
+ * Opens the page of today's cash session, for whoever is signed in.
+ *
+ * The box opens once a day and the files share one database, so a file that needs the box
+ * takes the one already open. Run on its own over a fresh database there is none yet: it is
+ * opened here with a float in each currency and the reason for it.
+ */
+export async function daySession(page: Page): Promise<void> {
+  await page.goto("/treasury");
+  const today = page.getByRole("region", { name: text["cash.box"] });
+  const view = today.getByRole("link", { name: text["cash.openSession"] });
+  const open = today.getByRole("link", { name: text["cash.openBox"] });
+  await expect(view.or(open)).toBeVisible();
+  if (await open.isVisible()) {
+    await open.click();
+    const counted = page.getByRole("textbox", { name: new RegExp(text["cash.counted"]) });
+    await expect(counted.first()).toBeVisible();
+    // A float in each currency, as a box holds at the start of a day, so that what the file
+    // pays out of it is covered. It differs from what was expected, so it carries its reason.
+    for (const group of await page.getByRole("group").all()) {
+      const counted = group.getByRole("textbox", { name: new RegExp(text["cash.counted"]) });
+      if ((await counted.count()) === 0) {
+        continue;
+      }
+      await counted.fill("1000000");
+      await group.getByLabel(text["cash.explanation"]).fill("عهدة أول اليوم في ملف يُشغَّل وحده");
+    }
+    await page.getByRole("button", { name: text["cash.openBox"] }).click();
+    await expect(page.getByText(text["cash.openedDone"])).toBeVisible();
+    await page.goto("/treasury");
+  }
+  await view.click();
+  await expect(page).toHaveURL(/\/treasury\/sessions\/\d+$/);
+}
+
+/**
+ * The dollar at 2,500 pounds, as the finance manager approves it. The collection day
+ * approves it first; a file run on its own finds no rate and approves it here.
+ */
+export async function dollarAt2500(page: Page): Promise<void> {
+  await page.goto("/treasury/rates");
+  const inForce = page.getByText("1 دولار = 2,500 ج.س").first();
+  const fresh = page.getByRole("textbox", { name: new RegExp(text["rates.newRateFor"]) });
+  await expect(fresh).toBeVisible();
+  if (!(await inForce.isVisible())) {
+    await fresh.fill("2500");
+    await page.getByRole("button", { name: text["rates.set"] }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: text["rates.set"] }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(inForce).toBeVisible();
+}
