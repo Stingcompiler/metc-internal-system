@@ -207,7 +207,14 @@ export function BankWithdrawalPage() {
   } else if (open.error ?? accounts.error) {
     body = <Alert tone="danger">{(open.error ?? accounts.error)?.message}</Alert>;
   } else if (!open.data || open.data.business_date !== dayAfter(0)) {
-    body = <Alert tone="warning">{t("bankWithdraw.noSession")}</Alert>;
+    body = (
+      <Alert tone="warning">
+        {t("bankWithdraw.noSession")}{" "}
+        <Link to="/treasury" className="text-link">
+          {t("cash.title")}
+        </Link>
+      </Alert>
+    );
   } else if (usable.length === 0) {
     body = <Alert tone="warning">{t("bankWithdraw.noAccount")}</Alert>;
   } else {
