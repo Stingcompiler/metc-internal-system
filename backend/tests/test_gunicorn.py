@@ -18,10 +18,9 @@ def test_a_request_outlasts_the_permit_batch_at_the_college_s_size() -> None:
 
 def test_the_access_log_keeps_no_search_text() -> None:
     """F-042: a list's search is a student's name or number; the log keeps neither."""
-    from gunicorn.config import AccessLogFormat
-
     settings = runpy.run_path(str(CONFIG))
-    line = settings.get("access_log_format", AccessLogFormat.default)
+    # Gunicorn's own format logs the whole request line, query and all: it must be replaced.
+    line = settings["access_log_format"]
     # %(r)s is the request line with its query, %(q)s the query, %(f)s the page it came from.
     for atom in ("%(r)s", "%(q)s", "%(f)s", "%({"):
         assert atom not in line
