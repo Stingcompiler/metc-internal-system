@@ -55,3 +55,28 @@ export function nextCode(key: Buffer): string {
   writeFileSync(USED_STEPS, JSON.stringify(used));
   return hotp(key, step);
 }
+
+// A key a test enrolled itself, kept beside the used steps for whoever runs over the same
+// database afterwards (the review's picture sweep): the seed does not know it.
+const ENROLLED = join(process.cwd(), "test-results", "totp-keys.json");
+
+export function rememberKey(email: string, key: Buffer): void {
+  let keys: Record<string, string> = {};
+  try {
+    keys = JSON.parse(readFileSync(ENROLLED, "utf8")) as Record<string, string>;
+  } catch {
+    // The first key of the run.
+  }
+  keys[email] = key.toString("hex");
+  mkdirSync(dirname(ENROLLED), { recursive: true });
+  writeFileSync(ENROLLED, JSON.stringify(keys));
+}
+
+export function rememberedKey(email: string): Buffer | undefined {
+  try {
+    const hex = (JSON.parse(readFileSync(ENROLLED, "utf8")) as Record<string, string>)[email];
+    return hex === undefined ? undefined : Buffer.from(hex, "hex");
+  } catch {
+    return undefined;
+  }
+}

@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import ar from "../../src/i18n/ar.json" with { type: "json" };
-import { nextCode, seededKey } from "./totp";
+import { nextCode, rememberedKey, seededKey } from "./totp";
 
 export const text = ar;
 /** Shared by every synthetic account (backend/apps/access/seed.py). */
@@ -50,6 +50,18 @@ export async function signIn(page: Page, person: Person) {
   if (person.secondFactor) {
     await page.getByLabel(text["login.otp"]).fill(nextCode(seededKey(person.email)));
     await page.getByRole("button", { name: text["login.submit"] }).click();
+  } else {
+    // A test may have set a second factor up on this account since the seed (F-072).
+    const enrolled = rememberedKey(person.email);
+    const code = page.getByLabel(text["login.otp"]);
+    const out = page.getByRole("button", { name: text["home.signOut"] });
+    if (enrolled !== undefined) {
+      await expect(code.or(out)).toBeVisible();
+      if (await code.isVisible()) {
+        await code.fill(nextCode(enrolled));
+        await page.getByRole("button", { name: text["login.submit"] }).click();
+      }
+    }
   }
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
 }

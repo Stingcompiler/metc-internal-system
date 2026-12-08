@@ -10,6 +10,9 @@ export default defineConfig({
   ...base,
   testDir: "./e2e/review",
   testMatch: "**/*.review.ts",
+  // Its own folder: the regular one holds the second-factor steps and keys the suite left,
+  // and the database it left expects the next code to follow them (F-072).
+  outputDir: "./test-results-review",
   reporter: [["list"]],
   use: { ...base.use, trace: "off" },
   projects: [
