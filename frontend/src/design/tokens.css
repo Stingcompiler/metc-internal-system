@@ -6,6 +6,7 @@
 
 :root,
 [data-theme="light"] {
+  color-scheme: light;
   --canvas: #f3f5f6;
   --surface: #ffffff;
   --surface-raised: #ffffff;
@@ -47,6 +48,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --canvas: #0f1a26;
   --surface: #16263a;
   --surface-raised: #1d3149;
@@ -88,6 +90,7 @@
 }
 
 [data-theme="warm"] {
+  color-scheme: light;
   --canvas: #f6f1e7;
   --surface: #fffaf0;
   --surface-raised: #fffdf7;
@@ -137,6 +140,7 @@
   [data-theme="light"],
   [data-theme="dark"],
   [data-theme="warm"] {
+    color-scheme: light;
     --canvas: #ffffff;
     --surface: #ffffff;
     --surface-raised: #ffffff;

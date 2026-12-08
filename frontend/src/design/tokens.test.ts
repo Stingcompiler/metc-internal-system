@@ -106,3 +106,24 @@ describe("the college's mark", () => {
     expect([...used].sort()).toEqual(shield.map((name) => light[name]).sort());
   });
 });
+
+/*
+ * The browser draws its own parts of a field (the calendar of a date, the arrows, the bars
+ * of a scrolling box) for a light page unless told otherwise: on the dark theme the
+ * calendar's icon was dark on dark (review F-069).
+ */
+describe("the browser's own parts of a field", () => {
+  const SCHEMES = { light: "light", dark: "dark", warm: "light" } as const;
+
+  it.each(THEMES)("are drawn for the %s theme's own lightness", (theme) => {
+    const block = new RegExp(`\\[data-theme="${theme}"\\]\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+    expect(/color-scheme:\s*([a-z]+)\s*;/.exec(block)?.[1]).toBe(SCHEMES[theme]);
+  });
+
+  it("are drawn light on paper, whatever the screen's theme", () => {
+    const print = css.slice(css.indexOf("@media print"));
+
+    expect(/color-scheme:\s*([a-z]+)\s*;/.exec(print)?.[1]).toBe("light");
+  });
+});
