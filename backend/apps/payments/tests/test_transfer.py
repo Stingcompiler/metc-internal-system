@@ -7,6 +7,7 @@ on its charges; what was unpaid is relieved, owed in the new program instead.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -24,8 +25,11 @@ from apps.kernel.errors import DomainError
 from apps.payments import services
 from apps.payments.models import PaidMove
 from apps.payments.tests.conftest import collect
+from apps.payments.tests.paying import pay
+from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import OTHER_KEY, issue
+from apps.students import services as students
 from apps.students.models import Enrollment, StatusDecision, TermRegistration
 from conftest import Assign, ClientFor
 
@@ -238,6 +242,64 @@ def test_the_same_key_again_answers_with_the_new_enrollment_and_moves_nothing_mo
     assert again.pk == first.pk
     assert PaidMove.objects.count() == 2
     assert Enrollment.objects.filter(student=registered.student).count() == 2
+
+
+@pytest.mark.django_db
+def test_a_student_back_from_a_freeze_that_lifted_part_of_a_share_is_transferred(
+    registrar: User, registered: Enrollment, systems: Program, first_term: Term
+) -> None:
+    """Review finding F-046. The freeze lifted what nobody had paid of a share.
+
+    Back from it, the student transfers: what was paid of that share moves with
+    them, and the rest is lifted by the transfer. The share then carries two
+    reliefs, one by each decision, and the database once took only one.
+    """
+    charges = {
+        (c.term.half, c.fee_type): c
+        for c in Charge.objects.filter(enrollment=registered).select_related("term")
+    }
+    late_tuition = charges[(2, FeeType.TUITION)]
+    pay(registrar, [c for c in charges.values() if c.pk != late_tuition.pk])
+    pay(registrar, [late_tuition], "50.00")
+    Term.objects.filter(pk=first_term.pk).update(
+        actual_start=timezone.localdate() + timedelta(days=10)
+    )
+    frozen = permits.request_freeze(
+        actor=registrar,
+        enrollment_id=registered.pk,
+        term_id=first_term.pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+        reason="ظرف صحي",
+        attempt_key="transfer-attempt-key-0002",
+    )
+    assert frozen.state == "approved"
+    late_tuition.refresh_from_db()
+    assert (late_tuition.relief, late_tuition.net, late_tuition.paid) == (
+        D("250.00"),
+        D("50.00"),
+        D("50.00"),
+    )
+    students.unfreeze(
+        actor=registrar, enrollment_id=registered.pk, reason="عاد للدراسة", reference="قرار ٩"
+    )
+
+    moved = transfer(registrar, registered, systems, first_term)
+    checked()
+
+    late_tuition.refresh_from_db()
+    assert (late_tuition.relief, late_tuition.net, late_tuition.paid) == (
+        D("300.00"),
+        D("0.00"),
+        D("0.00"),
+    )
+    assert sorted(
+        ChargeRelief.objects.filter(charge=late_tuition).values_list("reason", "amount")
+    ) == [("freeze", D("250.00")), ("transfer", D("50.00"))]
+    registered.refresh_from_db()
+    assert (registered.admin_status, moved.admin_status) == ("transferred", "active")
+    assert fees.credit_balance(moved) + sum(
+        c.paid for c in Charge.objects.filter(enrollment=moved)
+    ) == D("450.00")
 
 
 @pytest.mark.django_db

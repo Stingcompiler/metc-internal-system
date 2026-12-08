@@ -152,9 +152,14 @@ class Charge(models.Model):
 class ChargeRelief(models.Model):
     """What a status decision lifts off one charge, so it is no longer owed.
 
-    The charge stays on record and carries the amount in `relief`; the database
-    keeps the two equal (migration 0005). Relief never goes below what was paid:
-    what was paid stays the college's. A relief is never changed or removed.
+    The charge stays on record and carries in `relief` what its reliefs lift
+    together; the database keeps the two equal (migration 0005). Relief never
+    goes below what was paid: what was paid stays the college's. A relief is
+    never changed or removed.
+
+    A charge may be relieved more than once, each time by another decision: a
+    freeze lifts what nobody paid of a share, and a transfer after the student
+    is back moves what was paid of it and lifts the rest (review finding F-046).
     """
 
     class Reason(models.TextChoices):
@@ -163,8 +168,8 @@ class ChargeRelief(models.Model):
         TRANSFER = "transfer", "تحويل داخلي: يُستحق في البرنامج الجديد"
         ACADEMIC_SUSPENSION = "academic_suspension", "تعليق أكاديمي: أُلغي قيد العام"
 
-    charge = models.OneToOneField(
-        Charge, verbose_name="البند", on_delete=models.PROTECT, related_name="relief_record"
+    charge = models.ForeignKey(
+        Charge, verbose_name="البند", on_delete=models.PROTECT, related_name="relief_records"
     )
     amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
     reason = models.CharField("السبب", max_length=20, choices=Reason.choices)
@@ -187,6 +192,9 @@ class ChargeRelief(models.Model):
         verbose_name_plural = "إعفاءات البنود"
         constraints: ClassVar = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="fees_relief_amount_positive"),
+            models.UniqueConstraint(
+                fields=["charge", "decision"], name="fees_relief_once_per_charge_and_decision"
+            ),
         ]
 
     def __str__(self) -> str:
