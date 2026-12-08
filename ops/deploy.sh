@@ -40,6 +40,13 @@ docker compose up -d --remove-orphans --wait --wait-timeout 180
 
 for _ in $(seq 1 30); do
   if curl -fsS --max-time 5 "https://$domain/api/v1/health/" >/dev/null; then
+    # What runs now, for everything started without this script: the nightly backup's
+    # `docker compose run` would otherwise ask for the image tagged `local`, which no deploy builds.
+    if grep -q '^METC_VERSION=' .env; then
+      sed -i "s/^METC_VERSION=.*/METC_VERSION=$METC_VERSION/" .env
+    else
+      echo "METC_VERSION=$METC_VERSION" >> .env
+    fi
     echo "$METC_VERSION answers at https://$domain"
     exit 0
   fi
