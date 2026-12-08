@@ -211,11 +211,15 @@ class SetPasswordView(APIView):
 
 class ChangePasswordView(APIView):
     mfa_exempt = True
+    # Whoever finds a session left open guesses the current password no faster than one
+    # signs in (F-042).
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "login"
 
     @extend_schema(
         operation_id="auth_change_password",
         request=ChangePasswordSerializer,
-        responses={200: SessionSerializer, **ERRORS},
+        responses={200: SessionSerializer, 429: ErrorSerializer, **ERRORS},
     )
     def post(self, request: Request) -> Response:
         serializer = ChangePasswordSerializer(data=request.data)

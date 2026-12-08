@@ -1,6 +1,7 @@
 """Dump the database and its manifest from one snapshot, for ops/backup.sh."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -12,17 +13,23 @@ from psycopg.conninfo import make_conninfo
 from apps.audit import manifest, pgtools
 
 
-def _conninfo() -> str:
-    """Where pg_dump connects: the database this command reads, by the same settings."""
+def _conninfo() -> tuple[str, dict[str, str]]:
+    """Where pg_dump connects, by this command's own settings, and the environment it runs in.
+
+    The password goes in the environment, not on the command line, where anyone on the
+    machine who lists its processes reads it (F-042).
+    """
     settings = connection.settings_dict
     given = {
         "dbname": settings["NAME"],
         "user": settings.get("USER"),
-        "password": settings.get("PASSWORD"),
         "host": settings.get("HOST"),
         "port": str(settings["PORT"]) if settings.get("PORT") else None,
     }
-    return make_conninfo(**{key: value for key, value in given.items() if value})
+    env = dict(os.environ)
+    if settings.get("PASSWORD"):
+        env["PGPASSWORD"] = str(settings["PASSWORD"])
+    return make_conninfo(**{key: value for key, value in given.items() if value}), env
 
 
 class Command(BaseCommand):
@@ -46,6 +53,7 @@ class Command(BaseCommand):
             cursor.execute("set transaction isolation level repeatable read, read only")
             cursor.execute("select pg_export_snapshot()")
             (snapshot,) = cursor.fetchone()
+            conninfo, env = _conninfo()
             # The arguments are built here, not read from anyone, and no shell runs them.
             subprocess.run(  # noqa: S603
                 [
@@ -55,9 +63,10 @@ class Command(BaseCommand):
                     "--no-privileges",
                     f"--snapshot={snapshot}",
                     f"--file={folder / 'database.dump'}",
-                    _conninfo(),
+                    conninfo,
                 ],
                 check=True,
+                env=env,
             )
             read = manifest.build()
         (folder / "manifest.json").write_text(
