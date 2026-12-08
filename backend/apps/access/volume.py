@@ -45,6 +45,9 @@ class Filled:
     permits: int
     receipts: int
     batch_seconds: float
+    frozen: int = 0
+    withdrawn: int = 0
+    transferred: int = 0
 
 
 def _name(number: int) -> str:
@@ -58,7 +61,12 @@ def _by_email(email: str) -> User:
     return User.objects.get(email=email)
 
 
-def fill(students_wanted: int, *, collected_share: Decimal = Decimal("0.5")) -> Filled:
+def fill(
+    students_wanted: int,
+    *,
+    collected_share: Decimal = Decimal("0.5"),
+    special_every: int = 10,
+) -> Filled:
     """Add this many students to the open year of the demo seed, and their first semester."""
     if not settings.DEBUG:
         raise RuntimeError("The volume seed runs only in debug mode.")
@@ -127,10 +135,70 @@ def fill(students_wanted: int, *, collected_share: Decimal = Decimal("0.5")) -> 
             parts=[payments.Part("cash", permit.currency_id, permit.total)],
             attempt_key=str(uuid.uuid4()),
         )
+    frozen, withdrawn, transferred = _special_cases(chief, to_collect, first_term, special_every)
     return Filled(
         students=students_wanted,
         registered=students_wanted,
         permits=len(issued),
         receipts=len(to_collect),
         batch_seconds=batch_seconds,
+        frozen=frozen,
+        withdrawn=withdrawn,
+        transferred=transferred,
     )
+
+
+def _special_cases(
+    chief: User, collected: list[Permit], term: Term, every: int
+) -> tuple[int, int, int]:
+    """One in `every` collected students asks to freeze, drops out, or moves program, in turn.
+
+    The special-cases page and its reports are then measured with something in them (F-054).
+    Each goes through the office's command: a freeze waits for its fee, a dropout is decided
+    at once.
+    """
+    counts = [0, 0, 0]
+    expires_on = timezone.localdate() + timedelta(days=14)
+    for turn, permit in enumerate(collected[every - 1 :: every]):
+        enrollment = Enrollment.objects.get(pk=permit.enrollment_id)
+        case = turn % 3
+        if case == 0:
+            permits.request_freeze(
+                actor=chief,
+                enrollment_id=enrollment.pk,
+                term_id=term.pk,
+                expires_on=expires_on,
+                reason="طلب تجميد اصطناعي",
+                attempt_key=str(uuid.uuid4()),
+            )
+        elif case == 1:
+            permits.request_withdrawal(
+                actor=chief,
+                enrollment_id=enrollment.pk,
+                cause="dropout",
+                reason="انقطاع اصطناعي",
+                attempt_key=str(uuid.uuid4()),
+                reference=f"قرار-{enrollment.pk}",
+            )
+        else:
+            target = (
+                Program.objects.filter(
+                    tariffs__cohort_year_id=enrollment.admission_year_id,
+                    tariffs__currency_id=enrollment.currency_id,
+                )
+                .exclude(pk=enrollment.program_id)
+                .first()
+            )
+            if target is None:
+                continue
+            payments.transfer_program(
+                actor=chief,
+                enrollment_id=enrollment.pk,
+                program_id=target.pk,
+                term_id=term.pk,
+                reason="تحويل اصطناعي بعد موافقة القسمين",
+                reference=f"تحويل-{enrollment.pk}",
+                attempt_key=str(uuid.uuid4()),
+            )
+        counts[case] += 1
+    return counts[0], counts[1], counts[2]
