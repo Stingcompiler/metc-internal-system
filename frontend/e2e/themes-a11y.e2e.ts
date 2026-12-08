@@ -31,6 +31,11 @@ test("the account menu switches theme at once, keeps it, and stays accessible", 
     await name.click();
     await menu.getByRole("radio", { name: theme.label, exact: true }).check();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme.key);
+    // The browser's own parts of a field (a date's calendar) follow the theme's lightness.
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+      `${theme.key} theme`,
+    ).toBe(theme.key === "dark" ? "dark" : "light");
     expect(await violations(page), `account menu, ${theme.key} theme`).toEqual([]);
 
     await menu.getByRole("button", { name: text["common.close"] }).click();
