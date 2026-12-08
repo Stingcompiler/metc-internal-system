@@ -270,7 +270,8 @@ def _usable_kind(kind_id: int) -> CertificateKind:
         raise InvalidState("CERTIFICATE_KIND_NOT_FOUND", "نوع الشهادة غير موجود.")
     if not kind.is_active:
         raise InvalidState(
-            "CERTIFICATE_KIND_INACTIVE", f"نوع الشهادة «{kind.name}» موقوف الاستعمال."
+            "CERTIFICATE_KIND_INACTIVE",
+            f"نوع الشهادة «{kind.name}» موقوف الاستعمال. يعيده كبير المسجلين من أنواع الشهادات.",
         )
     return kind
 
@@ -771,7 +772,8 @@ def confirm_fee(*, actor: User, request_id: int, attempt_key: str) -> Certificat
     if charge.remaining > 0:
         raise InvalidState(
             "FEE_NOT_PAID",
-            f"بقي من رسوم طلب الشهادة {request.number} {charge.remaining} {charge.currency_id}.",
+            f"بقي من رسوم طلب الشهادة {request.number} {charge.remaining} {charge.currency_id}."
+            " تُحصَّل بإذنها أولاً.",
             remaining=str(charge.remaining),
             currency=charge.currency_id,
         )

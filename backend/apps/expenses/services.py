@@ -202,7 +202,11 @@ def _usable_type(type_id: int, *, current: ExpenseType | None = None) -> Expense
     if kind is None:
         raise InvalidState("EXPENSE_TYPE_NOT_FOUND", "نوع المصروف غير موجود.")
     if not kind.is_active and kind != current:
-        raise InvalidState("EXPENSE_TYPE_INACTIVE", f"نوع المصروف «{kind.name}» موقوف الاستعمال.")
+        raise InvalidState(
+            "EXPENSE_TYPE_INACTIVE",
+            f"نوع المصروف «{kind.name}» موقوف الاستعمال."
+            " اختر نوعاً آخر، أو يعيده المدير المالي من أنواع المصروفات.",
+        )
     return kind
 
 
@@ -324,7 +328,7 @@ def change_expense_request(
     request.source = checked.source
     after = _facts(request)
     if after == before:
-        raise InvalidInput("NOTHING_TO_CHANGE", "لم يتغير شيء في الطلب.")
+        raise InvalidInput("NOTHING_TO_CHANGE", "لم يتغير شيء في الطلب. عدّل ما تريد ثم احفظ.")
     voided = request.status == ExpenseRequest.Status.APPROVED
     voided_reference = request.approval_reference
     request.version += 1

@@ -52,7 +52,8 @@ def _raise_charges(actor: User, enrollment: Enrollment, term: Term) -> list[Char
     if fee is None:
         raise InvalidState(
             "REGISTRATION_FEE_NOT_SET",
-            f"لم تُحدَّد رسوم التسجيل للعام {year.name} بعملة {enrollment.currency_id}.",
+            f"لم تُحدَّد رسوم التسجيل للعام {year.name} بعملة {enrollment.currency_id}."
+            " يحدّدها كبير المسجلين من «الأعوام والرسوم».",
             year_id=year.pk,
         )
     registration_shares = term_shares(fee)

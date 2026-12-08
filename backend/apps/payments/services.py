@@ -971,7 +971,8 @@ def move_paid(
     if sum((left for _, left in sources), Decimal("0.00")) != amount:
         raise InvalidState(
             "PAID_UNTRACED",
-            f"ما سُدِّد من البند ({amount}) لا يطابق تخصيصاته والرصيد المخصوم له.",
+            f"ما سُدِّد من البند ({amount}) لا يطابق تخصيصاته والرصيد المخصوم له."
+            " لا تُعِد المحاولة، وأبلغ مدير النظام.",
             charge_id=charge.pk,
         )
     fees.take_paid(charge, amount)

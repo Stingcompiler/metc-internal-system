@@ -136,7 +136,7 @@ def create_program(
     except Department.DoesNotExist:
         raise InvalidState("DEPARTMENT_NOT_FOUND", "القسم غير موجود.") from None
     if not department.is_active:
-        raise InvalidState("DEPARTMENT_INACTIVE", "القسم غير نشط.")
+        raise InvalidState("DEPARTMENT_INACTIVE", "القسم غير نشط. اختر قسماً نشطاً.")
 
     # The lock on the department makes this check and the insert one step.
     twin = Program.objects.filter(
@@ -184,7 +184,7 @@ def set_tariff(
     except Program.DoesNotExist:
         raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود.") from None
     if not program.is_active:
-        raise InvalidState("PROGRAM_INACTIVE", "البرنامج غير نشط.")
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج غير نشط. فعِّله من «البرامج وتعرفتها» أولاً.")
     try:
         cohort = AcademicYear.objects.get(pk=cohort_year_id)
     except AcademicYear.DoesNotExist:

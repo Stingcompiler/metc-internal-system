@@ -322,7 +322,7 @@ def admit_student(
     except Program.DoesNotExist:
         raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود أو خارج أقسامك.") from None
     if not program.is_active or not program.department.is_active:
-        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط.")
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط. اختر برنامجاً نشطاً.")
     highest_level = (program.last_semester_no + 1) // 2
     if not FIRST_LEVEL <= entry_level_no <= min(LAST_LEVEL, highest_level):
         raise InvalidInput(
@@ -1827,7 +1827,7 @@ def open_transfer(
     if program.pk == enrollment.program_id:
         raise InvalidInput("SAME_PROGRAM", "الطالب في هذا البرنامج نفسه.")
     if not program.is_active or not program.department.is_active:
-        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط.")
+        raise InvalidState("PROGRAM_INACTIVE", "البرنامج أو قسمه غير نشط. اختر برنامجاً نشطاً.")
     if registration.semester_no > program.last_semester_no:
         raise InvalidState(
             "SEMESTER_OUT_OF_RANGE",

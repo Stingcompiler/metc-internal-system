@@ -366,7 +366,7 @@ def upload(*, actor: User, file_name: str, content: bytes, reference: str) -> Im
     if len(reference) > 200:
         raise InvalidInput("REFERENCE_TOO_LONG", "مستند المصدر 200 حرف على الأكثر.")
     if len(content) > MAX_BYTES:
-        raise InvalidInput("FILE_TOO_LARGE", "الملف أكبر من 5 ميغابايت.")
+        raise InvalidInput("FILE_TOO_LARGE", "الملف أكبر من 5 ميغابايت. قسّمه إلى ملفات أصغر.")
     try:
         found = reading.read(content)
     except reading.Unreadable:
@@ -453,7 +453,11 @@ def _open(
     values = {name: value or "" for name, value in row.values.items()}
     program = found.programs.get((values["department"].upper(), folded(values["program"])))
     if program is None:
-        raise InvalidState("PROGRAM_NOT_FOUND", f"لا برنامج «{values['program']}» في النظام.")
+        raise InvalidState(
+            "PROGRAM_NOT_FOUND",
+            f"لا برنامج «{values['program']}» في النظام."
+            " أضفه من «البرامج وتعرفتها» أو صحّح اسمه في الملف.",
+        )
     certificate = found.certificate(values["prior_certificate"])
     if certificate is None:
         raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
@@ -524,7 +528,10 @@ def _open(
 def _year(found: _Lookups, start_year: str) -> AcademicYear:
     year = found.years.get(int(start_year))
     if year is None:
-        raise InvalidState("YEAR_NOT_FOUND", f"العام {start_year} غير مفتوح في النظام.")
+        raise InvalidState(
+            "YEAR_NOT_FOUND",
+            f"العام {start_year} غير مفتوح في النظام. افتحه من «الأعوام والرسوم» أو صحّح الملف.",
+        )
     return year
 
 
