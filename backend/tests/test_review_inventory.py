@@ -30,7 +30,7 @@ def _tool() -> ModuleType:
 @pytest.mark.django_db
 def test_the_inventory_pages_are_as_the_generator_makes_them_now(tmp_path: Path) -> None:
     tool = _tool()
-    tool.OUT = tmp_path
+    setattr(tool, "OUT", tmp_path)  # noqa: B010 - a module loaded by path has no declared names
     for page in PAGES:
         getattr(tool, page)()
 
