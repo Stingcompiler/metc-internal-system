@@ -6748,7 +6748,6 @@ export interface components {
              *
              *     * `approved` - اعتماد الترحيل
              *     * `repeat` - إعادة المستوى
-             *     * `suspended` - تعليق أكاديمي
              */
             outcome: components["schemas"]["RegistrationCorrectOutcomeEnum"];
             reason: string;
@@ -6758,10 +6757,9 @@ export interface components {
         /**
          * @description * `approved` - اعتماد الترحيل
          *     * `repeat` - إعادة المستوى
-         *     * `suspended` - تعليق أكاديمي
          * @enum {string}
          */
-        RegistrationCorrectOutcomeEnum: "approved" | "repeat" | "suspended";
+        RegistrationCorrectOutcomeEnum: "approved" | "repeat";
         RegistrationCount: {
             department: number;
             department_name: string;
