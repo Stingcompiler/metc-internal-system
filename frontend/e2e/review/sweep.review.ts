@@ -13,7 +13,8 @@
  * follow the steps the suite left there.
  *
  * SWEEP_EXTRA names a file of paths, one a line, to open besides what the links reach: pages
- * that need a record in a state the first record of a list is not in.
+ * that need a record in a state the first record of a list is not in. With
+ * SWEEP_ONLY_EXTRA=1 those paths are opened alone.
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,6 +50,8 @@ const EXTRA = process.env.SWEEP_EXTRA
       .map((line) => line.trim())
       .filter((line) => line.startsWith("/"))
   : [];
+/** SWEEP_ONLY_EXTRA=1 opens the named paths alone and follows no link. */
+const ONLY_EXTRA = process.env.SWEEP_ONLY_EXTRA === "1";
 /** How many pages one person opens of the same route, with different records. */
 const PER_ROUTE = 1;
 /** Routes already checked in all three themes at this size, by anyone. */
@@ -122,7 +125,7 @@ for (const [who, person] of Object.entries(PEOPLE)) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await signIn(page, person);
 
-    const queue = [...STARTS, ...EXTRA];
+    const queue = ONLY_EXTRA ? [...EXTRA] : [...STARTS, ...EXTRA];
     const queued = new Set(queue);
     const perRoute = new Map<string, number>();
     let turn = 0;
@@ -145,7 +148,7 @@ for (const [who, person] of Object.entries(PEOPLE)) {
       }
       perRoute.set(route, (perRoute.get(route) ?? 0) + 1);
 
-      for (const href of await links(page)) {
+      for (const href of ONLY_EXTRA ? [] : await links(page)) {
         const path = href.replace(/#.*$/, "");
         if (!queued.has(path)) {
           queued.add(path);
