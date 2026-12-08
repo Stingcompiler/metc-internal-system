@@ -198,7 +198,8 @@
 | سحب تفويض التخفيض، بسبب مكتوب | `POST /api/v1/access/discount-delegations/{id}/revoke/` |  | — | — | — | — | — | — | — | ✓ | — | — | ما مُنح من التخفيض قبل السحب يبقى |
 | طلب منح دور | `POST /api/v1/access/grant-requests/` | مسجل القسم | ✓ | — | ✓ | — | — | — | — | — | — | — |  |
 | طلب منح دور | `POST /api/v1/access/grant-requests/` | موظف الحسابات، صلاحية الخزينة والبنوك | ✓ | — | — | — | ✓ | — | — | — | — | — |  |
-| طلب منح دور | `POST /api/v1/access/grant-requests/` | سائر الأدوار | ✓ | — | — | — | — | — | — | — | — | — |  |
+| طلب منح دور | `POST /api/v1/access/grant-requests/` | مدير النظام، معتمِد الأدوار، كبير المسجلين، المدير المالي، الشؤون العلمية، مراجع | ✓ | — | — | — | — | — | — | — | — | — |  |
+| طلب منح دور | `POST /api/v1/access/grant-requests/` | العميد | — | — | — | — | — | — | — | — | — | — | لا أحد حتى تُفعَّل إضافة حساب العميد (FEATURE_DEAN_APPROVAL) |
 | اعتماد طلب منح | `POST /api/v1/access/grant-requests/{id}/approve/` | مسجل القسم | — | ✓ | ✓ | — | — | — | — | — | — | — |  |
 | اعتماد طلب منح | `POST /api/v1/access/grant-requests/{id}/approve/` | موظف الحسابات، صلاحية الخزينة والبنوك | — | ✓ | — | — | ✓ | — | — | — | — | — |  |
 | اعتماد طلب منح | `POST /api/v1/access/grant-requests/{id}/approve/` | سائر الأدوار | — | ✓ | — | — | — | — | — | — | — | — |  |

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from django.utils import timezone
@@ -258,7 +259,7 @@ def test_requests_that_make_no_sense_are_refused(
         ({"target_user": clerk, "role": Role.REGISTRAR, "reason": "  "}, "REASON_REQUIRED"),
         ({"target_user": gone, "role": Role.REGISTRAR}, "TARGET_INACTIVE"),
         (
-            {"target_user": clerk, "role": Role.DEAN, "department": it_department},
+            {"target_user": clerk, "role": Role.CHIEF_REGISTRAR, "department": it_department},
             "ROLE_NOT_DEPARTMENT_SCOPED",
         ),
         (
@@ -342,3 +343,20 @@ def test_an_approver_who_lost_the_role_can_no_longer_approve(
     with pytest.raises(NotAllowed):
         services.approve_grant(actor=first, request_id=request.pk)
     services.approve_grant(actor=second, request_id=request.pk)
+
+
+@pytest.mark.django_db
+def test_the_dean_role_is_granted_only_once_its_add_on_is_on(
+    admin: User, make_user: MakeUser, settings: Any
+) -> None:
+    """F-060: the dean's own account is an add-on not built, so its role is not handed out."""
+    dean = make_user("العميد")
+
+    settings.FEATURE_DEAN_APPROVAL = False
+    with pytest.raises(NotAllowed) as refused:
+        services.request_grant(actor=admin, target_user=dean, role=Role.DEAN, reason="تكليف")
+    assert code_of(refused) == "CANNOT_REQUEST_GRANT"
+
+    settings.FEATURE_DEAN_APPROVAL = True
+    request = services.request_grant(actor=admin, target_user=dean, role=Role.DEAN, reason="تكليف")
+    assert request.status == RoleGrantRequest.Status.PENDING
