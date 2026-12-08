@@ -1470,10 +1470,21 @@ def check_paid_before_approved(w: World, rep: Report) -> None:
             and decision["cause"] == "voluntary"
             and decision["state"] == "approved"
         ):
+            # A student back from a withdrawal may ask again in the same term: the fee of that
+            # other request is on its own permit, and is not this request's.
+            of_others = {
+                line["charge_id"]
+                for other, permits in permits_of.items()
+                if other != decision_id
+                for permit in permits
+                for line in w.lines_of[permit["id"]]
+            }
             fees = [
                 c
                 for c in w.charges_of[decision["enrollment_id"]]
-                if c["fee_type"] == "withdrawal" and c["term_id"] == decision["term_id"]
+                if c["fee_type"] == "withdrawal"
+                and c["term_id"] == decision["term_id"]
+                and c["id"] not in of_others
             ]
             # A request cancelled earlier left its fee lifted whole: that one is not this request's.
             standing = [c for c in fees if w.net[c["id"]] > 0]
