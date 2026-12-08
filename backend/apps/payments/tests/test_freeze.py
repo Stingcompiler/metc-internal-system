@@ -690,14 +690,18 @@ def test_moving_into_the_next_year_leaves_a_frozen_second_term_where_it_was(
 
 
 @pytest.mark.django_db
-def test_a_freeze_that_was_only_asked_for_holds_nobody_back(
+def test_a_freeze_asked_for_holds_the_student_until_it_is_cancelled_and_no_longer(
     chief: User, registrar: User, registered: Enrollment, ahead: Term
 ) -> None:
+    # Decided by the developer on 2026-12-08 (review finding F-049): a request that waits
+    # for payment keeps the student out of the move until it is paid or cancelled. Before
+    # that this test asked for the student in the preview while the request waited.
     decision = freeze(registrar, registered, ahead)
+    assert not fees.promotion_preview(chief, ahead.year_id).moving
+    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل")
     assert [
         row.source.enrollment_id for row in fees.promotion_preview(chief, ahead.year_id).moving
     ] == [registered.pk]
-    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل")
 
     moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
 
