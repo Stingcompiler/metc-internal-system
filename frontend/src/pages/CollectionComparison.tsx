@@ -189,7 +189,7 @@ export function CollectionComparison() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found?.years.length === 0 && <p className="m-0 text-muted">{t("reports.noComparison")}</p>}
       {found && found.years.length > 0 && (
         <>

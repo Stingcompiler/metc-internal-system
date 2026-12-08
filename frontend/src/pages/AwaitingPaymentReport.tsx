@@ -88,7 +88,7 @@ export function AwaitingPaymentReport() {
       )}
 
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
-      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {requests.data?.count === 0 && <p className="m-0 text-muted">{t("reports.noAwaiting")}</p>}
       {requests.data && requests.data.count > 0 && (
         <TableScroll label={t("reports.awaiting")}>

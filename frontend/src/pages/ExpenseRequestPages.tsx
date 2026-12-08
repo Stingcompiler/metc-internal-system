@@ -84,7 +84,7 @@ export function ExpenseRequestsPage() {
       </SelectField>
 
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
-      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {requests.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("expenseRequests.count")}: {formatCount(requests.data.count)}
@@ -129,7 +129,7 @@ function FormPage({ start }: { start?: ExpenseRequest }) {
   const { can } = usePermissions();
 
   if (kinds.isPending || currencies.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (kinds.error || currencies.error) {
     return <Alert tone="danger">{(kinds.error ?? currencies.error)?.message}</Alert>;
@@ -186,7 +186,7 @@ export function ExpenseRequestEditPage() {
   const request = useExpenseRequest(id);
 
   if (request.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (request.error) {
     return <NotFound error={request.error} />;
@@ -501,7 +501,7 @@ function PayForm({ request, session }: { request: ExpenseRequest; session: CashS
 function Payment({ request }: { request: ExpenseRequest }) {
   const open = useLatestSession("open");
   if (open.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (open.error) {
     return <Alert tone="danger">{open.error.message}</Alert>;
@@ -531,7 +531,7 @@ export function ExpenseRequestPage() {
   const request = useExpenseRequest(id);
 
   if (request.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (request.error) {
     return <NotFound error={request.error} />;

@@ -208,7 +208,7 @@ export function CertificateKindsPage() {
         <h2 id="certificate-kinds-list" className="m-0 text-lg font-semibold text-heading">
           {t("certificateKinds.list")}
         </h2>
-        {kinds.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+        {kinds.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
         {kinds.error && <Alert tone="danger">{kinds.error.message}</Alert>}
         {kinds.data?.length === 0 && <p className="m-0 text-muted">{t("certificateKinds.none")}</p>}
         {kinds.data && kinds.data.length > 0 && (

@@ -120,7 +120,7 @@ export function PermitsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && !counted && <p className="m-0 text-muted">{t("reports.noYear")}</p>}
       {report.data && counted && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noPermits")}</p>
@@ -286,7 +286,7 @@ export function PermitsBehindPage() {
       </p>
 
       {permits.error && <Alert tone="danger">{permits.error.message}</Alert>}
-      {permits.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {permits.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {permits.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(permits.data.count)}
@@ -386,7 +386,7 @@ export function ExcludedBehindPage() {
       </p>
 
       {rows.error && <Alert tone="danger">{rows.error.message}</Alert>}
-      {rows.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {rows.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {rows.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(rows.data.count)}

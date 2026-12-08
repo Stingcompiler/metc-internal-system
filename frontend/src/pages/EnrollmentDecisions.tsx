@@ -212,7 +212,7 @@ export function DecisionList({ decisions, error, writes }: DecisionListProps) {
     return <Alert tone="danger">{error.message}</Alert>;
   }
   if (!decisions) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (decisions.length === 0) {
     return <p className="m-0 text-muted">{t("decisions.none")}</p>;

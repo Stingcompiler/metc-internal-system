@@ -178,7 +178,7 @@ function CertificateTrackingReport() {
       <FilterLine kind={kind} department={department} extractedAt={report.data?.extracted_at} />
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && (
         <TableScroll label={t("reports.certificates")}>
           <table className="w-full border-collapse text-base">
@@ -325,7 +325,7 @@ function AcademicDecisionsReport() {
       />
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noDecisions")}</p>
       )}
@@ -472,7 +472,7 @@ function DelegationsReport() {
       </p>
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noDelegations")}</p>
       )}
@@ -589,7 +589,7 @@ export function DelegationDiscountsPage() {
       )}
 
       {discounts.error && <Alert tone="danger">{discounts.error.message}</Alert>}
-      {discounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {discounts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {discounts.data && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noDiscounts")}</p>
       )}

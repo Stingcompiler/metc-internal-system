@@ -32,7 +32,7 @@ export function YearsPage() {
       </Tiles>
 
       {years.error && <Alert tone="danger">{years.error.message}</Alert>}
-      {years.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {years.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {years.data?.length === 0 && <p className="m-0 text-muted">{t("years.none")}</p>}
 
       <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("years.list")}>

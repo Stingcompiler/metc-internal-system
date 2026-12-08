@@ -146,7 +146,7 @@ export function BankStatementPage() {
           {t("bankStatement.show")}
         </Button>
       </form>
-      {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {statement.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {statement.error && <Alert tone="danger">{statement.error.message}</Alert>}
       {found && (
         <section aria-labelledby="statement-figures" className={CARD}>

@@ -20,7 +20,7 @@ export function ReceiptPage() {
   const receipt = useReceipt(id);
 
   if (receipt.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (receipt.error) {
     // A receipt of another department is answered as if it were not there.

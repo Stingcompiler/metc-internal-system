@@ -49,7 +49,7 @@ export function HomePage() {
 
       <section className="grid content-start gap-3 card">
         <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.departments")}</h2>
-        {departments.isPending && <p className="m-0 text-muted">{t("home.loading")}</p>}
+        {departments.isPending && <p className="m-0 text-muted" role="status">{t("home.loading")}</p>}
         {departments.data?.length === 0 && (
           <p className="m-0 text-muted">{t("home.noDepartments")}</p>
         )}

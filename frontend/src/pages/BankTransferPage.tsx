@@ -261,7 +261,7 @@ export function BankTransferPage() {
 
   let body;
   if (accounts.isPending) {
-    body = <p className="m-0 text-muted">{t("common.loading")}</p>;
+    body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (accounts.error) {
     body = <Alert tone="danger">{accounts.error.message}</Alert>;
   } else if (!enough) {

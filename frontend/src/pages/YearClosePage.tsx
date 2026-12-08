@@ -171,7 +171,7 @@ export function YearClosePage() {
       </h1>
       <p className="m-0 text-base text-muted">{t("close.intro")}</p>
 
-      {preview.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {preview.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {preview.error && <Alert tone="danger">{preview.error.message}</Alert>}
       {preview.data && (
         <>

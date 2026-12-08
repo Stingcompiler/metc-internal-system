@@ -177,7 +177,7 @@ export function DepositPage() {
 
   let body;
   if (open.isPending || accounts.isPending) {
-    body = <p className="m-0 text-muted">{t("common.loading")}</p>;
+    body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (open.error ?? accounts.error) {
     body = <Alert tone="danger">{(open.error ?? accounts.error)?.message}</Alert>;
   } else if (!open.data || open.data.business_date !== dayAfter(0)) {

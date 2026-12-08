@@ -78,7 +78,7 @@ export function InstalmentsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && (
         <>
           <h3 className="m-0 text-base font-semibold text-heading">{t("reports.duePermits")}</h3>
@@ -214,7 +214,7 @@ export function InstalmentPermitsPage() {
       <BehindHeading title={t("reports.duePermitsBehind")} focus={permits.top} />
       <FiltersLine parts={parts} />
       {permits.error && <Alert tone="danger">{permits.error.message}</Alert>}
-      {permits.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {permits.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {permits.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(permits.data.count)}
@@ -293,7 +293,7 @@ export function AdvancePaidPage() {
       <BehindHeading title={t("reports.advanceBehind")} focus={students.top} />
       <FiltersLine parts={parts} />
       {students.error && <Alert tone="danger">{students.error.message}</Alert>}
-      {students.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {students.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {students.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(students.data.count)}

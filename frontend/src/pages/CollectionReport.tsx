@@ -134,7 +134,7 @@ export function CollectionReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && found.totals.length === 0 && <p className="m-0 text-muted">{t("reports.noCollection")}</p>}
       {found && found.totals.length > 0 && (
         <>
@@ -333,7 +333,7 @@ export function CollectedBehindPage() {
       </p>
 
       {receipts.error && <Alert tone="danger">{receipts.error.message}</Alert>}
-      {receipts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {receipts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {receipts.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(receipts.data.count)}

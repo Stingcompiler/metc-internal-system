@@ -82,7 +82,7 @@ export function AuditPage() {
       />
 
       {events.error && <Alert tone="danger">{events.error.message}</Alert>}
-      {events.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {events.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {events.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("audit.count")}: {formatCount(events.data.count)}

@@ -144,7 +144,7 @@ export function GrantsPage() {
       </fieldset>
 
       {grants.error && <Alert tone="danger">{grants.error.message}</Alert>}
-      {grants.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {grants.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {grants.data?.count === 0 && <p className="m-0 text-muted">{t("grants.none")}</p>}
 
       <ul className="m-0 grid list-none gap-2 p-0">

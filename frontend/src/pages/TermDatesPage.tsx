@@ -90,7 +90,7 @@ export function TermDatesPage() {
           </>
         )}
       </h1>
-      {years.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {years.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {years.data && !term && <Alert tone="danger">{t("years.notFound")}</Alert>}
       {term && <DatesForm key={term.id} yearId={yearId} term={term} />}
       <Link to={`/college/years/${yearId}`} className="text-base text-link">

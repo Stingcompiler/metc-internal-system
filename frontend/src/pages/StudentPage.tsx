@@ -46,7 +46,7 @@ function EnrollmentPermits({ enrollmentId }: { enrollmentId: number }) {
     queryFn: () => api<Listing<Permit>>(pagePath("/permits/", filters)),
   });
   if (permits.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (permits.error) {
     return <Alert tone="danger">{permits.error.message}</Alert>;
@@ -188,7 +188,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
           </ButtonLink>
         )}
       </div>
-      {statement.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {statement.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {statement.error && <Alert tone="danger">{statement.error.message}</Alert>}
       {statement.data && (
         <StatementView
@@ -287,7 +287,7 @@ function EnrollmentCertificates({
           </ButtonLink>
         )}
       </div>
-      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
       {requests.data?.results.length === 0 && (
         <p className="m-0 text-muted">{t("certificates.enrollmentNone")}</p>
@@ -329,7 +329,7 @@ export function StudentPage() {
   const file = useStudent(id);
 
   if (file.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (file.error) {
     // A file in another department is answered as if it were not there.

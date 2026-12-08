@@ -274,7 +274,7 @@ function DelegationList() {
         {t("delegations.list")}
       </h2>
       {delegations.error && <Alert tone="danger">{delegations.error.message}</Alert>}
-      {delegations.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {delegations.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {delegations.data && rows.length === 0 && (
         <p className="m-0 text-muted">{t("delegations.none")}</p>
       )}

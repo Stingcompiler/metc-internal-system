@@ -93,7 +93,7 @@ export function StatusChangesReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noStatusChanges")}</p>
       )}
@@ -204,7 +204,7 @@ export function ChangesBehindPage() {
       </p>
 
       {decisions.error && <Alert tone="danger">{decisions.error.message}</Alert>}
-      {decisions.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {decisions.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {decisions.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(decisions.data.count)}

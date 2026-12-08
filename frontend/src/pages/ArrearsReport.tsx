@@ -105,7 +105,7 @@ export function ArrearsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && found.totals.length === 0 && <p className="m-0 text-muted">{t("reports.noArrears")}</p>}
       {found && found.totals.length > 0 && (
         <TableScroll label={t("reports.arrears")}>
@@ -196,7 +196,7 @@ export function ArrearsBehindPage() {
       )}
 
       {owing.error && <Alert tone="danger">{owing.error.message}</Alert>}
-      {owing.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {owing.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {owing.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(owing.data.count)}

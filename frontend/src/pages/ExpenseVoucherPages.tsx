@@ -34,7 +34,7 @@ export function ExpenseVouchersPage() {
       <p className="m-0 text-muted">{t("expenseVouchers.intro")}</p>
 
       {vouchers.error && <Alert tone="danger">{vouchers.error.message}</Alert>}
-      {vouchers.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {vouchers.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {vouchers.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("expenseVouchers.count")}: {formatCount(vouchers.data.count)}
@@ -77,7 +77,7 @@ export function ExpenseVoucherPage() {
   const voucher = useExpenseVoucher(id);
 
   if (voucher.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (voucher.error) {
     const missing = voucher.error instanceof ApiError && voucher.error.status === 404;

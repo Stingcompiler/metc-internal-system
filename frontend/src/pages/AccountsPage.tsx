@@ -46,7 +46,7 @@ export function AccountsPage() {
       />
 
       {accounts.error && <Alert tone="danger">{accounts.error.message}</Alert>}
-      {accounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {accounts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {accounts.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("accounts.count")}: {formatCount(accounts.data.count)}

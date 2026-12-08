@@ -101,7 +101,7 @@ export function PermitsPage() {
       </SelectField>
 
       {permits.error && <Alert tone="danger">{permits.error.message}</Alert>}
-      {permits.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {permits.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {permits.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("permits.count")}: {formatCount(permits.data.count)}

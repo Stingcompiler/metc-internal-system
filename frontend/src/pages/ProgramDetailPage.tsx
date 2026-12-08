@@ -77,7 +77,7 @@ export function ProgramDetailPage() {
   }
 
   if (program.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (!program.data) {
     return (

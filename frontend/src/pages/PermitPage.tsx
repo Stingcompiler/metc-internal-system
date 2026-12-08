@@ -206,7 +206,7 @@ export function PermitPage() {
   const permit = usePermit(id);
 
   if (permit.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (permit.error) {
     // A permit of another department is answered as if it were not there.

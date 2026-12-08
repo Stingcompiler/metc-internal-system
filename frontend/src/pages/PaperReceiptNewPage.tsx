@@ -239,7 +239,7 @@ export function PaperReceiptNewPage() {
 
   let body;
   if (currencies.isPending) {
-    body = <p className="m-0 text-muted">{t("common.loading")}</p>;
+    body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (currencies.error) {
     body = <Alert tone="danger">{currencies.error.message}</Alert>;
   } else {

@@ -189,7 +189,7 @@ export function ExpenseTypesPage() {
         <h2 id="expense-types-list" className="m-0 text-lg font-semibold text-heading">
           {t("expenseTypes.list")}
         </h2>
-        {kinds.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+        {kinds.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
         {kinds.error && <Alert tone="danger">{kinds.error.message}</Alert>}
         {kinds.data?.length === 0 && <p className="m-0 text-muted">{t("expenseTypes.none")}</p>}
         {kinds.data && kinds.data.length > 0 && (

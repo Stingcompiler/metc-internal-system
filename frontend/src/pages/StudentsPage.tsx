@@ -92,7 +92,7 @@ export function StudentsPage() {
       )}
 
       {students.error && <Alert tone="danger">{students.error.message}</Alert>}
-      {students.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {students.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {students.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("students.count")}: {formatCount(students.data.count)}

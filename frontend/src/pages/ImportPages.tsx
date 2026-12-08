@@ -147,7 +147,7 @@ export function ImportsPage() {
         <h2 id="imports-batches" className="m-0 text-lg font-semibold text-heading">
           {t("imports.batches")}
         </h2>
-        {batches.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+        {batches.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
         {batches.error && <Alert tone="danger">{batches.error.message}</Alert>}
         {batches.data?.length === 0 && <p className="m-0 text-muted">{t("imports.none")}</p>}
         {batches.data && batches.data.length > 0 && (
@@ -399,7 +399,7 @@ function Amount({ line, value }: { line: Difference; value: string | null }) {
 
 function DifferencesTable({ batchId }: { batchId: number }) {
   const found = useDifferences(batchId, true);
-  if (found.isPending) return <p className="m-0 text-muted">{t("common.loading")}</p>;
+  if (found.isPending) return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   if (found.error) return <Alert tone="danger">{found.error.message}</Alert>;
   const { basis, lines } = found.data;
   return (
@@ -553,7 +553,7 @@ export function ImportBatchPage() {
       <h1 className="m-0 text-xl font-bold text-heading">
         {batch.data ? <bdi>{batch.data.file_name}</bdi> : t("imports.batch")}
       </h1>
-      {batch.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {batch.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {batch.error && <Alert tone="danger">{batch.error.message}</Alert>}
       {batch.data && <Batch batch={batch.data} uploadedNow={Boolean(uploaded)} />}
       <Link to="/imports" className="text-base text-link">

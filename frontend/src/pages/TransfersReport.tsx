@@ -93,7 +93,7 @@ export function TransfersReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && (
         <>
           <h3 className="m-0 text-base font-semibold text-heading">{t("reports.movedMoney")}</h3>
@@ -262,7 +262,7 @@ export function TransfersBehindPage() {
         </p>
       )}
       {documents.error && <Alert tone="danger">{documents.error.message}</Alert>}
-      {documents.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {documents.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {documents.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(documents.data.count)}
