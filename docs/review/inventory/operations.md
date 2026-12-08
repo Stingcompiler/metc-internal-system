@@ -8,8 +8,8 @@
 
 | | العدد |
 |---|---|
-| العمليات | 183 |
-| المسارات | 156 |
+| العمليات | 187 |
+| المسارات | 160 |
 | عمليات تكتب (غير `GET`) | 91 |
 | عمليات تحمل معرّفاً في المسار | 84 |
 | منها يستدعيها دور بنطاق قسم | 40 |
@@ -19,11 +19,12 @@
 | الوحدة | العمليات |
 |---|---|
 | `access` | 12 |
+| `audit` | 3 |
 | `auth` | 9 |
 | `certificates` | 13 |
 | `college` | 23 |
 | `expenses` | 12 |
-| `fees` | 2 |
+| `fees` | 3 |
 | `health` | 1 |
 | `identity` | 7 |
 | `imports` | 8 |
@@ -50,6 +51,14 @@
 | إلغاء طلب منح | `POST /api/v1/access/grant-requests/{id}/cancel/` | `grant-request-cancel` | `system_admin` | ✓ | ✓ |  |
 | رفض طلب منح | `POST /api/v1/access/grant-requests/{id}/reject/` | `grant-request-reject` | `chief_registrar`، `finance_manager`، `role_approver` | ✓ | ✓ |  |
 | دليل الأدوار | `GET /api/v1/access/roles/` | `roles` | كل من دخل |  |  |  |
+
+## `audit`
+
+| الفعل | العملية | اسم المسار | من يستدعيه | معرّف | يكتب | نطاق قسم |
+|---|---|---|---|---|---|---|
+| سجل تدقيق الحسابات والصلاحيات | `GET /api/v1/audit/access/` | `audit-access` | `system_admin` |  |  |  |
+| سجل تدقيق المالية | `GET /api/v1/audit/finance/` | `audit-finance` | `finance_manager` |  |  |  |
+| سجل تدقيق مكتب التسجيل | `GET /api/v1/audit/registry/` | `audit-registry` | `chief_registrar` |  |  |  |
 
 ## `auth`
 
@@ -134,6 +143,7 @@
 |---|---|---|---|---|---|---|
 | تخفيض دراسة فصل بنسبة منها، مع السبب | `POST /api/v1/fees/charges/{id}/discount/` | `charge-discount` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | كشف مستحقات الالتحاق وما سُدِّد منها | `GET /api/v1/fees/enrollments/{id}/statement/` | `enrollment-statement` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` | ✓ |  | ✓ |
+| المتبقي على عدة التحاقات دفعة واحدة | `GET /api/v1/fees/owed/` | `enrollments-owed` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 
 ## `health`
 

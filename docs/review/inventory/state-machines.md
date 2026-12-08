@@ -12,7 +12,7 @@
 | حقول الحالة | 13 |
 | الحالات | 55 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
-| حالات لها بادئة في الدليل وليست فيه | 1 |
+| حالات لها بادئة في الدليل وليست فيه | 0 |
 | مفاتيح في الدليل بلا حقل حالة | 13 |
 
 
@@ -20,7 +20,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `active` | نشط | `fees._arrivals`، `fees._promotion`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._check_enrollment`، `permits._owing_the_whole_year`، `students.graduate`، `students.mark_external_examinee`، `students.open_registration`، `students.suspend_for_nonpayment`، جدول في `students/services.py` | **لا** |
+| `active` | نشط | `fees._arrivals`، `fees._promotion`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._check_enrollment`، `permits._owing_the_whole_year`، `students.graduate`، `students.mark_external_examinee`، `students.open_registration`، `students.suspend_for_nonpayment`، جدول في `students/services.py` | ✓ |
 | `frozen` | مجمَّد | جدول في `students/services.py` | ✓ |
 | `withdrawn` | منسحب | `permits._record_unpaid_withdrawal`، جدول في `students/services.py` | ✓ |
 | `graduated` | متخرج | `permits._check_enrollment`، `permits._left_out`، جدول في `students/services.py` | ✓ |
@@ -114,7 +114,7 @@
 | `academic_review` | بانتظار الاعتماد العلمي | `certificates._referred_to_academic`، `certificates.decide_eligibility`، `certificates.refer_to_academic`، جدول في `certificates/services.py` | ✓ |
 | `returned_to_registrar` | أُعيد للاستكمال | `certificates.refer_to_academic`، `reports.academic_decisions`، جدول في `certificates/services.py` | ✓ |
 | `eligible` | مؤهل | `certificates.issue_fee_permit`، جدول في `certificates/services.py` | ✓ |
-| `fee_due` | بانتظار سداد الرسم | `certificates.confirm_fee`، `certificates.issue_fee_permit`، `reports._fees`، `reports.clearance_fees`، جدول في `certificates/services.py` | ✓ |
+| `fee_due` | بانتظار سداد الرسوم | `certificates.confirm_fee`، `certificates.issue_fee_permit`، `reports._fees`، `reports.clearance_fees`، جدول في `certificates/services.py` | ✓ |
 | `ready_to_print` | جاهز للطباعة | `certificates._ready_on`، `certificates.confirm_fee`، `certificates.record_print`، `reports._fees`، `reports.clearance_fees`، جدول في `certificates/services.py` | ✓ |
 | `printed` | طُبعت | `certificates.record_delivery`، `certificates.record_print`، جدول في `certificates/services.py` | ✓ |
 | `delivered` | سُلِّمت | `certificates.record_delivery`، جدول في `certificates/services.py` | ✓ |

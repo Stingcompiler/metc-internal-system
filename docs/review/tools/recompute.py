@@ -1463,8 +1463,10 @@ def check_paid_before_approved(w: World, rep: Report) -> None:
                 for c in w.charges_of[decision["enrollment_id"]]
                 if c["fee_type"] == "withdrawal" and c["term_id"] == decision["term_id"]
             ]
-            settled = bool(fees) and all(
-                w.remaining(c["id"]) == 0 and w.paid[c["id"]] > 0 for c in fees
+            # A request cancelled earlier left its fee lifted whole: that one is not this request's.
+            standing = [c for c in fees if w.net[c["id"]] > 0]
+            settled = bool(standing) and all(
+                w.remaining(c["id"]) == 0 and w.paid[c["id"]] > 0 for c in standing
             )
             decisions.expect(
                 settled,
