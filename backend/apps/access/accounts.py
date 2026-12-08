@@ -74,7 +74,9 @@ def create_account(*, actor: User, email: str, full_name: str) -> User:
     _require_admin(actor)
     email = email.strip().lower()
     if User.objects.filter(email=email).exists():
-        raise Conflict("EMAIL_TAKEN", "يوجد حساب بهذا البريد.")
+        raise Conflict(
+            "EMAIL_TAKEN", "يوجد حساب بهذا البريد. افتح الحساب القائم أو اكتب بريداً آخر."
+        )
     try:
         # No password: the employee chooses one with a setup code.
         user = User.objects.create_user(email=email, full_name=full_name, password=None)
@@ -201,7 +203,7 @@ def change_own_password(*, actor: User, current_password: str, new_password: str
     """Change one's own password. Every session opened before the change ends."""
     user = _lock_account(actor.pk)
     if not user.is_active or not user.check_password(current_password):
-        raise NotAllowed("WRONG_CURRENT_PASSWORD", "كلمة المرور الحالية غير صحيحة.")
+        raise NotAllowed("WRONG_CURRENT_PASSWORD", "كلمة المرور الحالية غير صحيحة. أعد كتابتها.")
     if current_password == new_password:
         raise InvalidInput("SAME_PASSWORD", "اختر كلمة مرور مختلفة عن الحالية.")
     user.set_password(_checked_password(new_password, user))

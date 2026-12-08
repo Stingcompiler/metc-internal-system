@@ -407,7 +407,10 @@ def take_cash(
 ) -> MoneyMovement:
     """Write one cash amount into or out of the box, against the document it belongs to."""
     if not session.is_open:
-        raise InvalidState("NO_OPEN_SESSION", "جلسة الخزينة مقفلة.")
+        raise InvalidState(
+            "NO_OPEN_SESSION",
+            "جلسة الخزينة مقفلة، فلا يدخلها نقد ولا يخرج منها. افتح خزينة اليوم أولاً.",
+        )
     if direction == MoneyMovement.Direction.OUT and amount > cash_on_hand(session, currency):
         raise InvalidState(
             "CASH_SHORT",
@@ -457,7 +460,8 @@ def rate_between(one: str, other: str) -> ExchangeRate | None:
     if rate is None:
         raise InvalidState(
             "RATE_NOT_SET",
-            f"لا سعر معتمد لعملة {priced} بعد، فلا يُقبض بها ولا يُرد.",
+            f"لا سعر معتمد لعملة {priced} بعد، فلا يُقبض بها ولا يُرد."
+            " يعتمده المدير المالي من «أسعار الصرف المعتمدة».",
             currency=priced,
         )
     return rate

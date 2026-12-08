@@ -1068,7 +1068,8 @@ def timing_on(term: Term, day: date) -> str:
     if cutoff is None:
         raise InvalidState(
             "CUTOFF_NOT_SET",
-            f"لم تُحدَّد بداية {term.get_half_display()} ولا حدّه الفاصل، فلا تُعرف الرسوم الواجبة.",
+            f"لم تُحدَّد بداية {term.get_half_display()} ولا حدّه الفاصل، فلا تُعرف الرسوم الواجبة."
+            " يحدّدهما كبير المسجلين من «الأعوام والرسوم».",
             term_id=term.pk,
         )
     return StatusDecision.Timing.BEFORE if day < cutoff else StatusDecision.Timing.AFTER

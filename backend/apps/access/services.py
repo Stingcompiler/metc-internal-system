@@ -57,7 +57,7 @@ def _require_pending(request: RoleGrantRequest) -> None:
 
 def _require_decider(actor: User, request: RoleGrantRequest) -> None:
     if not actor.is_active:
-        raise NotAllowed("ACTOR_INACTIVE", "حسابك غير نشط.")
+        raise NotAllowed("ACTOR_INACTIVE", "حسابك غير نشط. يعيد تفعيله مدير النظام.")
     if actor.pk == request.target_user_id:
         raise NotAllowed("SELF_APPROVAL", "لا يعتمد أحد دوراً لنفسه. يعتمده شخص آخر مخوّل.")
     if actor.pk == request.requested_by_id:
@@ -85,7 +85,7 @@ def request_grant(
     if not reason:
         raise InvalidInput("REASON_REQUIRED", "اكتب سبب طلب المنح.")
     if not actor.is_active:
-        raise NotAllowed("ACTOR_INACTIVE", "حسابك غير نشط.")
+        raise NotAllowed("ACTOR_INACTIVE", "حسابك غير نشط. يعيد تفعيله مدير النظام.")
     if not policy.can_request_grant(actor, role):
         raise NotAllowed(
             "CANNOT_REQUEST_GRANT",
@@ -102,7 +102,9 @@ def request_grant(
                 role=role,
             )
         if not department.is_active:
-            raise InvalidState("DEPARTMENT_INACTIVE", "القسم غير نشط.")
+            raise InvalidState(
+                "DEPARTMENT_INACTIVE", "القسم غير نشط، فلا يُمنح فيه دور. اختر قسماً نشطاً."
+            )
     if ends_at is not None and ends_at <= timezone.now():
         raise InvalidInput("ENDS_IN_THE_PAST", "تاريخ انتهاء التكليف يجب أن يكون في المستقبل.")
 
@@ -204,7 +206,10 @@ def _approve_grant(*, actor: User, request_id: int) -> RoleAssignment:
         raise InvalidState("TARGET_INACTIVE", "حساب الموظف غير نشط. فعّله أولاً.")
     now = timezone.now()
     if request.ends_at is not None and request.ends_at <= now:
-        raise InvalidState("GRANT_REQUEST_EXPIRED", "انقضى تاريخ انتهاء التكليف المطلوب.")
+        raise InvalidState(
+            "GRANT_REQUEST_EXPIRED",
+            "انقضى تاريخ انتهاء التكليف المطلوب. ألغِ الطلب وقدِّم غيره بتاريخ لاحق.",
+        )
 
     if request.role in SINGLE_HOLDER_ROLES:
         _close_expired_holders(request.role)
