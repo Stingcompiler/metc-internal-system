@@ -795,6 +795,17 @@ def open_registration(
             f"حالة الطالب «{enrollment.get_admin_status_display()}» لا تسمح بقيد جديد.",
             admin_status=enrollment.admin_status,
         )
+    pending = pending_decision(enrollment)
+    if pending is not None:
+        # The request was asked for the student's latest term. Registered in another before
+        # its permit is collected, the student would be frozen or withdrawn owing the new one.
+        raise Conflict(
+            "DECISION_PENDING",
+            f"للطالب طلب {pending.get_kind_display()} بانتظار السداد. "
+            "يُحصَّل إذنه أو يُلغى الطلب قبل قيده في فصل جديد.",
+            decision_id=pending.pk,
+            kind=pending.kind,
+        )
     if enrollment.pk in examinees_in(year.pk):
         raise InvalidState(
             "EXTERNAL_EXAMINEE",
@@ -1237,6 +1248,16 @@ def frozen_terms(enrollment_ids: Iterable[int]) -> set[tuple[int, int]]:
             state=StatusDecision.State.APPROVED,
         ).values_list("enrollment_id", "term_id")
     )
+
+
+def awaiting_payment(enrollment_ids: Iterable[int]) -> dict[int, StatusDecision]:
+    """The request still waiting for payment of each enrollment that has one."""
+    return {
+        decision.enrollment_id: decision
+        for decision in StatusDecision.objects.filter(
+            enrollment_id__in=list(enrollment_ids), state=StatusDecision.State.AWAITING_PAYMENT
+        )
+    }
 
 
 def pending_decision(enrollment: Enrollment) -> StatusDecision | None:

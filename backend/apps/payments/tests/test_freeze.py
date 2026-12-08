@@ -690,14 +690,18 @@ def test_moving_into_the_next_year_leaves_a_frozen_second_term_where_it_was(
 
 
 @pytest.mark.django_db
-def test_a_freeze_that_was_only_asked_for_holds_nobody_back(
+def test_a_freeze_asked_for_holds_the_student_until_it_is_cancelled_and_no_longer(
     chief: User, registrar: User, registered: Enrollment, ahead: Term
 ) -> None:
+    # Decided by the developer on 2026-12-08 (review finding F-049): a request that waits
+    # for payment keeps the student out of the move until it is paid or cancelled. Before
+    # that this test asked for the student in the preview while the request waited.
     decision = freeze(registrar, registered, ahead)
+    assert not fees.promotion_preview(chief, ahead.year_id).moving
+    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل")
     assert [
         row.source.enrollment_id for row in fees.promotion_preview(chief, ahead.year_id).moving
     ] == [registered.pk]
-    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل")
 
     moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
 
@@ -738,3 +742,44 @@ def test_a_freeze_is_asked_in_the_students_latest_term(
     assert refusal(lambda: freeze(registrar, registered, ahead)) == "NOT_LATEST_TERM"
     assert not StatusDecision.objects.exists()
     assert freeze(registrar, registered, starts(second_term, 10)).term_id == second_term.pk
+
+
+# A request that waits, and a new registration.
+
+
+@pytest.mark.django_db
+def test_a_student_whose_request_waits_for_payment_is_not_registered_in_another_term(
+    registrar: User, chief: User, registered: Enrollment, ahead: Term, second_term: Term
+) -> None:
+    """The freeze was asked for the student's latest term, and is approved when it is paid.
+
+    Registered in the next term meanwhile, the student would be frozen owing it.
+    """
+    decision = freeze(registrar, registered, ahead)
+    assert decision.state == "awaiting_payment"
+
+    assert (
+        refusal(
+            lambda: fees.register_for_term(
+                actor=registrar,
+                enrollment_id=registered.pk,
+                term_id=second_term.pk,
+                semester_no=2,
+            )
+        )
+        == "DECISION_PENDING"
+    )
+    preview = fees.promotion_preview(chief, ahead.year_id)
+    done = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    for plan in (preview, done):
+        assert not plan.moving
+        assert [(row.source.enrollment_id, row.excluded) for row in plan.excluded] == [
+            (registered.pk, "DECISION_PENDING")
+        ]
+    assert TermRegistration.objects.filter(enrollment=registered).count() == 1
+
+    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل الطالب عن طلبه")
+    moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    assert [row.source.enrollment_id for row in moved.moving] == [registered.pk]

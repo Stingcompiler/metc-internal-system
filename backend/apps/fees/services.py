@@ -151,6 +151,14 @@ class Promotion:
     """Students of the first term already registered in the second, left as they are."""
 
 
+def _request_waits(decision: StatusDecision) -> tuple[str, str]:
+    """Why a move leaves out a student whose freeze or withdrawal still waits for payment."""
+    return (
+        "DECISION_PENDING",
+        f"له طلب {decision.get_kind_display()} بانتظار السداد. يُحصَّل إذنه أو يُلغى أولاً.",
+    )
+
+
 def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
     """Who moves from the first term to the second, and who stays and why.
 
@@ -180,6 +188,7 @@ def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
     excluded: list[PromotionRow] = []
     already = 0
     frozen = students.frozen_terms(sources.values_list("enrollment_id", flat=True))
+    waiting = students.awaiting_payment(sources.values_list("enrollment_id", flat=True))
     for source in sources:
         enrollment = source.enrollment
         if enrollment.pk in moved_on:
@@ -196,6 +205,10 @@ def _promotion(actor: User, year_id: int, *, lock: bool) -> Promotion:
                     "ENROLLMENT_NOT_ACTIVE",
                     f"الحالة «{enrollment.get_admin_status_display()}».",
                 )
+            )
+        elif enrollment.pk in waiting:
+            excluded.append(
+                PromotionRow(source, to_semester, *_request_waits(waiting[enrollment.pk]))
             )
         elif to_semester > enrollment.program.last_semester_no:
             excluded.append(
@@ -377,6 +390,7 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
     seconds = {row.enrollment_id for row in rows if row.term.half == Term.Half.SECOND}
     frozen = students.frozen_terms({row.enrollment_id for row in rows})
     examinees = students.examinees_in(year.pk)
+    waiting = students.awaiting_payment({row.enrollment_id for row in rows})
     candidates: list[ArrivalRow] = []
     excluded: list[ArrivalRow] = []
     already: set[int] = set()
@@ -404,6 +418,8 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
                     f"الحالة «{enrollment.get_admin_status_display()}».",
                 )
             )
+        elif enrollment.pk in waiting:
+            excluded.append(_row(row, *_request_waits(waiting[enrollment.pk])))
         elif row.academic_decision == TermRegistration.Academic.SUSPENDED:
             excluded.append(_row(row, "SUSPENDED_ACADEMIC", "معلَّق أكاديمياً."))
         elif enrollment.pk in examinees:
