@@ -534,6 +534,41 @@ def test_death_is_not_recorded_twice_nor_beside_an_open_permit_or_request(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("status", ["graduated", "transferred"])
+def test_death_is_not_recorded_on_a_file_that_is_closed(
+    registrar: User, registered: Enrollment, status: str
+) -> None:
+    """A graduate stays a graduate, and a transferred file stays closed beside its new one.
+
+    Withdrawn by a death, either could then be brought back active by a return.
+    """
+    Enrollment.objects.filter(pk=registered.pk).update(admin_status=status)
+
+    assert refusal(lambda: record_death(registrar, registered, cause="death")) == (
+        "ENROLLMENT_NOT_ACTIVE"
+    )
+    assert refusal(lambda: record_death(registrar, registered, cause="dropout")) == (
+        "ENROLLMENT_NOT_ACTIVE"
+    )
+
+    registered.refresh_from_db()
+    assert registered.admin_status == status
+    assert not StatusDecision.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_student_suspended_for_not_paying_who_drops_out_is_recorded_withdrawn(
+    registrar: User, registered: Enrollment
+) -> None:
+    Enrollment.objects.filter(pk=registered.pk).update(admin_status="financially_suspended")
+
+    record_death(registrar, registered, cause="dropout")
+
+    registered.refresh_from_db()
+    assert registered.admin_status == "withdrawn"
+
+
+@pytest.mark.django_db
 def test_a_frozen_student_who_dies_is_recorded_withdrawn(
     registrar: User, registered: Enrollment
 ) -> None:
