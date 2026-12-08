@@ -51,10 +51,18 @@ fi
 "${pg}pg_restore" --clean --if-exists --no-owner --no-privileges --exit-on-error \
   --single-transaction --dbname="$RESTORE_DATABASE_URL" "$dump_dir/database.dump"
 
-if [[ -f "$dump_dir/media_root" ]]; then
-  : "${RESTORE_MEDIA_ROOT:?the snapshot holds attachments: set RESTORE_MEDIA_ROOT}"
+# The attachments folder is in every snapshot of the server, empty until attachments are
+# built: a place to put them is asked for only when it holds something.
+media="$work$(cat "$dump_dir/media_root" 2>/dev/null || true)"
+if [[ -f "$dump_dir/media_root" && -n "$(find "$media" -type f -print -quit 2>/dev/null)" ]]; then
+  # An explicit exit, not ${…:?}: after an expansion error bash 3.2 runs the trap above and
+  # leaves its status, 0, so a caller would take the restore for done.
+  if [[ -z "${RESTORE_MEDIA_ROOT:-}" ]]; then
+    echo "the snapshot holds attachments: set RESTORE_MEDIA_ROOT" >&2
+    exit 1
+  fi
   mkdir -p "$RESTORE_MEDIA_ROOT"
-  cp -R "$work$(cat "$dump_dir/media_root")/." "$RESTORE_MEDIA_ROOT/"
+  cp -R "$media/." "$RESTORE_MEDIA_ROOT/"
 fi
 
 if [[ -n "${RESTORE_MANIFEST_OUT:-}" ]]; then
