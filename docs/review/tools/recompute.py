@@ -10,7 +10,8 @@ reports is recomputed from the rows of its documents and the two are compared.
 
 It only reads. Every connection it opens is put in read-only mode before anything else,
 and it stops if the database does not confirm it. The HTTP API is called in-process
-(GET only) as an existing finance manager, without credentials.
+(GET only) as an existing finance manager, and as the chief registrar for the discount
+delegations a finance manager does not see, without credentials.
 
 For every check it prints how many rows it looked at, how many differ, and the first 20
 differences: the table, the row, the system's value, the value recomputed here and a note.
@@ -3330,6 +3331,1183 @@ def api_quotes(w: World, rep: Report, api: Api) -> None:
             check.compare("quote.rate", row, dec(body["rate"]), rate["rate"])
 
 
+# --------------------------------------------------------------------------- 7b. the lists
+# The reports F-063 names: registry reports, and the lists behind the numbers of the money
+# reports. Each is recomputed from the rows of its documents, as the design defines it.
+
+
+def moment(text: Any) -> datetime | None:
+    return None if text is None else datetime.fromisoformat(text)
+
+
+def in_order(check: Check, table: str, keys: list[Any], descending: bool = False) -> None:
+    """A list is in the order the design gives it; equal keys may stand either way."""
+    wanted = sorted(keys, reverse=descending)
+    check.expect(keys == wanted, table, "order", "not in order", "in order", "")
+
+
+def without_empty(system: dict[Any, Any]) -> dict[Any, Any]:
+    """A row of counts that are all zero is the same as no row."""
+    return {k: v for k, v in system.items() if any(v)}
+
+
+def years_studied(w: World) -> list[int]:
+    """The years with a registration that is a term studied, the earliest first."""
+    found = {
+        w.terms[r["term_id"]]["year_id"]
+        for r in w.registrations
+        if r["academic_decision"] != "cancelled"
+    }
+    return sorted(found, key=lambda year_id: w.years[year_id]["start_year"])
+
+
+def api_certificates(w: World, rep: Report, api: Api) -> None:
+    tracking = rep.check(
+        "7.18",
+        "certificate tracking (GET /reports/certificates/)",
+        "every request counts once in the status it is in now; «since» of a status is the "
+        "earliest, over its requests, of the last step each made, which is the step that "
+        "brought it there; a status of the path with no request shows zero (design §4.8 "
+        "«متابعة الشهادات»)",
+        api=True,
+    )
+    requests = {c["id"]: c for c in w.certificates}
+    last_step: dict[int, Row] = {}
+    for step in w.transitions:
+        held = last_step.get(step["request_id"])
+        if held is None or (step["at"], step["id"]) > (held["at"], held["id"]):
+            last_step[step["request_id"]] = step
+    kinds = sorted({c["kind_id"] for c in w.certificates})
+    departments = sorted({w.department_of(c["enrollment_id"]) for c in w.certificates})
+    filters: list[dict[str, Any]] = [{}]
+    filters += [{"kind": kind} for kind in kinds]
+    filters += [{"department": department} for department in departments]
+    for chosen in filters:
+        body = api.get("/api/v1/reports/certificates/", chosen, family="certificates")
+        if body is None:
+            continue
+        mine: dict[Any, list[Any]] = defaultdict(lambda: [0, None])
+        for request in w.certificates:
+            if "kind" in chosen and request["kind_id"] != chosen["kind"]:
+                continue
+            if "department" in chosen and (
+                w.department_of(request["enrollment_id"]) != chosen["department"]
+            ):
+                continue
+            line = mine[(request["status"],)]
+            line[0] += 1
+            step = last_step.get(request["id"])
+            since = step["at"] if step else request["created_at"]
+            line[1] = since if line[1] is None else min(line[1], since)
+            if step is not None and step["to_status"] != request["status"]:
+                tracking.differ(
+                    "certificates_certificaterequest.status",
+                    request["id"],
+                    request["status"],
+                    step["to_status"],
+                    "the last step of the trail leads elsewhere",
+                )
+        system = {(x["status"],): (x["count"], moment(x["oldest_since"])) for x in body["statuses"]}
+        compare_maps(
+            tracking,
+            f"certificates {chosen or 'all'}",
+            {k: v for k, v in system.items() if v[0] or k in mine},
+            {k: tuple(v) for k, v in mine.items()},
+        )
+
+    decisions = rep.check(
+        "7.19",
+        "academic decisions on certificates (GET /reports/certificate-decisions/)",
+        "steps out of academic review to «مؤهل», «أُعيد للاستكمال» or «غير مؤهل» in the days, "
+        "counted by kind and department in requests, not steps: a request returned twice is "
+        "one returned, one returned and then found eligible counts in both; then every return "
+        "with its reason and day and the request's status now, the latest first (design §4.8 "
+        "«قرارات الشؤون العلمية»)",
+        api=True,
+    )
+    named = {
+        "eligible": "eligible",
+        "returned_to_registrar": "incomplete",
+        "closed_ineligible": "ineligible",
+    }
+    steps = [
+        s
+        for s in w.transitions
+        if s["from_status"] == "academic_review" and s["to_status"] in named
+    ]
+    spans: list[tuple[date | None, date | None]] = [(None, None)]
+    days = sorted({local_day(s["at"]) for s in steps})
+    if len(days) > 1:
+        spans.append((days[len(days) // 2], days[-1]))
+        spans.append((days[0], days[len(days) // 2]))
+    for since, until in spans:
+        params = {} if since is None else {"from": since.isoformat(), "to": until.isoformat()}
+        body = api.get("/api/v1/reports/certificate-decisions/", params, family="decisions")
+        if body is None:
+            continue
+        within = [
+            s
+            for s in steps
+            if since is None or since <= local_day(s["at"]) <= until  # type: ignore[operator]
+        ]
+        counted: dict[Any, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
+        for step in within:
+            request = requests[step["request_id"]]
+            key = (request["kind_id"], w.department_of(request["enrollment_id"]))
+            counted[key][named[step["to_status"]]].add(request["id"])
+        compare_maps(
+            decisions,
+            f"decisions {params or 'all days'}",
+            without_empty(
+                keyed(
+                    body["counts"],
+                    ("kind", "department"),
+                    ("eligible", "incomplete", "ineligible"),
+                )
+            ),
+            {
+                k: (len(v["eligible"]), len(v["incomplete"]), len(v["ineligible"]))
+                for k, v in counted.items()
+            },
+        )
+        returns = [s for s in within if s["to_status"] == "returned_to_registrar"]
+        decisions.compare(
+            f"decisions {params or 'all days'}",
+            "returns_total",
+            body["returns_total"],
+            len(returns),
+        )
+        if len(returns) <= 200:
+            compare_maps(
+                decisions,
+                f"returns {params or 'all days'}",
+                {
+                    (x["request"], moment(x["at"])): (x["reason"], x["status"])
+                    for x in body["returns"]
+                },
+                {
+                    (s["request_id"], s["at"]): (s["reason"], requests[s["request_id"]]["status"])
+                    for s in returns
+                },
+            )
+            in_order(
+                decisions,
+                f"returns {params or 'all days'}",
+                [moment(x["at"]) for x in body["returns"]],
+                descending=True,
+            )
+
+
+def api_delegations(w: World, rep: Report, api: Api, chief: Api | None) -> None:
+    check = rep.check(
+        "7.20",
+        "discount delegations (GET /reports/discount-delegations/, .../<id>/discounts/)",
+        "a delegation is revoked once revoked whatever its days, else not begun before its "
+        "first day, ended after its last, in force between; under it: how many discounts name "
+        "it, the highest percent, and their amounts by the charge's currency, never added "
+        "across currencies; academic affairs and the chief registrar see all, a finance "
+        "manager none (design §4.8 «تفويضات التخفيض»)",
+        api=True,
+    )
+    body = api.get("/api/v1/reports/discount-delegations/")
+    if body is not None:
+        check.compare(
+            "delegations seen by a finance manager",
+            "ids",
+            sorted(x["delegation"] for x in body["delegations"]),
+            [],
+        )
+    if chief is None:
+        rep.note("7.20: no active chief registrar to read the delegations as; not compared.")
+        return
+    under: dict[int, list[Row]] = defaultdict(list)
+    for discount in w.discounts.values():
+        if discount["delegation_id"] is not None:
+            under[discount["delegation_id"]].append(discount)
+
+    def state(delegation: Row) -> str:
+        if delegation["revoked_at"] is not None:
+            return "revoked"
+        if delegation["valid_from"] > w.today:
+            return "upcoming"
+        if delegation["valid_to"] < w.today:
+            return "ended"
+        return "in_force"
+
+    mine = {}
+    for delegation_id, delegation in w.delegations.items():
+        used: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for discount in under[delegation_id]:
+            used[w.charges[discount["charge_id"]]["currency_id"]] += discount["amount"]
+        mine[delegation_id] = (
+            delegation["registrar_id"],
+            delegation["max_percent"],
+            delegation["valid_from"].isoformat(),
+            delegation["valid_to"].isoformat(),
+            delegation["reference"],
+            state(delegation),
+            delegation["revoked_at"],
+            len(under[delegation_id]),
+            max((d["percent"] for d in under[delegation_id]), default=None),
+            tuple(sorted(used.items())),
+        )
+    names = {u["id"]: u["full_name"] for u in rows("SELECT id, full_name FROM identity_user")}
+    body = chief.get("/api/v1/reports/discount-delegations/")
+    if body is not None:
+        compare_maps(
+            check,
+            "delegation",
+            {
+                x["delegation"]: (
+                    x["registrar_name"],
+                    dec(x["max_percent"]),
+                    x["valid_from"],
+                    x["valid_to"],
+                    x["reference"],
+                    x["state"],
+                    moment(x["revoked_at"]),
+                    x["used_count"],
+                    dec(x["highest_percent"]),
+                    tuple(sorted((u["currency"], dec(u["amount"])) for u in x["used"])),
+                )
+                for x in body["delegations"]
+            },
+            {k: (names[v[0]], *v[1:]) for k, v in mine.items()},
+        )
+        in_order(
+            check,
+            "delegations by first day",
+            [x["valid_from"] for x in body["delegations"]],
+            descending=True,
+        )
+    body = chief.get("/api/v1/reports/discount-delegations/", {"in_force": "true"})
+    if body is not None:
+        check.compare(
+            "delegations in force",
+            "ids",
+            sorted(x["delegation"] for x in body["delegations"]),
+            sorted(k for k, v in mine.items() if v[5] == "in_force"),
+        )
+    for delegation_id in w.delegations:
+        listed = chief.get(
+            f"/api/v1/reports/discount-delegations/{delegation_id}/discounts/",
+            family="delegation discounts",
+        )
+        if listed is None:
+            continue
+        expected = {}
+        for discount in under[delegation_id]:
+            charge = w.charges[discount["charge_id"]]
+            expected[discount["id"]] = (
+                w.enrollments[charge["enrollment_id"]]["student_id"],
+                discount["percent"],
+                discount["amount"],
+                charge["currency_id"],
+                discount["reason"],
+                discount["decided_at"],
+            )
+        compare_maps(
+            check,
+            f"discounts under delegation {delegation_id}",
+            {
+                x["discount"]: (
+                    x["student"],
+                    dec(x["percent"]),
+                    dec(x["amount"]),
+                    x["currency"],
+                    x["reason"],
+                    moment(x["decided_at"]),
+                )
+                for x in listed
+            },
+            expected,
+        )
+        in_order(
+            check,
+            f"discounts under delegation {delegation_id}",
+            [moment(x["decided_at"]) for x in listed],
+            descending=True,
+        )
+
+
+def payment_of(w: World, registration: Row) -> str:
+    """Rule 5.1 again: the status from what is paid on the term's shares. Where nothing is
+    paid and nothing is left the plan does not name a status, and the stored one is kept."""
+    shares = [
+        c
+        for c in w.charges_of[registration["enrollment_id"]]
+        if c["term_id"] == registration["term_id"] and c["fee_type"] in SHARES
+    ]
+    paid = sum((w.paid[c["id"]] for c in shares), ZERO)
+    left = sum((w.remaining(c["id"]) for c in shares), ZERO)
+    if paid == 0 and left == 0:
+        return str(registration["payment_status"])
+    if paid == 0:
+        return "unregistered"
+    return "registered" if left > 0 else "fully_registered"
+
+
+def api_students(w: World, rep: Report, api: Api) -> None:
+    studied = [r for r in w.registrations if r["academic_decision"] != "cancelled"]
+    payment = {r["id"]: payment_of(w, r) for r in studied}
+    statuses = ("unregistered", "registered", "fully_registered")
+    opened_by = {
+        p["target_id"]: p["method"]
+        for p in rows("SELECT target_id, method FROM students_promotiondecision")
+    }
+
+    counts = rep.check(
+        "7.21",
+        "student counts and registration standing (GET /reports/students/, .../registrations/)",
+        "the term's registrations studied (one cancelled by academic suspension is none), by "
+        "program, level and semester, in the payment status recomputed from the shares (rule "
+        "5.1); a student counts once in «students» whatever the enrollments; without a term "
+        "the latest term studied; the list behind a number holds exactly those registrations "
+        "(design §4.8 «أعداد الطلاب وموقف التسجيل»)",
+        api=True,
+    )
+    terms = sorted(
+        {r["term_id"] for r in studied},
+        key=lambda t: (w.years[w.terms[t]["year_id"]]["start_year"], w.terms[t]["half"]),
+    )
+    for term_id in [None, *terms]:
+        params = {} if term_id is None else {"term": term_id}
+        body = api.get("/api/v1/reports/students/", params, family="students")
+        if body is None:
+            continue
+        wanted = terms[-1] if term_id is None and terms else term_id
+        counts.compare(
+            f"students {params or 'no term'}",
+            "term",
+            body["term"]["id"] if body["term"] else None,
+            wanted,
+        )
+        cells: dict[Any, list[int]] = defaultdict(lambda: [0, 0, 0])
+        totals = [0, 0, 0]
+        students = set()
+        for registration in studied:
+            if registration["term_id"] != wanted:
+                continue
+            enrollment = w.enrollments[registration["enrollment_id"]]
+            key = (
+                w.department_of(enrollment["id"]),
+                enrollment["program_id"],
+                registration["level_no"],
+                registration["semester_no"],
+            )
+            column = statuses.index(payment[registration["id"]])
+            cells[key][column] += 1
+            totals[column] += 1
+            students.add(enrollment["student_id"])
+        compare_maps(
+            counts,
+            f"students {params or 'no term'} rows",
+            keyed(body["rows"], ("department", "program", "level_no", "semester_no"), statuses),
+            {k: tuple(v) for k, v in cells.items()},
+        )
+        counts.compare(
+            f"students {params or 'no term'}",
+            "unregistered, registered, fully_registered, students",
+            (*(body[s] for s in statuses), body["students"]),
+            (*totals, len(students)),
+        )
+    for term_id in terms:
+        for status in (None, *statuses):
+            params = {"term": term_id} if status is None else {"term": term_id, "payment": status}
+            listed = api.every("/api/v1/reports/students/registrations/", params)
+            if listed is None:
+                continue
+            compare_maps(
+                counts,
+                f"registrations {params}",
+                {x["id"]: (x["enrollment"], x["payment_status"]) for x in listed},
+                {
+                    r["id"]: (r["enrollment_id"], payment[r["id"]])
+                    for r in studied
+                    if r["term_id"] == term_id and status in (None, payment[r["id"]])
+                },
+            )
+
+    moves = rep.check(
+        "7.22",
+        "promotion, repetition and suspension (GET /reports/moves/)",
+        "of a year's registrations studied, by program: opened by a move within the year; "
+        "opened by a move in from the year before, whatever was decided later; decided "
+        "«معيد»; awaiting review; suspended academically at a registration of the year; a "
+        "program with nothing is left out; without a year the latest year studied; each "
+        "number opens exactly its registrations (design §4.8 «الترحيل والإعادة والمعلّقون»)",
+        api=True,
+    )
+    columns = ("moved_within", "moved_in", "repeating", "pending_review", "suspended")
+    behind = (
+        ("moved", "within_year"),
+        ("moved", "between_years"),
+        ("decision", "repeat"),
+        ("decision", "pending_review"),
+        ("decision", "suspended_academic"),
+    )
+    years = years_studied(w)
+    for year_id in [None, *years]:
+        params = {} if year_id is None else {"year": year_id}
+        body = api.get("/api/v1/reports/moves/", params, family="moves")
+        if body is None:
+            continue
+        wanted = years[-1] if year_id is None and years else year_id
+        moves.compare(
+            f"moves {params or 'no year'}",
+            "year",
+            body["year"]["id"] if body["year"] else None,
+            wanted,
+        )
+        members: dict[str, set[int]] = defaultdict(set)
+        cells = defaultdict(lambda: [0, 0, 0, 0, 0])
+        for registration in studied:
+            if w.terms[registration["term_id"]]["year_id"] != wanted:
+                continue
+            enrollment = w.enrollments[registration["enrollment_id"]]
+            key = (w.department_of(enrollment["id"]), enrollment["program_id"])
+            held = (
+                opened_by.get(registration["id"]) == "within_year",
+                opened_by.get(registration["id"]) == "between_years",
+                registration["academic_decision"] == "repeat",
+                registration["academic_decision"] == "pending_review",
+                registration["academic_decision"] == "suspended_academic",
+            )
+            for index, holds in enumerate(held):
+                if holds:
+                    cells[key][index] += 1
+                    members[columns[index]].add(registration["id"])
+        compare_maps(
+            moves,
+            f"moves {params or 'no year'} rows",
+            keyed(body["rows"], ("department", "program"), columns),
+            {k: tuple(v) for k, v in cells.items()},
+        )
+        moves.compare(
+            f"moves {params or 'no year'}",
+            "totals",
+            tuple(body[c] for c in columns),
+            tuple(len(members[c]) for c in columns),
+        )
+        if year_id is None:
+            continue
+        for column, (name, value) in zip(columns, behind, strict=True):
+            listed = api.every(
+                "/api/v1/reports/students/registrations/", {"year": year_id, name: value}
+            )
+            if listed is not None:
+                moves.compare(
+                    f"registrations behind {column}",
+                    f"year {year_id}",
+                    sorted(x["id"] for x in listed),
+                    sorted(members[column]),
+                )
+
+
+CHANGES = ("frozen", "unfrozen", "voluntary", "death", "dropout", "returned")
+
+
+def change_of(decision: Row) -> str | None:
+    if decision["kind"] == "withdrawal":
+        return str(decision["cause"]) if decision["cause"] in CHANGES else None
+    return {"freeze": "frozen", "unfreeze": "unfrozen", "return": "returned"}.get(decision["kind"])
+
+
+def api_status_changes(w: World, rep: Report, api: Api) -> None:
+    check = rep.check(
+        "7.23",
+        "freezes, withdrawals and returns (GET /reports/status-changes/, .../decisions/)",
+        "approved status decisions by program: freezes, unfreezes, voluntary withdrawals, "
+        "withdrawals for death and for dropping out, returns; the days are the days of "
+        "approval; one awaiting payment or cancelled is not counted; the list behind a number "
+        "holds exactly its decisions, the latest approved first (design §4.8 «التجميد "
+        "والانسحاب»)",
+        api=True,
+    )
+    approved = [
+        d for d in w.decisions.values() if d["state"] == "approved" and change_of(d) is not None
+    ]
+    spans: list[tuple[date | None, date | None]] = [(None, None)]
+    days = sorted({local_day(d["approved_at"]) for d in approved})
+    if len(days) > 1:
+        spans.append((days[len(days) // 2], days[-1]))
+        spans.append((days[0], days[len(days) // 2]))
+    for since, until in spans:
+        params = {} if since is None else {"from": since.isoformat(), "to": until.isoformat()}
+        within = [
+            d
+            for d in approved
+            if since is None or since <= local_day(d["approved_at"]) <= until  # type: ignore[operator]
+        ]
+        body = api.get("/api/v1/reports/status-changes/", params, family="status changes")
+        if body is not None:
+            cells: dict[Any, list[int]] = defaultdict(lambda: [0] * len(CHANGES))
+            totals = [0] * len(CHANGES)
+            for decision in within:
+                enrollment = w.enrollments[decision["enrollment_id"]]
+                index = CHANGES.index(change_of(decision))  # type: ignore[arg-type]
+                cells[(w.department_of(enrollment["id"]), enrollment["program_id"])][index] += 1
+                totals[index] += 1
+            compare_maps(
+                check,
+                f"status changes {params or 'all days'} rows",
+                keyed(body["rows"], ("department", "program"), CHANGES),
+                {k: tuple(v) for k, v in cells.items()},
+            )
+            check.compare(
+                f"status changes {params or 'all days'}",
+                "totals",
+                tuple(body[c] for c in CHANGES),
+                tuple(totals),
+            )
+        for change in (None, *CHANGES):
+            listed = api.every(
+                "/api/v1/reports/status-changes/decisions/",
+                params if change is None else {**params, "change": change},
+            )
+            if listed is None:
+                continue
+            compare_maps(
+                check,
+                f"decisions behind {change or 'all'} {params or 'all days'}",
+                {
+                    x["id"]: (x["enrollment"], x["kind"], x["cause"], moment(x["approved_at"]))
+                    for x in listed
+                },
+                {
+                    d["id"]: (d["enrollment_id"], d["kind"], d["cause"], d["approved_at"])
+                    for d in within
+                    if change in (None, change_of(d))
+                },
+            )
+            in_order(
+                check,
+                f"decisions behind {change or 'all'} {params or 'all days'}",
+                [moment(x["approved_at"]) for x in listed],
+                descending=True,
+            )
+
+    waiting = rep.check(
+        "7.24",
+        "requests awaiting payment (GET /reports/awaiting-payment/)",
+        "freeze and voluntary withdrawal requests in «awaiting payment», the longest waiting "
+        "first, each with the issued permit it waits on: its total, currency and last day, "
+        "and expired once that day has passed; a replaced permit is not shown but the one "
+        "that replaced it (design §4.8 «طلبات بانتظار السداد»)",
+        api=True,
+    )
+    live: dict[int, list[Row]] = defaultdict(list)
+    for permit in w.permits.values():
+        if permit["decision_id"] is not None and permit["status"] == "issued":
+            live[permit["decision_id"]].append(permit)
+    pending = [
+        d
+        for d in w.decisions.values()
+        if d["state"] == "awaiting_payment" and d["kind"] in ("freeze", "withdrawal")
+    ]
+    for kind in (None, "freeze", "withdrawal"):
+        listed = api.every(
+            "/api/v1/reports/awaiting-payment/", {} if kind is None else {"kind": kind}
+        )
+        if listed is None:
+            continue
+        expected = {}
+        for decision in pending:
+            if kind not in (None, decision["kind"]):
+                continue
+            permits = live[decision["id"]]
+            permit = permits[0] if len(permits) == 1 else None
+            if len(permits) > 1:
+                waiting.differ(
+                    "permits_permit", decision["id"], len(permits), 1, "issued permits of a request"
+                )
+            expected[decision["id"]] = (
+                decision["enrollment_id"],
+                decision["kind"],
+                decision["term_id"],
+                decision["timing"],
+                decision["requested_at"],
+                None
+                if permit is None
+                else (
+                    permit["id"],
+                    permit["number"],
+                    permit["total"],
+                    permit["currency_id"],
+                    permit["expires_on"].isoformat(),
+                    permit["expires_on"] < w.today,
+                ),
+            )
+        compare_maps(
+            waiting,
+            f"awaiting payment {kind or 'all'}",
+            {
+                x["id"]: (
+                    x["enrollment"],
+                    x["kind"],
+                    x["term"]["id"] if x["term"] else None,
+                    x["timing"],
+                    moment(x["requested_at"]),
+                    None
+                    if x["permit"] is None
+                    else (
+                        x["permit"]["id"],
+                        x["permit"]["number"],
+                        dec(x["permit"]["total"]),
+                        x["permit"]["currency"],
+                        x["permit"]["expires_on"],
+                        x["permit"]["expired"],
+                    ),
+                )
+                for x in listed
+            },
+            expected,
+        )
+        in_order(
+            waiting,
+            f"awaiting payment {kind or 'all'}",
+            [moment(x["requested_at"]) for x in listed],
+        )
+
+
+PERMIT_STATES = ("issued", "expired", "collected", "cancelled", "replaced")
+
+
+def api_permits(w: World, rep: Report, api: Api) -> None:
+    check = rep.check(
+        "7.25",
+        "permits issued and left out (GET /reports/permits/, .../list/, .../excluded/)",
+        "the permits of a year by program in their state today: an issued permit whose last "
+        "day has passed is expired, else the stored status; a kind narrows the permits; those "
+        "the year's batches left out by the reason the batch wrote, the most first, whatever "
+        "the kind; without a year the latest year studied; each number opens exactly its "
+        "permits or its excluded rows (design §4.8 «الأذونات الصادرة والمستبعدة»)",
+        api=True,
+    )
+
+    def state(permit: Row) -> str:
+        if permit["status"] == "issued" and permit["expires_on"] < w.today:
+            return "expired"
+        return str(permit["status"])
+
+    years = years_studied(w)
+    kinds = sorted({p["kind"] for p in w.permits.values()})
+    for year_id in [None, *years]:
+        wanted = years[-1] if year_id is None and years else year_id
+        left_out: dict[str, list[int]] = defaultdict(list)
+        for row in w.batch_rows:
+            if row["outcome"] == "excluded" and w.batches[row["batch_id"]]["year_id"] == wanted:
+                left_out[row["reason"]].append(row["id"])
+        for kind in [None] if year_id is None else [None, *kinds]:
+            params: dict[str, Any] = {}
+            if year_id is not None:
+                params["year"] = year_id
+            if kind is not None:
+                params["kind"] = kind
+            body = api.get("/api/v1/reports/permits/", params, family="permits")
+            if body is None:
+                continue
+            name = f"permits {params or 'no year'}"
+            check.compare(name, "year", body["year"]["id"] if body["year"] else None, wanted)
+            cells: dict[Any, list[int]] = defaultdict(lambda: [0] * len(PERMIT_STATES))
+            totals = [0] * len(PERMIT_STATES)
+            for permit in w.permits.values():
+                if permit["year_id"] != wanted or kind not in (None, permit["kind"]):
+                    continue
+                enrollment = w.enrollments[permit["enrollment_id"]]
+                index = PERMIT_STATES.index(state(permit))
+                cells[(w.department_of(enrollment["id"]), enrollment["program_id"])][index] += 1
+                totals[index] += 1
+            compare_maps(
+                check,
+                f"{name} rows",
+                without_empty(keyed(body["rows"], ("department", "program"), PERMIT_STATES)),
+                {k: tuple(v) for k, v in cells.items()},
+            )
+            check.compare(name, "totals", tuple(body[s] for s in PERMIT_STATES), tuple(totals))
+            compare_maps(
+                check,
+                f"{name} exclusions",
+                {x["reason"]: x["count"] for x in body["exclusions"]},
+                {reason: len(ids) for reason, ids in left_out.items()},
+            )
+            check.compare(
+                name, "excluded", body["excluded"], sum(len(ids) for ids in left_out.values())
+            )
+            in_order(
+                check,
+                f"{name} exclusions",
+                [x["count"] for x in body["exclusions"]],
+                descending=True,
+            )
+        if year_id is None:
+            continue
+        for chosen in (None, *PERMIT_STATES):
+            params = {"year": year_id} if chosen is None else {"year": year_id, "state": chosen}
+            listed = api.every("/api/v1/reports/permits/list/", params)
+            if listed is None:
+                continue
+            compare_maps(
+                check,
+                f"permits list {params}",
+                {
+                    x["id"]: (
+                        x["number"],
+                        x["student"],
+                        x["kind"],
+                        dec(x["total"]),
+                        x["currency"],
+                        x["state"],
+                        x["expires_on"],
+                    )
+                    for x in listed
+                },
+                {
+                    p["id"]: (
+                        p["number"],
+                        w.enrollments[p["enrollment_id"]]["student_id"],
+                        p["kind"],
+                        p["total"],
+                        p["currency_id"],
+                        state(p),
+                        p["expires_on"].isoformat(),
+                    )
+                    for p in w.permits.values()
+                    if p["year_id"] == year_id and chosen in (None, state(p))
+                },
+            )
+            in_order(
+                check,
+                f"permits list {params}",
+                [moment(x["created_at"]) for x in listed],
+                descending=True,
+            )
+        for reason in (None, *sorted(left_out)):
+            params = {"year": year_id} if reason is None else {"year": year_id, "reason": reason}
+            listed = api.every("/api/v1/reports/permits/excluded/", params)
+            if listed is None:
+                continue
+            check.compare(
+                "permits excluded",
+                params,
+                sorted((x["id"], x["reason"]) for x in listed),
+                sorted(
+                    (row_id, key)
+                    for key, ids in left_out.items()
+                    if reason in (None, key)
+                    for row_id in ids
+                ),
+            )
+
+    documents = rep.check(
+        "7.26",
+        "files awaiting an admission document (GET /reports/pending-documents/)",
+        "the enrollments whose document is pending, whatever their standing today, the "
+        "earliest admitted first, each with the document as written; a list, so membership, "
+        "the note, the standing and the order are what is compared (design §4.8 «الملفات "
+        "بانتظار مستند القبول»)",
+        api=True,
+    )
+    listed = api.every("/api/v1/reports/pending-documents/")
+    if listed is not None:
+        compare_maps(
+            documents,
+            "pending documents",
+            {x["enrollment"]: (x["student"], x["docs_note"], x["admin_status"]) for x in listed},
+            {
+                e["id"]: (e["student_id"], e["docs_note"], e["admin_status"])
+                for e in w.enrollments.values()
+                if e["docs_status"] == "pending"
+            },
+        )
+        in_order(documents, "pending documents", [moment(x["created_at"]) for x in listed])
+
+    graduates = rep.check(
+        "7.27",
+        "graduates (GET /reports/graduates/, .../list/)",
+        "approved graduation decisions whose term is in the year, by program, and how many "
+        "still owe today: the sum of net - paid over the enrollment's charges is above zero; "
+        "a program with no graduate is left out; the list gives each one's debt in the "
+        "enrollment's currency, and «owing» keeps the debtors alone (design §4.8 «الخريجون»)",
+        api=True,
+    )
+    decided = [
+        d for d in w.decisions.values() if d["kind"] == "graduation" and d["state"] == "approved"
+    ]
+
+    def owed(enrollment_id: int) -> Decimal:
+        return sum((w.remaining(c["id"]) for c in w.charges_of[enrollment_id]), ZERO)
+
+    for year_id in [None, *sorted(w.years, key=lambda y: w.years[y]["start_year"])]:
+        wanted = years[-1] if year_id is None and years else year_id
+        within = [
+            d
+            for d in decided
+            if d["term_id"] is not None and w.terms[d["term_id"]]["year_id"] == wanted
+        ]
+        params = {} if year_id is None else {"year": year_id}
+        body = api.get("/api/v1/reports/graduates/", params, family="graduates")
+        if body is not None:
+            cells = defaultdict(lambda: [0, 0])
+            for decision in within:
+                enrollment = w.enrollments[decision["enrollment_id"]]
+                line = cells[(w.department_of(enrollment["id"]), enrollment["program_id"])]
+                line[0] += 1
+                line[1] += owed(enrollment["id"]) > 0
+            compare_maps(
+                graduates,
+                f"graduates {params or 'no year'} rows",
+                keyed(body["rows"], ("department", "program"), ("graduates", "owing")),
+                {k: tuple(v) for k, v in cells.items()},
+            )
+            graduates.compare(
+                f"graduates {params or 'no year'}",
+                "graduates, owing",
+                (body["graduates"], body["owing"]),
+                (len(within), sum(owed(d["enrollment_id"]) > 0 for d in within)),
+            )
+        if year_id is None:
+            continue
+        for owing in (False, True):
+            listed = api.every(
+                "/api/v1/reports/graduates/list/", {**params, "owing": "1"} if owing else params
+            )
+            if listed is None:
+                continue
+            compare_maps(
+                graduates,
+                f"graduates list {params}{' owing' if owing else ''}",
+                {
+                    x["id"]: (
+                        x["enrollment"],
+                        x["term"]["id"] if x["term"] else None,
+                        dec(x["owed"]),
+                        x["currency"],
+                    )
+                    for x in listed
+                },
+                {
+                    d["id"]: (
+                        d["enrollment_id"],
+                        d["term_id"],
+                        owed(d["enrollment_id"]),
+                        w.enrollments[d["enrollment_id"]]["currency_id"],
+                    )
+                    for d in within
+                    if not owing or owed(d["enrollment_id"]) > 0
+                },
+            )
+
+
+def api_money_lists(w: World, rep: Report, api: Api) -> None:
+    receipts = rep.check(
+        "7.28",
+        "receipts behind the collection (GET /reports/collection/receipts/)",
+        "the receipts of the business days, the latest day and number first, each with its "
+        "total, what it credited and its currency; a collector, a department, a fee it "
+        "settled, a method or bank account of one of its parts, change given or credit left "
+        "narrow them; the currency is the receipt's, the part's with a method or account, the "
+        "change's with change; a permit year alone stands for all its days (design §4.8 "
+        "«التحصيل»)",
+        api=True,
+    )
+    if w.receipts:
+        days = [r["business_date"] for r in w.receipts.values()]
+        span = {"from": min(days).isoformat(), "to": max(days).isoformat()}
+        fees_of: dict[int, set[str]] = defaultdict(set)
+        for item in w.allocations:
+            fees_of[item["receipt_id"]].add(w.charges[item["charge_id"]]["fee_type"])
+
+        def has_part(receipt_id: int, **wanted: Any) -> bool:
+            return any(
+                all(part[name] == value for name, value in wanted.items())
+                for part in w.parts_of[receipt_id]
+            )
+
+        chosen: list[tuple[dict[str, Any], Any]] = [({}, lambda r: True)]
+        for collector in sorted({r["received_by_id"] for r in w.receipts.values()}):
+            chosen.append(
+                ({"collector": collector}, lambda r, c=collector: r["received_by_id"] == c)
+            )
+        for department in sorted(
+            {w.department_of(r["enrollment_id"]) for r in w.receipts.values()}
+        ):
+            chosen.append(
+                (
+                    {"department": department},
+                    lambda r, d=department: w.department_of(r["enrollment_id"]) == d,
+                )
+            )
+        for currency in sorted({r["currency_id"] for r in w.receipts.values()}):
+            chosen.append(({"currency": currency}, lambda r, c=currency: r["currency_id"] == c))
+        for fee in sorted({f for fees in fees_of.values() for f in fees}):
+            chosen.append(({"fee": fee}, lambda r, f=fee: f in fees_of[r["id"]]))
+        for method, currency in sorted({(p["method"], p["currency_id"]) for p in w.parts}):
+            chosen.append(
+                (
+                    {"method": method},
+                    lambda r, m=method: has_part(r["id"], method=m),
+                )
+            )
+            chosen.append(
+                (
+                    {"method": method, "currency": currency},
+                    lambda r, m=method, c=currency: has_part(r["id"], method=m, currency_id=c),
+                )
+            )
+        for account in sorted({p["bank_account_id"] for p in w.parts if p["bank_account_id"]}):
+            chosen.append(
+                ({"account": account}, lambda r, a=account: has_part(r["id"], bank_account_id=a))
+            )
+        chosen.append(({"change": "1"}, lambda r: r["id"] in w.changes))
+        for currency in sorted({c["currency_id"] for c in w.changes.values()}):
+            chosen.append(
+                (
+                    {"change": "1", "currency": currency},
+                    lambda r, c=currency: (
+                        r["id"] in w.changes and w.changes[r["id"]]["currency_id"] == c
+                    ),
+                )
+            )
+        chosen.append(({"credited": "1"}, lambda r: r["credited"] > 0))
+        asked = [({**span, **params}, holds) for params, holds in chosen]
+        for year_id in sorted({w.permits[r["permit_id"]]["year_id"] for r in w.receipts.values()}):
+            asked.append(
+                ({"year": year_id}, lambda r, y=year_id: w.permits[r["permit_id"]]["year_id"] == y)
+            )
+        for params, holds in asked:
+            listed = api.every("/api/v1/reports/collection/receipts/", params)
+            if listed is None:
+                continue
+            shown = {k: v for k, v in params.items() if k not in ("from", "to")}
+            compare_maps(
+                receipts,
+                f"receipts {shown or 'all'}",
+                {
+                    x["id"]: (
+                        x["number"],
+                        x["business_date"],
+                        x["source"],
+                        x["student"],
+                        dec(x["total"]),
+                        dec(x["credited"]),
+                        x["currency"],
+                    )
+                    for x in listed
+                },
+                {
+                    r["id"]: (
+                        r["number"],
+                        r["business_date"].isoformat(),
+                        r["source"],
+                        w.enrollments[r["enrollment_id"]]["student_id"],
+                        r["total"],
+                        r["credited"],
+                        r["currency_id"],
+                    )
+                    for r in w.receipts.values()
+                    if holds(r)
+                },
+            )
+            in_order(
+                receipts,
+                f"receipts {shown or 'all'}",
+                [(x["business_date"], x["number"]) for x in listed],
+                descending=True,
+            )
+
+    vouchers = rep.check(
+        "7.29",
+        "vouchers behind the month's spending (GET /reports/budget/vouchers/)",
+        "the expense vouchers whose business day is in the month, in the order they were "
+        "paid, each with its number, day, payee, amount, currency and approval reference; a "
+        "kind and a currency narrow them to one number of the spending (design §4.8 "
+        "«الموازنة الشهرية»)",
+        api=True,
+    )
+    types = {r["id"]: r["type_id"] for r in w.requests.values()}
+    months = {v["business_date"].strftime("%Y-%m") for v in w.vouchers}
+    months |= {r["business_date"].strftime("%Y-%m") for r in w.receipts.values()}
+    for month in sorted(months):
+        of_month = [v for v in w.vouchers if v["business_date"].strftime("%Y-%m") == month]
+        narrowed: list[dict[str, Any]] = [{}]
+        narrowed += [
+            {"type": kind, "currency": currency}
+            for kind, currency in sorted(
+                {(types[v["request_id"]], v["currency_id"]) for v in of_month}
+            )
+        ]
+        for extra in narrowed:
+            listed = api.every("/api/v1/reports/budget/vouchers/", {"month": month, **extra})
+            if listed is None:
+                continue
+            compare_maps(
+                vouchers,
+                f"vouchers {month} {extra or 'all'}",
+                {
+                    x["id"]: (
+                        x["number"],
+                        x["business_date"],
+                        x["payee"],
+                        x["currency"],
+                        dec(x["amount"]),
+                        x["approval_reference"],
+                    )
+                    for x in listed
+                },
+                {
+                    v["id"]: (
+                        v["number"],
+                        v["business_date"].isoformat(),
+                        v["payee"],
+                        v["currency_id"],
+                        v["amount"],
+                        v["approval_reference"],
+                    )
+                    for v in of_month
+                    if not extra
+                    or (types[v["request_id"]], v["currency_id"])
+                    == (extra["type"], extra["currency"])
+                },
+            )
+            paid_at = {v["id"]: v["paid_at"] for v in of_month}
+            in_order(
+                vouchers,
+                f"vouchers {month} {extra or 'all'}",
+                [paid_at.get(x["id"]) for x in listed if x["id"] in paid_at],
+            )
+
+    moved = rep.check(
+        "7.30",
+        "documents behind the transfers report (GET /reports/transfers/list/)",
+        "every deposit, transfer between accounts, withdrawal and bank fee of the business "
+        "days, by day and then time of entry: its accounts, session, bank day, the amount in "
+        "the currency that left and, between two accounts, what arrived in the receiving "
+        "account's currency; reconciled when every bank account it touched is reconciled up "
+        "to the day it touched it; kind, currency and «unreconciled» narrow them (design §4.8 "
+        "«المطابقة والتحويلات»)",
+        api=True,
+    )
+    through: dict[int, date] = {}
+    for item in w.reconciliations:
+        through[item["bank_account_id"]] = max(
+            through.get(item["bank_account_id"], item["statement_date"]), item["statement_date"]
+        )
+
+    def covered(account: Any, day: date) -> bool:
+        return account in through and through[account] >= day
+
+    mine: dict[Any, tuple[Any, ...]] = {}
+    entered: dict[Any, tuple[date, datetime]] = {}
+    for transfer in w.transfers:
+        between = transfer["kind"] != "deposit"
+        done = covered(transfer["to_account_id"], transfer["bank_date"]) and (
+            not between or covered(transfer["from_account_id"], transfer["business_date"])
+        )
+        key = ("between" if between else "deposit", transfer["id"])
+        mine[key] = (
+            transfer["business_date"].isoformat(),
+            transfer["bank_date"].isoformat() if transfer["bank_date"] else None,
+            transfer["session_id"],
+            transfer["from_account_id"],
+            transfer["to_account_id"],
+            transfer["currency_id"],
+            transfer["amount"],
+            transfer["received_amount"] if between else None,
+            w.accounts[transfer["to_account_id"]]["currency_id"] if between else None,
+            transfer["reference"],
+            "",
+            done,
+        )
+        entered[key] = (transfer["business_date"], transfer["created_at"])
+    for drawn in w.withdrawals:
+        key = ("withdrawal", drawn["id"])
+        mine[key] = (
+            drawn["business_date"].isoformat(),
+            None,
+            drawn["session_id"],
+            drawn["from_account_id"],
+            None,
+            drawn["currency_id"],
+            drawn["amount"],
+            None,
+            None,
+            drawn["reference"],
+            drawn["approval_reference"],
+            covered(drawn["from_account_id"], drawn["business_date"]),
+        )
+        entered[key] = (drawn["business_date"], drawn["created_at"])
+    references = {t["id"]: t["reference"] for t in w.transfers}
+    for fee in w.bank_fees:
+        key = ("fee", fee["id"])
+        mine[key] = (
+            fee["business_date"].isoformat(),
+            None,
+            None,
+            fee["bank_account_id"],
+            None,
+            fee["currency_id"],
+            fee["amount"],
+            None,
+            None,
+            references.get(fee["transfer_id"], ""),
+            "",
+            covered(fee["bank_account_id"], fee["business_date"]),
+        )
+        entered[key] = (fee["business_date"], fee["created_at"])
+    if mine:
+        days = [day for day, _at in entered.values()]
+        span = {"from": min(days).isoformat(), "to": max(days).isoformat()}
+        narrowed = [{}]
+        narrowed += [{"kind": kind} for kind in sorted({k for k, _id in mine})]
+        narrowed += [{"currency": currency} for currency in sorted({v[5] for v in mine.values()})]
+        narrowed += [{"unreconciled": "1"}]
+        if len(set(days)) > 1:
+            middle = sorted(set(days))[len(set(days)) // 2]
+            narrowed += [{"from": middle.isoformat()}]
+        for extra in narrowed:
+            listed = api.every("/api/v1/reports/transfers/list/", {**span, **extra})
+            if listed is None:
+                continue
+
+            def holds(key: Any, extra: dict[str, Any] = extra) -> bool:
+                line = mine[key]
+                return (
+                    extra.get("kind", key[0]) == key[0]
+                    and extra.get("currency", line[5]) == line[5]
+                    and not ("unreconciled" in extra and line[11])
+                    and ("from" not in extra or line[0] >= extra["from"])
+                )
+
+            compare_maps(
+                moved,
+                f"transfers list {extra or 'all'}",
+                {
+                    (x["kind"], x["id"]): (
+                        x["business_date"],
+                        x["bank_date"],
+                        x["session"],
+                        x["from_account"]["id"] if x["from_account"] else None,
+                        x["to_account"]["id"] if x["to_account"] else None,
+                        x["currency"],
+                        dec(x["amount"]),
+                        dec(x["received_amount"]),
+                        x["received_currency"],
+                        x["reference"],
+                        x["approval_reference"],
+                        x["reconciled"],
+                    )
+                    for x in listed
+                },
+                {key: line for key, line in mine.items() if holds(key)},
+            )
+            in_order(
+                moved,
+                f"transfers list {extra or 'all'}",
+                [entered[(x["kind"], x["id"])] for x in listed if (x["kind"], x["id"]) in entered],
+            )
+
+
 def pick_user(role: str) -> Any:
     found = rows(
         "SELECT a.user_id FROM access_roleassignment a "
@@ -3393,6 +4571,13 @@ def main() -> int:
         api_cash_reports(w, rep, api, figures, movements)
         api_clearance(w, rep, api)
         api_quotes(w, rep, api)
+        chief = pick_user("chief_registrar")
+        api_certificates(w, rep, api)
+        api_delegations(w, rep, api, Api(chief, rep) if chief else None)
+        api_students(w, rep, api)
+        api_status_changes(w, rep, api)
+        api_permits(w, rep, api)
+        api_money_lists(w, rep, api)
         for name, count in sorted(api.refused.items()):
             rep.note(f"API: {count} refused call(s) of «{name}»; those figures were not compared.")
     return rep.print()
