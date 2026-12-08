@@ -930,6 +930,14 @@ def _place(row: TermRegistration) -> tuple[int, int]:
     return (row.term.year.start_year, row.term.half)
 
 
+# What a correction may decide. An academic suspension is written on the same kind of
+# document, by its own command, which cancels the registration and moves what was paid.
+CORRECTIONS: tuple[str, ...] = (
+    RegistrationCorrection.Outcome.APPROVED,
+    RegistrationCorrection.Outcome.REPEAT,
+)
+
+
 @transaction.atomic
 def correct_registration(
     *, actor: User, registration_id: int, outcome: str, reason: str, reference: str
@@ -947,7 +955,7 @@ def correct_registration(
     are. The registration keeps its one row for the term; what it was is kept
     in a correction row that is never changed or removed.
     """
-    if outcome not in RegistrationCorrection.Outcome.values:
+    if outcome not in CORRECTIONS:
         raise InvalidInput("OUTCOME_UNKNOWN", "اختر اعتماد الترحيل أو إعادة المستوى.")
     reason = " ".join(reason.split())
     reference = " ".join(reference.split())

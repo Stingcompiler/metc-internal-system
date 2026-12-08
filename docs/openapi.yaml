@@ -17323,7 +17323,6 @@ components:
 
             * `approved` - اعتماد الترحيل
             * `repeat` - إعادة المستوى
-            * `suspended` - تعليق أكاديمي
         reason:
           type: string
           maxLength: 300
@@ -17339,12 +17338,10 @@ components:
       enum:
       - approved
       - repeat
-      - suspended
       type: string
       description: |-
         * `approved` - اعتماد الترحيل
         * `repeat` - إعادة المستوى
-        * `suspended` - تعليق أكاديمي
     RegistrationCount:
       type: object
       properties:

@@ -326,6 +326,37 @@ def test_the_endpoint_checks_the_outcome(
     assert "outcome" in answer.json()["field_errors"]
 
 
+@pytest.mark.django_db
+def test_a_suspension_is_not_a_correction_and_is_never_taken_for_an_approval(
+    registrar: User, moved: TermRegistration, client_for: ClientFor
+) -> None:
+    """An academic suspension has its own command, which cancels the registration.
+
+    Sent here it was once read as "not a repeat", so the move was approved and
+    a correction that said «تعليق أكاديمي» was kept for good.
+    """
+    students.correct_registration(
+        actor=registrar,
+        registration_id=moved.pk,
+        outcome=REPEAT,
+        reason="قرار لجنة النتائج",
+        reference=LIST,
+    )
+    moved.refresh_from_db()
+    was = (moved.semester_no, moved.kind, moved.academic_decision)
+
+    assert refusal(lambda: correct(registrar, moved, "suspended")) == "OUTCOME_UNKNOWN"
+    answer = client_for(registrar).post(
+        url(moved), {"outcome": "suspended", "reason": "س", "reference": "م"}, format="json"
+    )
+
+    assert answer.status_code == 400
+    assert "outcome" in answer.json()["field_errors"]
+    moved.refresh_from_db()
+    assert (moved.semester_no, moved.kind, moved.academic_decision) == was
+    assert RegistrationCorrection.objects.count() == 1
+
+
 # What the database keeps.
 
 

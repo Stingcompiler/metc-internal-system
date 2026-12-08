@@ -456,7 +456,11 @@ class EnrollmentExamineeView(APIView):
 
 class RegistrationCorrectSerializer(serializers.Serializer[Any]):
     outcome = serializers.ChoiceField(
-        choices=RegistrationCorrection.Outcome.choices,
+        choices=[
+            (value, label)
+            for value, label in RegistrationCorrection.Outcome.choices
+            if value in services.CORRECTIONS
+        ],
         help_text="اعتماد الترحيل كما فُتح، أو إعادة مستوى القيد الذي قبله من أوله.",
     )
     reason = serializers.CharField(max_length=300)
