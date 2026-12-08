@@ -2,7 +2,8 @@
  * Phase 8: the app installs and opens without a connection, and keeps no answer of the
  * server on the device (plan §11). The service worker holds the built interface alone.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -10,6 +11,8 @@ import type { Page } from "@playwright/test";
 import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
 
 const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
+/** The built service worker, as the preview server reads it from the disk at each request. */
+const worker = fileURLToPath(new URL("../dist/sw.js", import.meta.url));
 const navy = /--brand-navy:\s*(#[0-9a-f]{6})/i.exec(tokens)?.[1];
 
 /** Waits for the service worker to take the page, as it does on the second load. */
@@ -84,5 +87,58 @@ test("the interface opens without a connection, and no answer of the server is k
   await expect(notice).toHaveCount(0);
   await page.goto("/students");
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
+  await signOut(page);
+});
+
+test("a newer version waits for the employee to choose it, then takes the page", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  await controlled(page);
+  const notice = page.getByRole("status").filter({ hasText: text["update.ready"] });
+  await expect(notice).toHaveCount(0);
+  const waiting = () =>
+    page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+
+  // A later build is put on the server: the same worker, a line longer.
+  const built = readFileSync(worker, "utf8");
+  writeFileSync(worker, `${built}\n// a later build\n`);
+  try {
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update());
+
+    // It is fetched and held back: the page in front of the employee does not change under them.
+    await expect(notice).toBeVisible();
+    expect(await waiting()).toBe(true);
+    expect(await violations(page)).toEqual([]);
+
+    await notice.getByRole("button", { name: text["update.apply"] }).click();
+    await expect(notice).toHaveCount(0);
+    await expect.poll(waiting).toBe(false);
+    await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
+  } finally {
+    writeFileSync(worker, built);
+  }
+  await signOut(page);
+});
+
+test("a draft left on the device is gone once its day is over", async ({ page }) => {
+  await page.clock.install();
+  await signIn(page, PEOPLE.registrarBa);
+  await page.goto("/students/new");
+  const name = page.getByLabel(text["student.nameAr"], { exact: true });
+  await name.fill("مسودة تنقضي مهلتها");
+  await expect(page.getByRole("note", { name: text["draft.kept"] })).toBeVisible();
+
+  // Within the day it comes back.
+  await page.clock.fastForward("23:00:00");
+  await page.reload();
+  await expect(page.getByText(new RegExp(text["draft.restored"]))).toBeVisible();
+  await expect(name).toHaveValue("مسودة تنقضي مهلتها");
+
+  // A day and an hour after it was started, the device no longer shows it.
+  await page.clock.fastForward("02:00:00");
+  await page.reload();
+  await expect(name).toHaveValue("");
+  await expect(page.getByText(new RegExp(text["draft.restored"]))).toHaveCount(0);
   await signOut(page);
 });
