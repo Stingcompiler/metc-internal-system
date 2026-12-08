@@ -213,7 +213,7 @@
   "yearNew.title": "فتح عام دراسي",
   "yearNew.intro": "يُنشأ العام بفصليه، وتُحدَّد رسوم تسجيله بالجنيه وبالدولار.",
   "yearNew.startYear": "سنة البداية",
-  "yearNew.startYearHint": "اكتب 2026 للعام 2026-2027.",
+  "yearNew.startYearHint": "مثال: 2026، ويُفتح به العام 2026-2027.",
   "yearNew.startYearInvalid": "اكتب سنة البداية بأربعة أرقام.",
   "yearNew.fee": "رسوم التسجيل السنوية",
   "yearNew.feeHint": "يُقسم بالتساوي على الفصلين.",
