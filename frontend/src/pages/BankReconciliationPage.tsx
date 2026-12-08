@@ -194,7 +194,7 @@ function History({ account }: { account: BankAccount }) {
         {t("reconcile.history")}
       </h2>
       {done.error && <Alert tone="danger">{done.error.message}</Alert>}
-      {done.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {done.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {done.data?.count === 0 && <p className="m-0 text-muted">{t("reconcile.none")}</p>}
       {done.data && done.data.results.length > 0 && (
         <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("reconcile.history")}>
@@ -274,7 +274,7 @@ export function BankReconciliationPage() {
         {account && ` · ${account.bank_name} · ${account.account_name}`}
       </h1>
       <p className="m-0 text-muted">{t("reconcile.intro")}</p>
-      {accounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {accounts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {accounts.error && <Alert tone="danger">{accounts.error.message}</Alert>}
       {accounts.data && !account && <Alert tone="danger">{t("reconcile.unknown")}</Alert>}
       {account && <Reconciliation account={account} />}

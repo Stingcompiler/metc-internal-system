@@ -111,7 +111,7 @@ export function StudentNewPage() {
   const [round, setRound] = useState(0);
 
   if (draft.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   return (
     <AdmitForm

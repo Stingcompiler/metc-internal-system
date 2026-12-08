@@ -178,7 +178,7 @@ export function ClearanceReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && found.rows.length === 0 && <p className="m-0 text-muted">{t("reports.noClearance")}</p>}
       {found && found.rows.length > 0 && (
         <>
@@ -263,7 +263,7 @@ export function ClearanceReviewsPage() {
       <BehindHeading title={t("reports.clearanceReviewsBehind")} focus={reviews.top} />
       <FiltersLine parts={parts} />
       {reviews.error && <Alert tone="danger">{reviews.error.message}</Alert>}
-      {reviews.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {reviews.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {reviews.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(reviews.data.count)}
@@ -345,7 +345,7 @@ export function ClearanceFeesPage() {
       <BehindHeading title={t("reports.clearanceFeesBehind")} focus={requests.top} />
       <FiltersLine parts={parts} />
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
-      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {requests.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(requests.data.count)}

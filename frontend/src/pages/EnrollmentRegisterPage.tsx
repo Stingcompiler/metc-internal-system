@@ -86,7 +86,7 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
   }
 
   if (years.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (years.error) {
     return <Alert tone="danger">{years.error.message}</Alert>;
@@ -148,7 +148,7 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
 function Loaded({ student, enrollment }: { student: Student; enrollment: Enrollment }) {
   const statement = useStatement(enrollment.id);
   if (statement.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (statement.error) {
     return <Alert tone="danger">{statement.error.message}</Alert>;

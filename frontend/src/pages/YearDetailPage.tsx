@@ -100,7 +100,7 @@ export function YearDetailPage() {
   const year = years.data?.find((candidate) => candidate.id === id);
 
   if (years.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (years.error) {
     return <Alert tone="danger">{years.error.message}</Alert>;

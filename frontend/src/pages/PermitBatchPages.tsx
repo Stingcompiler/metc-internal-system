@@ -185,7 +185,7 @@ function IssueForm({ preview }: { preview: BatchPreview }) {
 function Preview({ yearId, semesterNo }: { yearId: number; semesterNo: number }) {
   const preview = useBatchPreview(yearId, semesterNo);
   if (preview.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (preview.error) {
     return <Alert tone="danger">{preview.error.message}</Alert>;
@@ -256,7 +256,7 @@ export function PermitBatchesPage() {
         <h2 id="batch-started" className="m-0 text-lg font-semibold text-heading">
           {t("batch.started")}
         </h2>
-        {batches.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+        {batches.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
         {batches.error && <Alert tone="danger">{batches.error.message}</Alert>}
         {batches.data?.length === 0 && <p className="m-0 text-muted">{t("batch.none")}</p>}
         {batches.data && batches.data.length > 0 && (
@@ -414,7 +414,7 @@ export function PermitBatchPage() {
       <h1 className="m-0 text-xl font-bold text-heading">
         {t("batch.report")} <YearName yearId={yearId} />
       </h1>
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
       {report.data && <Report report={report.data} issuedNow={Boolean(issued)} />}
       <Link to={`/college/years/${yearId}/permit-batches`} className="text-base text-link">

@@ -65,7 +65,7 @@ export function PendingDocumentsReport() {
       )}
 
       {files.error && <Alert tone="danger">{files.error.message}</Alert>}
-      {files.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {files.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {files.data?.count === 0 && <p className="m-0 text-muted">{t("reports.noPendingDocuments")}</p>}
       {files.data && files.data.count > 0 && (
         <TableScroll label={t("reports.pendingDocuments")}>

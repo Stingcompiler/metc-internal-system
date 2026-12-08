@@ -52,7 +52,7 @@ export function UnsettledReceiptsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && found.papers.length === 0 && <p className="m-0 text-muted">{t("reports.noUnsettled")}</p>}
       {found && found.papers.length > 0 && (
         <>

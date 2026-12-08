@@ -62,7 +62,7 @@ export function CreditsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {found && found.totals.length === 0 && <p className="m-0 text-muted">{t("reports.noCredits")}</p>}
       {found && found.totals.length > 0 && (
         <TableScroll label={t("reports.credits")}>
@@ -152,7 +152,7 @@ export function CreditsBehindPage() {
       )}
 
       {holders.error && <Alert tone="danger">{holders.error.message}</Alert>}
-      {holders.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {holders.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {holders.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(holders.data.count)}

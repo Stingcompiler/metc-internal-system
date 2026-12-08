@@ -236,7 +236,7 @@ function Ledger({ sessionId }: { sessionId: number }) {
         {t("cash.ledger")}
       </h2>
       {movements.error && <Alert tone="danger">{movements.error.message}</Alert>}
-      {movements.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {movements.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {movements.data?.count === 0 && <p className="m-0 text-muted">{t("cash.noMovements")}</p>}
       <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("cash.ledger")}>
         {movements.data?.results.map((movement) => (
@@ -271,7 +271,7 @@ export function CashSessionPage() {
   const session = useCashSession(id);
 
   if (session.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (session.error) {
     const missing = session.error instanceof ApiError && session.error.status === 404;

@@ -521,7 +521,7 @@ function RateLine({
   other: string;
 }) {
   if (quote.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (quote.error) {
     return <Alert tone="danger">{quote.error.message}</Alert>;
@@ -582,7 +582,7 @@ function Counter({ permit }: { permit: Permit }) {
   const banks = useBankAccounts();
   const currencies = useCurrencies();
   if (open.isPending || banks.isPending || currencies.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   const failed = open.error ?? banks.error ?? currencies.error;
   if (failed) {
@@ -621,7 +621,7 @@ export function CollectPage() {
   });
 
   if (permit.isPending || pending.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (permit.error) {
     const missing = permit.error instanceof ApiError && permit.error.status === 404;

@@ -56,7 +56,7 @@ export function ProgramsPage() {
       </SelectField>
 
       {programs.error && <Alert tone="danger">{programs.error.message}</Alert>}
-      {programs.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {programs.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {programs.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("programs.count")}: {formatCount(programs.data.count)}

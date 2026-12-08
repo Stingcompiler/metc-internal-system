@@ -92,7 +92,7 @@ export function YearPromotionPage() {
       </h1>
       <p className="m-0 text-base text-muted">{t("promotion.intro")}</p>
 
-      {preview.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {preview.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {preview.error && !done && <Alert tone="danger">{preview.error.message}</Alert>}
       {done && <Alert tone="success">{t("promotion.done")}</Alert>}
 

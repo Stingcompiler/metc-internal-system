@@ -32,7 +32,7 @@ export function StudentFormPage({ title, intro, children }: StudentFormPageProps
         )}
       </div>
       {intro && <p className="m-0 text-base text-muted">{intro}</p>}
-      {file.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {file.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {file.error && (
         <Alert tone="danger">{missing ? t("student.notFound") : file.error.message}</Alert>
       )}

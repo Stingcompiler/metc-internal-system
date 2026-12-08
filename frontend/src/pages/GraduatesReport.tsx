@@ -94,7 +94,7 @@ export function GraduatesReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && !counted && <p className="m-0 text-muted">{t("reports.noYear")}</p>}
       {report.data && counted && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noGraduates")}</p>
@@ -190,7 +190,7 @@ export function GraduatesBehindPage() {
       </p>
 
       {graduates.error && <Alert tone="danger">{graduates.error.message}</Alert>}
-      {graduates.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {graduates.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {graduates.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(graduates.data.count)}

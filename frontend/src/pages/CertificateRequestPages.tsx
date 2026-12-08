@@ -154,7 +154,7 @@ export function CertificateRequestsPage() {
       )}
 
       {requests.error && <Alert tone="danger">{requests.error.message}</Alert>}
-      {requests.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {requests.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {requests.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("certificates.count")}: {formatCount(requests.data.count)}
@@ -416,7 +416,7 @@ export function CertificateRequestNewPage() {
 
   let body: ReactNode;
   if (student.isPending || kinds.isPending) {
-    body = <p className="m-0 text-muted">{t("common.loading")}</p>;
+    body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (student.error || kinds.error) {
     body = <Alert tone="danger">{(student.error ?? kinds.error)?.message}</Alert>;
   } else {
@@ -489,7 +489,7 @@ export function CertificateRequestEditPage() {
   });
 
   if (request.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (request.error) {
     return <NotFound error={request.error} />;
@@ -738,7 +738,7 @@ function FeePermit({ request, again }: { request: CertificateRequest; again: boo
   const [problems, setProblems] = useState<{ term_id?: string; expires_on?: string }>({});
 
   if (!again && years.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   return (
     <Command
@@ -1197,7 +1197,7 @@ export function CertificateRequestPage() {
   const request = useCertificateRequest(id);
 
   if (request.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (request.error) {
     return <NotFound error={request.error} />;

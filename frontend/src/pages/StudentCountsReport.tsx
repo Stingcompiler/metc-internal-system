@@ -110,7 +110,7 @@ export function StudentCountsReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {report.data && !counted && <p className="m-0 text-muted">{t("reports.noTerm")}</p>}
       {report.data && counted && rows.length === 0 && (
         <p className="m-0 text-muted">{t("reports.noStudents")}</p>
@@ -297,7 +297,7 @@ export function StudentRegistrationsPage() {
       </p>
 
       {registrations.error && <Alert tone="danger">{registrations.error.message}</Alert>}
-      {registrations.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {registrations.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {registrations.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(registrations.data.count)}

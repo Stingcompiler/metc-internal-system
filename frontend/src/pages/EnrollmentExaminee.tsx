@@ -181,7 +181,7 @@ function WithStatement({
 }) {
   const statement = useStatement(enrollment.id);
   if (statement.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (statement.error) {
     return <Alert tone="danger">{statement.error.message}</Alert>;
@@ -255,7 +255,7 @@ function MarkForm({
   const failure = mark.error instanceof ApiError ? mark.error : null;
 
   if (years.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (choices.length === 0) {
     return <Alert tone="warning">{t("examineeMark.noYear")}</Alert>;
@@ -450,7 +450,7 @@ function ExamPermitForm({
   const held = failure?.code === "PERMIT_OPEN" ? Number(failure.currentState.permit_id) : null;
 
   if (years.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (terms.length === 0) {
     return <Alert tone="warning">{t("examPermit.noTerm")}</Alert>;

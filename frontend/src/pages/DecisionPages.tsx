@@ -145,7 +145,7 @@ function WithStatement({
 }) {
   const statement = useStatement(enrollment.id);
   if (statement.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (statement.error) {
     return <Alert tone="danger">{statement.error.message}</Alert>;
@@ -639,7 +639,7 @@ function TransferForm({
     return <Alert tone="warning">{t("transfer.noTerm")}</Alert>;
   }
   if (programs.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (programs.error) {
     return <Alert tone="danger">{programs.error.message}</Alert>;

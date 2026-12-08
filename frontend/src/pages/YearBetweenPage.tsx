@@ -345,7 +345,7 @@ export function YearBetweenPage() {
       </h1>
       <p className="m-0 text-base text-muted">{t("between.intro")}</p>
 
-      {preview.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {preview.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {preview.error && !done && <Alert tone="danger">{preview.error.message}</Alert>}
 
       {shown && !done && (

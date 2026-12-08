@@ -132,7 +132,7 @@ export function BudgetReport() {
       )}
 
       {report.error && <Alert tone="danger">{report.error.message}</Alert>}
-      {report.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {nothing && <p className="m-0 text-muted">{t("reports.noBudget")}</p>}
       {found && !nothing && (
         <>
@@ -234,7 +234,7 @@ export function BudgetVouchersPage() {
       </p>
 
       {vouchers.error && <Alert tone="danger">{vouchers.error.message}</Alert>}
-      {vouchers.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {vouchers.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {vouchers.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("reports.count")}: {formatCount(vouchers.data.count)}

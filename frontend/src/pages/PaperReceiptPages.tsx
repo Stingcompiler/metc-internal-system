@@ -65,7 +65,7 @@ export function PaperReceiptsPage() {
       </SelectField>
 
       {papers.error && <Alert tone="danger">{papers.error.message}</Alert>}
-      {papers.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {papers.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {papers.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("paper.count")}: {formatCount(papers.data.count)}
@@ -119,7 +119,7 @@ export function PaperReceiptPage() {
   const paper = usePaperReceipt(id);
 
   if (paper.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (paper.error) {
     // A paper of another department is answered as if it were not there.

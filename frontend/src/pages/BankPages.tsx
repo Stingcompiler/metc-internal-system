@@ -78,7 +78,7 @@ function Transfers() {
         {t("banks.transfers")}
       </h2>
       {transfers.error && <Alert tone="danger">{transfers.error.message}</Alert>}
-      {transfers.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {transfers.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {transfers.data?.count === 0 && <p className="m-0 text-muted">{t("banks.noTransfers")}</p>}
       <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("banks.transfers")}>
         {transfers.data?.results.map((transfer) => (
@@ -142,7 +142,7 @@ export function BanksPage() {
           )}
         </div>
       )}
-      {accounts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {accounts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {accounts.error && <Alert tone="danger">{accounts.error.message}</Alert>}
       {accounts.data?.length === 0 && <p className="m-0 text-muted">{t("banks.none")}</p>}
       {accounts.data?.map((account) => <Account key={account.id} account={account} />)}

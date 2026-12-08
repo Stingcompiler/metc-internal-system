@@ -284,7 +284,12 @@ describe("before the account's permissions arrive", () => {
     // The tasks are there in the same drawing: nothing is put in above the roles afterwards.
     expect(screen.getByRole("heading", { name: t("home.tasks") })).toBeInTheDocument();
     expect(within(nav).getAllByRole("link").length).toBeGreaterThan(2);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    // The shell's own waiting line is gone. A card of the page may still be waiting for its
+    // list, and says so as a status of its own (F-075).
+    const waiting = Array.from(screen.getByRole("main").children).filter(
+      (child) => child.getAttribute("role") === "status",
+    );
+    expect(waiting).toHaveLength(0);
   });
 
   it("shows no page to someone who may yet owe the second factor", async () => {

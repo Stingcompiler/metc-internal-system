@@ -35,7 +35,7 @@ function Today() {
   const open = useLatestSession("open");
 
   if (open.isPending) {
-    return <p className="m-0 text-muted">{t("common.loading")}</p>;
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (open.error) {
     return <Alert tone="danger">{open.error.message}</Alert>;
@@ -111,7 +111,7 @@ export function TreasuryPage() {
 
       <h2 className="m-0 text-lg font-semibold text-heading">{t("cash.sessions")}</h2>
       {sessions.error && <Alert tone="danger">{sessions.error.message}</Alert>}
-      {sessions.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {sessions.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {sessions.data?.count === 0 && <p className="m-0 text-muted">{t("cash.noSessions")}</p>}
       <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("cash.sessions")}>
         {sessions.data?.results.map((session) => (

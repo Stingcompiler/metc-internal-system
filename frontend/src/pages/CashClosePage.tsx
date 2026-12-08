@@ -28,7 +28,7 @@ export function CashClosePage() {
 
   let body;
   if (session.isPending) {
-    body = <p className="m-0 text-muted">{t("common.loading")}</p>;
+    body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (session.error) {
     body = <Alert tone="danger">{session.error.message}</Alert>;
   } else if (session.data.status === "closed") {

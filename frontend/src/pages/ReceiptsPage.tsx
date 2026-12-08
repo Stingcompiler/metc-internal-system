@@ -54,7 +54,7 @@ export function ReceiptsPage() {
       </div>
 
       {receipts.error && <Alert tone="danger">{receipts.error.message}</Alert>}
-      {receipts.isPending && <p className="m-0 text-muted">{t("common.loading")}</p>}
+      {receipts.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {receipts.data && (
         <p className="m-0 text-sm text-muted" role="status">
           {t("receipts.count")}: {formatCount(receipts.data.count)}
