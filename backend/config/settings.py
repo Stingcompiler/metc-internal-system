@@ -24,6 +24,10 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 DEBUG = env_bool("DJANGO_DEBUG")
 
+# Priced add-ons, off until contracted. The dean's own account (approving spending in the
+# system rather than on paper) is not built: until it is, the dean role is not granted.
+FEATURE_DEAN_APPROVAL = env_bool("FEATURE_DEAN_APPROVAL")
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:

@@ -100,7 +100,9 @@ class Rule:
     """Open to a privileged account that has not set up its second factor yet."""
 
 
-def _by_role(route: str, action: str, always: frozenset[str]) -> list[Rule]:
+def _by_role(
+    route: str, action: str, always: frozenset[str], others: frozenset[str] = OTHER_ROLES
+) -> list[Rule]:
     """An action on a role: some roles act on any role, an office manager on own staff."""
     return [
         Rule(
@@ -117,7 +119,7 @@ def _by_role(route: str, action: str, always: frozenset[str]) -> list[Rule]:
             always | {Role.FINANCE_MANAGER.value},
             about=FINANCE_STAFF,
         ),
-        Rule(route, "POST", action, always, about=OTHER_ROLES),
+        Rule(route, "POST", action, always, about=others),
     ]
 
 
@@ -1224,7 +1226,15 @@ RULES: tuple[Rule, ...] = (
         SIGNED_IN,
         reach="ما يخصه، وما يشرف عليه (الجدول أدناه)",
     ),
-    *_by_role("grant-requests", "طلب منح دور", ADMIN_ONLY),
+    *_by_role("grant-requests", "طلب منح دور", ADMIN_ONLY, others=OTHER_ROLES - {Role.DEAN.value}),
+    Rule(
+        "grant-requests",
+        "POST",
+        "طلب منح دور",
+        frozenset(),
+        about=frozenset({Role.DEAN.value}),
+        reach="لا أحد حتى تُفعَّل إضافة حساب العميد (FEATURE_DEAN_APPROVAL)",
+    ),
     *_by_role("grant-request-approve", "اعتماد طلب منح", frozenset({Role.ROLE_APPROVER.value})),
     *_by_role("grant-request-reject", "رفض طلب منح", frozenset({Role.ROLE_APPROVER.value})),
     Rule(

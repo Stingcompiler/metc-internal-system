@@ -90,12 +90,14 @@ def test_the_role_catalogue_says_what_the_caller_may_do_with_each_role(
     catalogue = client_for(admin).get(ROLES).json()
     by_role = {row["role"]: row for row in catalogue}
 
-    assert len(catalogue) == len(Role.values)
+    # The dean's account is an add-on not built: its role is not offered (F-060).
+    assert len(catalogue) == len(Role.values) - 1
+    assert "dean" not in by_role
     assert by_role["registrar"]["role_label"] == "مسجل القسم"
     assert by_role["registrar"]["department_scoped"] is True
-    assert by_role["dean"]["department_scoped"] is False
+    assert by_role["chief_registrar"]["department_scoped"] is False
     assert by_role["finance_manager"]["single_holder"] is True
-    assert able(client_for(admin), "can_request") == set(Role.values)
+    assert able(client_for(admin), "can_request") == set(Role.values) - {"dean"}
     assert able(client_for(admin), "can_decide") == set()
     assert able(client_for(finance), "can_decide") == {"accountant", "treasury_operator"}
     assert able(client_for(finance), "can_request") == {"accountant", "treasury_operator"}

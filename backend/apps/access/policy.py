@@ -6,6 +6,7 @@ takes effect on the very next command.
 
 from datetime import datetime
 
+from django.conf import settings
 from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from apps.access.models import (
@@ -77,8 +78,15 @@ def require_role(user: User, role: str, *, department: Department | None = None)
         )
 
 
+def offered(role: str) -> bool:
+    """A role behind an add-on that is off is not granted (F-060)."""
+    return role != Role.DEAN or settings.FEATURE_DEAN_APPROVAL
+
+
 def can_request_grant(actor: User, role: str) -> bool:
     """The system administrator prepares any request; an office manager only for own staff."""
+    if not offered(role):
+        return False
     if has_role(actor, Role.SYSTEM_ADMIN):
         return True
     manager_role = OFFICE_MANAGER_FOR.get(role)
@@ -543,6 +551,7 @@ def role_catalogue(user: User) -> list[dict[str, object]]:
             "can_revoke": can_revoke(user, role.value),
         }
         for role in Role
+        if offered(role.value)
     ]
 
 
