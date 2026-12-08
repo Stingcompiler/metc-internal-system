@@ -4508,6 +4508,533 @@ def api_money_lists(w: World, rep: Report, api: Api) -> None:
             )
 
 
+# What a charge's own documents say, in SQL: the lists behind the last four report numbers
+# are derived from this reading, not from the World's dictionaries nor the report's helpers.
+CHARGE_MONEY = """
+    WITH money AS (
+        SELECT c.id, c.enrollment_id, c.term_id, c.fee_type, c.currency_id,
+               c.original
+               - COALESCE((SELECT SUM(d.amount) FROM fees_discount d WHERE d.charge_id = c.id), 0)
+               - COALESCE(
+                   (SELECT SUM(r.amount) FROM fees_chargerelief r WHERE r.charge_id = c.id), 0
+               ) AS net,
+               COALESCE(
+                   (SELECT SUM(a.amount) FROM payments_allocation a WHERE a.charge_id = c.id), 0
+               )
+               - COALESCE(
+                   (SELECT SUM(m.amount) FROM payments_paidmove m WHERE m.charge_id = c.id), 0
+               )
+               - COALESCE(
+                   (SELECT SUM(e.amount) FROM fees_creditentry e WHERE e.charge_id = c.id), 0
+               ) AS paid
+        FROM fees_charge c
+    )
+"""
+WHOSE = """
+    JOIN students_enrollment e ON e.id = {enrollment}
+    JOIN students_student s ON s.id = e.student_id
+    JOIN college_program g ON g.id = e.program_id
+    JOIN college_department d ON d.id = g.department_id
+"""
+WINDOWS = ("overdue", "week", "later")
+
+
+def money_rows(*pieces: str) -> list[Row]:
+    """A reading of the charges' own money, the pieces of its SELECT joined."""
+    return rows(" ".join((CHARGE_MONEY, *pieces)))
+
+
+def total_of(items: list[Row], name: str) -> Decimal:
+    return sum((Decimal(str(item[name])) for item in items), ZERO)
+
+
+def departments_of() -> list[int | None]:
+    return [None, *(d["id"] for d in rows("SELECT id FROM college_department ORDER BY id"))]
+
+
+def api_instalment_lists(w: World, rep: Report, api: Api) -> None:
+    permits = rep.check(
+        "7.31",
+        "permits behind an instalments number (GET /reports/instalments/permits/)",
+        "issued permits with a line on a registration or tuition share: each with its "
+        "student, department, total, what is left today on the charges it names (net - paid, "
+        "a charge once), its last day and the window of that day; a department, a window and "
+        "a currency narrow them, partial=1 keeps those asking for less than is left, an "
+        "unknown window is ignored; the nearest last day first, then the number; each cell "
+        "of the report opens exactly its permits and they sum to it (design §4.8 «الأقساط "
+        "والدفعات المقدمة»)",
+        api=True,
+    )
+    mine: dict[int, Row] = {}
+    for row in money_rows(
+        "SELECT p.id, p.number, p.enrollment_id, e.student_id, s.system_no, s.name_ar, "
+        "d.id AS department, d.name AS department_name, p.currency_id, p.total, p.expires_on, "
+        "SUM(n.net - n.paid) AS remaining "
+        "FROM permits_permit p "
+        "JOIN (SELECT DISTINCT permit_id, charge_id FROM permits_permitline) l "
+        "ON l.permit_id = p.id "
+        "JOIN money n ON n.id = l.charge_id ",
+        WHOSE.format(enrollment="p.enrollment_id"),
+        "WHERE p.status = 'issued' "
+        "GROUP BY p.id, e.student_id, s.system_no, s.name_ar, d.id, d.name "
+        "HAVING bool_or(n.fee_type IN ('registration', 'tuition'))",
+    ):
+        if row["expires_on"] < w.today:
+            row["window"] = "overdue"
+        elif row["expires_on"] <= w.today + timedelta(days=7):
+            row["window"] = "week"
+        else:
+            row["window"] = "later"
+        mine[row["id"]] = row
+
+    def permit_line(row: Row) -> tuple[Any, ...]:
+        return (
+            row["number"],
+            row["enrollment_id"],
+            row["student_id"],
+            row["system_no"],
+            row["name_ar"],
+            row["department_name"],
+            row["currency_id"],
+            row["total"],
+            row["remaining"],
+            row["expires_on"].isoformat(),
+            row["window"],
+        )
+
+    def permits_list(params: dict[str, Any]) -> list[Row] | None:
+        listed = api.every("/api/v1/reports/instalments/permits/", params)
+        if listed is None:
+            return None
+        wanted = {
+            key: permit_line(row)
+            for key, row in mine.items()
+            if params.get("department") in (None, row["department"])
+            and params.get("window") in (None, "someday", row["window"])
+            and params.get("currency") in (None, row["currency_id"])
+            and (not params.get("partial") or row["total"] < row["remaining"])
+        }
+        compare_maps(
+            permits,
+            f"instalments permits {params or 'all'}",
+            {
+                x["id"]: (
+                    x["number"],
+                    x["enrollment"],
+                    x["student"],
+                    x["system_no"],
+                    x["name_ar"],
+                    x["department_name"],
+                    x["currency"],
+                    dec(x["total"]),
+                    dec(x["remaining"]),
+                    x["expires_on"],
+                    x["window"],
+                )
+                for x in listed
+            },
+            wanted,
+        )
+        permits.compare(f"instalments permits {params or 'all'}", "rows", len(listed), len(wanted))
+        in_order(
+            permits,
+            f"instalments permits {params or 'all'}",
+            [(x["expires_on"], x["number"]) for x in listed],
+        )
+        return listed
+
+    permits_list({})
+    permits_list({"partial": 1})
+    permits_list({"window": "someday"})
+    for window in WINDOWS:
+        permits_list({"window": window})
+    for currency in sorted(w.currencies):
+        permits_list({"currency": currency})
+    for department in departments_of():
+        chosen = {} if department is None else {"department": department}
+        body = api.get("/api/v1/reports/instalments/", chosen, family="instalments")
+        if body is None:
+            continue
+        cells = {(x["window"], x["currency"]): x for x in body["due"]}
+        held = {
+            (row["window"], row["currency_id"])
+            for row in mine.values()
+            if department in (None, row["department"])
+        }
+        for window, currency in sorted(held | set(cells)):
+            params = {**chosen, "window": window, "currency": currency}
+            cell = cells.get((window, currency))
+            listed = permits_list(params)
+            if listed is not None:
+                permits.compare(
+                    "instalments due cell against its permits",
+                    params,
+                    (cell["permits"], dec(cell["amount"])) if cell else None,
+                    (len(listed), total_of(listed, "total")) if listed else None,
+                    "system = the report's number, recomputed = its list summed",
+                )
+            listed = permits_list({**params, "partial": 1})
+            if listed is not None:
+                permits.compare(
+                    "instalments due cell against its instalments",
+                    params,
+                    (cell["instalments"], dec(cell["left_after"])) if cell else (0, ZERO),
+                    (len(listed), total_of(listed, "remaining") - total_of(listed, "total")),
+                    "system = the report's number, recomputed = its list summed",
+                )
+
+    advance = rep.check(
+        "7.32",
+        "students behind an advance-payments number (GET /reports/instalments/advance/)",
+        "an enrollment and a term it is not registered in, with something paid on the "
+        "term's registration or tuition share: what is paid on each share (allocations - "
+        "moves out + credit applied) and both together, in the charge's currency; a "
+        "department, a term and a currency narrow them; by term; each cell of the report "
+        "counts its students once and its amount is its list summed, and so is each "
+        "currency's total (design §4.8 «الأقساط والدفعات المقدمة»)",
+        api=True,
+    )
+    ahead: dict[Any, Row] = {}
+    for row in money_rows(
+        "SELECT n.enrollment_id, n.term_id, n.currency_id, e.student_id, s.system_no, "
+        "s.name_ar, d.id AS department, d.name AS department_name, "
+        "COALESCE(SUM(n.paid) FILTER (WHERE n.fee_type = 'registration'), 0) AS registration, "
+        "COALESCE(SUM(n.paid) FILTER (WHERE n.fee_type = 'tuition'), 0) AS tuition "
+        "FROM money n ",
+        WHOSE.format(enrollment="n.enrollment_id"),
+        "WHERE n.fee_type IN ('registration', 'tuition') AND n.paid > 0 "
+        "AND NOT EXISTS (SELECT 1 FROM students_termregistration t "
+        "WHERE t.enrollment_id = n.enrollment_id AND t.term_id = n.term_id) "
+        "GROUP BY n.enrollment_id, n.term_id, n.currency_id, e.student_id, s.system_no, "
+        "s.name_ar, d.id, d.name",
+    ):
+        ahead[(row["enrollment_id"], row["term_id"], row["currency_id"])] = row
+    term_place = {
+        t["id"]: place
+        for place, t in enumerate(
+            rows(
+                "SELECT t.id FROM college_term t JOIN college_academicyear y "
+                "ON y.id = t.year_id ORDER BY y.start_year, t.half"
+            )
+        )
+    }
+
+    def advance_list(params: dict[str, Any]) -> list[Row] | None:
+        listed = api.every("/api/v1/reports/instalments/advance/", params)
+        if listed is None:
+            return None
+        wanted = {
+            key: (
+                row["student_id"],
+                row["system_no"],
+                row["name_ar"],
+                row["department_name"],
+                row["registration"],
+                row["tuition"],
+                row["registration"] + row["tuition"],
+            )
+            for key, row in ahead.items()
+            if params.get("department") in (None, row["department"])
+            and params.get("term") in (None, row["term_id"])
+            and params.get("currency") in (None, row["currency_id"])
+        }
+        name = f"instalments advance {params or 'all'}"
+        compare_maps(
+            advance,
+            name,
+            {
+                (x["enrollment"], x["term"]["id"], x["currency"]): (
+                    x["student"],
+                    x["system_no"],
+                    x["name_ar"],
+                    x["department_name"],
+                    dec(x["registration"]),
+                    dec(x["tuition"]),
+                    dec(x["paid"]),
+                )
+                for x in listed
+            },
+            wanted,
+        )
+        advance.compare(name, "rows", len(listed), len(wanted))
+        in_order(advance, name, [term_place[x["term"]["id"]] for x in listed])
+        return listed
+
+    def students_and_paid(listed: list[Row]) -> tuple[int, Decimal]:
+        return len({x["student"] for x in listed}), total_of(listed, "paid")
+
+    advance_list({})
+    for department in departments_of():
+        chosen = {} if department is None else {"department": department}
+        body = api.get("/api/v1/reports/instalments/", chosen, family="instalments")
+        if body is None:
+            continue
+        cells = {(x["term"]["id"], x["currency"]): x for x in body["advance"]}
+        totals = {x["currency"]: x for x in body["advance_totals"]}
+        inside = [row for row in ahead.values() if department in (None, row["department"])]
+        for term, currency in sorted(
+            {(r["term_id"], r["currency_id"]) for r in inside} | set(cells)
+        ):
+            params = {**chosen, "term": term, "currency": currency}
+            cell = cells.get((term, currency))
+            listed = advance_list(params)
+            if listed is not None:
+                advance.compare(
+                    "advance cell against its students",
+                    params,
+                    (cell["students"], dec(cell["amount"])) if cell else (0, ZERO),
+                    students_and_paid(listed),
+                    "system = the report's number, recomputed = its list summed",
+                )
+        for currency in sorted({r["currency_id"] for r in inside} | set(totals)):
+            params = {**chosen, "currency": currency}
+            cell = totals.get(currency)
+            listed = advance_list(params)
+            if listed is not None:
+                advance.compare(
+                    "advance total against its students",
+                    params,
+                    (cell["students"], dec(cell["amount"])) if cell else (0, ZERO),
+                    students_and_paid(listed),
+                    "system = the report's number, recomputed = its list summed",
+                )
+        for term in sorted({r["term_id"] for r in inside}):
+            advance_list({**chosen, "term": term})
+
+
+def api_clearance_lists(w: World, rep: Report, api: Api) -> None:
+    reviews = rep.check(
+        "7.33",
+        "dues reviews behind a clearance number (GET /reports/clearance/reviews/)",
+        "the dues reviews made in the days (Khartoum), each one a row however often its "
+        "request was reviewed: the request with its number, kind, student and department, "
+        "the outcome, what was found owed in the review's currency, who reviewed it and "
+        "when; a department, a kind, an outcome and a currency narrow them; in the order "
+        "they were made; without days it is today; each number of the report opens exactly "
+        "its reviews and its owed is theirs summed (design §4.8 «خلو الطرف ورسوم الشهادات»)",
+        api=True,
+    )
+    fees = rep.check(
+        "7.34",
+        "requests behind a certificate-fee number (GET /reports/clearance/fees/)",
+        "unpaid: requests awaiting their fee today with something left on it; unconfirmed: "
+        "awaiting it with nothing left; both whatever the days, since their latest step to "
+        "«fee due»; confirmed: a step to «ready to print» in the days, since that step; each "
+        "with its fee (net) and what is left of it (net - paid) in the fee's currency; a "
+        "department and a kind and a currency narrow them; the oldest first; a stage is "
+        "required; each number of the report opens exactly its requests and its amount is "
+        "theirs summed (design §4.8 «خلو الطرف ورسوم الشهادات»)",
+        api=True,
+    )
+    asked = (
+        "c.id AS request, c.number, c.kind_id, k.name AS kind_name, s.id AS student, "
+        "s.system_no, d.id AS department, d.name AS department_name "
+    )
+    asked_from = "JOIN college_certificatekind k ON k.id = c.kind_id " + WHOSE.format(
+        enrollment="c.enrollment_id"
+    )
+    found = rows(
+        "SELECT r.id, r.outcome, r.owed, r.currency_id, r.reviewed_at, u.full_name, "
+        "(r.reviewed_at AT TIME ZONE 'Africa/Khartoum')::date AS day, "
+        + asked
+        + "FROM certificates_duesreview r "
+        "JOIN certificates_certificaterequest c ON c.id = r.request_id "
+        "JOIN identity_user u ON u.id = r.reviewed_by_id " + asked_from
+    )
+    waiting = money_rows(
+        "SELECT n.net, n.net - n.paid AS remaining, n.currency_id, "
+        "CASE WHEN n.net - n.paid > 0 THEN 'unpaid' ELSE 'unconfirmed' END AS stage, "
+        "(SELECT MAX(t.at) FROM certificates_certificatetransition t "
+        "WHERE t.request_id = c.id AND t.to_status = 'fee_due') AS since, "
+        "NULL::date AS day,",
+        asked,
+        "FROM certificates_certificaterequest c JOIN money n ON n.id = c.fee_charge_id",
+        asked_from,
+        "WHERE c.status = 'fee_due'",
+    )
+    confirmed = money_rows(
+        "SELECT n.net, n.net - n.paid AS remaining, n.currency_id, 'confirmed' AS stage, "
+        "t.at AS since, (t.at AT TIME ZONE 'Africa/Khartoum')::date AS day,",
+        asked,
+        "FROM certificates_certificatetransition t "
+        "JOIN certificates_certificaterequest c ON c.id = t.request_id "
+        "JOIN money n ON n.id = c.fee_charge_id",
+        asked_from,
+        "WHERE t.to_status = 'ready_to_print'",
+    )
+    if not found and not waiting and not confirmed:
+        rep.note("7.33-7.34: no dues review and no certificate fee; the lists were not compared.")
+        return
+
+    def narrowed(row: Row, params: dict[str, Any], currency: str) -> bool:
+        since = date.fromisoformat(params["from"]) if "from" in params else w.today
+        until = date.fromisoformat(params["to"]) if "to" in params else w.today
+        return (
+            (row["day"] is None or since <= row["day"] <= until)
+            and params.get("department") in (None, row["department"])
+            and params.get("kind") in (None, row["kind_id"])
+            and params.get("outcome") in (None, row.get("outcome"))
+            and params.get("currency") in (None, currency)
+        )
+
+    def request_of(row: Row) -> tuple[Any, ...]:
+        return (
+            row["request"],
+            row["number"],
+            row["student"],
+            row["system_no"],
+            row["department_name"],
+            row["kind_name"],
+        )
+
+    def request_shown(x: Row) -> tuple[Any, ...]:
+        return (
+            x["id"],
+            x["number"],
+            x["student"]["id"],
+            x["student"]["system_no"],
+            x["department_name"],
+            x["kind_name"],
+        )
+
+    def reviews_list(params: dict[str, Any]) -> list[Row] | None:
+        listed = api.every("/api/v1/reports/clearance/reviews/", params)
+        if listed is None:
+            return None
+        wanted = {
+            r["id"]: (
+                *request_of(r),
+                r["outcome"],
+                r["owed"],
+                r["currency_id"],
+                r["full_name"],
+                r["reviewed_at"],
+            )
+            for r in found
+            if narrowed(r, params, r["currency_id"])
+        }
+        name = f"clearance reviews {params or 'today'}"
+        compare_maps(
+            reviews,
+            name,
+            {
+                x["id"]: (
+                    *request_shown(x["request"]),
+                    x["outcome"],
+                    dec(x["owed"]),
+                    x["currency"],
+                    x["reviewed_by"],
+                    moment(x["reviewed_at"]),
+                )
+                for x in listed
+            },
+            wanted,
+        )
+        reviews.compare(name, "rows", len(listed), len(wanted))
+        in_order(reviews, name, [moment(x["reviewed_at"]) for x in listed])
+        return listed
+
+    def fees_list(stage: str, params: dict[str, Any]) -> list[Row] | None:
+        params = {"stage": stage, **params}
+        listed = api.every("/api/v1/reports/clearance/fees/", params)
+        if listed is None:
+            return None
+        wanted = {
+            (r["request"], r["since"]): (
+                *request_of(r)[1:],
+                r["currency_id"],
+                r["net"],
+                r["remaining"],
+            )
+            for r in (confirmed if stage == "confirmed" else waiting)
+            if r["stage"] == stage and narrowed(r, params, r["currency_id"])
+        }
+        name = f"clearance fees {params}"
+        compare_maps(
+            fees,
+            name,
+            {
+                (x["id"], moment(x["since"])): (
+                    *request_shown(x)[1:],
+                    x["currency"],
+                    dec(x["amount"]),
+                    dec(x["remaining"]),
+                )
+                for x in listed
+            },
+            wanted,
+        )
+        fees.compare(name, "rows", len(listed), len(wanted))
+        in_order(fees, name, [moment(x["since"]) for x in listed])
+        return listed
+
+    days = sorted(r["day"] for r in [*found, *confirmed])
+    spans: list[dict[str, Any]] = [{}]
+    if days:
+        spans.append({"from": days[0].isoformat(), "to": days[-1].isoformat()})
+        middle = days[len(days) // 2].isoformat()
+        spans.append({"from": middle, "to": middle})
+    stages = (
+        ("unpaid", "unpaid", "remaining", "remaining"),
+        ("unconfirmed", "unconfirmed", "unconfirmed_amount", "amount"),
+        ("confirmed", "confirmed", "confirmed_amount", "amount"),
+    )
+    for span in spans:
+        for department in departments_of():
+            chosen = {**span} if department is None else {**span, "department": department}
+            body = api.get("/api/v1/reports/clearance/", chosen, family="clearance")
+            if body is None:
+                continue
+            reviews_list(chosen)
+            for stage, _count, _amount, _summed in stages:
+                fees_list(stage, chosen)
+            cells = {(x["kind"], x["currency"]): x for x in [*body["rows"], *body["totals"]]}
+            held = set(cells)
+            for row in [*found, *waiting, *confirmed]:
+                if narrowed(row, chosen, row["currency_id"]):
+                    held |= {(row["kind_id"], row["currency_id"]), (0, row["currency_id"])}
+            for kind, currency in sorted(held):
+                params = {**chosen, "currency": currency}
+                if kind:
+                    params["kind"] = kind
+                cell = cells.get((kind, currency))
+                owed = ZERO
+                complete = True
+                for outcome in ("cleared", "settlement"):
+                    listed = reviews_list({**params, "outcome": outcome})
+                    if listed is None:
+                        complete = False
+                        continue
+                    owed += total_of(listed, "owed")
+                    reviews.compare(
+                        f"clearance {outcome} against its reviews",
+                        params,
+                        cell[outcome] if cell else 0,
+                        len(listed),
+                        "system = the report's number, recomputed = its list counted",
+                    )
+                if complete:
+                    reviews.compare(
+                        "clearance owed against its reviews",
+                        params,
+                        dec(cell["owed"]) if cell else ZERO,
+                        owed,
+                        "system = the report's number, recomputed = its list summed",
+                    )
+                for stage, count, amount, summed in stages:
+                    listed = fees_list(stage, params)
+                    if listed is not None:
+                        fees.compare(
+                            f"clearance {stage} against its requests",
+                            params,
+                            (cell[count], dec(cell[amount])) if cell else (0, ZERO),
+                            (len(listed), total_of(listed, summed)),
+                            "system = the report's number, recomputed = its list summed",
+                        )
+    refused = api.client.get("/api/v1/reports/clearance/fees/", {"stage": "someday"})
+    fees.compare("clearance fees", "an unknown stage", refused.status_code, 400)
+
+
 def pick_user(role: str) -> Any:
     found = rows(
         "SELECT a.user_id FROM access_roleassignment a "
@@ -4578,6 +5105,8 @@ def main() -> int:
         api_status_changes(w, rep, api)
         api_permits(w, rep, api)
         api_money_lists(w, rep, api)
+        api_instalment_lists(w, rep, api)
+        api_clearance_lists(w, rep, api)
         for name, count in sorted(api.refused.items()):
             rep.note(f"API: {count} refused call(s) of «{name}»; those figures were not compared.")
     return rep.print()
