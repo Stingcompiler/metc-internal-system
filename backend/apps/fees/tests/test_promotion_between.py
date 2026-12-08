@@ -13,11 +13,13 @@ registration fee. Paying ahead is not a registration.
 import threading
 import time
 from collections.abc import Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
@@ -119,6 +121,45 @@ def test_the_preview_proposes_the_next_odd_semester_and_the_repeat_and_changes_n
 
 
 # Direct promotion.
+
+
+@pytest.mark.django_db
+def test_a_student_whose_request_waits_for_payment_stays_behind_until_it_is_settled(
+    chief: User,
+    registrar: User,
+    four: list[Enrollment],
+    year: AcademicYear,
+    this_year: AcademicYear,
+) -> None:
+    """A freeze asked for the last term of the old year, its permit not yet collected."""
+    waiting = four[1]
+    Term.objects.filter(year=year, half=Term.Half.SECOND).update(
+        actual_start=timezone.localdate() + timedelta(days=10)
+    )
+    decision = permits.request_freeze(
+        actor=registrar,
+        enrollment_id=waiting.pk,
+        term_id=year.terms.get(half=Term.Half.SECOND).pk,
+        expires_on=timezone.localdate() + timedelta(days=7),
+        reason="ظرف صحي",
+        attempt_key="between-years-freeze-0001",
+    )
+    assert decision.state == "awaiting_payment"
+
+    preview = services.between_years_preview(chief, this_year.pk)
+    done = run(chief, this_year)
+
+    for plan in (preview, done):
+        assert [(row.source.enrollment_id, row.excluded) for row in plan.excluded] == [
+            (waiting.pk, "DECISION_PENDING")
+        ]
+        assert waiting.pk not in [row.source.enrollment_id for row in plan.moving]
+    assert not TermRegistration.objects.filter(enrollment=waiting, term__year=this_year).exists()
+
+    permits.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل الطالب عن طلبه")
+    after = run(chief, this_year)
+
+    assert [row.source.enrollment_id for row in after.moving] == [waiting.pk]
 
 
 @pytest.mark.django_db

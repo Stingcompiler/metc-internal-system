@@ -738,3 +738,44 @@ def test_a_freeze_is_asked_in_the_students_latest_term(
     assert refusal(lambda: freeze(registrar, registered, ahead)) == "NOT_LATEST_TERM"
     assert not StatusDecision.objects.exists()
     assert freeze(registrar, registered, starts(second_term, 10)).term_id == second_term.pk
+
+
+# A request that waits, and a new registration.
+
+
+@pytest.mark.django_db
+def test_a_student_whose_request_waits_for_payment_is_not_registered_in_another_term(
+    registrar: User, chief: User, registered: Enrollment, ahead: Term, second_term: Term
+) -> None:
+    """The freeze was asked for the student's latest term, and is approved when it is paid.
+
+    Registered in the next term meanwhile, the student would be frozen owing it.
+    """
+    decision = freeze(registrar, registered, ahead)
+    assert decision.state == "awaiting_payment"
+
+    assert (
+        refusal(
+            lambda: fees.register_for_term(
+                actor=registrar,
+                enrollment_id=registered.pk,
+                term_id=second_term.pk,
+                semester_no=2,
+            )
+        )
+        == "DECISION_PENDING"
+    )
+    preview = fees.promotion_preview(chief, ahead.year_id)
+    done = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    for plan in (preview, done):
+        assert not plan.moving
+        assert [(row.source.enrollment_id, row.excluded) for row in plan.excluded] == [
+            (registered.pk, "DECISION_PENDING")
+        ]
+    assert TermRegistration.objects.filter(enrollment=registered).count() == 1
+
+    services.cancel_request(actor=registrar, decision_id=decision.pk, reason="عدل الطالب عن طلبه")
+    moved = fees.promote_within_year(actor=chief, year_id=ahead.year_id)
+
+    assert [row.source.enrollment_id for row in moved.moving] == [registered.pk]
