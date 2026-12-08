@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PAYMENT_STATUS } from "../api/students";
+import { ACADEMIC_STATUS, PAYMENT_STATUS } from "../api/students";
 import type { Charge, Statement, TermStatement } from "../api/students";
 import { formatCount, formatPercent } from "../design/format";
 import { t } from "../i18n";
@@ -88,11 +88,11 @@ function TermBlock({ entry, enrollmentId, currency, action }: TermBlockProps) {
           <span>
             {t("statement.semester")} {formatCount(registration.semester_no)} ·{" "}
             {t("enrollment.level")} {formatCount(registration.level_no)}
-            {/* A review still awaited, or a repeat, is said; an approved one goes without saying. */}
-            {registration.academic_decision !== "approved" && (
-              <> · {registration.academic_decision_label}</>
-            )}
           </span>
+          {/* A review still awaited, or a repeat, is said; an approved one goes without saying. */}
+          {registration.academic_decision !== "approved" && (
+            <StatusBadge status={ACADEMIC_STATUS[registration.academic_decision ?? "approved"]} />
+          )}
           <StatusBadge status={PAYMENT_STATUS[registration.payment_status ?? "unregistered"]} />
         </p>
       ) : (

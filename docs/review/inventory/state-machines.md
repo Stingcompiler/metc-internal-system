@@ -9,8 +9,8 @@
 
 | | العدد |
 |---|---|
-| حقول الحالة | 13 |
-| الحالات | 55 |
+| حقول الحالة | 14 |
+| الحالات | 60 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
 | مفاتيح في الدليل بلا حقل حالة | 13 |
@@ -20,11 +20,11 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `active` | نشط | `fees._arrivals`، `fees._promotion`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._check_enrollment`، `permits._owing_the_whole_year`، `students.graduate`، `students.mark_external_examinee`، `students.open_registration`، `students.suspend_for_nonpayment`، جدول في `students/services.py` | ✓ |
-| `frozen` | مجمَّد | جدول في `students/services.py` | ✓ |
+| `active` | نشط | `fees._arrivals`، `fees._promotion`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._check_enrollment`، `permits._owing_the_whole_year`، `students.graduate`، `students.mark_external_examinee`، `students.open_registration`، `students.suspend_for_nonpayment`، جدول في `permits/services.py`، جدول في `students/services.py` | ✓ |
+| `frozen` | مجمَّد | جدول في `permits/services.py`، جدول في `students/services.py` | ✓ |
 | `withdrawn` | منسحب | `permits._record_unpaid_withdrawal`، جدول في `students/services.py` | ✓ |
 | `graduated` | متخرج | `permits._check_enrollment`، `permits._left_out`، جدول في `students/services.py` | ✓ |
-| `financially_suspended` | موقوف مالياً | جدول في `students/services.py` | ✓ |
+| `financially_suspended` | موقوف مالياً | جدول في `permits/services.py`، جدول في `students/services.py` | ✓ |
 | `transferred` | محوَّل | جدول في `students/services.py` | ✓ |
 
 في دليل الحالات وليست قيمة في الحقل (مشتقة أو من مصدر آخر): `externalExaminee`، `requestPending`
@@ -35,6 +35,16 @@
 |---|---|---|---|
 | `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs` | — |
 | `pending` | بانتظار مستند القبول | `reports.pending_documents`، `students._docs` | — |
+
+## القرار الأكاديمي للقيد: `students.TermRegistration.academic_decision`
+
+| الحالة | الاسم | أين تُذكر | في دليل الحالات |
+|---|---|---|---|
+| `pending_review` | بانتظار المراجعة الأكاديمية | `fees.promote_between_years`، `permits._year_close`، `reports.moves` | ✓ |
+| `approved` | معتمد | `fees.promote_between_years`، `students.correct_registration`، `students.open_imported_file`، `students.open_registration` | ✓ |
+| `repeat` | معيد | `fees.promote_between_years`، `reports.moves`، `students.correct_registration` | ✓ |
+| `suspended_academic` | معلَّق أكاديمياً | `fees._arrivals`، `reports.moves`، `students.cancel_registration`، `students.suspend_academically` | ✓ |
+| `cancelled` | أُلغي بالتعليق الأكاديمي | `students.cancel_registration`، `students.correct_registration`، `students.decide_suspension_after_move`، `students.open_registration` | ✓ |
 
 ## سداد الفصل: `students.TermRegistration.payment_status`
 

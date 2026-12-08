@@ -220,12 +220,15 @@ test("the review names the repeater and the suspended, and the rest move on appr
 
   // What the server did with each.
   await expect(page.getByText(text["between.done"])).toBeVisible();
-  await expect(row(listed(page, text["between.moved"]), "hamid")).toContainText(
-    `${text["between.registered"]} 3 · معتمد`,
-  );
-  await expect(row(listed(page, text["between.repeated"]), "iman")).toContainText(
-    `${text["between.registered"]} 1 · معيد`,
-  );
+  // The semester, then the decision as the status guide words it.
+  await expect(row(listed(page, text["between.moved"]), "hamid")).toContainText([
+    `${text["between.registered"]} 3`,
+    text["registration.approved"],
+  ].join(""));
+  await expect(row(listed(page, text["between.repeated"]), "iman")).toContainText([
+    `${text["between.registered"]} 1`,
+    text["registration.repeat"],
+  ].join(""));
   await expect(row(listed(page, text["between.suspended"]), "osman")).toBeVisible();
   await expect(row(listed(page, text["between.excluded"]), "rehab")).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -248,7 +251,7 @@ test("each file says where the review left the student, and a later review corre
 
   // The repeater starts the level again in the next year.
   await page.goto(files.iman!);
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText(`الفصل الدراسي 1 · المستوى 1${text["registration.repeat"]}`);
 
   // The suspended one is not registered next year; the decision is on the last term.
   await page.goto(files.osman!);
@@ -272,7 +275,7 @@ test("each file says where the review left the student, and a later review corre
   await page.getByRole("button", { name: text["registrationCorrection.submit"] }).click();
 
   await expect(page.getByText(text["registrationCorrection.done"])).toBeVisible();
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText(`الفصل الدراسي 1 · المستوى 1${text["registration.repeat"]}`);
   await page.reload();
-  await expect(term("الفصل الأول", NEXT)).toContainText("الفصل الدراسي 1 · المستوى 1 · معيد");
+  await expect(term("الفصل الأول", NEXT)).toContainText(`الفصل الدراسي 1 · المستوى 1${text["registration.repeat"]}`);
 });

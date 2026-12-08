@@ -695,6 +695,7 @@ def commands() -> dict[str, int]:
 MACHINES: list[tuple[str, str, str, str]] = [
     ("Enrollment", "admin_status", "enrollment", "الحالة الإدارية للالتحاق"),
     ("Enrollment", "docs_status", "", "مستندات القبول"),
+    ("TermRegistration", "academic_decision", "registration", "القرار الأكاديمي للقيد"),
     ("TermRegistration", "payment_status", "payment", "سداد الفصل"),
     ("StatusDecision", "state", "decision", "قرار الحالة"),
     ("Permit", "status", "permit", "الإذن"),

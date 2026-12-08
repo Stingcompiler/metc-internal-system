@@ -85,3 +85,14 @@ export const PAYMENT_STATUS: Record<PaymentStatus, StatusKey> = {
   registered: "payment.registered",
   fully_registered: "payment.fully_registered",
 };
+
+type AcademicDecision = Schemas["Registration"]["academic_decision"];
+
+/** The academic decision on a registration, as the status guide words and colours it. */
+export const ACADEMIC_STATUS: Record<NonNullable<AcademicDecision>, StatusKey> = {
+  pending_review: "registration.pending_review",
+  approved: "registration.approved",
+  repeat: "registration.repeat",
+  suspended_academic: "registration.suspended_academic",
+  cancelled: "registration.cancelled",
+};
