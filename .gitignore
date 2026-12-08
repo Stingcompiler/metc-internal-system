@@ -49,3 +49,4 @@ frontend/test-results/
 
 # The backup repository key, where compose looks for it by default.
 .restic-password
+frontend/test-results-review/

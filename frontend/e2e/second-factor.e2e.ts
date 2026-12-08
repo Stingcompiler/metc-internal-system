@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { fillSignIn, nav, PEOPLE, signOut, text } from "./support/app";
-import { fromBase32, nextCode } from "./support/totp";
+import { fromBase32, nextCode, rememberKey } from "./support/totp";
 
 test("a privileged role is locked until the second factor is set up, then asks for a code", async ({
   page,
@@ -17,6 +17,7 @@ test("a privileged role is locked until the second factor is set up, then asks f
   await page.getByRole("button", { name: text["mfa.start"] }).click();
   await expect(page.getByRole("img", { name: text["mfa.qrAlt"] })).toBeVisible();
   const key = fromBase32(await page.getByLabel(text["mfa.secret"]).inputValue());
+  rememberKey(PEOPLE.dean.email, key);
 
   await page.getByLabel(text["mfa.code"]).fill("000000");
   await page.getByRole("button", { name: text["mfa.confirm"] }).click();
