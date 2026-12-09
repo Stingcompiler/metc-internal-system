@@ -27,7 +27,11 @@ test("on a wide screen the students are a table, narrowed by what is owed, each 
   );
   expect(scrolls).toBe(false);
 
-  // Admitted and never registered: nothing owed on the whole list, and no one who owes.
+  // Found alone, whatever other files the run left: admitted and never registered, she owes
+  // nothing, so the list's sum says so and no one on it owes.
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("نهى الصادق الطيب");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  await expect(table.getByRole("rowheader")).toHaveCount(1);
   await expect(page.getByText(text["filters.nothingOwed"])).toBeVisible();
   const filters = page.getByRole("region", { name: text["filters.title"] });
   const owed = filters.getByRole("group", { name: text["filters.owed"] });
