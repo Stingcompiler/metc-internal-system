@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { dropAllPending } from "../api/attempts";
 import { dropAllDrafts } from "../api/drafts";
-import { api, renewSession, setAccessToken, setSessionLostHandler } from "../api/client";
+import { ApiError, api, renewSession, setAccessToken, setSessionLostHandler } from "../api/client";
 import type { Schemas, Session } from "../api/client";
 import {
   applyTheme,
@@ -19,10 +19,34 @@ type Account = Schemas["Account"];
 export type SessionState =
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "signed-in"; user: Account };
+  | { status: "signed-in"; user: Account }
+  /** Signed in on this device, but the server is out of reach: the session waits for it. */
+  | { status: "offline"; lastSync: number };
+
+/**
+ * When this device last read anything from the server, kept while an account is signed in
+ * on it. A time alone: no answer of the server is kept (plan §11), but an app opened again
+ * without a connection can still say since when it has not heard from the server.
+ */
+const LAST_SYNC = "metc.lastSync";
+
+/** No answer from the server: the device has no connection, or the gateway cannot reach it. */
+function outOfReach(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return true;
+  }
+  return error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504;
+}
+
+function storedLastSync(): number | null {
+  const value = Number(localStorage.getItem(LAST_SYNC));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
 
 interface SessionContextValue {
   session: SessionState;
+  /** Tries the session again, from the offline page. */
+  retry: () => Promise<void>;
   /** `otp` is the second-factor code, sent once the server has asked for it. */
   signIn: (email: string, password: string, otp?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -52,29 +76,74 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => {
     setAccessToken(null);
     queryClient.clear();
+    localStorage.removeItem(LAST_SYNC);
     setSession({ status: "signed-out" });
   }, [queryClient]);
+
+  /**
+   * Brings back the session the refresh cookie holds. The server refusing it ends the
+   * session; the server out of reach does not, when an account was signed in here.
+   */
+  const resume = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
+      try {
+        const renewed = await renewSession();
+        if (!isCancelled()) {
+          open(renewed);
+        }
+      } catch (error) {
+        if (isCancelled()) {
+          return;
+        }
+        const lastSync = storedLastSync();
+        if (outOfReach(error) && lastSync !== null) {
+          setSession({ status: "offline", lastSync });
+        } else {
+          // The server answered and refused: whoever was signed in here is not any more.
+          localStorage.removeItem(LAST_SYNC);
+          setSession({ status: "signed-out" });
+        }
+      }
+    },
+    [open],
+  );
 
   useEffect(() => {
     let cancelled = false;
     // A page reload loses the in-memory token; the refresh cookie brings the session back.
-    renewSession()
-      .then((renewed) => {
-        if (!cancelled) {
-          open(renewed);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSession({ status: "signed-out" });
-        }
-      });
+    void resume(() => cancelled);
     setSessionLostHandler(close);
     return () => {
       cancelled = true;
       setSessionLostHandler(null);
     };
-  }, [open, close]);
+  }, [resume, close]);
+
+  // Offline, the session is tried again as soon as the device says the connection is back.
+  useEffect(() => {
+    if (session.status !== "offline") {
+      return;
+    }
+    const back = () => void resume();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [session.status, resume]);
+
+  // Signed in, the time of the newest answer is kept, for an app opened again offline.
+  useEffect(() => {
+    if (session.status !== "signed-in") {
+      return;
+    }
+    const cache = queryClient.getQueryCache();
+    const keep = () => {
+      const newest = cache.getAll().reduce((latest, query) => Math.max(latest, query.state.dataUpdatedAt), 0);
+      if (newest > (storedLastSync() ?? 0)) {
+        localStorage.setItem(LAST_SYNC, String(newest));
+      }
+    };
+    keep();
+    return cache.subscribe(keep);
+  }, [session.status, queryClient]);
 
   const signIn = useCallback(
     async (email: string, password: string, otp?: string) => {
@@ -100,7 +169,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     close();
   }, [close]);
 
-  const value = useMemo(() => ({ session, signIn, signOut }), [session, signIn, signOut]);
+  const retry = useCallback(() => resume(), [resume]);
+  const value = useMemo(() => ({ session, retry, signIn, signOut }), [session, retry, signIn, signOut]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

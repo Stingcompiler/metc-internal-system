@@ -53,6 +53,7 @@ import { PermitsPage } from "./pages/PermitsPage";
 import { ProgramDetailPage } from "./pages/ProgramDetailPage";
 import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
+import { OfflinePage } from "./pages/OfflinePage";
 import { PaperReceiptNewPage } from "./pages/PaperReceiptNewPage";
 import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
@@ -106,6 +107,15 @@ export function App() {
       <div className="grid min-h-screen place-items-center bg-canvas text-muted" role="status">
         {t("session.loading")}
       </div>
+    );
+  }
+
+  if (session.status === "offline") {
+    return (
+      <>
+        <UpdateNotice />
+        <OfflinePage lastSync={session.lastSync} />
+      </>
     );
   }
 

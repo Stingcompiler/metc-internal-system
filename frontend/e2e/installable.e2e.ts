@@ -76,15 +76,23 @@ test("the interface opens without a connection, and no answer of the server is k
   expect(await violations(page)).toEqual([]);
 
   // Opened again without a connection, the interface comes from the device. The session
-  // cannot be renewed, so it opens on the sign-in page, which says the server is out of reach.
+  // cannot be renewed, but it was not ended: the app says it is offline, since when, and
+  // that the employee is still signed in, rather than asking for a password (plan §11, 11.1).
   await page.reload();
-  await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
-  await expect(page.getByText(text["server.offline"])).toBeVisible();
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
+  await expect(page.getByText(text["offline.signedIn"])).toBeVisible();
+  const since = page.getByText(new RegExp(`^${text["connection.lastSync"]}: `));
+  await expect(since).toBeVisible();
+  await expect(since).not.toContainText(text["connection.never"]);
+  await expect(page.getByRole("heading", { name: text["login.title"] })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
 
   // Back online, the notice goes, and opening the app renews the session that was never
   // ended: the account is back without signing in, its permissions read again.
   await context.setOffline(false);
   await expect(notice).toHaveCount(0);
+  // Without a reload: the app notices the connection and takes the employee back in.
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await page.goto("/students");
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await signOut(page);

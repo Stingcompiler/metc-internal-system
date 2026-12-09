@@ -267,7 +267,7 @@
 
 | # | المطلوب | أين نُفِّذ | الاختبار | الحكم |
 |---|---|---|---|---|
-| 11.1 | دون اتصال: تظهر الواجهة وآخر مزامنة ووسم صريح للبيانات القديمة (خ:177) | `frontend/src/ui/ConnectionNotice.tsx:39–53`؛ `frontend/vite.config.ts:60–63` | `E/installable.e2e.ts` «the interface opens without a connection, and no answer of the server is kept» | ناقص: التنبيه يظهر في صفحة مفتوحة. بعد إعادة الفتح دون اتصال لا تُجدَّد الجلسة فتظهر صفحة الدخول وحدها (`E/installable.e2e.ts:75–79`)، فلا بيانات تُقرأ (A-111) |
+| 11.1 | دون اتصال: تظهر الواجهة وآخر مزامنة ووسم صريح للبيانات القديمة (خ:177) | `frontend/src/pages/OfflinePage.tsx`؛ `frontend/src/session/SessionProvider.tsx` (حالة `offline`)؛ `frontend/src/ui/ConnectionNotice.tsx` | `E/installable.e2e.ts` «the interface opens without a connection, and no answer of the server is kept» | مطابق منذ 2026-12-09: يُفتح التطبيق دون اتصال على صفحة تقول إن الخادم بعيد، وآخر مزامنة، وإن الحساب ما زال مسجّلاً، ويعود وحده عند عودة الاتصال. لا تُعرض بيانات قديمة لأن الجهاز لا يحفظ منها شيئاً (11.13) |
 | 11.2 | عند العودة تُحدَّث الصلاحيات والبيانات قبل القرار (خ:177) | الصفحات تعيد القراءة عند عودة الاتصال (تعليق `ConnectionNotice.tsx:34–37`) | `E/installable.e2e.ts:81–86` | مطابق (استنتاج: الاختبار يثبت عودة الحساب لا تحديث كل صفحة) |
 | 11.3 | مسودة الاستمارة: رقم محلي مؤقت ومهلة، دون الجواز والمرفقات (خ:178) | `frontend/src/api/drafts.ts:24، 49، 76–94` | `E/students.e2e.ts` «a half-typed admission survives a reload on the device, without the id number» | مطابق |
 | 11.4 | …«على جهاز معتمد» (خ:178) | أي جهاز دخل منه الحساب | لا اختبار | مختلف (A-031) |
