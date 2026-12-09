@@ -19,6 +19,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models.lookups import Exact, In, IsNull
 from django.utils import timezone
 
 from apps.access import policy
@@ -121,15 +122,14 @@ def search(students: QuerySet[Student], text: str) -> QuerySet[Student]:
 REGISTRATIONS = ("registered", "unregistered", "none")
 
 
-def _with_current_payment(enrollments: QuerySet[Enrollment]) -> QuerySet[Enrollment]:
-    """Each enrollment with the payment status of its last term studied, or none."""
-    latest = (
+def _current_payment() -> Subquery:
+    """The payment status of an enrollment's last term studied, or nothing if none."""
+    return Subquery(
         TermRegistration.objects.studied()
         .filter(enrollment=OuterRef("pk"))
         .order_by("-term__year__start_year", "-term__half")
         .values("payment_status")[:1]
     )
-    return enrollments.annotate(current_payment=Subquery(latest))
 
 
 def listed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollment]]:
@@ -156,18 +156,14 @@ def listed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollm
         narrowed = True
     registration = params.get("registration")
     if registration in REGISTRATIONS:
-        enrollments = _with_current_payment(enrollments)
+        payment = _current_payment()
         if registration == "registered":
-            enrollments = enrollments.filter(
-                current_payment__in=[
-                    TermRegistration.Payment.REGISTERED,
-                    TermRegistration.Payment.FULLY_REGISTERED,
-                ]
-            )
+            paid = [TermRegistration.Payment.REGISTERED, TermRegistration.Payment.FULLY_REGISTERED]
+            enrollments = enrollments.filter(In(payment, paid))
         elif registration == "unregistered":
-            enrollments = enrollments.filter(current_payment=TermRegistration.Payment.UNREGISTERED)
+            enrollments = enrollments.filter(Exact(payment, TermRegistration.Payment.UNREGISTERED))
         else:
-            enrollments = enrollments.filter(current_payment__isnull=True)
+            enrollments = enrollments.filter(IsNull(payment, True))
         narrowed = True
     students = students_for(user)
     if narrowed:
