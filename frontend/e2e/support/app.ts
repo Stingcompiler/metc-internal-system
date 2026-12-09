@@ -66,6 +66,18 @@ export async function signIn(page: Page, person: Person) {
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
 }
 
+/**
+ * A clock moved past the college's idle minutes leaves the screen locked: it is opened with
+ * the password, as the employee would, and the page underneath carries on.
+ */
+export async function unlockWithPassword(page: Page) {
+  const lock = page.getByRole("dialog", { name: text["lock.title"] });
+  await expect(lock).toBeVisible();
+  await lock.getByLabel(text["lock.password"], { exact: true }).fill(PASSWORD);
+  await lock.getByRole("button", { name: text["lock.open"] }).click();
+  await expect(lock).toHaveCount(0);
+}
+
 export async function signOut(page: Page) {
   await page.getByRole("button", { name: text["home.signOut"] }).click();
   await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
