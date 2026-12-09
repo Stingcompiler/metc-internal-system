@@ -70,10 +70,12 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
   );
 }
 
-const CELL = "border-b border-line px-3 py-2 text-start align-middle";
+const CELL = "border-b border-line px-2 py-2 text-start align-middle";
+/** What is short and must read whole: a number, a year, an amount, a heading. */
+const WHOLE = `${CELL} whitespace-nowrap`;
 
 /**
- * The same page as a table, from a tablet up: a row an enrollment, the number and the name
+ * The same page as a table on a wide screen: a row an enrollment, the number and the name
  * once for a student with two. What is owed closes the row, as it closes the card.
  */
 function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number, Owed> | undefined }) {
@@ -83,14 +85,14 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
         <caption className="sr-only">{t("students.list")}</caption>
         <thead>
           <tr className="bg-neutral-bg text-sm text-heading">
-            <th scope="col" className={CELL}>{t("student.systemNo")}</th>
-            <th scope="col" className={CELL}>{t("students.col.name")}</th>
-            <th scope="col" className={CELL}>{t("enrollment.program")}</th>
-            <th scope="col" className={CELL}>{t("enrollment.admissionYear")}</th>
-            <th scope="col" className={CELL}>{t("students.col.standing")}</th>
-            <th scope="col" className={CELL}>{t("students.col.where")}</th>
-            <th scope="col" className={CELL}>{t("students.col.registration")}</th>
-            <th scope="col" className={`${CELL} text-end`}>{t("students.col.owed")}</th>
+            <th scope="col" className={WHOLE}>{t("student.systemNo")}</th>
+            <th scope="col" className={WHOLE}>{t("students.col.name")}</th>
+            <th scope="col" className={WHOLE}>{t("enrollment.program")}</th>
+            <th scope="col" className={WHOLE}>{t("students.col.year")}</th>
+            <th scope="col" className={WHOLE}>{t("students.col.standing")}</th>
+            <th scope="col" className={WHOLE}>{t("students.col.where")}</th>
+            <th scope="col" className={WHOLE}>{t("students.col.registration")}</th>
+            <th scope="col" className={`${WHOLE} text-end`}>{t("students.col.owed")}</th>
           </tr>
         </thead>
         <tbody>
@@ -98,7 +100,7 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
             const span = Math.max(student.enrollments.length, 1);
             const who = (
               <>
-                <td rowSpan={span} className={`${CELL} whitespace-nowrap`}>
+                <td rowSpan={span} className={WHOLE}>
                   <Latin>{student.system_no}</Latin>
                 </td>
                 <th scope="rowgroup" rowSpan={span} className={`${CELL} font-semibold`}>
@@ -123,7 +125,7 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
                 <tr key={enrollment.id}>
                   {index === 0 && who}
                   <td className={CELL}>{enrollment.program_name}</td>
-                  <td className={`${CELL} text-muted`}>
+                  <td className={`${WHOLE} text-muted`}>
                     <Latin>{enrollment.admission_year_name}</Latin>
                   </td>
                   <td className={CELL}>
@@ -134,7 +136,7 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
                       )}
                     </span>
                   </td>
-                  <td className={`${CELL} whitespace-nowrap text-muted`}>
+                  <td className={`${WHOLE} text-muted`}>
                     {now ? (
                       <>
                         {formatCount(now.level_no)} · {formatCount(now.semester_no)} (
@@ -148,10 +150,10 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
                     {now?.payment_status ? (
                       <StatusBadge status={PAYMENT_STATUS[now.payment_status]} />
                     ) : (
-                      <span className="text-muted">{t("students.notRegistered")}</span>
+                      <span className="whitespace-nowrap text-muted">{t("students.col.notYet")}</span>
                     )}
                   </td>
-                  <td className={`${CELL} whitespace-nowrap text-end font-semibold`}>
+                  <td className={`${WHOLE} text-end font-semibold`}>
                     {left && <Money amount={left.owed} currency={left.currency} />}
                   </td>
                 </tr>

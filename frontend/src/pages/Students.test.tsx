@@ -224,7 +224,7 @@ describe("students list", () => {
     expect(screen.getByText(`${t("students.count")}: 2`)).toBeInTheDocument();
   });
 
-  it("is a table from a tablet up: a row an enrollment, the student once, what is owed at the end", async () => {
+  it("is a table on a wide screen: a row an enrollment, the student once, what is owed at the end", async () => {
     const wide = vi.fn(() => ({
       matches: true,
       addEventListener: vi.fn(),
@@ -273,7 +273,7 @@ describe("students list", () => {
     expect(rows[3]).not.toHaveTextContent("IT-00002");
     expect(rows[3]).toHaveTextContent("هندسة البرمجيات");
     expect(within(rows[3]!).getByText(t("enrollment.frozen"))).toBeInTheDocument();
-    expect(rows[3]).toHaveTextContent(t("students.notRegistered"));
+    expect(rows[3]).toHaveTextContent(t("students.col.notYet"));
     expect(rows[3]).toHaveTextContent("700");
   });
 
