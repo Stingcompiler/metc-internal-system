@@ -11,9 +11,12 @@ with one key, it answers with the discount the first arrival granted.
 
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from typing import Any
 
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import DecimalField, F, OuterRef, QuerySet, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
+from django.db.models.lookups import GreaterThan, LessThanOrEqual
 
 from apps.access import policy
 from apps.access.models import DiscountDelegation, Role
@@ -24,8 +27,15 @@ from apps.college.models import AcademicYear, CertificateKind, FeeType, Term
 from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount, OpeningBalance
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
+from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.students import services as students
-from apps.students.models import Enrollment, PromotionDecision, StatusDecision, TermRegistration
+from apps.students.models import (
+    Enrollment,
+    PromotionDecision,
+    StatusDecision,
+    Student,
+    TermRegistration,
+)
 
 _CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -1032,6 +1042,82 @@ def owed_by_many(user: User, enrollment_ids: list[int]) -> list[tuple[Enrollment
     )
     left = {row["enrollment_id"]: row["left"] for row in rows}
     return [(enrollment, left.get(enrollment.pk, ZERO)) for enrollment in enrollments]
+
+
+# The student list by what is owed. `students` narrows the list; what is owed is read here,
+# above it, so the module below never reads the charges.
+
+OWES = ("yes", "no")
+
+
+def _owed_on(enrollment: str = "pk") -> Coalesce:
+    """What an enrollment still owes on every charge, as an expression; zero with no charge."""
+    left = (
+        Charge.objects.filter(enrollment=OuterRef(enrollment))
+        .values("enrollment")
+        .annotate(left=Sum(F("net") - F("paid")))
+        .values("left")
+    )
+    return Coalesce(
+        Subquery(
+            left, output_field=DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+        ),
+        Value(ZERO),
+        output_field=DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES),
+    )
+
+
+def _owing(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollment]]:
+    """The list `students.listed` gives, narrowed again to who owes, or to who owes nothing."""
+    listed, enrollments = students.listed(user, params)
+    owes = params.get("owes")
+    if owes in OWES:
+        left = _owed_on()
+        enrollments = enrollments.filter(
+            GreaterThan(left, ZERO) if owes == "yes" else LessThanOrEqual(left, ZERO)
+        )
+        listed = listed.filter(pk__in=enrollments.values("student_id"))
+    return listed, enrollments
+
+
+def students_by_owed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollment]]:
+    """The student list, narrowed by what is owed, and ordered by it when `order` is `owed`.
+
+    Ordered by what is owed, the students come currency by currency, by the code of each, and
+    within a currency the largest first: amounts in two currencies are never compared. A
+    student is placed by the enrollment that owes most among those the list shows.
+    """
+    listed, enrollments = _owing(user, params)
+    if params.get("order") == "owed":
+        largest = (
+            enrollments.filter(student=OuterRef("pk"))
+            .annotate(left=_owed_on())
+            .order_by("-left", "pk")
+        )
+        currency = Subquery(largest.values("currency_id")[:1])
+        top = Subquery(
+            largest.values("left")[:1],
+            output_field=DecimalField(max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES),
+        )
+        listed = listed.order_by(currency.asc(), top.desc(nulls_last=True), "system_no")
+    return listed, enrollments
+
+
+def owed_total(user: User, params: Any) -> list[tuple[str, Decimal]]:
+    """What the whole list owes, currency by currency: every row on every page, not one page.
+
+    A currency in which nothing is owed is left out; a credit balance is not taken off.
+    """
+    listed, enrollments = _owing(user, params)
+    # The search narrows the students, not their enrollments: both are kept to the list.
+    counted = enrollments.filter(student__in=listed.values("pk"))
+    rows = (
+        Charge.objects.filter(enrollment__in=counted.values("pk"))
+        .values("currency_id")
+        .annotate(left=Sum(F("net") - F("paid")))
+        .order_by("currency_id")
+    )
+    return [(str(row["currency_id"]), row["left"]) for row in rows if row["left"] > 0]
 
 
 # Student credit: paid money no charge holds, kept per enrollment.

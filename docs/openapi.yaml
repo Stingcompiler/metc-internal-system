@@ -3636,6 +3636,169 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/fees/students/:
+    get:
+      operationId: students_by_owed
+      description: The student list narrowed by what is owed, or ordered by it.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: طلاب قسم بعينه
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: order
+        schema:
+          type: string
+          enum:
+          - owed
+        description: 'بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة'
+      - in: query
+        name: owes
+        schema:
+          type: string
+          enum:
+          - 'no'
+          - 'yes'
+        description: من عليه متبقٍ (yes)، أو من لا شيء عليه (no)
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: طلاب برنامج بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: registration
+        schema:
+          type: string
+          enum:
+          - none
+          - registered
+          - unregistered
+        description: موقف آخر فصل قُيِّد فيه
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: الحالة الإدارية
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'طلاب دفعة قبول بعينها: رقم العام'
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedStudentBriefList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/fees/students/owed-total/:
+    get:
+      operationId: students_owed_total
+      description: What the whole narrowed list owes, currency by currency.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: طلاب قسم بعينه
+      - in: query
+        name: owes
+        schema:
+          type: string
+          enum:
+          - 'no'
+          - 'yes'
+        description: من عليه متبقٍ (yes)، أو من لا شيء عليه (no)
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: طلاب برنامج بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: registration
+        schema:
+          type: string
+          enum:
+          - none
+          - registered
+          - unregistered
+        description: موقف آخر فصل قُيِّد فيه
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: الحالة الإدارية
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'طلاب دفعة قبول بعينها: رقم العام'
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwedTotal'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/health/:
     get:
       operationId: health
@@ -15432,6 +15595,18 @@ components:
       required:
       - currency
       - enrollment
+      - owed
+    OwedTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - currency
       - owed
     OwingSince:
       type: object

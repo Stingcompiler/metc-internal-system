@@ -131,7 +131,7 @@ def enroll_directly(
         admission_year=year,
         study_start_year=year,
         admission_path="regular",
-        currency_id="SDG",
+        currency_id=changes.pop("currency_id", "SDG"),
         tuition_annual_base="600000.00",
         tuition_annual_net="600000.00",
         created_by=actor,
