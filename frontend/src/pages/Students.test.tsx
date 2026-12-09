@@ -224,6 +224,59 @@ describe("students list", () => {
     expect(screen.getByText(`${t("students.count")}: 2`)).toBeInTheDocument();
   });
 
+  it("is a table on a wide screen: a row an enrollment, the student once, what is owed at the end", async () => {
+    const wide = vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal("matchMedia", wide);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const server = serverFor(FINANCE);
+    const two = {
+      ...BRIEF,
+      id: 4,
+      system_no: "IT-00002",
+      name_ar: "خالد عمر",
+      enrollments: [
+        {
+          ...BRIEF.enrollments[0]!,
+          id: 10,
+          current: { id: 1, year_name: "2026-2027", term_half: 1, level_no: 2, semester_no: 3, payment_status: "registered" },
+        },
+        { ...BRIEF.enrollments[0]!, id: 11, program_name: "هندسة البرمجيات", admin_status: "frozen" },
+      ],
+    };
+    serveList(server, "/students/", [BRIEF, two]);
+    server.on("GET", "/fees/owed/?enrollment=9&enrollment=10&enrollment=11", () =>
+      json([
+        { enrollment: 9, currency: "SDG", owed: "0.00" },
+        { enrollment: 10, currency: "SDG", owed: "250000.00" },
+        { enrollment: 11, currency: "USD", owed: "700.00" },
+      ]),
+    );
+    renderApp("/students");
+
+    const table = await screen.findByRole("table", { name: t("students.list") });
+    expect(screen.queryByRole("list", { name: t("students.list") })).not.toBeInTheDocument();
+    const rows = within(table).getAllByRole("row");
+    // The header, one row for the first student, two for the second.
+    expect(rows).toHaveLength(4);
+    expect(within(rows[2]!).getByRole("link", { name: "خالد عمر" })).toHaveAttribute("href", "/students/4");
+    expect(within(rows[2]!).getByRole("rowheader", { name: "خالد عمر" })).toHaveAttribute("rowspan", "2");
+    expect(rows[2]).toHaveTextContent("2 · 3 (2026-2027)");
+    expect(within(rows[2]!).getByText(t("payment.registered"))).toBeInTheDocument();
+    await waitFor(() => expect(rows[2]).toHaveTextContent("250,000"));
+    // The second enrollment of the same student: no number, no name, its own standing and sum.
+    expect(rows[3]).not.toHaveTextContent("IT-00002");
+    expect(rows[3]).toHaveTextContent("هندسة البرمجيات");
+    expect(within(rows[3]!).getByText(t("enrollment.frozen"))).toBeInTheDocument();
+    expect(rows[3]).toHaveTextContent(t("students.col.notYet"));
+    expect(rows[3]).toHaveTextContent("700");
+  });
+
   it("shows a financial suspension as a danger", async () => {
     const server = serverFor(FINANCE);
     const suspended = {
