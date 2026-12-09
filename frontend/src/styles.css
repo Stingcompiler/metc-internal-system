@@ -2,6 +2,8 @@
 @import "@fontsource/ibm-plex-sans-arabic/400.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
+@import "@fontsource/noto-kufi-arabic/600.css";
+@import "@fontsource/noto-kufi-arabic/700.css";
 @import "@fontsource/ibm-plex-sans/400.css";
 @import "@fontsource/ibm-plex-sans/600.css";
 @import "@fontsource/ibm-plex-sans/700.css";
@@ -46,6 +48,9 @@
   --color-on-brand: var(--on-brand);
 
   --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+  /* Headings, buttons, labels, navigation and names: whatever is set at 600 or 700. The body
+     stays in Plex, which reads better at length (docs/02-design-system.md §2.2). */
+  --font-heading: "Noto Kufi Arabic", "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
   /* English names, document numbers and dates written left to right. */
   --font-latin: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
 
@@ -59,19 +64,19 @@
 
   /* The scale of docs/02-design-system.md §2.2, with its line heights: Arabic needs taller
      lines than the Latin defaults Tailwind would give (src/design/type.test.ts). */
-  --text-xs: 12px;
+  --text-xs: 13px;
   --text-xs--line-height: 1.6;
-  --text-sm: 13px;
+  --text-sm: 15px;
   --text-sm--line-height: 1.6;
-  --text-base: 15px;
+  --text-base: 17px;
   --text-base--line-height: 1.7;
-  --text-field: 16px;
+  --text-field: 17px;
   --text-field--line-height: 1.5;
-  --text-lg: 18px;
+  --text-lg: 19px;
   --text-lg--line-height: 1.5;
-  --text-xl: 21px;
+  --text-xl: 22px;
   --text-xl--line-height: 1.4;
-  --text-2xl: 26px;
+  --text-2xl: 28px;
   --text-2xl--line-height: 1.4;
   /* The main amount of a permit or a receipt: 22px on a phone, up to 30px on a wide screen. */
   --text-amount: clamp(22px, 2.5vw, 30px);
@@ -85,8 +90,13 @@
     background: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
-    font-size: 15px;
+    font-size: 17px;
     line-height: 1.7;
+  }
+
+  /* No specificity, so `font-latin` and any class still win. */
+  :where(h1, h2, h3, h4, legend, button, th, .font-semibold, .font-bold) {
+    font-family: var(--font-heading);
   }
 
   /*

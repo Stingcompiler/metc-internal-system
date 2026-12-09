@@ -43,6 +43,7 @@ export function AccountMenu() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60 tablet:bg-transparent" />
+        {/* From a tablet up it opens at top-16, under the header, which is h-16 for that. */}
         <Dialog.Content
           dir="rtl"
           aria-describedby={undefined}

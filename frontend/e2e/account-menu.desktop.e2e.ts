@@ -19,14 +19,14 @@ test("on a wide screen the account menu opens under the name, beside the side li
   expect(panel.y).toBeGreaterThanOrEqual(opener.y + opener.height);
   expect(panel.x + panel.width).toBeLessThanOrEqual(side.x);
   expect(side.x - (panel.x + panel.width)).toBeLessThan(48);
-  // The four looks sit two to a row, none alone on a line.
+  // The four looks sit in one row, each an icon over its name.
   const radios = menu.getByRole("radio");
   await expect(radios).toHaveCount(4);
   const rows = new Set<number>();
   for (const box of await radios.evaluateAll((nodes) =>
-    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+    nodes.map((node) => Math.round((node.closest("label") ?? node).getBoundingClientRect().top)),
   )) {
     rows.add(box);
   }
-  expect(rows.size).toBe(2);
+  expect(rows.size).toBe(1);
 });
