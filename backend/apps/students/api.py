@@ -315,23 +315,10 @@ class StudentListCreateView(generics.ListAPIView[Student]):
     serializer_class = StudentBriefSerializer
 
     def get_queryset(self) -> QuerySet[Student]:
-        user = current_user(self.request)
-        enrollments = services.enrollments_for(user)
-        students = services.students_for(user)
-        params = self.request.query_params
-        for name, field in (("department", "program__department_id"), ("program", "program_id")):
-            value = params.get(name)
-            if value and value.isdecimal():
-                enrollments = enrollments.filter(**{field: int(value)})
-                students = students.filter(
-                    pk__in=enrollments.values("student_id"),
-                )
-        # The special cases: the frozen, the withdrawn and the rest, each asked for by its state.
-        state = params.get("status")
-        if state in Enrollment.Admin.values:
-            enrollments = enrollments.filter(admin_status=state)
-            students = students.filter(pk__in=enrollments.values("student_id"))
-        return services.search(students, params.get("q", "")).prefetch_related(
+        students, enrollments = services.listed(
+            current_user(self.request), self.request.query_params
+        )
+        return students.prefetch_related(
             Prefetch("enrollments", queryset=enrollments.prefetch_related(current_registrations()))
         )
 
@@ -341,6 +328,13 @@ class StudentListCreateView(generics.ListAPIView[Student]):
             OpenApiParameter("q", str, description="جزء من الاسم، أو رقم النظام، أو الرقم الجامعي"),
             OpenApiParameter("department", int, description="طلاب قسم بعينه"),
             OpenApiParameter("program", int, description="طلاب برنامج بعينه"),
+            OpenApiParameter("year", int, description="طلاب دفعة قبول بعينها: رقم العام"),
+            OpenApiParameter(
+                "registration",
+                str,
+                enum=list(services.REGISTRATIONS),
+                description="موقف آخر فصل قُيِّد فيه: مسجل (أو تم التسجيل)، غير مسجل، أو لم يُقيَّد",
+            ),
             OpenApiParameter(
                 "status",
                 str,

@@ -15196,8 +15196,12 @@ export interface operations {
                 program?: number;
                 /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
                 q?: string;
+                /** @description موقف آخر فصل قُيِّد فيه: مسجل (أو تم التسجيل)، غير مسجل، أو لم يُقيَّد */
+                registration?: "none" | "registered" | "unregistered";
                 /** @description من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب… */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description طلاب دفعة قبول بعينها: رقم العام */
+                year?: number;
             };
             header?: never;
             path?: never;

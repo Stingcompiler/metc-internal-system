@@ -7184,6 +7184,16 @@ paths:
           type: string
         description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
       - in: query
+        name: registration
+        schema:
+          type: string
+          enum:
+          - none
+          - registered
+          - unregistered
+        description: 'موقف آخر فصل قُيِّد فيه: مسجل (أو تم التسجيل)، غير مسجل، أو
+          لم يُقيَّد'
+      - in: query
         name: status
         schema:
           type: string
@@ -7195,6 +7205,11 @@ paths:
           - transferred
           - withdrawn
         description: 'من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب…'
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'طلاب دفعة قبول بعينها: رقم العام'
       tags:
       - students
       security:

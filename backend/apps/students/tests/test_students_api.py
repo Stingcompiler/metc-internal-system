@@ -7,9 +7,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from apps.access.models import Role
-from apps.college.models import AcademicYear, Department, Program
+from apps.college.models import AcademicYear, Department, Program, Term
 from apps.identity.models import User
-from apps.students.models import Enrollment, PriorCertificateType, Student
+from apps.students.models import Enrollment, PriorCertificateType, Student, TermRegistration
 from apps.students.tests.conftest import admit, certificate
 from conftest import Assign, ClientFor, MakeUser, enroll_directly
 
@@ -249,6 +249,86 @@ def test_the_list_narrows_to_a_state_inside_the_callers_departments(
     assert found(registrar, "frozen") == [frozen.pk]
     # A state the system does not know narrows nothing.
     assert len(found(chief, "nonsense")) == 3
+
+
+@pytest.mark.django_db
+def test_the_list_narrows_to_a_cohort(
+    client_for: ClientFor, chief: User, program: Program, year: AcademicYear
+) -> None:
+    later = AcademicYear.objects.create(start_year=2027, opened_by=chief)
+    enroll_directly(program, year, chief)
+    enroll_directly(program, later, chief, serial=2)
+    client = client_for(chief)
+
+    assert numbers(client.get(STUDENTS, {"year": year.pk})) == ["IT-00001"]
+    assert numbers(client.get(STUDENTS, {"year": later.pk})) == ["IT-00002"]
+    assert numbers(client.get(STUDENTS, {"year": "x"})) == ["IT-00001", "IT-00002"]
+
+
+@pytest.mark.django_db
+def test_the_list_narrows_to_how_the_last_term_studied_stands(
+    client_for: ClientFor, chief: User, registrar: User, program: Program, year: AcademicYear
+) -> None:
+    first, second = (Term.objects.get(year=year, half=half) for half in Term.Half)
+    paid = enroll_directly(program, year, chief)
+    owing = enroll_directly(program, year, chief, serial=2)
+    fresh = enroll_directly(program, year, chief, serial=3)
+    cancelled = enroll_directly(program, year, chief, serial=4)
+    full = enroll_directly(program, year, chief, serial=5)
+
+    def studied(enrollment: Enrollment, term: Term, payment: str, **more: Any) -> None:
+        TermRegistration.objects.create(
+            enrollment=enrollment,
+            term=term,
+            level_no=1,
+            semester_no=term.half,
+            payment_status=payment,
+            created_by=chief,
+            **more,
+        )
+
+    # The last term decides: paid in the first, not yet in the second, is unregistered.
+    studied(paid, first, "unregistered")
+    studied(paid, second, "registered")
+    studied(owing, first, "registered")
+    studied(owing, second, "unregistered")
+    # A term a suspension took back is no term studied: this one was never registered.
+    studied(cancelled, first, "unregistered", academic_decision="cancelled")
+    studied(full, first, "fully_registered")
+
+    def found(viewer: User, registration: str) -> list[str]:
+        return numbers(client_for(viewer).get(STUDENTS, {"registration": registration}))
+
+    assert found(chief, "registered") == ["IT-00001", "IT-00005"]
+    assert found(chief, "unregistered") == ["IT-00002"]
+    assert found(chief, "none") == ["IT-00003", "IT-00004"]
+    assert len(found(chief, "nonsense")) == 5
+    # Inside the caller's departments, as every filter.
+    assert found(registrar, "unregistered") == ["IT-00002"]
+    assert fresh.registrations.count() == 0
+
+
+@pytest.mark.django_db
+def test_filters_narrow_the_rows_of_a_student_to_the_enrollments_that_match(
+    client_for: ClientFor, chief: User, program: Program, ba_program: Program, year: AcademicYear
+) -> None:
+    later = AcademicYear.objects.create(start_year=2027, opened_by=chief)
+    first = enroll_directly(program, year, chief)
+    second = Enrollment.objects.create(
+        student=first.student,
+        program=ba_program,
+        admission_year=later,
+        study_start_year=later,
+        admission_path="regular",
+        currency_id="SDG",
+        tuition_annual_base="600000.00",
+        tuition_annual_net="600000.00",
+        created_by=chief,
+    )
+
+    answer = client_for(chief).get(STUDENTS, {"year": later.pk}).json()["results"]
+
+    assert [[row["id"] for row in student["enrollments"]] for student in answer] == [[second.pk]]
 
 
 @pytest.mark.django_db
