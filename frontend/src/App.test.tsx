@@ -383,3 +383,58 @@ describe("choosing a password with a setup code", () => {
     expect(screen.getByRole("button", { name: t("setPassword.submit") })).toBeEnabled();
   });
 });
+
+describe("opened again without a connection (plan §11, 11.1)", () => {
+  const unreachable = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("says the server is out of reach, since when, and that the account is still signed in", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", unreachable);
+    server.on("GET", "/health/", unreachable);
+    localStorage.setItem("metc.lastSync", String(Date.UTC(2026, 11, 9, 8, 30)));
+
+    renderApp("/students");
+
+    expect(await screen.findByRole("heading", { name: t("offline.title") })).toBeInTheDocument();
+    expect(screen.getByText(t("offline.signedIn"))).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(`${t("connection.lastSync")}: `);
+    expect(screen.queryByRole("heading", { name: t("login.title") })).not.toBeInTheDocument();
+  });
+
+  it("goes back in by itself when the connection returns", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", unreachable);
+    withAccount(server);
+    localStorage.setItem("metc.lastSync", String(Date.now() - 60_000));
+    renderApp("/");
+    await screen.findByRole("heading", { name: t("offline.title") });
+
+    server.on("POST", "/auth/refresh/", () => json({ access: "token", user: AMNA }));
+    window.dispatchEvent(new Event("online"));
+
+    expect(await screen.findByRole("button", { name: t("home.signOut") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("offline.title") })).not.toBeInTheDocument();
+  });
+
+  it("asks for the password when the server refuses the session, connection or not", async () => {
+    signedOutServer();
+    localStorage.setItem("metc.lastSync", String(Date.now()));
+
+    renderApp("/");
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    expect(localStorage.getItem("metc.lastSync")).toBeNull();
+  });
+
+  it("asks for the password on a device where nobody was signed in", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", unreachable);
+    server.on("GET", "/health/", unreachable);
+
+    renderApp("/");
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+  });
+});
