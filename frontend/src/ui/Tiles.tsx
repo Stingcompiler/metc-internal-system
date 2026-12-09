@@ -7,7 +7,9 @@ export function Tiles({ label, children }: { label?: string; children: ReactNode
   return (
     <ul
       aria-label={label}
-      className="m-0 grid list-none gap-3 p-0 tablet:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
+      // A row that is not full stretches its tiles across, so the last one never stands
+      // alone in a corner (design review D-4).
+      className="m-0 grid list-none gap-3 p-0 tablet:flex tablet:flex-wrap tablet:*:min-w-60 tablet:*:flex-1"
     >
       {children}
     </ul>

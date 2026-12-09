@@ -31,54 +31,58 @@ export function HomePage() {
         </div>
       )}
 
-      <section className="grid content-start gap-3 card">
-        <h1 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.roles")}</h1>
-        {me.data?.roles.length === 0 && <p className="m-0 text-muted">{t("home.noRoles")}</p>}
-        <ul className="m-0 grid list-none gap-2 p-0">
-          {me.data?.roles.map((role) => (
-            <li
-              key={`${role.role}-${role.department?.id ?? "all"}`}
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 last:border-0 last:pb-0"
-            >
-              <span className="font-semibold">{role.role_label}</span>
-              <span className="rounded-pill bg-info-bg px-3 py-0.5 text-xs text-info-text">
-                {role.department?.name ?? t("home.allDepartments")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="grid content-start gap-3 card">
-        <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.departments")}</h2>
-        {departments.isPending && <p className="m-0 text-muted" role="status">{t("home.loading")}</p>}
-        {departments.data?.length === 0 && (
-          <p className="m-0 text-muted">{t("home.noDepartments")}</p>
-        )}
-        <ul className="m-0 grid list-none gap-1 p-0">
-          {departments.data?.map((department) => (
-            <li key={department.id} className="flex items-center justify-between gap-2">
-              <span>{department.name}</span>
-              <bdi dir="ltr" className="text-sm text-muted">
-                {department.code}
-              </bdi>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="grid content-start gap-3 card">
-        <h2 className="m-0 mb-2 text-lg font-bold text-heading">{t("home.security")}</h2>
-        {me.data && (
-          <p className="m-0 text-base">
-            {me.data.mfa_enabled ? t("home.mfaOn") : t("home.mfaOff")}
-          </p>
-        )}
-        {me.data && !me.data.mfa_enabled && (
-          <ButtonLink to="/security">
-            {t("home.mfaManage")}
-          </ButtonLink>
-        )}
+      {/* Who the employee is here, in one strip under the work: roles, departments, the second
+          factor. Kept short, so the tasks stay the first thing seen (design review D-1). */}
+      <section aria-labelledby="home-roles" className="col-span-full grid content-start gap-3 card">
+        <h1 id="home-roles" className="m-0 text-lg font-bold text-heading">
+          {t("home.roles")}
+        </h1>
+        <div className="grid gap-3 tablet:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] tablet:items-start">
+          <div className="grid gap-3">
+            {me.data?.roles.length === 0 && <p className="m-0 text-muted">{t("home.noRoles")}</p>}
+            <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {me.data?.roles.map((role) => (
+                <li
+                  key={`${role.role}-${role.department?.id ?? "all"}`}
+                  className="flex items-center gap-2 rounded-pill bg-info-bg px-3 py-1 text-sm text-info-text"
+                >
+                  <span className="font-semibold">{role.role_label}</span>
+                  <span aria-hidden>·</span>
+                  <span>{role.department?.name ?? t("home.allDepartments")}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="grid gap-1">
+              <h2 className="m-0 text-base font-bold text-heading">{t("home.departments")}</h2>
+              {departments.isPending && (
+                <p className="m-0 text-muted" role="status">
+                  {t("home.loading")}
+                </p>
+              )}
+              {departments.data?.length === 0 && (
+                <p className="m-0 text-muted">{t("home.noDepartments")}</p>
+              )}
+              {departments.data && departments.data.length > 0 && (
+                <p className="m-0 text-base">
+                  {departments.data
+                    .map((department) => department.name)
+                    .join(t("delegations.departmentSeparator"))}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="grid gap-2 border-t border-line pt-3 tablet:border-t-0 tablet:border-s tablet:ps-4 tablet:pt-0">
+            <h2 className="m-0 text-base font-bold text-heading">{t("home.security")}</h2>
+            {me.data && (
+              <p className="m-0 text-base">
+                {me.data.mfa_enabled ? t("home.mfaOn") : t("home.mfaOff")}
+              </p>
+            )}
+            {me.data && !me.data.mfa_enabled && (
+              <ButtonLink to="/security">{t("home.mfaManage")}</ButtonLink>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );
