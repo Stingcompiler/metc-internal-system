@@ -8,9 +8,9 @@
 
 | | العدد |
 |---|---|
-| العمليات | 198 |
-| المسارات | 169 |
-| عمليات تكتب (غير `GET`) | 97 |
+| العمليات | 199 |
+| المسارات | 170 |
+| عمليات تكتب (غير `GET`) | 98 |
 | عمليات تحمل معرّفاً في المسار | 85 |
 | منها يستدعيها دور بنطاق قسم | 40 |
 | عمليات بلا سطر في المصفوفة | 1 |
@@ -22,7 +22,7 @@
 
 | الوحدة | العمليات |
 |---|---|
-| `access` | 12 |
+| `access` | 13 |
 | `audit` | 3 |
 | `auth` | 16 |
 | `certificates` | 13 |
@@ -45,6 +45,7 @@
 |---|---|---|---|---|---|---|
 | قائمة التكليفات | `GET /api/v1/access/assignments/` | `assignments` | كل من دخل |  |  |  |
 | إنهاء تكليف | `POST /api/v1/access/assignments/{id}/revoke/` | `assignment-revoke` | `chief_registrar`، `finance_manager`، `role_approver`، `system_admin` | ✓ | ✓ |  |
+| منح دور مباشرة دون اعتماد | `POST /api/v1/access/direct-grants/` | `direct-grants` | — |  | ✓ |  |
 | قائمة تفويضات التخفيض | `GET /api/v1/access/discount-delegations/` | `discount-delegations` | كل من دخل |  |  |  |
 | تفويض مسجل بالتخفيض بسقف ومدة ومرجع قرار | `POST /api/v1/access/discount-delegations/` | `discount-delegations` | `academic_affairs` |  | ✓ |  |
 | من يُفوَّض بالتخفيض: كل من يكتب ملفات الطلاب، مع أقسامه | `GET /api/v1/access/discount-delegations/registrars/` | `discount-delegation-registrars` | `academic_affairs` |  |  |  |

@@ -8,6 +8,7 @@ import type { Schemas } from "../api/client";
 import { pagePath } from "../api/paging";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
+import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -23,6 +24,7 @@ function endOfDay(date: string): string {
 
 export function GrantNewPage() {
   const me = useAccount();
+  const { can } = usePermissions();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const preselected = useSearchParams()[0].get("user");
@@ -58,11 +60,16 @@ export function GrantNewPage() {
 
   const person = chosen ?? preset.data ?? null;
   const requestable = roles.data?.filter((entry) => entry.can_request) ?? [];
-  const scoped = requestable.find((entry) => entry.role === role)?.department_scoped ?? false;
+  const picked = requestable.find((entry) => entry.role === role);
+  const scoped = picked?.department_scoped ?? false;
+  // While direct grants are on, the administrator grants at once; the two sensitive roles,
+  // and every role an office manager asks for, still go to someone else for approval.
+  const grantsDirectly = can("grants.direct");
+  const direct = picked?.can_grant_directly ?? false;
 
   const submitRequest = useMutation({
     mutationFn: () =>
-      api<Schemas["GrantRequest"]>("/access/grant-requests/", {
+      api(direct ? "/access/direct-grants/" : "/access/grant-requests/", {
         method: "POST",
         body: {
           target_user_id: person?.id,
@@ -74,6 +81,11 @@ export function GrantNewPage() {
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["grants"] });
+      if (direct && person) {
+        await queryClient.invalidateQueries({ queryKey: ["assignments"] });
+        await navigate(`/accounts/${person.id}`, { replace: true, state: { granted: true } });
+        return;
+      }
       await navigate("/grants", { replace: true, state: { created: true } });
     },
   });
@@ -93,8 +105,11 @@ export function GrantNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("grantNew.title")}</h1>
-      <p className="m-0 text-base text-muted">{t("grantNew.intro")}</p>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t(grantsDirectly ? "grantNew.directTitle" : "grantNew.title")}
+      </h1>
+      <p className="m-0 text-base text-muted">
+        {t(grantsDirectly ? "grantNew.directIntro" : "grantNew.intro")}
+      </p>
       {failure && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>
       )}
@@ -169,6 +184,7 @@ export function GrantNewPage() {
             setDepartmentId("");
           }}
           error={problems.role || failure?.fieldErrors.role?.[0]}
+          hint={grantsDirectly && picked && !direct ? t("grantNew.notDirect") : undefined}
         >
           <option value="">{t("grantNew.chooseRole")}</option>
           {requestable.map((entry) => (
@@ -204,13 +220,13 @@ export function GrantNewPage() {
         />
         <TextAreaField
           id="grant-reason"
-          label={t("grantNew.reason")}
+          label={t(direct ? "grantNew.directReason" : "grantNew.reason")}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           error={problems.reason || failure?.fieldErrors.reason?.[0]}
         />
         <Button type="submit" busy={submitRequest.isPending}>
-          {t("grantNew.submit")}
+          {t(direct ? "grantNew.grantNow" : "grantNew.submit")}
         </Button>
       </form>
       <Link to="/grants" className="text-base text-link">

@@ -1262,6 +1262,16 @@ RULES: tuple[Rule, ...] = (
         about=frozenset({Role.DEAN.value}),
         reach="لا أحد حتى تُفعَّل إضافة حساب العميد (FEATURE_DEAN_APPROVAL)",
     ),
+    Rule(
+        "direct-grants",
+        "POST",
+        "منح دور مباشرة دون اعتماد",
+        frozenset(),
+        reach=(
+            "لا أحد حتى يُفعَّل المنح المباشر (FEATURE_DIRECT_GRANTS). مفعّلاً: مدير النظام "
+            "لكل دور عدا مدير النظام ومعتمِد الأدوار، ويُعلَّق اعتماد معتمِد الأدوار ورفضه وإنهاؤه"
+        ),
+    ),
     *_by_role("grant-request-approve", "اعتماد طلب منح", frozenset({Role.ROLE_APPROVER.value})),
     *_by_role("grant-request-reject", "رفض طلب منح", frozenset({Role.ROLE_APPROVER.value})),
     Rule(

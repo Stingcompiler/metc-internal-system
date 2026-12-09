@@ -96,6 +96,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/access/direct-grants/:
+    post:
+      operationId: direct_grants_create
+      description: A role granted at once by the system administrator, while direct
+        grants are on.
+      tags:
+      - access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequestCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/access/discount-delegations/:
     get:
       operationId: discount_delegations_list
@@ -9895,6 +9947,15 @@ components:
           format: date-time
           nullable: true
           title: ينتهي في
+        granted_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+          nullable: true
+        grant_reason:
+          type: string
+          title: سبب المنح المباشر
+          maxLength: 300
         is_open:
           type: boolean
           readOnly: true
@@ -9914,6 +9975,7 @@ components:
           maxLength: 300
       required:
       - department
+      - granted_by
       - id
       - is_open
       - revoked_by
@@ -18047,8 +18109,12 @@ components:
           type: boolean
         can_revoke:
           type: boolean
+        can_grant_directly:
+          type: boolean
+          description: يمنحه مدير النظام مباشرة دون اعتماد، ما دام المنح المباشر مفعّلاً.
       required:
       - can_decide
+      - can_grant_directly
       - can_request
       - can_revoke
       - department_scoped

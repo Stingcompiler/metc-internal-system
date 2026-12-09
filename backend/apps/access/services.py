@@ -169,6 +169,50 @@ def _close_expired_holders(role: str) -> None:
         )
 
 
+def _open_assignment(
+    *,
+    user: User,
+    role: str,
+    department: Department | None,
+    ends_at: datetime | None,
+    grant: RoleGrantRequest | None = None,
+    granted_by: User | None = None,
+    grant_reason: str = "",
+) -> RoleAssignment:
+    """Open an assignment, approved or granted directly: one office manager at a time."""
+    if role in SINGLE_HOLDER_ROLES:
+        _close_expired_holders(role)
+        holder = (
+            RoleAssignment.objects.filter(role=role, revoked_at__isnull=True)
+            .select_related("user")
+            .first()
+        )
+        if holder is not None:
+            raise Conflict(
+                "OFFICE_MANAGER_EXISTS",
+                f"يشغل {holder.user.full_name} دور «{_role_label(role)}» حالياً. أنهِ تكليفه أولاً.",
+                holder_id=holder.user_id,
+            )
+    try:
+        with transaction.atomic():
+            return RoleAssignment.objects.create(
+                user=user,
+                role=role,
+                department=department,
+                starts_at=timezone.now(),
+                ends_at=ends_at,
+                grant=grant,
+                granted_by=granted_by,
+                grant_reason=grant_reason,
+            )
+    except IntegrityError:
+        # Lost a race with another grant for the same role and scope.
+        raise Conflict(
+            "ASSIGNMENT_CONFLICT",
+            "يوجد تكليف قائم يتعارض مع هذا المنح. حدّث الصفحة وراجع التكليفات.",
+        ) from None
+
+
 def approve_grant(*, actor: User, request_id: int) -> RoleAssignment:
     """Approve a request, and keep a record of anyone who tries to approve a role for themselves.
 
@@ -211,37 +255,13 @@ def _approve_grant(*, actor: User, request_id: int) -> RoleAssignment:
             "انقضى تاريخ انتهاء التكليف المطلوب. ألغِ الطلب وقدِّم غيره بتاريخ لاحق.",
         )
 
-    if request.role in SINGLE_HOLDER_ROLES:
-        _close_expired_holders(request.role)
-        holder = (
-            RoleAssignment.objects.filter(role=request.role, revoked_at__isnull=True)
-            .select_related("user")
-            .first()
-        )
-        if holder is not None:
-            raise Conflict(
-                "OFFICE_MANAGER_EXISTS",
-                f"يشغل {holder.user.full_name} دور «{_role_label(request.role)}» حالياً. "
-                "أنهِ تكليفه أولاً.",
-                holder_id=holder.user_id,
-            )
-
-    try:
-        with transaction.atomic():
-            assignment = RoleAssignment.objects.create(
-                user=target,
-                role=request.role,
-                department=request.department,
-                starts_at=now,
-                ends_at=request.ends_at,
-                grant=request,
-            )
-    except IntegrityError:
-        # Lost a race with another approval for the same role and scope.
-        raise Conflict(
-            "ASSIGNMENT_CONFLICT",
-            "يوجد تكليف قائم يتعارض مع هذا الطلب. حدّث الصفحة وراجع التكليفات.",
-        ) from None
+    assignment = _open_assignment(
+        user=target,
+        role=request.role,
+        department=request.department,
+        ends_at=request.ends_at,
+        grant=request,
+    )
 
     request.status = RoleGrantRequest.Status.APPROVED
     request.decided_by = actor
@@ -302,6 +322,99 @@ def cancel_grant(*, actor: User, request_id: int) -> RoleGrantRequest:
         summary=f"إلغاء طلب منح دور «{_role_label(request.role)}»",
     )
     return request
+
+
+@transaction.atomic
+def grant_directly(
+    *,
+    actor: User,
+    target_user: User,
+    role: str,
+    reason: str,
+    department: Department | None = None,
+    ends_at: datetime | None = None,
+) -> RoleAssignment:
+    """Grant a role at once, while FEATURE_DIRECT_GRANTS is on: no request, no approver.
+
+    A pending request for the same employee, role and scope is the one this grant answers:
+    it is cancelled, with a note saying so, so it does not wait for an approver who cannot act.
+    """
+    role = _validated_role(role)
+    reason = reason.strip()
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب المنح.")
+    if not actor.is_active:
+        raise NotAllowed("ACTOR_INACTIVE", "حسابك غير نشط. يعيد تفعيله مدير النظام.")
+    if actor.pk == target_user.pk:
+        raise NotAllowed("SELF_GRANT", "لا يمنح أحد دوراً لنفسه. يمنحه شخص آخر مخوّل.")
+    if not policy.can_grant_directly(actor, role):
+        raise NotAllowed(
+            "CANNOT_GRANT_DIRECTLY",
+            f"دور «{_role_label(role)}» لا يُمنح مباشرة. قدّم طلب منح يعتمده شخص آخر.",
+            role=role,
+        )
+    if not target_user.is_active:
+        raise InvalidState("TARGET_INACTIVE", "حساب الموظف غير نشط. فعّله أولاً.")
+    if department is not None:
+        if role not in DEPARTMENT_SCOPED_ROLES:
+            raise InvalidInput(
+                "ROLE_NOT_DEPARTMENT_SCOPED",
+                f"دور «{_role_label(role)}» يشمل كل الأقسام ولا يُقيَّد بقسم.",
+                role=role,
+            )
+        if not department.is_active:
+            raise InvalidState(
+                "DEPARTMENT_INACTIVE", "القسم غير نشط، فلا يُمنح فيه دور. اختر قسماً نشطاً."
+            )
+    if ends_at is not None and ends_at <= timezone.now():
+        raise InvalidInput("ENDS_IN_THE_PAST", "تاريخ انتهاء التكليف يجب أن يكون في المستقبل.")
+    if (
+        RoleAssignment.objects.active()
+        .filter(user=target_user, role=role, department=department)
+        .exists()
+    ):
+        raise Conflict("ALREADY_ASSIGNED", "للموظف تكليف قائم بهذا الدور والنطاق.")
+
+    assignment = _open_assignment(
+        user=target_user,
+        role=role,
+        department=department,
+        ends_at=ends_at,
+        granted_by=actor,
+        grant_reason=reason,
+    )
+
+    answered = RoleGrantRequest.objects.select_for_update().filter(
+        target_user=target_user,
+        role=role,
+        department=department,
+        status=RoleGrantRequest.Status.PENDING,
+    )
+    for request in answered:
+        request.status = RoleGrantRequest.Status.CANCELLED
+        request.decided_by = actor
+        request.decided_at = timezone.now()
+        request.decision_note = "مُنح الدور مباشرة"
+        request.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
+        record(
+            actor=actor,
+            action="access.grant_cancelled",
+            target=request,
+            summary=f"إلغاء طلب منح دور «{_role_label(role)}»: مُنح مباشرة",
+        )
+
+    record(
+        actor=actor,
+        action="access.granted_directly",
+        target=assignment,
+        summary=f"منح دور «{_role_label(role)}» للموظف {target_user.full_name} مباشرة",
+        data={
+            "role": role,
+            "department_id": department.pk if department else None,
+            "reason": reason,
+        },
+    )
+    return assignment
 
 
 @transaction.atomic

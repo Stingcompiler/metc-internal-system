@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 117 |
+| الأوامر (دوال عامة تكتب) | 118 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 86 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 87 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
@@ -58,6 +58,7 @@
 |---|---|---|---|---|---|---|
 | `approve_grant` |  |  | RoleAssignment، RoleGrantRequest | ✓ | ✓ | AuditEvent، RoleAssignment، ؟ `assignment.save`، `request.save` |
 | `cancel_grant` | ✓ |  | RoleGrantRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
+| `grant_directly` | ✓ |  | RoleAssignment، RoleGrantRequest | ✓ | ✓ | AuditEvent، RoleAssignment، ؟ `assignment.save`، `request.save` |
 | `grant_discount_delegation` | ✓ |  | User | ✓ | ✓ | AuditEvent، DiscountDelegation |
 | `reject_grant` | ✓ |  | RoleGrantRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
 | `request_grant` | ✓ |  |  | ✓ | ✓ | AuditEvent، RoleGrantRequest |

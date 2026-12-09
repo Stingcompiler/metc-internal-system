@@ -145,10 +145,10 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `pending` | بانتظار الاعتماد | `access._require_pending` | ✓ |
+| `pending` | بانتظار الاعتماد | `access._require_pending`، `access.grant_directly` | ✓ |
 | `approved` | معتمد | `access._approve_grant` | ✓ |
 | `rejected` | مرفوض | `access.reject_grant` | ✓ |
-| `cancelled` | ملغى | `access.cancel_grant` | ✓ |
+| `cancelled` | ملغى | `access.cancel_grant`، `access.grant_directly` | ✓ |
 
 ## في دليل الحالات ولا حقل حالة يقابلها
 

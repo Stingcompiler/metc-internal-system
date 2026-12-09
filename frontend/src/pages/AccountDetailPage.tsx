@@ -36,7 +36,7 @@ export function AccountDetailPage() {
   const me = useAccount();
   const { can } = usePermissions();
   const queryClient = useQueryClient();
-  const { created } = useArrival<"created">();
+  const { created, granted } = useArrival<"created" | "granted">();
 
   const account = useQuery({
     queryKey: ["accounts", "detail", id],
@@ -146,6 +146,7 @@ export function AccountDetailPage() {
         {t("common.back")}
       </Link>
       {created && <Alert tone="success">{t("accountDetail.created")}</Alert>}
+      {granted && <Alert tone="success">{t("accountDetail.granted")}</Alert>}
       {messageOf(issueCode.error) && <Alert tone="danger">{messageOf(issueCode.error)}</Alert>}
       {messageOf(activate.error) && <Alert tone="danger">{messageOf(activate.error)}</Alert>}
 
@@ -170,7 +171,7 @@ export function AccountDetailPage() {
         </dl>
         {can("grants.request") && person.is_active && (
           <ButtonLink to={`/grants/new?user=${person.id}`}>
-            {t("accountDetail.requestGrant")}
+            {t(can("grants.direct") ? "accountDetail.grantRole" : "accountDetail.requestGrant")}
           </ButtonLink>
         )}
         {manage && (
@@ -223,6 +224,11 @@ export function AccountDetailPage() {
                     ? `${t("accountDetail.since")} ${formatDate(assignment.starts_at)}`
                     : ""}
                 </span>
+                {assignment.granted_by && (
+                  <span className="block text-sm text-muted">
+                    {t("accountDetail.grantedBy")} {assignment.granted_by.full_name}
+                  </span>
+                )}
               </span>
               {can("assignments.revoke") && (
                 <Button

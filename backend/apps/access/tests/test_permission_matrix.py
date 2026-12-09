@@ -95,6 +95,7 @@ PERMISSION_CODES = {
     "CANNOT_BROWSE_ACCOUNTS",
     "CANNOT_REQUEST_GRANT",
     "CANNOT_DECIDE_GRANT",
+    "CANNOT_GRANT_DIRECTLY",
     "CANNOT_CANCEL_GRANT",
     "CANNOT_REVOKE",
     "ROLE_REQUIRED",
@@ -1710,6 +1711,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("assignments", "GET"): lambda w, a, c, _: c.get(_url("assignments")),
     ("grant-requests", "GET"): lambda w, a, c, _: c.get(_url("grant-requests")),
     ("grant-requests", "POST"): _request_grant,
+    ("direct-grants", "POST"): lambda w, a, c, _: c.post(
+        _url("direct-grants"),
+        {"target_user_id": w.staff.pk, "role": Role.REVIEWER.value, "reason": "للاختبار"},
+        format="json",
+    ),
     ("grant-request-approve", "POST"): lambda w, a, c, role: c.post(
         _url("grant-request-approve", pk=w.pending(role).pk)
     ),

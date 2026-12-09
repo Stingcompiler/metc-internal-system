@@ -403,3 +403,97 @@ describe("requesting a grant", () => {
     expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
   });
 });
+
+describe("granting directly while the role approver is suspended", () => {
+  function asDirectAdmin(): FakeServer {
+    const server = serverFor([
+      "accounts.browse",
+      "accounts.manage",
+      "grants.request",
+      "grants.direct",
+      "assignments.revoke",
+    ]);
+    server.on("GET", "/access/roles/", () =>
+      json([
+        role("registrar", "مسجل القسم", { can_request: true, can_grant_directly: true }),
+        role("system_admin", "مدير النظام", { can_request: true }),
+      ]),
+    );
+    server.on("GET", "/college/departments/", () => json([IT]));
+    server.on("GET", "/identity/users/9/", () => json(CLERK));
+    return server;
+  }
+
+  it("grants at once and lands on the account with the new assignment", async () => {
+    const server = asDirectAdmin();
+    const assignment = {
+      id: 31,
+      user: { id: 9, full_name: CLERK.full_name },
+      role: "registrar",
+      role_label: "مسجل القسم",
+      department: IT,
+      starts_at: "2026-12-09T09:00:00Z",
+      ends_at: null,
+      granted_by: { id: ADMIN.id, full_name: ADMIN.full_name },
+      grant_reason: "تكليف بقسم التقانة",
+      is_open: true,
+      revoked_at: null,
+      revoked_by: null,
+      revoke_reason: "",
+    };
+    let held: unknown[] = [];
+    serveList(server, "/access/assignments/", () => held, "user=9&open=true");
+    server.on("POST", "/access/direct-grants/", () => {
+      held = [assignment];
+      return json(assignment, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/grants/new?user=9");
+
+    expect(await screen.findByRole("heading", { name: t("grantNew.directTitle") })).toBeInTheDocument();
+    await screen.findByText(CLERK.full_name);
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "registrar");
+    await user.selectOptions(await screen.findByLabelText(t("grantNew.department")), "1");
+    await user.type(screen.getByLabelText(t("grantNew.directReason")), "تكليف بقسم التقانة");
+    await user.click(screen.getByRole("button", { name: t("grantNew.grantNow") }));
+
+    expect(await screen.findByText(t("accountDetail.granted"))).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${t("accountDetail.grantedBy")} ${ADMIN.full_name}`),
+    ).toBeInTheDocument();
+    expect(server.callsTo("POST", "/access/grant-requests/")).toHaveLength(0);
+    expect(server.callsTo("POST", "/access/direct-grants/")[0]?.body).toEqual({
+      target_user_id: 9,
+      role: "registrar",
+      department_id: 1,
+      ends_at: null,
+      reason: "تكليف بقسم التقانة",
+    });
+  });
+
+  it("still sends a sensitive role as a request, and says it will wait", async () => {
+    const server = asDirectAdmin();
+    withGrants(server, []);
+    server.on("POST", "/access/grant-requests/", () => json(grant({ role: "system_admin" }), 201));
+    const user = userEvent.setup();
+    renderApp("/grants/new?user=9");
+
+    await screen.findByText(CLERK.full_name);
+    await user.selectOptions(screen.getByLabelText(t("grantNew.role")), "system_admin");
+    expect(screen.getByText(t("grantNew.notDirect"))).toBeInTheDocument();
+    await user.type(screen.getByLabelText(t("grantNew.reason")), "إدارة النظام");
+    await user.click(screen.getByRole("button", { name: t("grantNew.submit") }));
+
+    expect(await screen.findByText(t("grants.created"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/access/direct-grants/")).toHaveLength(0);
+    expect(server.callsTo("POST", "/access/grant-requests/")).toHaveLength(1);
+  });
+
+  it("tells a suspended approver why there is nothing to decide", async () => {
+    serverFor(["accounts.browse", "grants.suspended"], APPROVER);
+    renderApp("/");
+
+    expect(await screen.findByText(t("home.approverSuspended"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("task.decideGrants") })).not.toBeInTheDocument();
+  });
+});

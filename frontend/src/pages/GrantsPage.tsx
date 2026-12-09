@@ -116,7 +116,7 @@ export function GrantsPage() {
           <ButtonLink
             to="/grants/new" variant="primary"
           >
-            {t("grants.new")}
+            {t(can("grants.direct") ? "grants.newDirect" : "grants.new")}
           </ButtonLink>
         )}
       </div>

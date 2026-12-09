@@ -12,6 +12,8 @@ export type Permission =
   | "accounts.manage"
   | "grants.request"
   | "grants.decide"
+  | "grants.direct"
+  | "grants.suspended"
   | "assignments.revoke"
   | "college.manage"
   | "students.read"
