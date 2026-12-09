@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, LockKeyhole } from "lucide-react";
+import { ChevronDown, Download, LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -8,6 +8,7 @@ import type { ThemePreference } from "../design/theme";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { Button } from "./Button";
+import { useInstall } from "./install";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 /**
@@ -18,6 +19,7 @@ import { ThemeSwitch } from "./ThemeSwitch";
 export function AccountMenu() {
   const account = useAccount();
   const [open, setOpen] = useState(false);
+  const install = useInstall();
 
   function saveTheme(preference: ThemePreference) {
     // The device already switched; the account remembers it for other devices.
@@ -63,6 +65,18 @@ export function AccountMenu() {
             <LockKeyhole aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
             {t("nav.security")}
           </Link>
+          {install.kind === "offer" && (
+            <div className="grid gap-1 border-t border-line pt-3">
+              <Button variant="secondary" onClick={() => void install.install()}>
+                <Download aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
+                {t("install.action")}
+              </Button>
+              <p className="m-0 text-sm text-muted">{t("install.hint")}</p>
+            </div>
+          )}
+          {install.kind === "ios" && (
+            <p className="m-0 border-t border-line pt-3 text-sm text-muted">{t("install.ios")}</p>
+          )}
           <Dialog.Close asChild>
             <Button variant="secondary">{t("common.close")}</Button>
           </Dialog.Close>

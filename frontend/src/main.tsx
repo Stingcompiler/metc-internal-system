@@ -5,7 +5,10 @@ import { BrowserRouter } from "react-router";
 
 import { App } from "./App";
 import { SessionProvider } from "./session/SessionProvider";
+import { listenForInstall } from "./ui/install";
 import "./styles.css";
+
+listenForInstall();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
