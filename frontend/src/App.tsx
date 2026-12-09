@@ -97,6 +97,8 @@ import { YearWithdrawalFeePage } from "./pages/YearWithdrawalFeePage";
 import { YearsPage } from "./pages/YearsPage";
 import { useSession } from "./session/SessionProvider";
 import { AppShell } from "./ui/AppShell";
+import { IdleLock } from "./ui/IdleLock";
+import { LockScreen } from "./ui/LockScreen";
 import { Require } from "./ui/Require";
 
 export function App() {
@@ -119,9 +121,23 @@ export function App() {
     );
   }
 
+  if (session.status === "locked") {
+    return (
+      <>
+        <UpdateNotice />
+        <LockScreen lock={session.lock} />
+      </>
+    );
+  }
+
   const signedIn = session.status === "signed-in";
+  const locked = signedIn ? session.locked : null;
   return (
     <>
+      {locked && <LockScreen lock={locked} />}
+      {signedIn && !locked && <IdleLock minutes={session.idleLockMinutes} />}
+      {/* Locked, the page stays as it was, unseen and out of reach, until it opens again. */}
+      <div hidden={Boolean(locked)} inert={Boolean(locked)}>
       <UpdateNotice />
       <ConnectionNotice />
       <Routes>
@@ -556,6 +572,7 @@ export function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
     </>
   );
 }

@@ -4,8 +4,16 @@ import type { ReactNode } from "react";
 
 import { dropAllPending } from "../api/attempts";
 import { dropAllDrafts } from "../api/drafts";
-import { ApiError, api, renewSession, setAccessToken, setSessionLostHandler } from "../api/client";
-import type { Schemas, Session } from "../api/client";
+import {
+  ApiError,
+  api,
+  lockStateOf,
+  renewSession,
+  setAccessToken,
+  setSessionLockedHandler,
+  setSessionLostHandler,
+} from "../api/client";
+import type { LockState, Schemas, Session } from "../api/client";
 import {
   applyTheme,
   isThemePreference,
@@ -19,9 +27,22 @@ type Account = Schemas["Account"];
 export type SessionState =
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "signed-in"; user: Account }
+  | {
+      status: "signed-in";
+      user: Account;
+      /** Minutes without activity before the screen locks: the college's setting. */
+      idleLockMinutes: number;
+      /** The screen is locked over the page, which stays as it was underneath. */
+      locked: LockState | null;
+    }
+  /** Opened on a locked session: nothing of the work was on this page to keep. */
+  | { status: "locked"; lock: LockState }
   /** Signed in on this device, but the server is out of reach: the session waits for it. */
   | { status: "offline"; lastSync: number };
+
+/** The tabs of one browser tell each other when the session locks, opens or ends. */
+type TabMessage = { type: "locked" } | { type: "unlocked" } | { type: "signed-out" };
+const TABS = "metc.session";
 
 /**
  * When this device last read anything from the server, kept while an account is signed in
@@ -47,8 +68,15 @@ interface SessionContextValue {
   session: SessionState;
   /** Tries the session again, from the offline page. */
   retry: () => Promise<void>;
-  /** `otp` is the second-factor code, sent once the server has asked for it. */
-  signIn: (email: string, password: string, otp?: string) => Promise<void>;
+  /** Locks the screen in every tab, on the server first. */
+  lockNow: () => Promise<void>;
+  /** Opens the locked session with the PIN or the password. */
+  unlock: (secret: { pin: string } | { password: string }) => Promise<void>;
+  /**
+   * `otp` is the second-factor code, sent once the server has asked for it. `trustDevice`:
+   * the employee said this device is their own.
+   */
+  signIn: (email: string, password: string, otp?: string, trustDevice?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -70,8 +98,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const open = useCallback((opened: Session) => {
     setAccessToken(opened.access);
     adoptTheme(opened.user);
-    setSession({ status: "signed-in", user: opened.user });
+    setSession({
+      status: "signed-in",
+      user: opened.user,
+      idleLockMinutes: opened.idle_lock_minutes,
+      locked: null,
+    });
   }, []);
+
+  /** The lock goes over the page that is open, or alone when no page was. */
+  const markLocked = useCallback((lock: LockState) => {
+    setAccessToken(null);
+    setSession((current) =>
+      current.status === "signed-in" ? { ...current, locked: lock } : { status: "locked", lock },
+    );
+  }, []);
+
+  const [tabs] = useState(() =>
+    typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(TABS),
+  );
+  const tell = useCallback((message: TabMessage) => tabs?.postMessage(message), [tabs]);
 
   const close = useCallback(() => {
     setAccessToken(null);
@@ -95,8 +141,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (isCancelled()) {
           return;
         }
+        const lock = lockStateOf(error);
         const lastSync = storedLastSync();
-        if (outOfReach(error) && lastSync !== null) {
+        if (lock) {
+          markLocked(lock);
+        } else if (outOfReach(error) && lastSync !== null) {
           setSession({ status: "offline", lastSync });
         } else {
           // The server answered and refused: whoever was signed in here is not any more.
@@ -105,7 +154,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [open],
+    [open, markLocked],
   );
 
   useEffect(() => {
@@ -113,11 +162,73 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // A page reload loses the in-memory token; the refresh cookie brings the session back.
     void resume(() => cancelled);
     setSessionLostHandler(close);
+    setSessionLockedHandler(markLocked);
     return () => {
       cancelled = true;
       setSessionLostHandler(null);
+      setSessionLockedHandler(null);
     };
-  }, [resume, close]);
+  }, [resume, close, markLocked]);
+
+  // What another tab did to the session, this tab follows.
+  useEffect(() => {
+    if (!tabs) {
+      return;
+    }
+    tabs.onmessage = (event: MessageEvent<TabMessage>) => {
+      if (event.data.type === "signed-out") {
+        close();
+      } else {
+        // Locked or opened there: the server says which, and with what.
+        void resume();
+      }
+    };
+    return () => {
+      tabs.onmessage = null;
+    };
+  }, [tabs, close, resume]);
+
+  const lockNow = useCallback(async () => {
+    try {
+      await api<void>("/auth/lock/", { method: "POST", auth: false, sameSite: true });
+    } catch {
+      // Out of reach: the screen still locks here, and the token is dropped with it.
+    }
+    setAccessToken(null);
+    try {
+      await renewSession();
+    } catch (error) {
+      const lock = lockStateOf(error);
+      if (lock) {
+        markLocked(lock);
+        tell({ type: "locked" });
+        return;
+      }
+    }
+    // The server could not say how it opens: the password always does.
+    markLocked({
+      full_name: session.status === "signed-in" ? session.user.full_name : "",
+      email: session.status === "signed-in" ? session.user.email : "",
+      pin_available: false,
+      pin_length: null,
+    });
+  }, [markLocked, tell, session]);
+
+  const unlock = useCallback(
+    async (secret: { pin: string } | { password: string }) => {
+      const opened = await api<Session>("/auth/unlock/", {
+        method: "POST",
+        body: secret,
+        auth: false,
+        sameSite: true,
+      });
+      open(opened);
+      tell({ type: "unlocked" });
+      // What the pages showed may have changed while the screen was locked.
+      await queryClient.invalidateQueries();
+    },
+    [open, tell, queryClient],
+  );
 
   // Offline, the session is tried again as soon as the device says the connection is back.
   useEffect(() => {
@@ -146,10 +257,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session.status, queryClient]);
 
   const signIn = useCallback(
-    async (email: string, password: string, otp?: string) => {
+    async (email: string, password: string, otp?: string, trustDevice = false) => {
       const opened = await api<Session>("/auth/login/", {
         method: "POST",
-        body: otp ? { email, password, otp } : { email, password },
+        body: { email, password, ...(otp ? { otp } : {}), trust_device: trustDevice },
         auth: false,
       });
       open(opened);
@@ -167,10 +278,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Nor does it keep the account's unanswered commands or drafts for whoever comes next.
     await Promise.all([dropAllPending(), dropAllDrafts()]);
     close();
-  }, [close]);
+    tell({ type: "signed-out" });
+  }, [close, tell]);
 
   const retry = useCallback(() => resume(), [resume]);
-  const value = useMemo(() => ({ session, retry, signIn, signOut }), [session, retry, signIn, signOut]);
+  const value = useMemo(
+    () => ({ session, retry, lockNow, unlock, signIn, signOut }),
+    [session, retry, lockNow, unlock, signIn, signOut],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

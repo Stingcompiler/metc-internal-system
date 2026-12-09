@@ -6,11 +6,12 @@ import type { FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import type { Schemas } from "../api/client";
 import { t } from "../i18n";
-import { useMe } from "../session/useMe";
+import { useMe, usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { CopyField } from "../ui/CopyField";
 import { Field } from "../ui/Field";
+import { DevicesSection, PinSection, PolicySection } from "./SecurityLockSections";
 
 /** The setup address drawn as an image the authenticator app can scan. */
 function useQrImage(uri: string | undefined): string | null {
@@ -32,7 +33,7 @@ function useQrImage(uri: string | undefined): string | null {
   return uri ? image : null;
 }
 
-export function SecurityPage() {
+function MfaSection() {
   const me = useMe();
   const queryClient = useQueryClient();
   const [code, setCode] = useState("");
@@ -148,6 +149,29 @@ export function SecurityPage() {
             {t("mfa.confirm")}
           </Button>
         </form>
+      )}
+    </>
+  );
+}
+
+/**
+ * The account's own security: the second factor, then the security PIN, the trusted devices
+ * and, for the system admin, the college's idle lock. Until a role's required second factor
+ * is on, the server opens nothing else, so neither does the page.
+ */
+export function SecurityPage() {
+  const me = useMe();
+  const { can } = usePermissions();
+  const settled = me.data !== undefined && (!me.data.mfa_required || me.data.mfa_enabled);
+  return (
+    <>
+      <MfaSection />
+      {settled && (
+        <>
+          <PinSection />
+          <DevicesSection />
+          {can("accounts.manage") && <PolicySection />}
+        </>
       )}
     </>
   );

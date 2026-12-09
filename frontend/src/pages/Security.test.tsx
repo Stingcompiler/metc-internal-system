@@ -50,11 +50,16 @@ describe("signing in with a second factor", () => {
 
     expect(await screen.findByText(t("home.mfaOn"))).toBeInTheDocument();
     const attempts = server.callsTo("POST", "/auth/login/");
-    expect(attempts[0]?.body).toEqual({ email: ADMIN.email, password: "a-long-passphrase" });
+    expect(attempts[0]?.body).toEqual({
+      email: ADMIN.email,
+      password: "a-long-passphrase",
+      trust_device: false,
+    });
     expect(attempts[1]?.body).toEqual({
       email: ADMIN.email,
       password: "a-long-passphrase",
       otp: "123456",
+      trust_device: false,
     });
   });
 

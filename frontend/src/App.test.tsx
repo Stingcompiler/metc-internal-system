@@ -131,6 +131,8 @@ describe("signing in", () => {
     expect(server.callsTo("POST", "/auth/login/")[0]?.body).toEqual({
       email: "amna@example.com",
       password: "a-long-passphrase",
+      // Nothing is trusted unless the employee says the device is theirs.
+      trust_device: false,
     });
   });
 
@@ -434,6 +436,105 @@ describe("opened again without a connection (plan §11, 11.1)", () => {
     server.on("GET", "/health/", unreachable);
 
     renderApp("/");
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+  });
+});
+
+describe("the lock screen", () => {
+  const LOCKED = {
+    full_name: AMNA.full_name,
+    email: AMNA.email,
+    pin_available: true,
+    pin_length: 6,
+  };
+  const locked = () =>
+    json(
+      { code: "SESSION_LOCKED", message: "الشاشة مقفلة.", field_errors: {}, current_state: LOCKED },
+      423,
+    );
+  const opened = () => json({ access: "opened", user: AMNA, idle_lock_minutes: 10 });
+
+  it("opens on a locked session, and the PIN opens it", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", locked);
+    server.on("POST", "/auth/unlock/", opened);
+    withAccount(server);
+    renderApp("/");
+
+    expect(await screen.findByRole("dialog", { name: t("lock.title") })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: t("login.title") })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(t("lock.pin")), "48a0317");
+    await user.click(screen.getByRole("button", { name: t("lock.open") }));
+
+    expect(await screen.findByRole("button", { name: t("home.signOut") })).toBeInTheDocument();
+    const call = server.callsTo("POST", "/auth/unlock/")[0];
+    expect(call?.body).toEqual({ pin: "480317" });
+    expect(call?.headers.get("X-Requested-With")).toBeTruthy();
+  });
+
+  it("locks over the page and keeps what was typed for when it opens", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", opened);
+    server.on("POST", "/auth/lock/", () => new Response(null, { status: 204 }));
+    server.on("POST", "/auth/unlock/", opened);
+    withAccount(server);
+    renderApp("/security");
+    server.on("GET", "/auth/pin/", () =>
+      json({ is_set: false, length: null, this_device_trusted: false }),
+    );
+    server.on("GET", "/auth/devices/", () => json([]));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: t("pin.save") }));
+    await user.type(screen.getByLabelText(t("pin.password")), "half-typed");
+
+    // The server now says the session is locked: the next answer locks the page.
+    server.on("POST", "/auth/refresh/", locked);
+    server.on("GET", "/auth/devices/", locked);
+    await user.click(await screen.findByRole("button", { name: AMNA.full_name }));
+    await user.click(await screen.findByRole("button", { name: t("lock.now") }));
+
+    const lock = await screen.findByRole("dialog", { name: t("lock.title") });
+    expect(server.callsTo("POST", "/auth/lock/")).toHaveLength(1);
+    // Still there, unseen and unreachable: what was typed waits for the unlock.
+    expect(screen.getByLabelText(t("pin.password"))).not.toBeVisible();
+    await user.click(within(lock).getByRole("button", { name: t("lock.usePassword") }));
+    await user.type(within(lock).getByLabelText(t("lock.password")), "a-long-passphrase");
+    server.on("POST", "/auth/refresh/", opened);
+    server.on("GET", "/auth/devices/", () => json([]));
+    await user.click(within(lock).getByRole("button", { name: t("lock.open") }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: t("lock.title") })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText(t("pin.password"))).toHaveValue("half-typed");
+  });
+
+  it("leaves the password only once the PIN was refused too often", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", locked);
+    server.on("POST", "/auth/unlock/", () =>
+      apiError(401, "PIN_EXHAUSTED", "أخطأت الرمز مرات كثيرة. افتح الشاشة بكلمة المرور."),
+    );
+    withAccount(server);
+    renderApp("/");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(t("lock.pin")), "111222");
+    await user.click(screen.getByRole("button", { name: t("lock.open") }));
+
+    expect(await screen.findByLabelText(t("lock.password"))).toBeInTheDocument();
+    expect(screen.queryByLabelText(t("lock.pin"))).not.toBeInTheDocument();
+  });
+
+  it("signs out from the lock screen, for another employee to sign in", async () => {
+    const server = fakeServer();
+    server.on("POST", "/auth/refresh/", locked);
+    server.on("POST", "/auth/logout/", () => new Response(null, { status: 204 }));
+    server.on("GET", "/health/", () => json({ status: "ok", database: "ok" }));
+    renderApp("/");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: t("lock.signOut") }));
 
     expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
   });
