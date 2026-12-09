@@ -8,6 +8,7 @@ import { useSession } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
+import { CheckField } from "../ui/CheckField";
 import { PageFrame } from "../ui/PageFrame";
 import { PasswordField } from "../ui/PasswordField";
 import { ServerStatus } from "../ui/ServerStatus";
@@ -21,6 +22,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [needsOtp, setNeedsOtp] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [missing, setMissing] = useState<{ email?: boolean; password?: boolean; otp?: boolean }>(
@@ -37,7 +39,7 @@ export function LoginPage() {
     setBusy(true);
     setFailure(null);
     try {
-      await signIn(email.trim(), password, needsOtp ? otp.trim() : undefined);
+      await signIn(email.trim(), password, needsOtp ? otp.trim() : undefined, trustDevice);
     } catch (error) {
       const refusal = error instanceof ApiError ? error : new ApiError(0, {});
       if (refusal.code === "MFA_CODE_REQUIRED") {
@@ -96,6 +98,18 @@ export function LoginPage() {
               error={missing.otp ? t("field.required") : wrongCode ? failure?.message : undefined}
             />
           )}
+          <div className="grid gap-1">
+            <CheckField
+              id="login-trust"
+              label={t("login.trustDevice")}
+              aria-describedby="login-trust-hint"
+              checked={trustDevice}
+              onChange={(event) => setTrustDevice(event.target.checked)}
+            />
+            <p id="login-trust-hint" className="m-0 ps-8 text-sm text-muted">
+              {t("login.trustDeviceHint")}
+            </p>
+          </div>
           <Button type="submit" busy={busy}>
             {t("login.submit")}
           </Button>

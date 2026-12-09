@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { PEOPLE, signIn, signOut, text, unlockWithPassword, violations } from "./support/app";
 
 const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
 /** The built service worker, as the preview server reads it from the disk at each request. */
@@ -137,15 +137,17 @@ test("a draft left on the device is gone once its day is over", async ({ page })
   await name.fill("مسودة تنقضي مهلتها");
   await expect(page.getByRole("note", { name: text["draft.kept"] })).toBeVisible();
 
-  // Within the day it comes back.
+  // Within the day it comes back, once the screen that locked meanwhile is opened.
   await page.clock.fastForward("23:00:00");
   await page.reload();
+  await unlockWithPassword(page);
   await expect(page.getByText(new RegExp(text["draft.restored"]))).toBeVisible();
   await expect(name).toHaveValue("مسودة تنقضي مهلتها");
 
   // A day and an hour after it was started, the device no longer shows it.
   await page.clock.fastForward("02:00:00");
   await page.reload();
+  await unlockWithPassword(page);
   await expect(name).toHaveValue("");
   await expect(page.getByText(new RegExp(text["draft.restored"]))).toHaveCount(0);
   await signOut(page);

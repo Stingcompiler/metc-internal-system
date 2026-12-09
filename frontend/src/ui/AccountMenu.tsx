@@ -1,12 +1,12 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, Download, LockKeyhole } from "lucide-react";
+import { ChevronDown, Download, Lock, LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { ThemePreference } from "../design/theme";
 import { t } from "../i18n";
-import { useAccount } from "../session/SessionProvider";
+import { useAccount, useSession } from "../session/SessionProvider";
 import { Button } from "./Button";
 import { useInstall } from "./install";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -20,6 +20,7 @@ export function AccountMenu() {
   const account = useAccount();
   const [open, setOpen] = useState(false);
   const install = useInstall();
+  const { lockNow } = useSession();
 
   function saveTheme(preference: ThemePreference) {
     // The device already switched; the account remembers it for other devices.
@@ -65,6 +66,17 @@ export function AccountMenu() {
             <LockKeyhole aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
             {t("nav.security")}
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              void lockNow();
+            }}
+            className="flex min-h-11 cursor-pointer items-center gap-3 border-0 border-t border-solid border-line bg-transparent px-0 pt-3 text-start text-base text-ink hover:text-link"
+          >
+            <Lock aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
+            {t("lock.now")}
+          </button>
           {install.kind === "offer" && (
             <div className="grid gap-1 border-t border-line pt-3">
               <Button variant="secondary" onClick={() => void install.install()}>

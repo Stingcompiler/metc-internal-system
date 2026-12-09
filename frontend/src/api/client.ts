@@ -34,6 +34,23 @@ export class ApiError extends Error {
 let accessToken: string | null = null;
 let renewal: Promise<Session> | null = null;
 let onSessionLost: (() => void) | null = null;
+let onSessionLocked: ((state: LockState) => void) | null = null;
+
+/** What the server says of a locked session: whose it is, and how it may be opened. */
+export interface LockState {
+  full_name: string;
+  email: string;
+  pin_available: boolean;
+  pin_length: number | null;
+}
+
+/** The server answered that the session is locked (423): its body names the lock. */
+export function lockStateOf(error: unknown): LockState | null {
+  if (error instanceof ApiError && error.status === 423) {
+    return error.currentState as unknown as LockState;
+  }
+  return null;
+}
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
@@ -42,6 +59,35 @@ export function setAccessToken(token: string | null): void {
 /** Called when a signed-in user's session can no longer be renewed. */
 export function setSessionLostHandler(handler: (() => void) | null): void {
   onSessionLost = handler;
+}
+
+/** Called when the server says the session is locked, from this tab or another. */
+export function setSessionLockedHandler(handler: ((state: LockState) => void) | null): void {
+  onSessionLocked = handler;
+}
+
+/** A 401 that renewal could not cure: the session is locked, or gone. */
+async function renewOrGiveUp(response: Response): Promise<void> {
+  try {
+    await renewSession();
+  } catch (error) {
+    accessToken = null;
+    const locked = lockStateOf(error);
+    if (locked) {
+      onSessionLocked?.(locked);
+      throw error;
+    }
+    onSessionLost?.();
+    throw await toError(response);
+  }
+}
+
+/** The token was refused because the session is locked: the page goes behind the lock. */
+async function refuseLocked(response: Response): Promise<never> {
+  const error = await toError(response);
+  accessToken = null;
+  onSessionLocked?.(error.currentState as unknown as LockState);
+  throw error;
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
@@ -117,14 +163,11 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   let response = await attempt();
   if (response.status === 401 && auth) {
-    try {
-      await renewSession();
-    } catch {
-      accessToken = null;
-      onSessionLost?.();
-      throw await toError(response);
-    }
+    await renewOrGiveUp(response);
     response = await attempt();
+  }
+  if (response.status === 423 && auth) {
+    await refuseLocked(response);
   }
   if (!response.ok) {
     throw await toError(response);
@@ -140,14 +183,11 @@ export async function apiFile(path: string): Promise<Blob> {
     });
   let response = await attempt();
   if (response.status === 401) {
-    try {
-      await renewSession();
-    } catch {
-      accessToken = null;
-      onSessionLost?.();
-      throw await toError(response);
-    }
+    await renewOrGiveUp(response);
     response = await attempt();
+  }
+  if (response.status === 423) {
+    await refuseLocked(response);
   }
   if (!response.ok) {
     throw await toError(response);
