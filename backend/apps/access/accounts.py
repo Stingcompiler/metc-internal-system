@@ -16,9 +16,9 @@ from apps.access import policy
 from apps.access.models import Role, RoleAssignment
 from apps.access.services import ESSENTIAL_ROLES
 from apps.audit.services import record
-from apps.identity import mfa
+from apps.identity import mfa, sessions
 from apps.identity import services as identity
-from apps.identity.models import User
+from apps.identity.models import SessionPolicy, User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed, Unauthenticated
 
 
@@ -277,3 +277,11 @@ def issue_setup_code_on_server(
         data={"reason": reason, "operator": operator},
     )
     return code
+
+
+def set_session_policy(*, actor: User, idle_lock_minutes: int, session_hours: int) -> SessionPolicy:
+    """The college's idle lock and session length: the system admin's to keep."""
+    _require_admin(actor)
+    return sessions.set_policy(
+        actor, idle_lock_minutes=idle_lock_minutes, session_hours=session_hours
+    )

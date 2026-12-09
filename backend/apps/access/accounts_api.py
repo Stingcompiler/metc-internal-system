@@ -12,12 +12,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.access import accounts, policy
-from apps.identity import mfa
-from apps.identity.api import SessionSerializer, current_user, session_response
-from apps.identity.models import User
+from apps.identity import mfa, sessions
+from apps.identity.api import SessionSerializer, current_user, session_id, session_response
+from apps.identity.models import SessionPolicy, User
 from apps.kernel.api import ErrorSerializer
 from apps.kernel.errors import NotAllowed
 from apps.kernel.letters import by_name
@@ -227,5 +226,44 @@ class ChangePasswordView(APIView):
         user = accounts.change_own_password(
             actor=current_user(request), **serializer.validated_data
         )
-        # Older sessions died with the old password; this one continues on a fresh pair.
-        return session_response(user, RefreshToken.for_user(user))
+        # Older sessions died with the old password; this one continues on a fresh pair,
+        # on the same device.
+        return session_response(
+            user, sessions.continue_session(user, session_id(request), request=request._request)
+        )
+
+
+class SessionPolicySerializer(serializers.ModelSerializer[SessionPolicy]):
+    idle_lock_minutes = serializers.IntegerField(min_value=1, max_value=120)
+    session_hours = serializers.IntegerField(min_value=1, max_value=24)
+
+    class Meta:
+        model = SessionPolicy
+        fields = ("idle_lock_minutes", "session_hours", "updated_at")
+        read_only_fields = ("updated_at",)
+
+
+class SessionPolicyView(APIView):
+    """The college's idle lock and session length."""
+
+    @extend_schema(
+        operation_id="session_policy",
+        request=None,
+        responses={200: SessionPolicySerializer, **ERRORS},
+    )
+    def get(self, request: Request) -> Response:
+        accounts._require_admin(current_user(request))
+        return Response(SessionPolicySerializer(SessionPolicy.current()).data)
+
+    @extend_schema(
+        operation_id="session_policy_set",
+        request=SessionPolicySerializer,
+        responses={200: SessionPolicySerializer, **ERRORS},
+    )
+    def put(self, request: Request) -> Response:
+        serializer = SessionPolicySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        policy_row = accounts.set_session_policy(
+            actor=current_user(request), **serializer.validated_data
+        )
+        return Response(SessionPolicySerializer(policy_row).data)

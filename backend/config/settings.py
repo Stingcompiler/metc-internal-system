@@ -124,7 +124,7 @@ USE_TZ = True
 REST_FRAMEWORK = {
     # Nothing is open by default; a view must opt out explicitly.
     "DEFAULT_PERMISSION_CLASSES": ["apps.access.permissions.SignedInWithSecondFactorWhereRequired"],
-    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.identity.authentication.SessionJWTAuthentication"],
     "EXCEPTION_HANDLER": "apps.kernel.api.exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "apps.kernel.api.BoundedPagination",

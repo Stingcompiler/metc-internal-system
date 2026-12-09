@@ -8,25 +8,29 @@
 
 | | العدد |
 |---|---|
-| العمليات | 187 |
-| المسارات | 160 |
-| عمليات تكتب (غير `GET`) | 91 |
-| عمليات تحمل معرّفاً في المسار | 84 |
+| العمليات | 196 |
+| المسارات | 167 |
+| عمليات تكتب (غير `GET`) | 97 |
+| عمليات تحمل معرّفاً في المسار | 85 |
 | منها يستدعيها دور بنطاق قسم | 40 |
-| عمليات بلا سطر في المصفوفة | 0 |
-| أسطر في المصفوفة بلا عملية في العقد | 0 |
+| عمليات بلا سطر في المصفوفة | 1 |
+| أسطر في المصفوفة بلا عملية في العقد | 1 |
+
+**بلا سطر في المصفوفة:** `POST /api/v1/auth/devices/{id}/revoke/`
+
+**أسطر بلا عملية في العقد:** `auth-device-revoke` POST
 
 | الوحدة | العمليات |
 |---|---|
 | `access` | 12 |
 | `audit` | 3 |
-| `auth` | 9 |
+| `auth` | 16 |
 | `certificates` | 13 |
 | `college` | 23 |
 | `expenses` | 12 |
 | `fees` | 3 |
 | `health` | 1 |
-| `identity` | 7 |
+| `identity` | 9 |
 | `imports` | 8 |
 | `payments` | 9 |
 | `permits` | 13 |
@@ -65,14 +69,21 @@
 | الفعل | العملية | اسم المسار | من يستدعيه | معرّف | يكتب | نطاق قسم |
 |---|---|---|---|---|---|---|
 | تغيير كلمة مروري | `POST /api/v1/auth/change-password/` | `auth-change-password` | كل من دخل |  | ✓ |  |
+| الأجهزة الموثوقة | `GET /api/v1/auth/devices/` | `auth-devices` | كل من دخل |  |  |  |
+| — | `POST /api/v1/auth/devices/{id}/revoke/` | — | — | ✓ | ✓ |  |
+| قفل الشاشة في كل التبويبات | `POST /api/v1/auth/lock/` | `auth-lock` | بلا دخول |  | ✓ |  |
 | تسجيل الدخول | `POST /api/v1/auth/login/` | `auth-login` | بلا دخول |  | ✓ |  |
 | تسجيل الخروج | `POST /api/v1/auth/logout/` | `auth-logout` | بلا دخول |  | ✓ |  |
 | قراءة حسابي وأدواري | `GET /api/v1/auth/me/` | `auth-me` | كل من دخل |  |  |  |
 | اختيار وضع العرض | `PUT /api/v1/auth/me/theme/` | `auth-theme` | كل من دخل |  | ✓ |  |
 | تأكيد تفعيل المصادقة الثنائية | `POST /api/v1/auth/mfa/confirm/` | `auth-mfa-confirm` | كل من دخل |  | ✓ |  |
 | بدء تفعيل المصادقة الثنائية | `POST /api/v1/auth/mfa/setup/` | `auth-mfa-setup` | كل من دخل |  | ✓ |  |
+| حالة رمز الأمان | `GET /api/v1/auth/pin/` | `auth-pin` | كل من دخل |  |  |  |
+| اختيار رمز الأمان أو تغييره | `PUT /api/v1/auth/pin/` | `auth-pin` | كل من دخل |  | ✓ |  |
+| إلغاء رمز الأمان | `POST /api/v1/auth/pin/remove/` | `auth-pin-remove` | كل من دخل |  | ✓ |  |
 | تجديد الجلسة | `POST /api/v1/auth/refresh/` | `auth-refresh` | بلا دخول |  | ✓ |  |
 | اختيار كلمة المرور برمز الإعداد | `POST /api/v1/auth/set-password/` | `auth-set-password` | بلا دخول |  | ✓ |  |
+| فتح الشاشة المقفلة | `POST /api/v1/auth/unlock/` | `auth-unlock` | بلا دخول |  | ✓ |  |
 
 ## `certificates`
 
@@ -155,6 +166,8 @@
 
 | الفعل | العملية | اسم المسار | من يستدعيه | معرّف | يكتب | نطاق قسم |
 |---|---|---|---|---|---|---|
+| قراءة مدة قفل الشاشة والجلسة | `GET /api/v1/identity/session-policy/` | `session-policy` | `system_admin` |  |  |  |
+| ضبط مدة قفل الشاشة والجلسة | `PUT /api/v1/identity/session-policy/` | `session-policy` | `system_admin` |  | ✓ |  |
 | قائمة الحسابات | `GET /api/v1/identity/users/` | `accounts` | `chief_registrar`، `finance_manager`، `reviewer`، `role_approver`، `system_admin` |  |  |  |
 | إنشاء حساب | `POST /api/v1/identity/users/` | `accounts` | `system_admin` |  | ✓ |  |
 | قراءة حساب | `GET /api/v1/identity/users/{id}/` | `account` | `chief_registrar`، `finance_manager`، `reviewer`، `role_approver`، `system_admin` | ✓ |  |  |

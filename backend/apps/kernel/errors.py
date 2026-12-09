@@ -40,3 +40,7 @@ class Unauthenticated(DomainError):
 
 class RateLimited(DomainError):
     """Too many attempts; the caller must wait."""
+
+
+class Locked(DomainError):
+    """The session is locked: it renews nothing until its owner unlocks it."""

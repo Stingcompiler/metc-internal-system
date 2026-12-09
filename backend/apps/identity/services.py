@@ -19,15 +19,15 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken, Token, UntypedToken
 from rest_framework_simplejwt.utils import get_md5_hash_password
 
-from apps.identity import mfa
-from apps.identity.models import LoginAttempt, RotatedRefreshToken, User
+from apps.identity import mfa, sessions
+from apps.identity.models import AccountSession, LoginAttempt, RotatedRefreshToken, User
 from apps.kernel.errors import RateLimited, Unauthenticated
 
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_WINDOW = timedelta(minutes=15)
 
 
-def _recent_failures(email: str) -> int:
+def recent_failures(email: str) -> int:
     since = timezone.now() - LOCKOUT_WINDOW
     last_success = (
         LoginAttempt.objects.filter(email=email, succeeded=True, at__gte=since)
@@ -41,14 +41,20 @@ def _recent_failures(email: str) -> int:
 
 
 def sign_in(
-    *, email: str, password: str, request: HttpRequest, otp: str | None = None
+    *,
+    email: str,
+    password: str,
+    request: HttpRequest,
+    otp: str | None = None,
+    device_cookie: str | None = None,
+    trust_device: bool = False,
 ) -> tuple[User, RefreshToken]:
     """Check the credentials and open a session, or refuse without saying which part was wrong."""
     email = email.strip().lower()
     # The address the throttle counts by: what the proxy saw, not what the client claims.
     ip_address = BaseThrottle().get_ident(request) or None  # type: ignore[arg-type]
 
-    if _recent_failures(email) >= MAX_FAILED_ATTEMPTS:
+    if recent_failures(email) >= MAX_FAILED_ATTEMPTS:
         raise RateLimited(
             "TOO_MANY_LOGIN_ATTEMPTS",
             "محاولات دخول فاشلة كثيرة. انتظر ربع ساعة ثم أعد المحاولة.",
@@ -75,11 +81,14 @@ def sign_in(
     LoginAttempt.objects.create(email=email, succeeded=True, ip_address=ip_address)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
-    return user, RefreshToken.for_user(user)
+    refresh, _ = sessions.open_session(
+        user, request=request, device_cookie=device_cookie, trust=trust_device
+    )
+    return user, refresh
 
 
 def _session_expired() -> Unauthenticated:
-    return Unauthenticated("SESSION_EXPIRED", "انتهت الجلسة. سجّل الدخول من جديد.")
+    return sessions.session_expired()
 
 
 def _recently_rotated(raw_refresh: str) -> Token:
@@ -103,11 +112,14 @@ def _recently_rotated(raw_refresh: str) -> Token:
     return token
 
 
-def rotate_session(raw_refresh: str | None) -> tuple[User, RefreshToken]:
+def rotate_session(
+    raw_refresh: str | None, *, allow_locked: bool = False
+) -> tuple[User, RefreshToken]:
     """Exchange a refresh token for a new one.
 
     The used token stops working, except for a short grace period that covers
-    a response lost on the way back.
+    a response lost on the way back. A locked session is refused with its lock
+    state, so the browser shows the lock screen rather than the sign-in page.
     """
     if not raw_refresh:
         raise _session_expired()
@@ -125,6 +137,7 @@ def rotate_session(raw_refresh: str | None) -> tuple[User, RefreshToken]:
     # A password change ends every session opened before it.
     if claims.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
         raise _session_expired()
+    session = sessions.live_session(user, claims.get(sessions.SID_CLAIM), allow_locked=allow_locked)
 
     if current is not None:
         current.blacklist()
@@ -134,7 +147,7 @@ def rotate_session(raw_refresh: str | None) -> tuple[User, RefreshToken]:
         RotatedRefreshToken.objects.filter(
             rotated_at__lt=timezone.now() - timedelta(days=1)
         ).delete()
-    return user, RefreshToken.for_user(user)
+    return user, sessions.token_for(session)
 
 
 def sign_out(raw_refresh: str | None) -> None:
@@ -143,10 +156,16 @@ def sign_out(raw_refresh: str | None) -> None:
         return
     try:
         # Whatever state the token is in, a valid signature tells us whose grace to end.
-        owner = UntypedToken(raw_refresh).get(jwt_settings.USER_ID_CLAIM)  # type: ignore[arg-type]
+        claims = UntypedToken(raw_refresh)  # type: ignore[arg-type]
     except TokenError:
         return
+    owner = claims.get(jwt_settings.USER_ID_CLAIM)
     RotatedRefreshToken.objects.filter(user_id=owner).delete()
+    sid = claims.get(sessions.SID_CLAIM)
+    if sid:
+        AccountSession.objects.filter(
+            user_id=owner, id=sessions.as_uuid(sid), ended_at=None
+        ).update(ended_at=timezone.now())
     try:
         RefreshToken(raw_refresh).blacklist()  # type: ignore[arg-type]
     except TokenError:
@@ -160,6 +179,7 @@ def end_sessions(user: User) -> None:
     refused after the account is activated again.
     """
     RotatedRefreshToken.objects.filter(user=user).delete()
+    sessions.end_all(user)
     BlacklistedToken.objects.bulk_create(
         [
             BlacklistedToken(token=token)
@@ -179,3 +199,42 @@ def set_theme(user: User, theme: str) -> None:
     """
     user.ui_theme = theme
     user.save(update_fields=["ui_theme"])
+
+
+def _claims(raw_refresh: str | None) -> tuple[User, Token]:
+    """Whose session a refresh token names, the token valid or just exchanged."""
+    if not raw_refresh:
+        raise _session_expired()
+    try:
+        claims: Token = RefreshToken(raw_refresh)  # type: ignore[arg-type]
+    except TokenError:
+        claims = _recently_rotated(raw_refresh)
+    user = User.objects.filter(pk=claims.get(jwt_settings.USER_ID_CLAIM)).first()
+    if user is None or not user.is_active:
+        raise _session_expired()
+    if claims.get(jwt_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
+        raise _session_expired()
+    return user, claims
+
+
+def lock_session(raw_refresh: str | None) -> None:
+    """Lock the session the cookie belongs to. A dead cookie has nothing left to lock."""
+    try:
+        user, claims = _claims(raw_refresh)
+    except Unauthenticated:
+        return
+    sessions.lock(user, claims.get(sessions.SID_CLAIM))
+
+
+def unlock_session(
+    raw_refresh: str | None,
+    *,
+    request: HttpRequest,
+    pin: str | None = None,
+    password: str | None = None,
+) -> tuple[User, RefreshToken]:
+    """Open the locked session, then renew it as any other."""
+    user, claims = _claims(raw_refresh)
+    session = sessions.live_session(user, claims.get(sessions.SID_CLAIM), allow_locked=True)
+    sessions.unlock(session, request=request, pin=pin, password=password)
+    return rotate_session(raw_refresh)
