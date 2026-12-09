@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 67 | 8 |
-| قيود التحقق | 199 | 4 |
+| قيود التحقق | 200 | 4 |
 | قيود وفهارس التفرد | 82 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 182 | 6 |
-| المحفِّزات | 109 | 0 |
+| المحفِّزات | 110 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -161,7 +161,7 @@
 |---|---|---|---|---|---|
 | `college_academicyear` | 3 | 1 | 0 | 2 | 1 |
 | `college_certificatekind` | 1 | 1 | 0 | 1 | 1 |
-| `college_department` | 2 | 2 | 0 | 0 | 0 |
+| `college_department` | 3 | 2 | 0 | 0 | 1 |
 | `college_feerate` | 4 | 1 | 0 | 4 | 0 |
 | `college_program` | 3 | 1 | 0 | 1 | 0 |
 | `college_programtariff` | 1 | 1 | 0 | 4 | 0 |
@@ -184,9 +184,11 @@
 ### `college_department`
 
 - `college_department_code_key`: `UNIQUE (code)`
+- `college_department_code_shape`: `CHECK (((code)::text ~ '^[A-Z][A-Z0-9]{1,7}$'::text))`
 - `college_department_code_upper`: `CHECK ((((code)::text = upper((code)::text)) AND (NOT ((code)::text = ''::text))))`
 - `college_department_name_key`: `UNIQUE (name)`
 - `college_department_name_not_blank`: `CHECK ((NOT ((name)::text = ''::text)))`
+- محفِّز `college_department_code_kept`: BEFORE UPDATE، ينفّذ `college_department_code_is_kept()`
 
 ### `college_feerate`
 

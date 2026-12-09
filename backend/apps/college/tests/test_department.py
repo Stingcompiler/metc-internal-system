@@ -30,4 +30,4 @@ def test_database_rejects_a_lowercase_code_even_if_code_skips_save() -> None:
 @pytest.mark.django_db
 def test_database_rejects_a_blank_name() -> None:
     with pytest.raises(IntegrityError), transaction.atomic():
-        Department.objects.bulk_create([Department(code="X", name="")])
+        Department.objects.bulk_create([Department(code="XX", name="")])

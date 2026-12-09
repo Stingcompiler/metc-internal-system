@@ -84,6 +84,14 @@ export function ProgramNewPage() {
     <>
       <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("programNew.title")}</h1>
       <p className="m-0 text-base text-muted">{t("programNew.intro")}</p>
+      {departments.data?.length === 0 && (
+        <Alert tone="info">
+          {t("programNew.noDepartments")}{" "}
+          <Link to="/college/departments" className="font-semibold">
+            {t("programNew.addDepartment")}
+          </Link>
+        </Alert>
+      )}
       {isGeneral(failure) && (
         <Alert tone="danger">
           {failure.message}
@@ -116,6 +124,9 @@ export function ProgramNewPage() {
             </option>
           ))}
         </SelectField>
+        <Link to="/college/departments" className="-mt-2 text-sm text-link">
+          {t("programNew.manageDepartments")}
+        </Link>
         <Field
           id="program-name"
           label={t("programNew.name")}

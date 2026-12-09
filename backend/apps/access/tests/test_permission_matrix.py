@@ -1147,6 +1147,13 @@ CALLS: dict[tuple[str, str], Call] = {
     ("auth-mfa-confirm", "POST"): _confirm_second_factor,
     ("departments", "GET"): lambda w, a, c, _: c.get(_url("departments")),
     ("department", "GET"): lambda w, a, c, _: c.get(_url("department", pk=w.it.pk)),
+    ("departments", "POST"): lambda w, a, c, _: c.post(
+        _url("departments"), {"code": "MED", "name": "قسم للاختبار"}, format="json"
+    ),
+    ("department", "PATCH"): lambda w, a, c, _: c.patch(
+        _url("department", pk=w.it.pk), {"name": "تقانة المعلومات والاتصالات"}, format="json"
+    ),
+    ("department-directory", "GET"): lambda w, a, c, _: c.get(_url("department-directory")),
     ("programs", "GET"): lambda w, a, c, _: c.get(_url("programs")),
     ("programs", "POST"): lambda w, a, c, _: c.post(
         _url("programs"),

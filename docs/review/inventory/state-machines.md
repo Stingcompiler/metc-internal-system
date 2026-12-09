@@ -13,7 +13,7 @@
 | الحالات | 60 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
-| مفاتيح في الدليل بلا حقل حالة | 13 |
+| مفاتيح في الدليل بلا حقل حالة | 14 |
 
 
 ## الحالة الإدارية للالتحاق: `students.Enrollment.admin_status`
@@ -154,4 +154,4 @@
 
 حالات يشتقها الخادم أو الواجهة من حقول أخرى (حساب نشط، تفويض نافذ، وما يماثلهما).
 
-`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `expenseType.inactive`، `program.inactive`، `transfer.pending`
+`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `department.inactive`، `expenseType.inactive`، `program.inactive`، `transfer.pending`

@@ -53,6 +53,7 @@ import { PermitsPage } from "./pages/PermitsPage";
 import { ProgramDetailPage } from "./pages/ProgramDetailPage";
 import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
+import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { OfflinePage } from "./pages/OfflinePage";
 import { PaperReceiptNewPage } from "./pages/PaperReceiptNewPage";
 import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
@@ -555,6 +556,7 @@ export function App() {
             element={<PermitBatchPage />}
           />
           <Route path="/college/certificate-kinds" element={<CertificateKindsPage />} />
+          <Route path="/college/departments" element={<DepartmentsPage />} />
           <Route path="/college/programs" element={<ProgramsPage />} />
           <Route path="/college/programs/new" element={<ProgramNewPage />} />
           <Route path="/college/programs/:id" element={<ProgramDetailPage />} />

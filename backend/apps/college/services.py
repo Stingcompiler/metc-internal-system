@@ -8,13 +8,14 @@ None of these creates a financial document, so none takes an attempt key:
 sending one twice either changes nothing or is refused as a clean conflict.
 """
 
+import re
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.utils import timezone
 
 from apps.access import policy
@@ -112,6 +113,155 @@ def _as_text(amounts: Mapping[str, Decimal]) -> dict[str, str]:
 
 def _as_dates(days: Mapping[str, date | None]) -> dict[str, str | None]:
     return {name: day.isoformat() if day else None for name, day in days.items()}
+
+
+# Departments (2026-12-10: until then only the demo seed made them, so production had none).
+
+DEPARTMENT_NAME_LENGTH = 120
+# A letter, then letters or digits: two to eight in all. It begins every student's system
+# number (IT-00001), so the database refuses another shape and a change once it is in use.
+DEPARTMENT_CODE = re.compile(r"[A-Z][A-Z0-9]{1,7}")
+
+
+def department_directory(actor: User) -> QuerySet[Department]:
+    """Every department, those in use first, with how many programs each holds. For managing."""
+    _require_chief_registrar(actor)
+    return Department.objects.annotate(program_count=Count("programs")).order_by(
+        "-is_active", "code"
+    )
+
+
+def _department_code(code: str) -> str:
+    code = code.strip().upper()
+    if not code:
+        raise InvalidInput("CODE_REQUIRED", "اكتب رمز القسم.")
+    if not DEPARTMENT_CODE.fullmatch(code):
+        raise InvalidInput(
+            "CODE_SHAPE",
+            "رمز القسم من حرفين إلى ثمانية بالإنجليزية، يبدأ بحرف، مثل IT.",
+        )
+    return code
+
+
+def _department_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise InvalidInput("NAME_REQUIRED", "اكتب اسم القسم.")
+    if len(name) > DEPARTMENT_NAME_LENGTH:
+        raise InvalidInput(
+            "NAME_TOO_LONG",
+            f"اسم القسم {DEPARTMENT_NAME_LENGTH} حرفاً على الأكثر.",
+            limit=DEPARTMENT_NAME_LENGTH,
+        )
+    return name
+
+
+def _refuse_department_twin(
+    *, code: str | None = None, name: str | None = None, other_than: int | None = None
+) -> None:
+    others = Department.objects.all()
+    if other_than is not None:
+        others = others.exclude(pk=other_than)
+    if code is not None:
+        twin = others.filter(code=code).first()
+        if twin is not None:
+            raise Conflict(
+                "DEPARTMENT_CODE_EXISTS",
+                f"الرمز {code} لقسم «{twin.name}» من قبل.",
+                department_id=twin.pk,
+            )
+    if name is not None:
+        twin = others.filter(name__iexact=name).first()
+        if twin is not None:
+            raise Conflict(
+                "DEPARTMENT_EXISTS",
+                f"قسم «{twin.name}» موجود من قبل.",
+                department_id=twin.pk,
+            )
+
+
+def _save_department(department: Department) -> None:
+    """Writes the row; a twin written beside it between the check and here is refused too."""
+    try:
+        with transaction.atomic():
+            department.save()
+    except IntegrityError:
+        _refuse_department_twin(
+            code=department.code, name=department.name, other_than=department.pk
+        )
+        raise
+
+
+@transaction.atomic
+def add_department(*, actor: User, code: str, name: str) -> Department:
+    _require_chief_registrar(actor)
+    code = _department_code(code)
+    name = _department_name(name)
+    _refuse_department_twin(code=code, name=name)
+    department = Department(code=code, name=name)
+    _save_department(department)
+    record(
+        actor=actor,
+        action="college.department.add",
+        summary=f"أضاف قسم «{name}» برمز {code}",
+        target=department,
+        data={"code": code, "name": name},
+    )
+    return department
+
+
+@transaction.atomic
+def change_department(
+    *,
+    actor: User,
+    department_id: int,
+    code: str | None = None,
+    name: str | None = None,
+    is_active: bool | None = None,
+) -> Department:
+    """Renames a department, corrects its code while no program uses it, or stops it and back.
+
+    A stopped department takes no new programs and no new students; what it holds stays.
+    """
+    _require_chief_registrar(actor)
+    department = Department.objects.select_for_update().filter(pk=department_id).first()
+    if department is None:
+        raise InvalidState("DEPARTMENT_NOT_FOUND", "القسم غير موجود.")
+    if code is None and name is None and is_active is None:
+        raise InvalidInput("NOTHING_TO_CHANGE", "اكتب الاسم أو الرمز الجديد أو غيّر حالة القسم.")
+    before = _department_fields(department)
+    if code is not None:
+        code = _department_code(code)
+        if code != department.code and department.programs.exists():
+            raise InvalidState(
+                "DEPARTMENT_CODE_IN_USE",
+                f"رمز القسم {department.code} في برامجه وأرقام طلابه، "
+                "فلا يتغير بعد أن أُضيف إليه برنامج.",
+            )
+        _refuse_department_twin(code=code, other_than=department.pk)
+        department.code = code
+    if name is not None:
+        name = _department_name(name)
+        _refuse_department_twin(name=name, other_than=department.pk)
+        department.name = name
+    if is_active is not None:
+        department.is_active = is_active
+    after = _department_fields(department)
+    if after == before:
+        return department
+    _save_department(department)
+    record(
+        actor=actor,
+        action="college.department.change",
+        summary=f"غيّر قسم «{before['name']}»",
+        target=department,
+        data={"before": before, "after": after},
+    )
+    return department
+
+
+def _department_fields(department: Department) -> dict[str, Any]:
+    return {"code": department.code, "name": department.name, "is_active": department.is_active}
 
 
 # Programs.

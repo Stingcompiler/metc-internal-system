@@ -2062,8 +2062,8 @@ paths:
   /api/v1/college/departments/:
     get:
       operationId: departments_list
-      description: Departments inside the caller's scope. Others are not listed at
-        all.
+      description: The departments in the caller's scope, and a new one added by the
+        chief registrar.
       tags:
       - college
       security:
@@ -2077,11 +2077,62 @@ paths:
                 items:
                   $ref: '#/components/schemas/Department'
           description: ''
+    post:
+      operationId: departments_add
+      description: The departments in the caller's scope, and a new one added by the
+        chief registrar.
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDepartment'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/college/departments/{id}/:
     get:
       operationId: departments_retrieve
-      description: A department outside the caller's scope answers 404, as if it did
-        not exist.
+      description: 'One department: renamed, its code corrected while unused, stopped
+        and back.'
       parameters:
       - in: path
         name: id
@@ -2100,6 +2151,92 @@ paths:
                 $ref: '#/components/schemas/Department'
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    patch:
+      operationId: departments_change
+      description: 'One department: renamed, its code corrected while unused, stopped
+        and back.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedChangeDepartment'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DepartmentEntry'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/college/departments/directory/:
+    get:
+      operationId: departments_directory
+      description: Every department, stopped ones too, with its programs counted.
+        For the chief registrar.
+      tags:
+      - college
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DepartmentEntry'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
           content:
             application/json:
               schema:
@@ -9536,6 +9673,18 @@ components:
           default: false
       required:
       - name
+    AddDepartment:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 20
+        name:
+          type: string
+          maxLength: 200
+      required:
+      - code
+      - name
     AddExpenseType:
       type: object
       properties:
@@ -13292,6 +13441,39 @@ components:
       - code
       - id
       - name
+    DepartmentEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          readOnly: true
+          title: الرمز
+          description: يدخل في رقم النظام للطالب، مثل IT.
+        name:
+          type: string
+          readOnly: true
+          title: الاسم
+        is_active:
+          type: boolean
+          readOnly: true
+          title: نشط
+        program_count:
+          type: integer
+          readOnly: true
+        code_fixed:
+          type: boolean
+          readOnly: true
+          description: 'صحيح متى أُضيف إلى القسم برنامج: رمزه في أرقام طلابه فلا يتغير.'
+      required:
+      - code
+      - code_fixed
+      - id
+      - is_active
+      - name
+      - program_count
     Deposit:
       type: object
       properties:
@@ -16626,6 +16808,17 @@ components:
           maxLength: 200
         needs_passport:
           type: boolean
+        is_active:
+          type: boolean
+    PatchedChangeDepartment:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 20
+        name:
+          type: string
+          maxLength: 200
         is_active:
           type: boolean
     PatchedChangeExpenseRequest:

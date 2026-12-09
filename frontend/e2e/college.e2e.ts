@@ -120,6 +120,53 @@ test("a new program is added and the same one is refused the second time", async
   await expect(page.getByRole("heading", { level: 1, name: "المحاسبة" })).toBeVisible();
 });
 
+test("the chief registrar adds a department, a program under it, and then its code is fixed", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.chief);
+  await visit(page, "nav.college");
+  await page.getByRole("link", { name: text["departments.title"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: text["departments.title"] })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  const code = page.getByRole("textbox", { name: new RegExp(text["departments.code"]) });
+  const name = page.getByRole("textbox", { name: new RegExp(text["departments.name"]) });
+  // A code another department holds is refused by the server, under the field.
+  await code.fill("it");
+  await name.fill("التمريض");
+  await page.getByRole("button", { name: text["departments.addSubmit"] }).click();
+  await expect(page.getByText("الرمز IT لقسم «تقانة المعلومات» من قبل.")).toBeVisible();
+
+  await code.fill("nur");
+  await page.getByRole("button", { name: text["departments.addSubmit"] }).click();
+  await expect(page.getByText(`${text["departments.added"]} «التمريض (NUR)»`)).toBeVisible();
+
+  await page.getByRole("link", { name: text["programNew.title"] }).click();
+  // The departments page has its own fields named with «القسم»: wait for the program form.
+  await expect(page.getByRole("heading", { level: 1, name: text["programNew.title"] })).toBeVisible();
+  await page.getByLabel(text["programs.department"]).selectOption({ label: "التمريض" });
+  await page.getByLabel(text["programNew.name"]).fill("التمريض العام");
+  await page.getByLabel(text["programNew.degree"]).selectOption("diploma");
+  await page.getByLabel(text["programNew.lastSemester"]).fill("6");
+  await page.getByRole("button", { name: text["programNew.submit"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "التمريض العام" })).toBeVisible();
+
+  // With a program in it the code is in its students' numbers: only the name is offered.
+  await page.goto("/college/departments");
+  const row = page.getByRole("listitem").filter({ hasText: "(NUR)" });
+  await expect(row).toContainText(`${text["departments.programCount"]}: 1`);
+  await row.getByRole("button", { name: text["departments.edit"] }).click();
+  await expect(row.getByRole("textbox", { name: new RegExp(text["departments.newCode"]) })).toHaveCount(0);
+  await row.getByRole("button", { name: text["common.cancel"] }).click();
+
+  // Stopped, it leaves the department choices of a new program.
+  await row.getByRole("button", { name: text["departments.stop"] }).click();
+  await expect(row.getByText(text["department.inactive"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.goto("/college/programs/new");
+  await expect(page.getByLabel(text["programs.department"]).locator("option", { hasText: "التمريض" })).toHaveCount(0);
+});
+
 test("a department registrar is not offered the college directory and cannot open it", async ({
   page,
 }) => {

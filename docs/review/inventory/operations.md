@@ -8,10 +8,10 @@
 
 | | العدد |
 |---|---|
-| العمليات | 199 |
-| المسارات | 170 |
-| عمليات تكتب (غير `GET`) | 98 |
-| عمليات تحمل معرّفاً في المسار | 85 |
+| العمليات | 202 |
+| المسارات | 171 |
+| عمليات تكتب (غير `GET`) | 100 |
+| عمليات تحمل معرّفاً في المسار | 86 |
 | منها يستدعيها دور بنطاق قسم | 40 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
@@ -26,7 +26,7 @@
 | `audit` | 3 |
 | `auth` | 16 |
 | `certificates` | 13 |
-| `college` | 23 |
+| `college` | 26 |
 | `expenses` | 12 |
 | `fees` | 5 |
 | `health` | 1 |
@@ -112,7 +112,10 @@
 | إضافة نوع من الشهادات التي تصدرها الكلية | `POST /api/v1/college/certificate-kinds/` | `certificate-kinds` | `chief_registrar` |  | ✓ |  |
 | تسمية نوع شهادة من جديد، أو تغيير حاجته إلى بيانات الجواز، أو إيقاف استعماله أو إعادته | `PATCH /api/v1/college/certificate-kinds/{id}/` | `certificate-kind` | `chief_registrar` | ✓ | ✓ |  |
 | قائمة الأقسام | `GET /api/v1/college/departments/` | `departments` | كل من دخل |  |  |  |
+| إضافة قسم | `POST /api/v1/college/departments/` | `departments` | `chief_registrar` |  | ✓ |  |
+| دليل الأقسام كلها مع الموقوفة وعدد برامج كل قسم | `GET /api/v1/college/departments/directory/` | `department-directory` | `chief_registrar` |  |  |  |
 | قراءة قسم | `GET /api/v1/college/departments/{id}/` | `department` | كل من دخل | ✓ |  |  |
+| تعديل قسم أو تصحيح رمزه أو إيقافه | `PATCH /api/v1/college/departments/{id}/` | `department` | `chief_registrar` | ✓ | ✓ |  |
 | قائمة البرامج | `GET /api/v1/college/programs/` | `programs` | كل من دخل |  |  |  |
 | إضافة برنامج | `POST /api/v1/college/programs/` | `programs` | `chief_registrar` |  | ✓ |  |
 | قراءة برنامج | `GET /api/v1/college/programs/{id}/` | `program` | كل من دخل | ✓ |  |  |

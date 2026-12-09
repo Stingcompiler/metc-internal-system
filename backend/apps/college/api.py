@@ -16,6 +16,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.access import api as access_api
 from apps.access import policy
 from apps.college import services
 from apps.college.models import (
@@ -128,6 +129,38 @@ class WithdrawalFeeSerializer(serializers.Serializer[Any]):
 
     before = AmountSerializer(many=True, help_text="قبل الحد الفاصل، بكل عملة.")
     after = AmountSerializer(many=True, help_text="بعد الحد الفاصل، بكل عملة.")
+
+
+class DepartmentEntrySerializer(serializers.ModelSerializer[Department]):
+    program_count = serializers.IntegerField(read_only=True)
+    code_fixed = serializers.SerializerMethodField(
+        help_text="صحيح متى أُضيف إلى القسم برنامج: رمزه في أرقام طلابه فلا يتغير."
+    )
+
+    class Meta:
+        model = Department
+        fields = ("id", "code", "name", "is_active", "program_count", "code_fixed")
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_code_fixed(self, department: Department) -> bool:
+        return bool(getattr(department, "program_count", 0))
+
+
+class AddDepartmentSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField(max_length=20)
+    name = serializers.CharField(max_length=200)
+
+
+class ChangeDepartmentSerializer(serializers.Serializer[Any]):
+    code = serializers.CharField(max_length=20, required=False)
+    name = serializers.CharField(max_length=200, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+def _department_entry(actor: Any, department: Department) -> dict[str, Any]:
+    entry = services.department_directory(actor).get(pk=department.pk)
+    return dict(DepartmentEntrySerializer(entry).data)
 
 
 class CertificateKindSerializer(serializers.ModelSerializer[CertificateKind]):
@@ -495,3 +528,55 @@ class YearCertificateFeeView(APIView):
             effective_from=data.get("effective_from"),
         )
         return Response(YearSerializer(_year(year)).data)
+
+
+class DepartmentListAddView(access_api.DepartmentListView):
+    """The departments in the caller's scope, and a new one added by the chief registrar."""
+
+    @extend_schema(
+        operation_id="departments_add",
+        request=AddDepartmentSerializer,
+        responses={201: DepartmentEntrySerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = AddDepartmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        department = services.add_department(actor=actor, **serializer.validated_data)
+        return Response(_department_entry(actor, department), status=status.HTTP_201_CREATED)
+
+
+class DepartmentDetailChangeView(access_api.DepartmentDetailView):
+    """One department: renamed, its code corrected while unused, stopped and back."""
+
+    @extend_schema(
+        operation_id="departments_change",
+        request=ChangeDepartmentSerializer,
+        responses={200: DepartmentEntrySerializer, **ERRORS},
+    )
+    def patch(self, request: Request, pk: int) -> Response:
+        if not Department.objects.filter(pk=pk).exists():
+            raise Http404
+        serializer = ChangeDepartmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        department = services.change_department(
+            actor=actor, department_id=pk, **serializer.validated_data
+        )
+        return Response(_department_entry(actor, department))
+
+
+class DepartmentDirectoryView(APIView):
+    """Every department, stopped ones too, with its programs counted. For the chief registrar."""
+
+    @extend_schema(
+        operation_id="departments_directory",
+        responses={
+            200: DepartmentEntrySerializer(many=True),
+            401: ErrorSerializer,
+            403: ErrorSerializer,
+        },
+    )
+    def get(self, request: Request) -> Response:
+        departments = services.department_directory(current_user(request))
+        return Response(DepartmentEntrySerializer(departments, many=True).data)

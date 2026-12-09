@@ -68,10 +68,15 @@ api_v1 = [
         accounts_api.AccountResetSecondFactorView.as_view(),
         name="account-reset-second-factor",
     ),
-    path("college/departments/", access_api.DepartmentListView.as_view(), name="departments"),
+    path("college/departments/", college_api.DepartmentListAddView.as_view(), name="departments"),
+    path(
+        "college/departments/directory/",
+        college_api.DepartmentDirectoryView.as_view(),
+        name="department-directory",
+    ),
     path(
         "college/departments/<int:pk>/",
-        access_api.DepartmentDetailView.as_view(),
+        college_api.DepartmentDetailChangeView.as_view(),
         name="department",
     ),
     path("college/programs/", college_api.ProgramListCreateView.as_view(), name="programs"),

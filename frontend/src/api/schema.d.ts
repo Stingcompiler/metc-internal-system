@@ -702,10 +702,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Departments inside the caller's scope. Others are not listed at all. */
+        /** @description The departments in the caller's scope, and a new one added by the chief registrar. */
         get: operations["departments_list"];
         put?: never;
-        post?: never;
+        /** @description The departments in the caller's scope, and a new one added by the chief registrar. */
+        post: operations["departments_add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -719,8 +720,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description A department outside the caller's scope answers 404, as if it did not exist. */
+        /** @description One department: renamed, its code corrected while unused, stopped and back. */
         get: operations["departments_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description One department: renamed, its code corrected while unused, stopped and back. */
+        patch: operations["departments_change"];
+        trace?: never;
+    };
+    "/api/v1/college/departments/directory/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every department, stopped ones too, with its programs counted. For the chief registrar. */
+        get: operations["departments_directory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3011,6 +3030,10 @@ export interface components {
             /** @default false */
             needs_passport: boolean;
         };
+        AddDepartment: {
+            code: string;
+            name: string;
+        };
         AddExpenseType: {
             name: string;
         };
@@ -4679,6 +4702,21 @@ export interface components {
             code: string;
             /** الاسم */
             name: string;
+        };
+        DepartmentEntry: {
+            readonly id: number;
+            /**
+             * الرمز
+             * @description يدخل في رقم النظام للطالب، مثل IT.
+             */
+            readonly code: string;
+            /** الاسم */
+            readonly name: string;
+            /** نشط */
+            readonly is_active: boolean;
+            readonly program_count: number;
+            /** @description صحيح متى أُضيف إلى القسم برنامج: رمزه في أرقام طلابه فلا يتغير. */
+            readonly code_fixed: boolean;
         };
         Deposit: {
             /** @description الحساب المستلم، بعملة الإيداع. */
@@ -6367,6 +6405,11 @@ export interface components {
         PatchedChangeCertificateKind: {
             name?: string;
             needs_passport?: boolean;
+            is_active?: boolean;
+        };
+        PatchedChangeDepartment: {
+            code?: string;
+            name?: string;
             is_active?: boolean;
         };
         PatchedChangeExpenseRequest: {
@@ -10106,6 +10149,69 @@ export interface operations {
             };
         };
     };
+    departments_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDepartment"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentEntry"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     departments_retrieve: {
         parameters: {
             query?: never;
@@ -10126,6 +10232,106 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    departments_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedChangeDepartment"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentEntry"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    departments_directory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentEntry"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
