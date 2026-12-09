@@ -105,12 +105,69 @@ export async function visit(page: Page, key: keyof typeof text) {
   }
 }
 
-/** What the automated accessibility checks object to on the page as it is now. */
+/**
+ * What sticks out of the page sideways, as «horizontal-overflow: …» naming each element that
+ * reaches past an edge of the window while its parent does not: an empty list when the page
+ * fits. A page wider than a phone scrolls sideways under the employee's thumb, and in RTL its
+ * start is cut off. Chromium on a phone then zooms out, and a click aimed at a button lands on
+ * the form around it (the CI failures after #268).
+ */
+export async function overflow(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const root = document.documentElement;
+    const width = root.clientWidth;
+    if (root.scrollWidth <= width && window.innerWidth <= width) {
+      return [];
+    }
+    const outside = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.width > 0 && (box.left < -0.5 || box.right > width + 0.5);
+    };
+    // Inside a box that clips or scrolls sideways, an element widens that box, not the page.
+    const clipped = (element: Element) => {
+      for (let up = element.parentElement; up && up !== root; up = up.parentElement) {
+        if (getComputedStyle(up).overflowX !== "visible") {
+          return true;
+        }
+      }
+      return false;
+    };
+    const name = (element: Element) => {
+      const id = element.id ? `#${element.id}` : "";
+      const classes = [...element.classList].slice(0, 6).join(".");
+      const box = element.getBoundingClientRect();
+      const words = (element.textContent ?? "").trim().slice(0, 30);
+      return `${element.tagName.toLowerCase()}${id}${classes ? `.${classes}` : ""} [${Math.round(box.left)}…${Math.round(box.right)}] «${words}»`;
+    };
+    const out = [...document.body.querySelectorAll("*")].filter(
+      (element) => outside(element) && !clipped(element),
+    );
+    // The outermost element that sticks out, and the innermost: a grid or a flex row widened by
+    // what it holds sticks out with it, and the innermost is then the cause.
+    const outermost = out.filter((element) => !out.includes(element.parentElement as Element));
+    const innermost = out.filter((element) => !out.some((other) => other.parentElement === element));
+    return [
+      `horizontal-overflow: the page is ${root.scrollWidth}px wide in a window of ${width}px (inner ${window.innerWidth}px)`,
+      ...[...new Set([...outermost.slice(0, 4), ...innermost.slice(0, 6)])].map(
+        (element) => `horizontal-overflow: ${name(element)}`,
+      ),
+    ];
+  });
+}
+
+/**
+ * What the automated accessibility checks object to on the page as it is now, and whether the
+ * page reflows into the window without scrolling sideways (WCAG 1.4.10).
+ */
 export async function violations(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  return results.violations.map(
-    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
-  );
+  return [
+    ...results.violations.map(
+      (violation) =>
+        `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`,
+    ),
+    ...(await overflow(page)),
+  ];
 }
 
 /**
