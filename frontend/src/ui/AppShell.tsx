@@ -236,9 +236,16 @@ export function AppShell() {
               <AccountMenu />
             </div>
           </div>
-          <Button variant="secondary" className="shrink-0" onClick={() => void leave()}>
+          {/* On a phone, the icon alone: the name of the account gets the room (D-3). The
+              word stays for screen readers, and appears again from the tablet up. */}
+          <Button
+            variant="secondary"
+            className="shrink-0 max-tablet:px-3"
+            title={t("home.signOut")}
+            onClick={() => void leave()}
+          >
             <LogOut aria-hidden className="size-5 -scale-x-100" strokeWidth={1.75} />
-            {t("home.signOut")}
+            <span className="max-tablet:sr-only">{t("home.signOut")}</span>
           </Button>
           <ConfirmDialog
             open={draftsAtStake}
