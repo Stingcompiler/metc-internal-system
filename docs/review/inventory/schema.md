@@ -9,10 +9,10 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 67 | 8 |
-| قيود التحقق | 195 | 4 |
+| قيود التحقق | 199 | 4 |
 | قيود وفهارس التفرد | 82 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 181 | 6 |
+| المفاتيح الأجنبية | 182 | 6 |
 | المحفِّزات | 109 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
@@ -57,7 +57,7 @@
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
 | `access_discountdelegation` | 5 | 0 | 1 | 3 | 1 |
-| `access_roleassignment` | 3 | 4 | 0 | 4 | 0 |
+| `access_roleassignment` | 7 | 4 | 0 | 5 | 0 |
 | `access_rolegrantrequest` | 4 | 2 | 0 | 4 | 0 |
 
 ### `access_discountdelegation`
@@ -73,6 +73,10 @@
 ### `access_roleassignment`
 
 - `access_assignment_department_only_for_scoped_roles`: `CHECK (((department_id IS NULL) OR ((role)::text = ANY ((ARRAY['registrar'::character varying, 'accountant'::character varying])::text[]))))`
+- `access_assignment_direct_has_reason`: `CHECK (((granted_by_id IS NULL) OR (NOT ((grant_reason)::text = ''::text))))`
+- `access_assignment_direct_not_sensitive`: `CHECK (((granted_by_id IS NULL) OR (NOT ((role)::text = ANY ((ARRAY['system_admin'::character varying, 'role_approver'::character varying])::text[])))))`
+- `access_assignment_direct_not_to_self`: `CHECK (((granted_by_id IS NULL) OR (NOT ((granted_by_id = user_id) AND (granted_by_id IS NOT NULL)))))`
+- `access_assignment_direct_or_requested`: `CHECK (((granted_by_id IS NULL) OR (grant_id IS NULL)))`
 - `access_assignment_ends_after_start`: `CHECK (((ends_at IS NULL) OR (ends_at > starts_at)))`
 - `access_assignment_revocation_has_reason`: `CHECK (((revoked_at IS NULL) OR (NOT ((revoke_reason)::text = ''::text))))`
 - `access_roleassignment_grant_id_key`: `UNIQUE (grant_id)`
