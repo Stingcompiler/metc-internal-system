@@ -172,6 +172,9 @@ importers:
       '@fontsource/ibm-plex-sans-arabic':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource/noto-kufi-arabic':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@radix-ui/react-dialog':
         specifier: ^1.3.1
         version: 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -909,6 +912,9 @@ packages:
 
   '@fontsource/ibm-plex-sans@5.3.0':
     resolution: {integrity: sha512-CbE4CbbEEZJX860XyUiRpsksXIQR8Rp2XDva2VO53NJox9tVNtusrysd2x5YkUEY3ErQ66W1IiiQL8/wihhw5w==}
+
+  '@fontsource/noto-kufi-arabic@5.3.1':
+    resolution: {integrity: sha512-6fCrtjxg97qHofcvafnXDYXFymICC2JmhxU5Ibs9DkMwWiAdnuzeSZCkUMmlsDMsP3mrPPE5S4k6h+2JUELd6g==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4293,6 +4299,8 @@ snapshots:
   '@fontsource/ibm-plex-sans-arabic@5.3.0': {}
 
   '@fontsource/ibm-plex-sans@5.3.0': {}
+
+  '@fontsource/noto-kufi-arabic@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
