@@ -489,6 +489,45 @@ describe("granting directly while the role approver is suspended", () => {
     expect(server.callsTo("POST", "/access/grant-requests/")).toHaveLength(1);
   });
 
+  it("grants a pending request at once from the list, with the request's own terms", async () => {
+    const server = asDirectAdmin();
+    const sensitiveRequest = grant({
+      id: 6,
+      role: "system_admin",
+      role_label: "مدير النظام",
+      department: null,
+    });
+    const list = withGrants(server, [grant(), sensitiveRequest]);
+    server.on("POST", "/access/direct-grants/", () => {
+      list.replace([grant({ status: "cancelled" }), sensitiveRequest]);
+      return json({ id: 41 }, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/grants");
+
+    const sensitive = await screen.findByRole("listitem", { name: /مدير النظام/ });
+    expect(within(sensitive).queryByRole("button", { name: t("grants.grantNow") })).toBeNull();
+    expect(within(sensitive).getByRole("button", { name: t("grants.cancel") })).toBeInTheDocument();
+
+    const clerks = screen.getByRole("listitem", { name: /مسجل القسم/ });
+    await user.click(within(clerks).getByRole("button", { name: t("grants.grantNow") }));
+    const dialog = await screen.findByRole("dialog", { name: t("grantNowDialog.title") });
+    expect(dialog).toHaveTextContent(CLERK.full_name);
+    await user.click(within(dialog).getByRole("button", { name: t("grantNowDialog.confirm") }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("listitem", { name: /مسجل القسم/ })).not.toBeInTheDocument(),
+    );
+    expect(server.callsTo("POST", "/access/direct-grants/")[0]?.body).toEqual({
+      target_user_id: 9,
+      role: "registrar",
+      department_id: 1,
+      ends_at: null,
+      reason: "تكليف بقسم التقانة",
+    });
+    expect(server.callsTo("POST", "/access/grant-requests/5/approve/")).toHaveLength(0);
+  });
+
   it("tells a suspended approver why there is nothing to decide", async () => {
     serverFor(["accounts.browse", "grants.suspended"], APPROVER);
     renderApp("/");
