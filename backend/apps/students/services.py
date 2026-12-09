@@ -28,6 +28,7 @@ from apps.audit.services import record
 from apps.college.models import AcademicYear, Program, ProgramTariff, Term
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.money import MONEY_PLACES
 from apps.students.models import (
     FIRST_LEVEL,
     FIRST_SEMESTER,
@@ -323,12 +324,16 @@ def admit_student(
     entry_decision_reference: str = "",
     docs_complete: bool = True,
     docs_note: str = "",
+    tuition_annual: Decimal | None = None,
 ) -> Student:
     """Open a file for a new student and enroll them in a program.
 
-    The currency comes from the kind of certificate and the annual tuition from
-    the tariff of the admission year. Both are copied into the enrollment and
-    stay as they are whatever the tariff becomes later.
+    The currency comes from the kind of certificate. The annual tuition is the
+    one the registrar types for this student (2026-12-10: the college prices
+    each student by hand); the program's tariff for the admission year is only
+    offered as a starting value, and stands in when a caller sends none. Both
+    are copied into the enrollment and stay as they are whatever the tariff
+    becomes later.
     """
     scope = policy.student_files_scope(actor, write=True)
     identity = _identity(
@@ -373,6 +378,8 @@ def admit_student(
             "اكتب المؤهل السابق ومرجع القرار للمحوَّل وطالب التجسير.",
         )
     docs_status, docs_note = _docs(complete=docs_complete, note=docs_note)
+    if tuition_annual is not None:
+        _check_tuition(tuition_annual)
 
     try:
         program = _programs_within(scope).get(pk=program_id)
@@ -405,14 +412,16 @@ def admit_student(
     tariff = ProgramTariff.objects.filter(
         program=program, cohort_year=year, currency_id=currency
     ).first()
-    if tariff is None:
-        raise InvalidState(
-            "TARIFF_NOT_SET",
-            f"لم تُحدَّد تعرفة «{program.name}» لدفعة {year.name}. "
-            "يحددها كبير المسجلين قبل قبول الطلاب.",
-            program_id=program.pk,
-            cohort_year_id=year.pk,
-        )
+    if tuition_annual is None:
+        if tariff is None:
+            raise InvalidInput(
+                "TUITION_REQUIRED",
+                f"اكتب الرسوم الدراسية السنوية للطالب: لا تعرفة لـ«{program.name}» "
+                f"في دفعة {year.name} تُؤخذ منها.",
+                program_id=program.pk,
+                cohort_year_id=year.pk,
+            )
+        tuition_annual = tariff.annual_amount
 
     _refuse_a_twin(identity, scope=scope)
     department = program.department
@@ -444,8 +453,8 @@ def admit_student(
         entry_level_no=entry_level_no,
         entry_decision_reference=entry_decision_reference,
         currency_id=currency,
-        tuition_annual_base=tariff.annual_amount,
-        tuition_annual_net=tariff.annual_amount,
+        tuition_annual_base=tuition_annual,
+        tuition_annual_net=tuition_annual,
         docs_status=docs_status,
         docs_note=docs_note,
         created_by=actor,
@@ -463,11 +472,22 @@ def admit_student(
             "admission_path": admission_path,
             "certificate_type": certificate.code,
             "currency": currency,
-            "tuition_annual": str(tariff.annual_amount),
+            "tuition_annual": str(tuition_annual),
+            # Beside it, the tariff it was typed against, when there was one.
+            "tariff_annual": str(tariff.annual_amount) if tariff else None,
             "docs_status": docs_status,
         },
     )
     return student
+
+
+def _check_tuition(amount: Decimal) -> None:
+    """A tuition the registrar typed: more than nothing, to the cent at most."""
+    if not amount.is_finite() or amount <= 0:
+        raise InvalidInput("TUITION_NOT_POSITIVE", "الرسوم الدراسية السنوية أكبر من صفر.")
+    exponent = amount.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent < -MONEY_PLACES:
+        raise InvalidInput("TUITION_PLACES", "اكتب الرسوم الدراسية بخانتين عشريتين على الأكثر.")
 
 
 IMPORT = "students.student.import"

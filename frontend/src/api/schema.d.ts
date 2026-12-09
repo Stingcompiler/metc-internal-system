@@ -3083,6 +3083,11 @@ export interface components {
             /** @default true */
             docs_complete: boolean;
             docs_note?: string;
+            /**
+             * Format: decimal
+             * @description الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته. إن لم تُرسل أُخذت من تعرفة البرنامج للدفعة.
+             */
+            tuition_annual?: string;
         };
         AdvanceCount: {
             term: components["schemas"]["CountedTerm"];
