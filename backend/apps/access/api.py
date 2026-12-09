@@ -69,6 +69,9 @@ class RoleCatalogueSerializer(serializers.Serializer[Any]):
     can_request = serializers.BooleanField()
     can_decide = serializers.BooleanField()
     can_revoke = serializers.BooleanField()
+    can_grant_directly = serializers.BooleanField(
+        help_text="يمنحه مدير النظام مباشرة دون اعتماد، ما دام المنح المباشر مفعّلاً."
+    )
 
 
 class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment]):
@@ -76,6 +79,7 @@ class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment]):
     role_label = serializers.CharField(source="get_role_display", read_only=True)
     department = DepartmentSerializer(read_only=True, allow_null=True)
     revoked_by = UserBriefSerializer(read_only=True, allow_null=True)
+    granted_by = UserBriefSerializer(read_only=True, allow_null=True)
     is_open = serializers.SerializerMethodField()
 
     class Meta:
@@ -88,6 +92,8 @@ class AssignmentSerializer(serializers.ModelSerializer[RoleAssignment]):
             "department",
             "starts_at",
             "ends_at",
+            "granted_by",
+            "grant_reason",
             "is_open",
             "revoked_at",
             "revoked_by",
@@ -286,6 +292,30 @@ class GrantRequestListCreateView(generics.ListAPIView[RoleGrantRequest]):
             reason=data["reason"],
         )
         return Response(GrantRequestSerializer(grant).data, status=status.HTTP_201_CREATED)
+
+
+class DirectGrantView(APIView):
+    """A role granted at once by the system administrator, while direct grants are on."""
+
+    @extend_schema(
+        operation_id="direct_grants_create",
+        request=GrantRequestCreateSerializer,
+        responses={201: AssignmentSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = GrantRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        department_id = data.get("department_id")
+        assignment = services.grant_directly(
+            actor=current_user(request),
+            target_user=get_object_or_404(User, pk=data["target_user_id"]),
+            role=data["role"],
+            department=(get_object_or_404(Department, pk=department_id) if department_id else None),
+            ends_at=data.get("ends_at"),
+            reason=data["reason"],
+        )
+        return Response(AssignmentSerializer(assignment).data, status=status.HTTP_201_CREATED)
 
 
 class GrantRequestApproveView(APIView):

@@ -36,6 +36,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/direct-grants/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A role granted at once by the system administrator, while direct grants are on. */
+        post: operations["direct_grants_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/discount-delegations/": {
         parameters: {
             query?: never;
@@ -3160,6 +3177,9 @@ export interface components {
              * Format: date-time
              */
             ends_at?: string | null;
+            readonly granted_by: components["schemas"]["UserBrief"] | null;
+            /** سبب المنح المباشر */
+            grant_reason?: string;
             readonly is_open: boolean;
             /**
              * أُنهي في
@@ -7013,6 +7033,8 @@ export interface components {
             can_request: boolean;
             can_decide: boolean;
             can_revoke: boolean;
+            /** @description يمنحه مدير النظام مباشرة دون اعتماد، ما دام المنح المباشر مفعّلاً. */
+            can_grant_directly: boolean;
         };
         /**
          * @description * `system_admin` - مدير النظام
@@ -7790,6 +7812,69 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assignment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    direct_grants_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantRequestCreate"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

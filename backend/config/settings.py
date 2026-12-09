@@ -27,6 +27,10 @@ DEBUG = env_bool("DJANGO_DEBUG")
 # Priced add-ons, off until contracted. The dean's own account (approving spending in the
 # system rather than on paper) is not built: until it is, the dean role is not granted.
 FEATURE_DEAN_APPROVAL = env_bool("FEATURE_DEAN_APPROVAL")
+# The developer's decision of 2026-12-09, for a while: the system administrator grants a role
+# directly, without a role approver, and the role approver's decisions are suspended. The two
+# sensitive roles still wait for an approver. Off, every grant is approved by someone else.
+FEATURE_DIRECT_GRANTS = env_bool("FEATURE_DIRECT_GRANTS")
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:

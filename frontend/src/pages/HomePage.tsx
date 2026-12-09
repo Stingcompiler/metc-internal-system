@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { Schemas } from "../api/client";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
-import { useMe } from "../session/useMe";
+import { useMe, usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { InstallCard } from "../ui/InstallCard";
 import { ButtonLink } from "../ui/ButtonLink";
@@ -14,6 +14,7 @@ import { HomeTasks } from "../ui/HomeTasks";
 export function HomePage() {
   const account = useAccount();
   const me = useMe();
+  const { can } = usePermissions();
   const departments = useQuery({
     queryKey: ["departments", account.id],
     queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
@@ -23,6 +24,11 @@ export function HomePage() {
 
   return (
     <div className="grid content-start gap-4 tablet:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] wide:gap-5">
+      {can("grants.suspended") && (
+        <div className="col-span-full">
+          <Alert tone="info">{t("home.approverSuspended")}</Alert>
+        </div>
+      )}
       <HomeTasks />
       <InstallCard />
       {failed && (

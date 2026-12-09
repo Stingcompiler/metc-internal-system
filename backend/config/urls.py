@@ -596,6 +596,7 @@ api_v1 = [
         access_api.GrantRequestListCreateView.as_view(),
         name="grant-requests",
     ),
+    path("access/direct-grants/", access_api.DirectGrantView.as_view(), name="direct-grants"),
     path(
         "access/grant-requests/<int:pk>/approve/",
         access_api.GrantRequestApproveView.as_view(),

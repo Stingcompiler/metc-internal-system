@@ -11,6 +11,7 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 
 from apps.access.models import (
     DEPARTMENT_SCOPED_ROLES,
+    NEVER_DIRECT,
     OFFICE_MANAGER_FOR,
     PRIVILEGED_ROLES,
     SINGLE_HOLDER_ROLES,
@@ -93,9 +94,24 @@ def can_request_grant(actor: User, role: str) -> bool:
     return manager_role is not None and has_role(actor, manager_role)
 
 
+def approver_suspended() -> bool:
+    """While direct grants are on, the role approver's decisions are suspended (2026-12-09)."""
+    return bool(settings.FEATURE_DIRECT_GRANTS)
+
+
+def can_grant_directly(actor: User, role: str) -> bool:
+    """While direct grants are on, the administrator grants any role but the two sensitive ones."""
+    return (
+        approver_suspended()
+        and offered(role)
+        and role not in NEVER_DIRECT
+        and has_role(actor, Role.SYSTEM_ADMIN)
+    )
+
+
 def can_decide_grant(actor: User, role: str) -> bool:
     """A role approver decides any grant; an office manager decides own staff roles."""
-    if has_role(actor, Role.ROLE_APPROVER):
+    if not approver_suspended() and has_role(actor, Role.ROLE_APPROVER):
         return True
     manager_role = OFFICE_MANAGER_FOR.get(role)
     return manager_role is not None and has_role(actor, manager_role)
@@ -495,6 +511,11 @@ def permissions_for(user: User) -> list[str]:
         granted.append("grants.request")
     if any(can_decide_grant(user, role) for role in Role.values):
         granted.append("grants.decide")
+    if any(can_grant_directly(user, role) for role in Role.values):
+        granted.append("grants.direct")
+    if approver_suspended() and has_role(user, Role.ROLE_APPROVER):
+        # Not a power: it tells the approver why there is nothing to decide (2026-12-09).
+        granted.append("grants.suspended")
     if any(can_revoke(user, role) for role in Role.values):
         granted.append("assignments.revoke")
     if can_read_registry_audit(user):
@@ -549,6 +570,7 @@ def role_catalogue(user: User) -> list[dict[str, object]]:
             "can_request": can_request_grant(user, role.value),
             "can_decide": can_decide_grant(user, role.value),
             "can_revoke": can_revoke(user, role.value),
+            "can_grant_directly": can_grant_directly(user, role.value),
         }
         for role in Role
         if offered(role.value)

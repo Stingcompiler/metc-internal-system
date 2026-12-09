@@ -32,6 +32,10 @@ SINGLE_HOLDER_ROLES: tuple[str, ...] = (Role.CHIEF_REGISTRAR.value, Role.FINANCE
 # Roles that may be limited to one department. All other roles cover the college.
 DEPARTMENT_SCOPED_ROLES: tuple[str, ...] = (Role.REGISTRAR.value, Role.ACCOUNTANT.value)
 
+# Roles never granted directly, even while direct grants are on: who manages access, and who
+# approves it, are always approved by someone else.
+NEVER_DIRECT: tuple[str, ...] = (Role.SYSTEM_ADMIN.value, Role.ROLE_APPROVER.value)
+
 # Roles whose holders must sign in with a second factor.
 PRIVILEGED_ROLES: tuple[str, ...] = (
     Role.SYSTEM_ADMIN.value,
@@ -172,6 +176,16 @@ class RoleAssignment(models.Model):
         related_name="assignment",
         help_text="فارغ للحسابين الأولين اللذين ينشئهما أمر التهيئة.",
     )
+    # A direct grant (FEATURE_DIRECT_GRANTS): who granted it and why, in place of a request.
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="منحه مباشرة",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    grant_reason = models.CharField("سبب المنح المباشر", max_length=300, blank=True)
     revoked_at = models.DateTimeField("أُنهي في", null=True, blank=True)
     revoked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -216,6 +230,24 @@ class RoleAssignment(models.Model):
             models.CheckConstraint(
                 condition=Q(revoked_at__isnull=True) | ~Q(revoke_reason=""),
                 name="access_assignment_revocation_has_reason",
+            ),
+            # A direct grant is the grant: never one beside an approved request.
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=True) | Q(grant__isnull=True),
+                name="access_assignment_direct_or_requested",
+            ),
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=True) | ~Q(grant_reason=""),
+                name="access_assignment_direct_has_reason",
+            ),
+            # No one grants a role to themself, directly any more than by approval.
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=True) | ~Q(granted_by=F("user")),
+                name="access_assignment_direct_not_to_self",
+            ),
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=True) | ~Q(role__in=NEVER_DIRECT),
+                name="access_assignment_direct_not_sensitive",
             ),
         ]
 
