@@ -18,7 +18,7 @@ import type { MessageKey } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { MoneyField } from "../ui/MoneyField";
+import { CurrencyAmounts } from "../ui/CurrencyAmounts";
 import { WithdrawalFeeFacts } from "./YearDetailPage";
 
 type Timing = "before" | "after";
@@ -92,21 +92,19 @@ export function YearWithdrawalFeePage() {
         noValidate
         className="grid gap-4 card"
       >
-        {TIMINGS.map(({ timing, label }) =>
-          CHARGING.map((currency) => (
-            <MoneyField
-              key={`${timing}-${currency}`}
-              id={`withdrawal-${timing}-${currency}`}
-              label={t(label)}
-              currency={currency}
-              value={fee[timing][currency]}
-              onChange={(event) =>
-                setFee({ ...fee, [timing]: { ...fee[timing], [currency]: event.target.value } })
-              }
-              error={problems[timing][currency] || amountError(failure, timing, currency)}
-            />
-          )),
-        )}
+        {TIMINGS.map(({ timing, label }) => (
+          <CurrencyAmounts
+            key={timing}
+            id={`withdrawal-${timing}`}
+            label={t(label)}
+            currencies={CHARGING}
+            values={fee[timing]}
+            onChange={(currency, value) =>
+              setFee({ ...fee, [timing]: { ...fee[timing], [currency]: value } })
+            }
+            errorOf={(currency) => problems[timing][currency] || amountError(failure, timing, currency)}
+          />
+        ))}
         <Field
           id="withdrawal-from"
           label={t("yearFee.from")}

@@ -387,6 +387,23 @@ describe("years", () => {
   });
 });
 
+describe("a fee asked in both currencies", () => {
+  it("is named once over its two fields, each field named by the fee and its currency", async () => {
+    college();
+    renderApp("/college/years/new");
+
+    const group = await screen.findByRole("group", { name: t("yearNew.fee") });
+    expect(screen.getAllByText(t("yearNew.fee"))).toHaveLength(1);
+    expect(within(group).getAllByRole("textbox").map((field) => field.getAttribute("id"))).toEqual([
+      "year-fee-SDG",
+      "year-fee-USD",
+    ]);
+    expect(amountField(t("yearNew.fee"), "SDG")).toBeVisible();
+    expect(amountField(t("yearNew.fee"), "USD")).toBeVisible();
+    expect(group).toHaveAccessibleDescription(t("yearNew.feeHint"));
+  });
+});
+
 describe("the withdrawal fee", () => {
   const NO_FEE = { ...YEAR, withdrawal_fee: { before: [], after: [] } };
 
