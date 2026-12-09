@@ -305,7 +305,7 @@ export function PolicySection() {
           onChange={(event) => setHours(event.target.value.replace(/\D/g, ""))}
           error={fieldError(failure, "session_hours")}
         />
-        <Button type="submit" busy={save.isPending} className="tablet:col-span-2">
+        <Button type="submit" busy={save.isPending} className="justify-self-start tablet:col-span-2">
           {t("policy.save")}
         </Button>
       </form>
