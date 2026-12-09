@@ -73,7 +73,7 @@
 
 الخادم الحالي (2026-12-09) يخدم مواقع أخرى، وCaddy المثبّت عليه يملك 80 و443 والشهادات. فالإعداد هناك محلي على الخادم، لا في المستودع:
 
-- `compose.override.yaml` في `/srv/metc`: حاوية `web` تنشر `127.0.0.1:8480:80` وحده، وتقرأ `/srv/metc-local/Caddyfile`، وهو `ops/Caddyfile` نفسه بموقع `http://` بلا شهادة، و`trusted_proxies static private_ranges` ليصل Django أن الطلب جاء بـHTTPS. وحاوية `backup` يُربط بها `/srv/backups/metc`.
+- `compose.override.yaml` في `/srv/metc`: حاوية `web` تنشر `127.0.0.1:8480:80` وحده، وتقرأ `/srv/metc-local/Caddyfile`، وهو `ops/Caddyfile` نفسه بموقع `http://` بلا شهادة، و`trusted_proxies static private_ranges` ليصل Django أن الطلب جاء بـHTTPS. وكل تغيير في الخيارات العامة لـ`ops/Caddyfile` يُنقل إليه باليد مع النشر، كاستبعاد سجل واجهة الإدارة `admin.api`: فحص صحة الحاوية يسألها كل ٥ ثوانٍ، وكان سجلها ١٥ ألف سطر يومياً يحفظها journald أخطاءً (2026-12-09). وحاوية `backup` يُربط بها `/srv/backups/metc`.
 - في `.env`: `DJANGO_NUM_PROXIES=2` (Caddy المضيف ثم Caddy الحاوية).
 - Caddy المضيف: `/etc/caddy/metc.caddy` يمرّر النطاق إلى `127.0.0.1:8480`، ويستورده `/etc/caddy/Caddyfile`. قبل تعديله نسخة منه بجانبه، ثم `caddy validate` ثم `systemctl reload caddy`.
 - **النسخ مؤقتاً على قرص الخادم نفسه** (`RESTIC_REPOSITORY=/backups/metc`) حتى يُختار المزوّد الخارجي. لا يحمي من ضياع الخادم.

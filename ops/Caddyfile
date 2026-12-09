@@ -4,6 +4,12 @@
 # serve too; a frontend test fails if the two differ.
 {
 	email {$METC_ACME_EMAIL}
+	# The container's health check asks the admin address every 5 seconds, and Caddy logs each
+	# ask at info on stderr, which journald files as an error: 15,000 lines a day that hid
+	# the real ones. The admin log alone is left out; the site's own logs are kept.
+	log default {
+		exclude admin.api
+	}
 }
 
 {$METC_DOMAIN} {
