@@ -142,6 +142,8 @@ test("the chief registrar adds a department, a program under it, and then its co
   await expect(page.getByText(`${text["departments.added"]} «التمريض (NUR)»`)).toBeVisible();
 
   await page.getByRole("link", { name: text["programNew.title"] }).click();
+  // The departments page has its own fields named with «القسم»: wait for the program form.
+  await expect(page.getByRole("heading", { level: 1, name: text["programNew.title"] })).toBeVisible();
   await page.getByLabel(text["programs.department"]).selectOption({ label: "التمريض" });
   await page.getByLabel(text["programNew.name"]).fill("التمريض العام");
   await page.getByLabel(text["programNew.degree"]).selectOption("diploma");
