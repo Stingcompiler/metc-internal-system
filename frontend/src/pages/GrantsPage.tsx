@@ -20,7 +20,7 @@ import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 
 type Grant = Schemas["GrantRequest"];
-type Decision = "approve" | "reject" | "cancel";
+type Decision = "approve" | "reject" | "cancel" | "grant";
 
 const STATUS: Record<string, StatusKey> = {
   pending: "grant.pending",
@@ -53,13 +53,28 @@ export function GrantsPage() {
     queryFn: () => api<Schemas["RoleCatalogue"][]>("/access/roles/"),
   });
   const decidable = new Set(roles.data?.filter((role) => role.can_decide).map((role) => role.role));
+  // While direct grants are on, the administrator answers a pending request by granting it.
+  const direct = new Set(
+    roles.data?.filter((role) => role.can_grant_directly).map((role) => role.role),
+  );
 
   const decide = useMutation({
     mutationFn: ({ grant, decision }: { grant: Grant; decision: Decision }) =>
-      api(`/access/grant-requests/${grant.id}/${decision}/`, {
-        method: "POST",
-        body: decision === "reject" ? { note: note.trim() } : undefined,
-      }),
+      decision === "grant"
+        ? api("/access/direct-grants/", {
+            method: "POST",
+            body: {
+              target_user_id: grant.target_user.id,
+              role: grant.role,
+              department_id: grant.department?.id ?? null,
+              ends_at: grant.ends_at ?? null,
+              reason: grant.reason,
+            },
+          })
+        : api(`/access/grant-requests/${grant.id}/${decision}/`, {
+            method: "POST",
+            body: decision === "reject" ? { note: note.trim() } : undefined,
+          }),
     onSuccess: async () => {
       setOpen(null);
       await queryClient.invalidateQueries({ queryKey: ["grants"] });
@@ -98,6 +113,11 @@ export function GrantsPage() {
       title: t("rejectDialog.title"),
       body: t("rejectDialog.body"),
       confirm: t("rejectDialog.confirm"),
+    },
+    grant: {
+      title: t("grantNowDialog.title"),
+      body: t("grantNowDialog.body"),
+      confirm: t("grantNowDialog.confirm"),
     },
     cancel: {
       title: t("cancelDialog.title"),
@@ -155,6 +175,8 @@ export function GrantsPage() {
             decidable.has(grant.role) &&
             grant.target_user.id !== me.id &&
             grant.requested_by.id !== me.id;
+          const mayGrant =
+            isPending && direct.has(grant.role) && grant.target_user.id !== me.id;
           const mayCancel = isPending && (grant.requested_by.id === me.id || can("accounts.manage"));
           return (
             <li
@@ -199,8 +221,11 @@ export function GrantsPage() {
                   </div>
                 )}
               </dl>
-              {(mayDecide || mayCancel) && (
+              {(mayDecide || mayGrant || mayCancel) && (
                 <div className="flex flex-wrap gap-2">
+                  {mayGrant && (
+                    <Button onClick={() => ask(grant, "grant")}>{t("grants.grantNow")}</Button>
+                  )}
                   {mayDecide && (
                     <>
                       <Button onClick={() => ask(grant, "approve")}>{t("grants.approve")}</Button>
@@ -229,7 +254,7 @@ export function GrantsPage() {
           title={dialog.title}
           description={`${summary(open.grant)}. ${dialog.body}`}
           confirmLabel={dialog.confirm}
-          danger={open.decision !== "approve"}
+          danger={open.decision !== "approve" && open.decision !== "grant"}
           busy={decide.isPending}
           error={messageOf(decide.error)}
           onConfirm={confirm}
