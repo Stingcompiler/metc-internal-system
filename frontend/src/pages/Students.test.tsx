@@ -382,6 +382,45 @@ describe("students list", () => {
     expect(within(box).getByLabelText(t("enrollment.program"))).toHaveValue("");
   });
 
+  it("reads the list where what is owed is known, ordered by it, and sums the whole list", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    server.on("GET", "/fees/students/owed-total/", () =>
+      json([
+        { currency: "SDG", owed: "1380000.00" },
+        { currency: "USD", owed: "700.00" },
+      ]),
+    );
+    const owing = { ...BRIEF, id: 4, system_no: "IT-00002", name_ar: "خالد عمر" };
+    serveList(server, "/fees/students/", [owing], query({ owes: "yes" }));
+    serveList(server, "/fees/students/", [owing], query({ owes: "yes", order: "owed" }));
+    server.on("GET", `/fees/students/owed-total/?${query({ owes: "yes" })}`, () =>
+      json([{ currency: "SDG", owed: "480000.00" }]),
+    );
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    // The whole list's sum, every currency, under the rows.
+    expect(await screen.findByText(`${t("filters.total")}:`)).toBeInTheDocument();
+    expect(screen.getByText(/1,380,000/)).toBeInTheDocument();
+    expect(screen.getByText(/700/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t("filters.title") }));
+    const owed = await screen.findByRole("group", { name: t("filters.owed") });
+    await user.click(within(owed).getByRole("button", { name: t("filters.owes") }));
+    const order = screen.getByRole("group", { name: t("filters.order") });
+    await user.click(within(order).getByRole("button", { name: t("filters.byOwed") }));
+    await user.click(screen.getByRole("button", { name: /^عرض الطلاب/ }));
+
+    expect(await screen.findByText("خالد عمر")).toBeInTheDocument();
+    expect(screen.queryByText("منى أحمد علي")).not.toBeInTheDocument();
+    // The order narrows nothing, so one filter is counted; the sum follows the filter, not the order.
+    expect(screen.getByRole("button", { name: new RegExp(`^${t("filters.title")}`) })).toHaveTextContent(
+      `${t("filters.title")}1`,
+    );
+    expect(await screen.findByText(/480,000/)).toBeInTheDocument();
+  });
+
   it("shows no department choice to a registrar of one department", async () => {
     const server = serverFor(REGISTRAR);
     server.on("GET", "/college/departments/", () => json([IT]));

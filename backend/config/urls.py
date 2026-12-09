@@ -253,6 +253,12 @@ api_v1 = [
         name="decision-cancel",
     ),
     path("fees/owed/", fees_api.OwedByManyView.as_view(), name="enrollments-owed"),
+    path("fees/students/", fees_api.StudentsByOwedView.as_view(), name="students-by-owed"),
+    path(
+        "fees/students/owed-total/",
+        fees_api.StudentsOwedTotalView.as_view(),
+        name="students-owed-total",
+    ),
     path(
         "fees/enrollments/<int:pk>/statement/",
         fees_api.EnrollmentStatementView.as_view(),

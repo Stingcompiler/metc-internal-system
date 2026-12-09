@@ -1124,6 +1124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/students/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The student list narrowed by what is owed, or ordered by it. */
+        get: operations["students_by_owed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fees/students/owed-total/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What the whole narrowed list owes, currency by currency. */
+        get: operations["students_owed_total"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -5723,6 +5757,11 @@ export interface components {
         };
         Owed: {
             enrollment: number;
+            currency: string;
+            /** Format: decimal */
+            owed: string;
+        };
+        OwedTotal: {
             currency: string;
             /** Format: decimal */
             owed: string;
@@ -11798,6 +11837,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_by_owed: {
+        parameters: {
+            query?: {
+                /** @description طلاب قسم بعينه */
+                department?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة */
+                order?: "owed";
+                /** @description من عليه متبقٍ (yes)، أو من لا شيء عليه (no) */
+                owes?: "no" | "yes";
+                /** @description طلاب برنامج بعينه */
+                program?: number;
+                /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
+                q?: string;
+                /** @description موقف آخر فصل قُيِّد فيه */
+                registration?: "none" | "registered" | "unregistered";
+                /** @description الحالة الإدارية */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description طلاب دفعة قبول بعينها: رقم العام */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStudentBriefList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_owed_total: {
+        parameters: {
+            query?: {
+                /** @description طلاب قسم بعينه */
+                department?: number;
+                /** @description من عليه متبقٍ (yes)، أو من لا شيء عليه (no) */
+                owes?: "no" | "yes";
+                /** @description طلاب برنامج بعينه */
+                program?: number;
+                /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
+                q?: string;
+                /** @description موقف آخر فصل قُيِّد فيه */
+                registration?: "none" | "registered" | "unregistered";
+                /** @description الحالة الإدارية */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description طلاب دفعة قبول بعينها: رقم العام */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwedTotal"][];
                 };
             };
             403: {

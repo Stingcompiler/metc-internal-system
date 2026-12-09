@@ -527,6 +527,20 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه، وغيرها يُترك بلا ذكر",
     ),
     Rule(
+        "students-by-owed",
+        "GET",
+        "قائمة الطلاب مضيَّقة بالمتبقي أو مرتبة به",
+        READS_STUDENT_FILES,
+        reach="طلاب أقسامه، والتحاقاتهم في أقسامه فقط",
+    ),
+    Rule(
+        "students-owed-total",
+        "GET",
+        "مجموع المتبقي على قائمة الطلاب كلها، بكل عملة",
+        READS_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "enrollment-statement",
         "GET",
         "كشف مستحقات الالتحاق وما سُدِّد منها",

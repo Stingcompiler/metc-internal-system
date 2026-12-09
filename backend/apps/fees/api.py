@@ -6,9 +6,10 @@ no rules: the role is checked in the command, the scope in the queryset.
 
 from typing import Any
 
+from django.db.models import Prefetch, QuerySet
 from django.http import Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import serializers, status
+from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,6 +20,7 @@ from apps.fees.models import Charge, Discount
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
+from apps.students.api import StudentBriefSerializer, current_registrations
 from apps.students.models import LAST_SEMESTER, Enrollment, Student, TermRegistration
 
 ERRORS = {
@@ -215,6 +217,80 @@ class OwedByManyView(APIView):
                     for enrollment, owed in rows
                 ],
                 many=True,
+            ).data
+        )
+
+
+# The filters of the student list, as `students.listed` reads them, and the two of this list.
+_LIST_FILTERS = [
+    OpenApiParameter("q", str, description="جزء من الاسم، أو رقم النظام، أو الرقم الجامعي"),
+    OpenApiParameter("department", int, description="طلاب قسم بعينه"),
+    OpenApiParameter("program", int, description="طلاب برنامج بعينه"),
+    OpenApiParameter("year", int, description="طلاب دفعة قبول بعينها: رقم العام"),
+    OpenApiParameter("status", str, enum=Enrollment.Admin.values, description="الحالة الإدارية"),
+    OpenApiParameter(
+        "registration",
+        str,
+        enum=["registered", "unregistered", "none"],
+        description="موقف آخر فصل قُيِّد فيه",
+    ),
+    OpenApiParameter(
+        "owes",
+        str,
+        enum=list(services.OWES),
+        description="من عليه متبقٍ (yes)، أو من لا شيء عليه (no)",
+    ),
+]
+
+
+class StudentsByOwedView(generics.ListAPIView[Student]):
+    """The student list narrowed by what is owed, or ordered by it."""
+
+    serializer_class = StudentBriefSerializer
+
+    def get_queryset(self) -> QuerySet[Student]:
+        students, enrollments = services.students_by_owed(
+            current_user(self.request), self.request.query_params
+        )
+        return students.prefetch_related(
+            Prefetch("enrollments", queryset=enrollments.prefetch_related(current_registrations()))
+        )
+
+    @extend_schema(
+        operation_id="students_by_owed",
+        parameters=[
+            *_LIST_FILTERS,
+            OpenApiParameter(
+                "order",
+                str,
+                enum=["owed"],
+                description="بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة",
+            ),
+        ],
+        responses={200: StudentBriefSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class OwedTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    owed = MoneyField()
+
+
+class StudentsOwedTotalView(APIView):
+    """What the whole narrowed list owes, currency by currency."""
+
+    @extend_schema(
+        operation_id="students_owed_total",
+        parameters=_LIST_FILTERS,
+        responses={200: OwedTotalSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        rows = services.owed_total(current_user(request), request.query_params)
+        return Response(
+            OwedTotalSerializer(
+                [{"currency": currency, "owed": owed} for currency, owed in rows], many=True
             ).data
         )
 

@@ -11,7 +11,8 @@ import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
-import { NO_FILTER, StudentFilters, filtersSet } from "./StudentFilters";
+import { NO_FILTER, StudentFilters, byOwed, filtersSet } from "./StudentFilters";
+import { OwedTotal } from "./OwedTotal";
 import type { StudentFilter } from "./StudentFilters";
 import { StudentRows } from "./StudentRows";
 
@@ -26,7 +27,12 @@ export function StudentsPage() {
   for (const [name, value] of Object.entries(filter)) {
     if (value) filters[name] = value;
   }
-  const students = usePagedList<StudentBrief>(["students", "list"], "/students/", filters);
+  // Narrowed or ordered by what is owed, the list is read where that is known.
+  const students = usePagedList<StudentBrief>(
+    ["students", "list"],
+    byOwed(filter) ? "/fees/students/" : "/students/",
+    filters,
+  );
   const narrowed = Boolean(sought) || filtersSet(filter) > 0;
 
   function search(event: FormEvent) {
@@ -94,6 +100,7 @@ export function StudentsPage() {
       )}
 
       <StudentRows students={students.data?.results} />
+      {(students.data?.count ?? 0) > 0 && <OwedTotal filters={filters} />}
       <Pager page={students.page} pages={students.pages} onPage={students.goTo} />
     </>
   );

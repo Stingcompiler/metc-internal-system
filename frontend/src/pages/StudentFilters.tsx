@@ -25,6 +25,10 @@ export interface StudentFilter {
   year: string;
   status: string;
   registration: string;
+  /** `yes` for who owes, `no` for who owes nothing: read in `fees`, above the student list. */
+  owes: string;
+  /** `owed` to order by what is owed, currency by currency, the largest first. */
+  order: string;
 }
 
 export const NO_FILTER: StudentFilter = {
@@ -33,7 +37,14 @@ export const NO_FILTER: StudentFilter = {
   year: "",
   status: "",
   registration: "",
+  owes: "",
+  order: "",
 };
+
+/** Whether the list must be read where what is owed is known, in `fees`. */
+export function byOwed(filter: StudentFilter): boolean {
+  return Boolean(filter.owes || filter.order);
+}
 
 const REGISTRATIONS: { value: string; label: MessageKey }[] = [
   { value: "", label: "filters.all" },
@@ -42,9 +53,20 @@ const REGISTRATIONS: { value: string; label: MessageKey }[] = [
   { value: "none", label: "filters.none" },
 ];
 
-/** How many filters are set, for the phone's button. */
+const OWES: { value: string; label: MessageKey }[] = [
+  { value: "", label: "filters.all" },
+  { value: "yes", label: "filters.owes" },
+  { value: "no", label: "filters.owesNothing" },
+];
+
+const ORDERS: { value: string; label: MessageKey }[] = [
+  { value: "", label: "filters.byNumber" },
+  { value: "owed", label: "filters.byOwed" },
+];
+
+/** How many filters are set, for the phone's button. The order narrows nothing. */
 export function filtersSet(filter: StudentFilter): number {
-  return Object.values(filter).filter(Boolean).length;
+  return Object.entries(filter).filter(([name, value]) => name !== "order" && value).length;
 }
 
 /** One choice of several, as pressed buttons: the one set is pressed. */
@@ -164,12 +186,16 @@ function Fields({
           ))}
         </SelectField>
       </div>
-      <Chips
-        label={t("students.col.registration")}
-        options={REGISTRATIONS}
-        value={filter.registration}
-        onChange={set("registration")}
-      />
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        <Chips
+          label={t("students.col.registration")}
+          options={REGISTRATIONS}
+          value={filter.registration}
+          onChange={set("registration")}
+        />
+        <Chips label={t("filters.owed")} options={OWES} value={filter.owes} onChange={set("owes")} />
+        <Chips label={t("filters.order")} options={ORDERS} value={filter.order} onChange={set("order")} />
+      </div>
     </div>
   );
 }
