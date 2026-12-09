@@ -326,18 +326,72 @@ describe("students list", () => {
     const user = userEvent.setup();
     renderApp("/students");
 
+    // On a phone the filters open from a button, in a sheet.
+    await user.click(await screen.findByRole("button", { name: t("filters.title") }));
     await user.selectOptions(await screen.findByLabelText(t("programs.department")), BA.name);
 
     expect(await screen.findByText(t("students.noMatch"))).toBeInTheDocument();
+    // The button says how many filters are set, and clearing them brings the list back.
+    await user.click(screen.getByRole("button", { name: /^عرض الطلاب/ }));
+    expect(screen.getByRole("button", { name: new RegExp(`^${t("filters.title")}`) })).toHaveTextContent(
+      `${t("filters.title")}1`,
+    );
+    await user.click(screen.getAllByRole("button", { name: t("filters.clear") })[0]!);
+    expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
+  });
+
+  it("narrows on a tablet by program, cohort and registration, each at once, in a box under the search", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((asked: string) => ({
+        // A tablet: the box of filters, not yet the table.
+        matches: asked.includes("640px"),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const server = serverFor(FINANCE);
+    server.on("GET", "/college/departments/", () => json([IT, BA]));
+    server.on("GET", "/college/years/", () => json([YEAR]));
+    serveList(server, "/college/programs/", [PROGRAM]);
+    serveList(server, "/students/", [BRIEF]);
+    serveList(server, "/students/", [BRIEF], query({ program: "7" }));
+    serveList(server, "/students/", [BRIEF], query({ program: "7", year: "5" }));
+    serveList(server, "/students/", [], query({ program: "7", year: "5", registration: "unregistered" }));
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    const box = await screen.findByRole("region", { name: t("filters.title") });
+    expect(screen.queryByRole("button", { name: t("filters.title") })).not.toBeInTheDocument();
+    await user.selectOptions(await within(box).findByLabelText(t("enrollment.program")), "علوم الحاسوب");
+    await user.selectOptions(within(box).getByLabelText(t("students.col.year")), "2026-2027");
+    const registration = within(box).getByRole("group", { name: t("students.col.registration") });
+    await user.click(within(registration).getByRole("button", { name: t("filters.unregistered") }));
+
+    expect(await screen.findByText(t("students.noMatch"))).toBeInTheDocument();
+    expect(within(registration).getByRole("button", { name: t("filters.unregistered") })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // Clearing lets every filter go at once.
+    await user.click(screen.getByRole("button", { name: t("filters.clear") }));
+    expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
+    expect(within(box).getByLabelText(t("enrollment.program"))).toHaveValue("");
   });
 
   it("shows no department choice to a registrar of one department", async () => {
     const server = serverFor(REGISTRAR);
     server.on("GET", "/college/departments/", () => json([IT]));
     serveList(server, "/students/", [BRIEF]);
+    const user = userEvent.setup();
     renderApp("/students");
 
     await screen.findByText("منى أحمد علي");
+    await user.click(screen.getByRole("button", { name: t("filters.title") }));
+    expect(await screen.findByLabelText(t("enrollment.program"))).toBeInTheDocument();
     expect(screen.queryByLabelText(t("programs.department"))).not.toBeInTheDocument();
   });
 

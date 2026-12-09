@@ -1,0 +1,253 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { useQuery } from "@tanstack/react-query";
+import { SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+
+import { api } from "../api/client";
+import type { Schemas } from "../api/client";
+import { useYears } from "../api/college";
+import type { Program } from "../api/college";
+import { pagePath } from "../api/paging";
+import type { Listing } from "../api/paging";
+import { STANDINGS, standingKey } from "../api/students";
+import { STATUS } from "../design/status";
+import { formatCount } from "../design/format";
+import { t, type MessageKey } from "../i18n";
+import { useAccount } from "../session/SessionProvider";
+import { Button } from "../ui/Button";
+import { SelectField } from "../ui/SelectField";
+import { useScreenFrom } from "../ui/useWide";
+
+/** What narrows the list, each as the server reads it. Empty narrows nothing. */
+export interface StudentFilter {
+  department: string;
+  program: string;
+  year: string;
+  status: string;
+  registration: string;
+}
+
+export const NO_FILTER: StudentFilter = {
+  department: "",
+  program: "",
+  year: "",
+  status: "",
+  registration: "",
+};
+
+const REGISTRATIONS: { value: string; label: MessageKey }[] = [
+  { value: "", label: "filters.all" },
+  { value: "registered", label: "filters.registered" },
+  { value: "unregistered", label: "filters.unregistered" },
+  { value: "none", label: "filters.none" },
+];
+
+/** How many filters are set, for the phone's button. */
+export function filtersSet(filter: StudentFilter): number {
+  return Object.values(filter).filter(Boolean).length;
+}
+
+/** One choice of several, as pressed buttons: the one set is pressed. */
+function Chips({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: string; label: MessageKey }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
+      <span className="text-sm font-semibold text-heading">{label}</span>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className="min-h-9 rounded-pill border border-field-border bg-surface px-3 text-sm font-semibold text-ink aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
+        >
+          {t(option.label)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Fields({
+  filter,
+  onChange,
+}: {
+  filter: StudentFilter;
+  onChange: (next: StudentFilter) => void;
+}) {
+  const me = useAccount();
+  const departments = useQuery({
+    queryKey: ["departments", me.id],
+    queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
+  });
+  const programs = useQuery({
+    queryKey: ["programs", "in-scope"],
+    queryFn: () => api<Listing<Program>>(pagePath("/college/programs/")),
+  });
+  const years = useYears();
+  const set = (name: keyof StudentFilter) => (value: string) => {
+    // A program belongs to one department: choosing another department lets it go.
+    const next = { ...filter, [name]: value };
+    if (name === "department") next.program = "";
+    onChange(next);
+  };
+  const shownPrograms = (programs.data?.results ?? []).filter(
+    (program) => !filter.department || String(program.department.id) === filter.department,
+  );
+
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 tablet:grid-cols-2 wide:grid-cols-4">
+        {(departments.data?.length ?? 0) > 1 && (
+          <SelectField
+            id="students-department"
+            label={t("programs.department")}
+            value={filter.department}
+            onChange={(event) => set("department")(event.target.value)}
+          >
+            <option value="">{t("programs.allDepartments")}</option>
+            {departments.data?.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        <SelectField
+          id="students-program"
+          label={t("enrollment.program")}
+          value={filter.program}
+          onChange={(event) => set("program")(event.target.value)}
+        >
+          <option value="">{t("filters.allPrograms")}</option>
+          {shownPrograms.map((program) => (
+            <option key={program.id} value={program.id}>
+              {program.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          id="students-year"
+          label={t("students.col.year")}
+          value={filter.year}
+          onChange={(event) => set("year")(event.target.value)}
+        >
+          <option value="">{t("filters.allYears")}</option>
+          {[...(years.data ?? [])]
+            .sort((a, b) => b.start_year - a.start_year)
+            .map((year) => (
+              <option key={year.id} value={year.id}>
+                {year.name}
+              </option>
+            ))}
+        </SelectField>
+        <SelectField
+          id="students-status"
+          label={t("students.col.standing")}
+          value={filter.status}
+          onChange={(event) => set("status")(event.target.value)}
+        >
+          <option value="">{t("filters.allStandings")}</option>
+          {STANDINGS.map((standing) => (
+            <option key={standing} value={standing}>
+              {t(STATUS[standingKey(standing)].label)}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <Chips
+        label={t("students.col.registration")}
+        options={REGISTRATIONS}
+        value={filter.registration}
+        onChange={set("registration")}
+      />
+    </div>
+  );
+}
+
+/**
+ * What narrows the student list. Each choice applies at once. On a tablet and wider the
+ * fields sit in a box under the search; on a phone they open from a button that says how
+ * many are set, in a sheet from the bottom of the screen.
+ */
+export function StudentFilters({
+  filter,
+  onChange,
+  found,
+}: {
+  filter: StudentFilter;
+  onChange: (next: StudentFilter) => void;
+  /** How many students the list holds now, for the sheet's button. */
+  found: number | undefined;
+}) {
+  const roomy = useScreenFrom("tablet");
+  const [open, setOpen] = useState(false);
+  const count = filtersSet(filter);
+
+  if (roomy) {
+    return (
+      <section aria-label={t("filters.title")} className="card [--card-p:1rem]">
+        <Fields filter={filter} onChange={onChange} />
+      </section>
+    );
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <div className="flex flex-wrap gap-2">
+        <Dialog.Trigger asChild>
+          <Button variant="secondary">
+            <SlidersHorizontal aria-hidden className="size-5" strokeWidth={1.75} />
+            {t("filters.title")}
+            {count > 0 && (
+              <span className="rounded-pill bg-primary px-2 text-xs text-on-primary">
+                {formatCount(count)}
+              </span>
+            )}
+          </Button>
+        </Dialog.Trigger>
+        {count > 0 && (
+          <Button variant="secondary" onClick={() => onChange(NO_FILTER)}>
+            {t("filters.clear")}
+          </Button>
+        )}
+      </div>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
+        <Dialog.Content
+          dir="rtl"
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-30 grid max-h-[90dvh] gap-4 overflow-y-auto rounded-t-card border-t border-line bg-surface-raised p-4 text-ink card-raised"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <Dialog.Title className="m-0 text-lg font-bold text-heading">
+              {t("filters.title")}
+            </Dialog.Title>
+            {count > 0 && (
+              <Button variant="secondary" onClick={() => onChange(NO_FILTER)}>
+                {t("filters.clear")}
+              </Button>
+            )}
+          </div>
+          <Fields filter={filter} onChange={onChange} />
+          <Dialog.Close asChild>
+            <Button>
+              {found === undefined
+                ? t("common.close")
+                : `${t("filters.show")} (${formatCount(found)})`}
+            </Button>
+          </Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

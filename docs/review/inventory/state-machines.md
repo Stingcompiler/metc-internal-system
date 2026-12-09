@@ -50,9 +50,9 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `unregistered` | غير مسجل | `fees.payment_status`، `reports.student_counts` | ✓ |
-| `registered` | مسجل | `fees.payment_status`، `reports.student_counts` | ✓ |
-| `fully_registered` | تم التسجيل | `fees.payment_status`، `reports.student_counts` | ✓ |
+| `unregistered` | غير مسجل | `fees.payment_status`، `reports.student_counts`، `students.listed` | ✓ |
+| `registered` | مسجل | `fees.payment_status`، `reports.student_counts`، `students.listed` | ✓ |
+| `fully_registered` | تم التسجيل | `fees.payment_status`، `reports.student_counts`، `students.listed` | ✓ |
 
 ## قرار الحالة: `students.StatusDecision.state`
 

@@ -1,39 +1,33 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { api } from "../api/client";
-import type { Schemas } from "../api/client";
 import { usePagedList } from "../api/paging";
 import type { StudentBrief } from "../api/students";
 import { formatCount } from "../design/format";
 import { t } from "../i18n";
-import { useAccount } from "../session/SessionProvider";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
-import { SelectField } from "../ui/SelectField";
+import { NO_FILTER, StudentFilters, filtersSet } from "./StudentFilters";
+import type { StudentFilter } from "./StudentFilters";
 import { StudentRows } from "./StudentRows";
 
 export function StudentsPage() {
-  const me = useAccount();
   const { can } = usePermissions();
   const [typed, setTyped] = useState("");
   const [sought, setSought] = useState("");
-  const [department, setDepartment] = useState("");
-  const departments = useQuery({
-    queryKey: ["departments", me.id],
-    queryFn: () => api<Schemas["Department"][]>("/college/departments/"),
-  });
+  const [filter, setFilter] = useState<StudentFilter>(NO_FILTER);
 
   const filters: Record<string, string> = {};
   if (sought) filters.q = sought;
-  if (department) filters.department = department;
+  for (const [name, value] of Object.entries(filter)) {
+    if (value) filters[name] = value;
+  }
   const students = usePagedList<StudentBrief>(["students", "list"], "/students/", filters);
-  const narrowed = Boolean(sought || department);
+  const narrowed = Boolean(sought) || filtersSet(filter) > 0;
 
   function search(event: FormEvent) {
     event.preventDefault();
@@ -75,28 +69,25 @@ export function StudentsPage() {
           {t("students.searchHint")}
         </p>
       </div>
-      {(departments.data?.length ?? 0) > 1 && (
-        <SelectField
-          id="students-department"
-          label={t("programs.department")}
-          value={department}
-          onChange={(event) => setDepartment(event.target.value)}
-        >
-          <option value="">{t("programs.allDepartments")}</option>
-          {departments.data?.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-        </SelectField>
-      )}
+      <StudentFilters filter={filter} onChange={setFilter} found={students.data?.count} />
 
       {students.error && <Alert tone="danger">{students.error.message}</Alert>}
       {students.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
       {students.data && (
-        <p className="m-0 text-sm text-muted" role="status">
-          {t("students.count")}: {formatCount(students.data.count)}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 text-sm text-muted" role="status">
+            {t("students.count")}: {formatCount(students.data.count)}
+          </p>
+          {filtersSet(filter) > 0 && (
+            <button
+              type="button"
+              onClick={() => setFilter(NO_FILTER)}
+              className="text-sm font-semibold text-link underline"
+            >
+              {t("filters.clear")}
+            </button>
+          )}
+        </div>
       )}
       {students.data?.count === 0 && (
         <p className="m-0 text-muted">{t(narrowed ? "students.noMatch" : "students.none")}</p>

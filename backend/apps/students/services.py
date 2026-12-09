@@ -18,7 +18,8 @@ from typing import Any
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models.lookups import Exact, In, IsNull
 from django.utils import timezone
 
 from apps.access import policy
@@ -112,6 +113,62 @@ def search(students: QuerySet[Student], text: str) -> QuerySet[Student]:
             | Q(university_no__icontains=word)
         )
     return students
+
+
+# The list of students and how it narrows. The same filters serve the list itself and the
+# lists built over it by a module above (what is owed, in `fees`).
+
+# How the last term studied stands: paid enough to register, not yet, or no term at all.
+REGISTRATIONS = ("registered", "unregistered", "none")
+
+
+def _current_payment() -> Subquery:
+    """The payment status of an enrollment's last term studied, or nothing if none."""
+    return Subquery(
+        TermRegistration.objects.studied()
+        .filter(enrollment=OuterRef("pk"))
+        .order_by("-term__year__start_year", "-term__half")
+        .values("payment_status")[:1]
+    )
+
+
+def listed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollment]]:
+    """The students a list shows, and the enrollments each row shows, narrowed by `params`.
+
+    Every filter narrows the enrollments, and the students to those with one left: a student
+    with two enrollments shows only the one that matches. A value the system does not know
+    narrows nothing. `q` is searched last, on the students.
+    """
+    enrollments = enrollments_for(user)
+    narrowed = False
+    for name, field in (
+        ("department", "program__department_id"),
+        ("program", "program_id"),
+        ("year", "admission_year_id"),
+    ):
+        value = params.get(name)
+        if value and value.isdecimal():
+            enrollments = enrollments.filter(**{field: int(value)})
+            narrowed = True
+    state = params.get("status")
+    if state in Enrollment.Admin.values:
+        enrollments = enrollments.filter(admin_status=state)
+        narrowed = True
+    registration = params.get("registration")
+    if registration in REGISTRATIONS:
+        payment = _current_payment()
+        if registration == "registered":
+            paid = [TermRegistration.Payment.REGISTERED, TermRegistration.Payment.FULLY_REGISTERED]
+            enrollments = enrollments.filter(In(payment, paid))
+        elif registration == "unregistered":
+            enrollments = enrollments.filter(Exact(payment, TermRegistration.Payment.UNREGISTERED))
+        else:
+            enrollments = enrollments.filter(IsNull(payment, True))
+        narrowed = True
+    students = students_for(user)
+    if narrowed:
+        students = students.filter(pk__in=enrollments.values("student_id"))
+    return search(students, params.get("q", "")), enrollments
 
 
 # Checks shared by the commands.
