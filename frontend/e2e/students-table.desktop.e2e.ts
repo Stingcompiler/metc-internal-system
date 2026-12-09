@@ -21,11 +21,25 @@ test("on a wide screen the students are a table, narrowed by what is owed, each 
   const row = table.getByRole("row").filter({ hasText: "نهى الصادق الطيب" });
   await expect(row).toContainText("علوم الحاسوب");
   await expect(row).toContainText("2026-2027");
-  // No sideways scrolling: the table fits the page beside the side list.
+  // A program and a status read on one line, never broken across two.
+  const oneLine = (cell: Element) => getComputedStyle(cell).whiteSpace === "nowrap";
+  expect(await row.getByRole("cell", { name: "علوم الحاسوب" }).evaluate(oneLine)).toBe(true);
+  const badges = row.locator("[data-tone]");
+  await expect(badges.first()).toBeVisible();
+  expect(await badges.evaluateAll((all) => all.every((badge) => getComputedStyle(badge).whiteSpace === "nowrap"))).toBe(true);
+  // No sideways scrolling, of the page or of the table in its box: it fits beside the side list.
   const scrolls = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(scrolls).toBe(false);
+  const box = page.getByRole("group", { name: text["students.list"] });
+  expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Narrower, beside the same side list, eight columns would not fit: the students are cards.
+  await page.setViewportSize({ width: 1279, height: 800 });
+  await expect(page.getByRole("list", { name: text["students.list"] })).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(table).toBeVisible();
 
   // Found alone, whatever other files the run left: admitted and never registered, she owes
   // nothing, so the list's sum says so and no one on it owes.

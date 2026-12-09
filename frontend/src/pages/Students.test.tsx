@@ -336,7 +336,8 @@ describe("students list", () => {
     expect(screen.getByRole("button", { name: new RegExp(`^${t("filters.title")}`) })).toHaveTextContent(
       `${t("filters.title")}1`,
     );
-    await user.click(screen.getAllByRole("button", { name: t("filters.clear") })[0]!);
+    // One way to clear outside the sheet, beside the count: not a second beside the button.
+    await user.click(screen.getByRole("button", { name: t("filters.clear") }));
     expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
   });
 
