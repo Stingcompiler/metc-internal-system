@@ -28,8 +28,13 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
         const now = enrollment.current;
         const left = owed?.get(enrollment.id);
         return (
-          <span key={enrollment.id} className="grid gap-1 text-sm text-muted">
-            <span className="flex flex-wrap items-center gap-2">
+          // One line an enrollment, wrapping only when the screen runs out: the program, where
+          // the student stands, and what is owed at its end (design review D-5).
+          <span
+            key={enrollment.id}
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted"
+          >
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>
                 {enrollment.program_name} · <Latin>{enrollment.admission_year_name}</Latin>
               </span>
@@ -37,10 +42,8 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
               {enrollment.docs_status === "pending" && (
                 <StatusBadge status="admission.docsPending" />
               )}
-            </span>
-            <span className="flex flex-wrap items-center justify-between gap-2">
               {now ? (
-                <span className="flex flex-wrap items-center gap-2">
+                <>
                   <span>
                     {t("students.level")} {formatCount(now.level_no)} · {t("students.semester")}{" "}
                     {formatCount(now.semester_no)} · <Latin>{now.year_name}</Latin>
@@ -48,16 +51,16 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
                   {now.payment_status && (
                     <StatusBadge status={PAYMENT_STATUS[now.payment_status]} />
                   )}
-                </span>
+                </>
               ) : (
                 <span>{t("students.notRegistered")}</span>
               )}
-              {left && (
-                <span className="text-ink">
-                  {t("students.owed")}: <Money amount={left.owed} currency={left.currency} />
-                </span>
-              )}
             </span>
+            {left && (
+              <span className="text-ink">
+                {t("students.owed")}: <Money amount={left.owed} currency={left.currency} />
+              </span>
+            )}
           </span>
         );
       })}
