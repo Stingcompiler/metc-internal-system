@@ -70,7 +70,7 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
   );
 }
 
-const CELL = "border-b border-line px-2 py-2 text-start align-middle";
+const CELL = "border-b border-line py-2 text-start align-middle";
 /** What must read whole on one line: a number, a year, a program, an amount, a heading. */
 const WHOLE = `${CELL} whitespace-nowrap`;
 
@@ -81,7 +81,7 @@ const WHOLE = `${CELL} whitespace-nowrap`;
 function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number, Owed> | undefined }) {
   return (
     <TableScroll label={t("students.list")}>
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-sm [--cell-px:0.5rem]">
         <caption className="sr-only">{t("students.list")}</caption>
         <thead>
           <tr className="bg-neutral-bg text-sm text-heading">

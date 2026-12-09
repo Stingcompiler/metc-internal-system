@@ -206,7 +206,8 @@
   color: var(--muted);
 }
 .card table :is(th, td) {
-  padding-inline: 1rem;
+  /* A table of many columns sets a narrower `--cell-px` on itself to fit beside the side list. */
+  padding-inline: var(--cell-px, 1rem);
 }
 .card table tbody tr:hover {
   background: color-mix(in srgb, var(--canvas) 60%, transparent);
