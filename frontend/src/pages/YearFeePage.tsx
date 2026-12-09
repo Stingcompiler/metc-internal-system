@@ -20,7 +20,7 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
-import { MoneyField } from "../ui/MoneyField";
+import { CurrencyAmounts } from "../ui/CurrencyAmounts";
 
 /** A fee of one amount in each currency, set for a year from a date onward. */
 interface FlatFee {
@@ -138,18 +138,15 @@ function FlatFeePage({ fee }: { fee: FlatFee }) {
         noValidate
         className="grid gap-4 card"
       >
-        {CHARGING.map((currency) => (
-          <MoneyField
-            key={currency}
-            id={`fee-${currency}`}
-            label={t(fee.label)}
-            hint={fee.hint && t(fee.hint)}
-            currency={currency}
-            value={typed[currency]}
-            onChange={(event) => setTyped({ ...typed, [currency]: event.target.value })}
-            error={problems[currency] || amountError(failure, "amounts", currency)}
-          />
-        ))}
+        <CurrencyAmounts
+          id="fee"
+          label={t(fee.label)}
+          hint={fee.hint && t(fee.hint)}
+          currencies={CHARGING}
+          values={typed}
+          onChange={(currency, value) => setTyped({ ...typed, [currency]: value })}
+          errorOf={(currency) => problems[currency] || amountError(failure, "amounts", currency)}
+        />
         <Field
           id="fee-from"
           label={t("yearFee.from")}

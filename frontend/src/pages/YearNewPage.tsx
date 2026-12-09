@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { MoneyField } from "../ui/MoneyField";
+import { CurrencyAmounts } from "../ui/CurrencyAmounts";
 
 export function YearNewPage() {
   const navigate = useNavigate();
@@ -88,18 +88,17 @@ export function YearNewPage() {
           onChange={(event) => setStartYear(event.target.value)}
           error={problems.start_year || failure?.fieldErrors.start_year?.[0]}
         />
-        {CHARGING.map((currency) => (
-          <MoneyField
-            key={currency}
-            id={`year-fee-${currency}`}
-            label={t("yearNew.fee")}
-            hint={t("yearNew.feeHint")}
-            currency={currency}
-            value={fee[currency]}
-            onChange={(event) => setFee({ ...fee, [currency]: event.target.value })}
-            error={problems[currency] || amountError(failure, "registration_fee", currency)}
-          />
-        ))}
+        <CurrencyAmounts
+          id="year-fee"
+          label={t("yearNew.fee")}
+          hint={t("yearNew.feeHint")}
+          currencies={CHARGING}
+          values={fee}
+          onChange={(currency, value) => setFee({ ...fee, [currency]: value })}
+          errorOf={(currency) =>
+            problems[currency] || amountError(failure, "registration_fee", currency)
+          }
+        />
         <Field
           id="year-first-start"
           label={t("yearNew.firstStart")}

@@ -18,7 +18,7 @@ import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Money } from "../ui/Money";
-import { MoneyField } from "../ui/MoneyField";
+import { CurrencyAmounts } from "../ui/CurrencyAmounts";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
@@ -159,17 +159,14 @@ export function ProgramDetailPage() {
               </option>
             ))}
           </SelectField>
-          {CHARGING.map((currency) => (
-            <MoneyField
-              key={currency}
-              id={`tariff-${currency}`}
-              label={t("tariff.amount")}
-              currency={currency}
-              value={amounts[currency]}
-              onChange={(event) => setAmounts({ ...amounts, [currency]: event.target.value })}
-              error={problems[currency] || amountError(failure, "amounts", currency)}
-            />
-          ))}
+          <CurrencyAmounts
+            id="tariff"
+            label={t("tariff.amount")}
+            currencies={CHARGING}
+            values={amounts}
+            onChange={(currency, value) => setAmounts({ ...amounts, [currency]: value })}
+            errorOf={(currency) => problems[currency] || amountError(failure, "amounts", currency)}
+          />
           <Button type="submit" busy={save.isPending}>
             {t("tariff.submit")}
           </Button>
