@@ -26,6 +26,10 @@ trap cleanup EXIT
 export RESTIC_REPOSITORY="$drill/repository"
 export RESTIC_PASSWORD_FILE="$drill/key"
 head -c 32 /dev/urandom | base64 > "$RESTIC_PASSWORD_FILE"
+# As on the server: an attachments folder that exists and holds nothing yet. A restore
+# once refused such a snapshot, asking where to put attachments it did not have.
+export MEDIA_ROOT="$drill/media"
+mkdir -p "$MEDIA_ROOT"
 
 "$here/backup.sh"
 
