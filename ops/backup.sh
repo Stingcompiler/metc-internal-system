@@ -47,7 +47,10 @@ fi
 restic snapshots >/dev/null 2>&1 || restic init
 restic backup --tag metc --host metc "${paths[@]}"
 if [[ "${BACKUP_PRUNE:-1}" != "0" ]]; then
-  restic forget --tag metc --host metc --prune \
+  # Grouped by host and tag, not by the default host and paths: every backup sits under its
+  # own temporary folder, so by path each snapshot was alone in its group and none was ever
+  # removed (found 2026-12-10 in the restore test from R2).
+  restic forget --tag metc --host metc --group-by host,tags --prune \
     --keep-daily "${BACKUP_KEEP_DAILY:-30}" --keep-monthly "${BACKUP_KEEP_MONTHLY:-12}"
 fi
 restic check
