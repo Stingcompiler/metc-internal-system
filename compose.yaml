@@ -115,6 +115,7 @@ services:
       - "443:443/udp"
     # Caddy answers on its admin address only once its configuration loaded: a Caddyfile it
     # refuses keeps the container restarting, and this keeps `up --wait` from calling it started.
+    # ops/Caddyfile keeps these asks out of the log.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
       interval: 5s
