@@ -81,7 +81,10 @@ test("a renewal whose response is lost does not end the session", async ({ page 
     { times: 1 },
   );
   await page.reload();
-  await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
+  // No answer is not a refusal: the account was signed in here, so the app says the server
+  // is out of reach rather than asking for a password (plan §11, 11.1).
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
+  await expect(page.getByRole("heading", { name: text["login.title"] })).toHaveCount(0);
   const still = await page.context().cookies();
   expect(still.find((cookie) => cookie.name === "metc_refresh")?.value).toBe(
     held.find((cookie) => cookie.name === "metc_refresh")?.value,
