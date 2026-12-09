@@ -53,7 +53,7 @@ export function AuditPage() {
 
   return (
     <>
-      <h1 ref={events.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={events.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t(trail.title)}
       </h1>
       <p className="m-0 text-muted">{t(trail.intro)}</p>

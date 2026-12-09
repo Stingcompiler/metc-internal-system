@@ -293,7 +293,7 @@ function DelegationList() {
 export function DelegationsPage() {
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("delegations.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("delegations.title")}</h1>
       <p className="m-0 text-muted">{t("delegations.intro")}</p>
       <GrantForm />
       <DelegationList />

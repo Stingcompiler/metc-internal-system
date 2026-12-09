@@ -55,7 +55,7 @@ export function CashClosePage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("cash.closeTitle")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("cash.closeTitle")}</h1>
       {body}
       <Link to={`/treasury/sessions/${id}`} className="text-base text-link">
         {t("common.back")}

@@ -348,7 +348,7 @@ export function StudentPage() {
   return (
     <>
       <div className="grid gap-1">
-        <h1 className="m-0 text-xl font-bold text-heading">{student.name_ar}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{student.name_ar}</h1>
         <p className="m-0 text-base text-muted">
           {t("student.systemNo")}: <Latin>{student.system_no}</Latin>
         </p>

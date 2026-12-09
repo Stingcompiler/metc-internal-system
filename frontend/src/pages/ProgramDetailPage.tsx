@@ -94,7 +94,7 @@ export function ProgramDetailPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{program.data.name}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{program.data.name}</h1>
         {!program.data.is_active && <StatusBadge status="program.inactive" />}
       </div>
       <p className="m-0 text-base text-muted">

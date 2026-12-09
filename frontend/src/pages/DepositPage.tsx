@@ -197,7 +197,7 @@ export function DepositPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("deposit.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("deposit.title")}</h1>
       <p className="m-0 text-muted">{t("deposit.intro")}</p>
       {body}
       <Link to="/treasury" className="text-base text-link">

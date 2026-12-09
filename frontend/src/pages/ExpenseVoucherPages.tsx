@@ -28,7 +28,7 @@ export function ExpenseVouchersPage() {
 
   return (
     <>
-      <h1 ref={vouchers.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={vouchers.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("expenseVouchers.title")}
       </h1>
       <p className="m-0 text-muted">{t("expenseVouchers.intro")}</p>
@@ -94,7 +94,7 @@ export function ExpenseVoucherPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{title(found)}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{title(found)}</h1>
       {arrival.paid && <Alert tone="success">{t("expenseVouchers.paid")}</Alert>}
 
       <section aria-labelledby="voucher-facts" className={CARD}>
@@ -103,7 +103,7 @@ export function ExpenseVoucherPage() {
         </h2>
         <Facts>
           <Fact label={t("expenseRequests.amount")}>
-            <span className="text-xl font-bold">
+            <span className="text-amount">
               <Money amount={found.amount} currency={found.currency} />
             </span>
           </Fact>

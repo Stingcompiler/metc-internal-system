@@ -151,7 +151,7 @@ export function AccountDetailPage() {
 
       <section className="grid gap-3 card">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="m-0 text-xl font-bold text-heading">{person.full_name}</h1>
+          <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{person.full_name}</h1>
           <AccountBadges account={person} />
         </div>
         <dl className="m-0 grid gap-2">

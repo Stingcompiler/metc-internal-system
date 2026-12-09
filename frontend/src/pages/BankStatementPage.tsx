@@ -119,7 +119,7 @@ export function BankStatementPage() {
   const currency = found?.account.currency ?? "";
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("bankStatement.title")}
         {found && ` · ${found.account.bank_name} · ${found.account.account_name}`}
       </h1>

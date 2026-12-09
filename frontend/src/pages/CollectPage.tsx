@@ -631,7 +631,7 @@ export function CollectPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("collect.title")} <Latin>{found.number}</Latin>
       </h1>
       <section aria-labelledby="collect-permit" className={CARD}>
@@ -646,7 +646,7 @@ export function CollectPage() {
             {found.program_name} · {found.department_name}
           </Fact>
           <Fact label={t("permit.total")}>
-            <span className="text-xl font-bold">
+            <span className="text-amount">
               <Money amount={found.total} currency={found.currency} />
             </span>
           </Fact>

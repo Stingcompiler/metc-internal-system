@@ -573,7 +573,7 @@ export function DelegationDiscountsPage() {
         {t("reports.backToReports")}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("reports.delegationDiscounts")}
           {delegation && <> · {delegation.registrar_name}</>}
         </h1>
@@ -694,7 +694,7 @@ export function ReportsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{t("reports.title")}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("reports.title")}</h1>
         <Button variant="secondary" onClick={() => window.print()}>
           {t("reports.print")}
         </Button>

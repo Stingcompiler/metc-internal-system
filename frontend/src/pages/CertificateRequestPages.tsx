@@ -114,7 +114,7 @@ export function CertificateRequestsPage() {
 
   return (
     <>
-      <h1 ref={requests.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={requests.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("certificates.title")}
       </h1>
       <p className="m-0 text-muted">{t("certificates.intro")}</p>
@@ -453,7 +453,7 @@ export function CertificateRequestNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("certificates.new")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("certificates.new")}</h1>
       <p className="m-0 text-muted">{t("certificates.newIntro")}</p>
       {body}
       {back}
@@ -505,7 +505,7 @@ export function CertificateRequestEditPage() {
   };
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("certificates.change")} · {title(found)}
       </h1>
       {isEditable(found) ? (
@@ -1208,7 +1208,7 @@ export function CertificateRequestPage() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{title(found)}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{title(found)}</h1>
         <StatusBadge status={CERTIFICATE_STATE[found.status]} />
       </div>
       {arrived && <Alert tone="success">{t(ARRIVED[arrived])}</Alert>}

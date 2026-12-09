@@ -248,7 +248,7 @@ export function PaperReceiptNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("paper.post")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("paper.post")}</h1>
       <p className="m-0 text-muted">{t("paper.postIntro")}</p>
       {body}
       <Link to="/receipts/paper" className="text-base text-link">

@@ -250,7 +250,7 @@ export function StudentRegistrationsPage() {
         <h1
           ref={registrations.top}
           tabIndex={-1}
-          className="m-0 text-xl font-bold text-heading"
+          className="m-0 text-xl font-bold text-heading wide:text-2xl"
         >
           {t("reports.registrationsBehind")}
         </h1>

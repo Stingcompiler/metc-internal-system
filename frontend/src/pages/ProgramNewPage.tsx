@@ -82,7 +82,7 @@ export function ProgramNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("programNew.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("programNew.title")}</h1>
       <p className="m-0 text-base text-muted">{t("programNew.intro")}</p>
       {isGeneral(failure) && (
         <Alert tone="danger">

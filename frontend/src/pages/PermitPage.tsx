@@ -228,7 +228,7 @@ export function PermitPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-bold text-heading">
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("permit.title")} <Latin>{found.number}</Latin>
         </h1>
         <StatusBadge status={PERMIT_STATE[found.state]} />
@@ -260,7 +260,7 @@ export function PermitPage() {
             {found.program_name} · {found.department_name}
           </Fact>
           <Fact label={t("permit.total")}>
-            <span className="font-semibold">
+            <span className="text-amount">
               <Money amount={found.total} currency={found.currency} />
             </span>
           </Fact>

@@ -39,7 +39,7 @@ export function ReceiptPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("receipt.title")} <Latin>{found.number}</Latin>
         </h1>
         {/* A reprint is the same receipt, under the same number. */}
@@ -70,7 +70,7 @@ export function ReceiptPage() {
             {found.program_name} · {found.department_name}
           </Fact>
           <Fact label={t("receipt.total")}>
-            <span className="text-xl font-bold">
+            <span className="text-amount">
               {/* What came in: the permit, what a transfer brought over it, and the change. */}
               <Money
                 amount={sumAmounts([found.total, found.credited, found.change?.equivalent ?? "0.00"])}

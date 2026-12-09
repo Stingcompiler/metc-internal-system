@@ -201,7 +201,7 @@ export function CertificateKindsPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("certificateKinds.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("certificateKinds.title")}</h1>
       <p className="m-0 text-muted">{t("certificateKinds.intro")}</p>
       <AddForm />
       <section aria-labelledby="certificate-kinds-list" className={CARD}>
