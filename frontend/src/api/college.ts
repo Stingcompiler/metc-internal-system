@@ -10,6 +10,19 @@ export type Term = Schemas["Term"];
 export type Program = Schemas["Program"];
 export type Tariff = Schemas["Tariff"];
 export type Amount = Schemas["Amount"];
+/** A department as the chief registrar manages it: stopped ones too, its programs counted. */
+export type DepartmentEntry = Schemas["DepartmentEntry"];
+
+/** Every list of departments starts with this key, so adding or changing one refreshes them all. */
+export const departmentsKey = ["departments"] as const;
+export const departmentDirectoryKey = [...departmentsKey, "directory"] as const;
+
+export function useDepartmentDirectory() {
+  return useQuery({
+    queryKey: departmentDirectoryKey,
+    queryFn: () => api<DepartmentEntry[]>("/college/departments/directory/"),
+  });
+}
 export type Promotion = Schemas["Promotion"];
 export type PromotionRow = Schemas["PromotionRow"];
 export type YearClose = Schemas["YearClose"];

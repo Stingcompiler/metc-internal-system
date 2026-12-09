@@ -930,3 +930,121 @@ describe("the fee of each kind of certificate", () => {
     expect(screen.getByText("20,000 ج.س")).toBeVisible();
   });
 });
+
+describe("departments", () => {
+  const PATH = "/college/departments/";
+  const DIRECTORY = [
+    { ...IT, is_active: true, program_count: 2, code_fixed: true },
+    { id: 3, code: "NUR", name: "التمريض", is_active: false, program_count: 0, code_fixed: false },
+  ];
+
+  function withDirectory(): FakeServer {
+    const server = college();
+    server.on("GET", `${PATH}directory/`, () => json(DIRECTORY));
+    return server;
+  }
+
+  const codeField = () => screen.getByRole("textbox", { name: new RegExp(t("departments.code")) });
+  const nameField = () => screen.getByRole("textbox", { name: new RegExp(t("departments.name")) });
+
+  it("are reached from the college page, stopped ones too, each with its code and programs", async () => {
+    withDirectory();
+    const user = userEvent.setup();
+    renderApp("/college");
+
+    await user.click(await screen.findByRole("link", { name: t("departments.title") }));
+
+    const list = await screen.findByRole("list", { name: t("departments.list") });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("تقانة المعلومات (IT)");
+    expect(rows[0]).toHaveTextContent(`${t("departments.programCount")}: 2`);
+    expect(rows[0]).toHaveTextContent(t("departments.codeFixed"));
+    expect(rows[1]).toHaveTextContent("التمريض (NUR)");
+    expect(within(rows[1] as HTMLElement).getByText(t("department.inactive"))).toBeVisible();
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: t("departments.resume") })).toBeVisible();
+  });
+
+  it("are added with the code in capitals and a tidy name, and nothing is sent out of shape", async () => {
+    const server = withDirectory();
+    server.on("POST", PATH, (call) =>
+      json({ id: 9, is_active: true, program_count: 0, code_fixed: false, ...(call.body as object) }, 201),
+    );
+    const user = userEvent.setup();
+    renderApp("/college/departments");
+
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(t("departments.code")) }), "1T");
+    await user.click(screen.getByRole("button", { name: t("departments.addSubmit") }));
+    expect(await screen.findByText(t("departments.codeShape"))).toBeVisible();
+    expect(screen.getByText(t("departments.nameRequired"))).toBeVisible();
+    expect(server.callsTo("POST", PATH)).toEqual([]);
+
+    await user.clear(codeField());
+    await user.type(codeField(), " med ");
+    await user.type(nameField(), " الطب   البشري ");
+    await user.click(screen.getByRole("button", { name: t("departments.addSubmit") }));
+
+    expect(await screen.findByText(`${t("departments.added")} «الطب البشري (MED)»`)).toBeVisible();
+    expect(server.callsTo("POST", PATH)[0]?.body).toEqual({ code: "MED", name: "الطب البشري" });
+    expect(codeField()).toHaveValue("");
+  });
+
+  it("puts the server's word under the code when another department has it", async () => {
+    const server = withDirectory();
+    server.on("POST", PATH, () => apiError(409, "DEPARTMENT_CODE_EXISTS", "الرمز IT لقسم «تقانة المعلومات» من قبل."));
+    const user = userEvent.setup();
+    renderApp("/college/departments");
+
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(t("departments.code")) }), "it");
+    await user.type(nameField(), "قسم آخر");
+    await user.click(screen.getByRole("button", { name: t("departments.addSubmit") }));
+
+    expect(await screen.findByText("الرمز IT لقسم «تقانة المعلومات» من قبل.")).toBeVisible();
+    expect(codeField()).toHaveAccessibleDescription(expect.stringContaining("الرمز IT"));
+  });
+
+  it("are edited and stopped, the code only while no program uses it, each sending its change", async () => {
+    const server = withDirectory();
+    server.on("PATCH", `${PATH}1/`, (call) => json({ ...DIRECTORY[0], ...(call.body as object) }));
+    server.on("PATCH", `${PATH}3/`, (call) => json({ ...DIRECTORY[1], ...(call.body as object) }));
+    const user = userEvent.setup();
+    renderApp("/college/departments");
+
+    const rows = within(await screen.findByRole("list", { name: t("departments.list") })).getAllByRole("listitem");
+    const used = rows[0] as HTMLElement;
+    await user.click(within(used).getByRole("button", { name: t("departments.edit") }));
+    expect(within(used).queryByRole("textbox", { name: new RegExp(t("departments.newCode")) })).toBeNull();
+    const renamed = within(used).getByRole("textbox", { name: t("departments.newName") });
+    await user.clear(renamed);
+    await user.type(renamed, "تقانة  المعلومات والاتصالات");
+    await user.click(within(used).getByRole("button", { name: t("departments.save") }));
+    await user.click(within(used).getByRole("button", { name: t("departments.stop") }));
+
+    const unused = rows[1] as HTMLElement;
+    await user.click(within(unused).getByRole("button", { name: t("departments.edit") }));
+    const recoded = within(unused).getByRole("textbox", { name: new RegExp(t("departments.newCode")) });
+    await user.clear(recoded);
+    await user.type(recoded, "nrs");
+    await user.click(within(unused).getByRole("button", { name: t("departments.save") }));
+
+    await waitFor(() => expect(server.callsTo("PATCH", `${PATH}3/`)).toHaveLength(1));
+    expect(server.callsTo("PATCH", `${PATH}1/`).map((call) => call.body)).toEqual([
+      { name: "تقانة المعلومات والاتصالات" },
+      { is_active: false },
+    ]);
+    expect(server.callsTo("PATCH", `${PATH}3/`)[0]?.body).toEqual({ name: "التمريض", code: "NRS" });
+  });
+
+  it("are offered from a new program's form when there is none yet", async () => {
+    const server = college();
+    server.on("GET", PATH, () => json([]));
+    server.on("GET", `${PATH}directory/`, () => json([]));
+    const user = userEvent.setup();
+    renderApp("/college/programs/new");
+
+    expect(await screen.findByText(t("programNew.noDepartments"), { exact: false })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: t("programNew.addDepartment") }));
+
+    expect(await screen.findByText(t("departments.none"))).toBeVisible();
+  });
+});

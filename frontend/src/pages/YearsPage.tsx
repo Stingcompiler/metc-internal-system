@@ -1,4 +1,4 @@
-import { Award, BookOpen } from "lucide-react";
+import { Award, BookOpen, Building2 } from "lucide-react";
 import { Link } from "react-router";
 
 import { useYears } from "../api/college";
@@ -23,6 +23,9 @@ export function YearsPage() {
       </div>
       <p className="m-0 text-base text-muted">{t("years.intro")}</p>
       <Tiles>
+        <Tile to="/college/departments" icon={Building2}>
+          {t("departments.title")}
+        </Tile>
         <Tile to="/college/programs" icon={BookOpen}>
           {t("years.programs")}
         </Tile>

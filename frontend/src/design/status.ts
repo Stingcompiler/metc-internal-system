@@ -17,6 +17,7 @@ export const STATUS = {
   "program.inactive": { label: "program.inactive", tone: "neutral" },
   "expenseType.inactive": { label: "expenseType.inactive", tone: "neutral" },
   "certificateKind.inactive": { label: "certificateKind.inactive", tone: "neutral" },
+  "department.inactive": { label: "department.inactive", tone: "neutral" },
   "delegation.in_force": { label: "delegation.in_force", tone: "success" },
   "delegation.upcoming": { label: "delegation.upcoming", tone: "info" },
   "delegation.ended": { label: "delegation.ended", tone: "neutral" },

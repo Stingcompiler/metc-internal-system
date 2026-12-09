@@ -36,6 +36,11 @@ class Department(models.Model):
             models.CheckConstraint(
                 condition=~models.Q(name=""), name="college_department_name_not_blank"
             ),
+            # It begins every student's system number: a letter, then letters or digits.
+            models.CheckConstraint(
+                condition=models.Q(code__regex=r"^[A-Z][A-Z0-9]{1,7}$"),
+                name="college_department_code_shape",
+            ),
         ]
 
     def __str__(self) -> str:
