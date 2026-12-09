@@ -3,11 +3,14 @@ import { useSyncExternalStore } from "react";
 /** The breakpoints of styles.css. */
 const AT = {
   tablet: "(min-width: 640px)",
-  /**
-   * From here a list of many columns can be a table. On an upright tablet eight columns
-   * squeeze the names onto three lines and push the last column off the screen.
-   */
+  /** The side list opens to its full width with names. */
   wide: "(min-width: 1100px)",
+  /**
+   * From here a list of many columns can be a table. Not from `wide`: beside the side list
+   * at 1100 the eight columns of the student list need about 930 pixels of 810, and a
+   * table scrolled sideways reads worse than the cards.
+   */
+  table: "(min-width: 1280px)",
 } as const;
 
 function query(at: keyof typeof AT): MediaQueryList | null {
@@ -31,7 +34,10 @@ export function useScreenFrom(at: keyof typeof AT): boolean {
   );
 }
 
-/** A wide screen: from the `wide` breakpoint. */
+/**
+ * A screen with room for a table of many columns. On an upright tablet eight columns
+ * squeezed the names onto three lines and pushed the last column off the screen.
+ */
 export function useWide(): boolean {
-  return useScreenFrom("wide");
+  return useScreenFrom("table");
 }

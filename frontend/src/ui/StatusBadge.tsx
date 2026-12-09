@@ -14,7 +14,7 @@ export function StatusBadge({ status }: { status: StatusKey }) {
   const { label, tone } = STATUS[status];
   return (
     <span
-      className={`inline-flex items-center rounded-pill px-3 py-0.5 text-xs ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-pill px-3 py-0.5 text-xs ${TONE_CLASSES[tone]}`}
       data-tone={tone}
     >
       {t(label)}

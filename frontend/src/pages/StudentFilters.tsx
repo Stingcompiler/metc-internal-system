@@ -241,11 +241,6 @@ export function StudentFilters({
             )}
           </Button>
         </Dialog.Trigger>
-        {count > 0 && (
-          <Button variant="secondary" onClick={() => onChange(NO_FILTER)}>
-            {t("filters.clear")}
-          </Button>
-        )}
       </div>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-20 bg-scrim/60" />
