@@ -20,6 +20,19 @@ api_v1 = [
     path("auth/login/", identity_api.LoginView.as_view(), name="auth-login"),
     path("auth/refresh/", identity_api.RefreshView.as_view(), name="auth-refresh"),
     path("auth/logout/", identity_api.LogoutView.as_view(), name="auth-logout"),
+    path("auth/lock/", identity_api.LockView.as_view(), name="auth-lock"),
+    path("auth/unlock/", identity_api.UnlockView.as_view(), name="auth-unlock"),
+    path("auth/pin/", identity_api.PinView.as_view(), name="auth-pin"),
+    path("auth/pin/remove/", identity_api.PinRemoveView.as_view(), name="auth-pin-remove"),
+    path("auth/devices/", identity_api.TrustedDeviceListView.as_view(), name="auth-devices"),
+    path(
+        "auth/devices/<uuid:pk>/revoke/",
+        identity_api.TrustedDeviceRevokeView.as_view(),
+        name="auth-device-revoke",
+    ),
+    path(
+        "identity/session-policy/", accounts_api.SessionPolicyView.as_view(), name="session-policy"
+    ),
     path("auth/me/", access_api.MeView.as_view(), name="auth-me"),
     path("auth/me/theme/", identity_api.ThemeView.as_view(), name="auth-theme"),
     path("auth/mfa/setup/", identity_api.MfaSetupView.as_view(), name="auth-mfa-setup"),

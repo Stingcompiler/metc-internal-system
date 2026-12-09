@@ -129,6 +129,14 @@ RULES: tuple[Rule, ...] = (
     Rule("auth-login", "POST", "تسجيل الدخول", PUBLIC, reach="قفل بعد خمس محاولات فاشلة"),
     Rule("auth-refresh", "POST", "تجديد الجلسة", PUBLIC, reach="بكوكي الجلسة وحدها"),
     Rule("auth-logout", "POST", "تسجيل الخروج", PUBLIC, reach="بكوكي الجلسة وحدها"),
+    Rule("auth-lock", "POST", "قفل الشاشة في كل التبويبات", PUBLIC, reach="بكوكي الجلسة وحدها"),
+    Rule(
+        "auth-unlock",
+        "POST",
+        "فتح الشاشة المقفلة",
+        PUBLIC,
+        reach="بكوكي الجلسة، وبرمز الأمان على جهاز موثوق أو بكلمة المرور",
+    ),
     Rule(
         "auth-set-password",
         "POST",
@@ -177,6 +185,11 @@ RULES: tuple[Rule, ...] = (
         reach="حسابه فقط",
         before_second_factor=True,
     ),
+    Rule("auth-pin", "GET", "حالة رمز الأمان", SIGNED_IN, reach="حسابه فقط"),
+    Rule("auth-pin", "PUT", "اختيار رمز الأمان أو تغييره", SIGNED_IN, reach="حسابه، بكلمة المرور"),
+    Rule("auth-pin-remove", "POST", "إلغاء رمز الأمان", SIGNED_IN, reach="حسابه، بكلمة المرور"),
+    Rule("auth-devices", "GET", "الأجهزة الموثوقة", SIGNED_IN, reach="أجهزته فقط"),
+    Rule("auth-device-revoke", "POST", "إلغاء الثقة بجهاز", SIGNED_IN, reach="أجهزته فقط"),
     # College structure.
     Rule("departments", "GET", "قائمة الأقسام", SIGNED_IN, reach="أقسامه فقط"),
     Rule(
@@ -1275,6 +1288,8 @@ RULES: tuple[Rule, ...] = (
     Rule("accounts", "GET", "قائمة الحسابات", BROWSES_ACCOUNTS),
     Rule("account", "GET", "قراءة حساب", BROWSES_ACCOUNTS),
     Rule("accounts", "POST", "إنشاء حساب", ADMIN_ONLY),
+    Rule("session-policy", "GET", "قراءة مدة قفل الشاشة والجلسة", ADMIN_ONLY),
+    Rule("session-policy", "PUT", "ضبط مدة قفل الشاشة والجلسة", ADMIN_ONLY),
     Rule("account-password-setup", "POST", "إصدار رمز إعداد كلمة المرور", ADMIN_ONLY),
     Rule("account-deactivate", "POST", "تعطيل حساب", ADMIN_ONLY),
     Rule("account-activate", "POST", "تفعيل حساب", ADMIN_ONLY),

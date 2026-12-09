@@ -46,7 +46,7 @@ from apps.college.models import (
 from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.fees.models import Charge
 from apps.identity import mfa
-from apps.identity.models import User
+from apps.identity.models import TrustedDevice, User
 from apps.imports import services as import_services
 from apps.imports import template as import_template
 from apps.imports.models import ImportBatch
@@ -1112,7 +1112,27 @@ def _approve_import(world: World, actor: User | None, client: APIClient, _: str)
     )
 
 
+def _revoke_own_device(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    owner = actor if actor is not None else world.actor(Role.REGISTRAR)[0]
+    assert owner is not None
+    device = TrustedDevice.objects.create(user=owner, label="Chrome على Android")
+    return client.post(reverse("v1:auth-device-revoke", kwargs={"pk": device.pk}))
+
+
 CALLS: dict[tuple[str, str], Call] = {
+    ("auth-pin", "GET"): lambda w, a, c, _: c.get(_url("auth-pin")),
+    ("auth-pin", "PUT"): lambda w, a, c, _: c.put(
+        _url("auth-pin"), {"password": PASSWORD, "pin": "480317"}, format="json"
+    ),
+    ("auth-pin-remove", "POST"): lambda w, a, c, _: c.post(
+        _url("auth-pin-remove"), {"password": PASSWORD}, format="json"
+    ),
+    ("auth-devices", "GET"): lambda w, a, c, _: c.get(_url("auth-devices")),
+    ("auth-device-revoke", "POST"): _revoke_own_device,
+    ("session-policy", "GET"): lambda w, a, c, _: c.get(_url("session-policy")),
+    ("session-policy", "PUT"): lambda w, a, c, _: c.put(
+        _url("session-policy"), {"idle_lock_minutes": 15, "session_hours": 8}, format="json"
+    ),
     ("auth-me", "GET"): lambda w, a, c, _: c.get(_url("auth-me")),
     ("auth-theme", "PUT"): lambda w, a, c, _: c.put(
         _url("auth-theme"), {"ui_theme": "dark"}, format="json"

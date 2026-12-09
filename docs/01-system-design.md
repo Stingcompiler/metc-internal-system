@@ -85,6 +85,10 @@
 | `LoginAttempt` (محاولة دخول) | `email`، `succeeded`، `ip_address`، `at` | يُكتب لكل محاولة، ويُقرأ لقفل البريد بعد خمس فاشلة في ربع ساعة. `ip_address` هو العنوان الذي رآه الوسيط (`NUM_PROXIES`). لا يُقلَّم بعد ([F-041](review/findings.md#f-041)) |
 | `RecoveryCode` (رمز استرداد) | `user`، `code_hash`، `used_at`، `created_at` | يقوم مقام تطبيق المصادقة حين يُفقد الهاتف، ويُستعمل مرة واحدة. يُحفظ مجزّأً لا نصاً |
 | `RotatedRefreshToken` | `jti`، `user`، `rotated_at` | رمز تجديد استُبدل للتو: يُقبل مرة ثانية لحظات قليلة، فلا يخرج من فقد رد التجديد الأول |
+| `AccountSession` (جلسة) | `id` (يحمله رمز الجلسة)، `user`، `device`، `started_at`، `locked_at`، `ended_at`، `pin_failures`، `pin_retry_at` | دخول واحد يتبعه كل تجديد. المقفلة لا تجدد ولا يقرأ رمزها شيئاً (423)، والمنتهية أو التي جاوزت ساعات السياسة تطلب الدخول من جديد. أخطاء الرمز تُعدّ فيها: انتظار يتضاعف (2، 4، 8، 16 ثانية)، وبعد الخامس كلمة المرور وحدها |
+| `TrustedDevice` (جهاز موثوق) | `id`، `user`، `label`، `created_at`، `last_used_at`، `revoked_at` | يوثقه صاحبه باختياره عند الدخول، ولا شيء يُوثق تلقائياً. معرّفه في كوكي `metc_device` (HttpOnly). عليه وحده يفتح الرمز جلسة حية، ولا يفتح جلسة انتهت. يلغيه صاحبه من صفحة الأمان |
+| `SecurityPin` (رمز أمان) | `user`، `pin_hash`، `length` (٦ أو ٨، قيد)، `updated_at` | يُحفظ مجزّأً لا نصاً، ويُختار ويُغيَّر ويُلغى بكلمة المرور. لا أرقام متكررة ولا متسلسلة |
+| `SessionPolicy` (سياسة الجلسات) | `idle_lock_minutes` (١–١٢٠)، `session_hours` (١–٢٤)، `updated_at` | صف واحد للكلية (قيد `id = 1`)، يبدأ بعشر دقائق وثماني ساعات، ويضبطه مدير النظام |
 
 الأدوار: `system_admin`، `role_approver`، `chief_registrar`، `registrar`، `finance_manager`، `accountant`، `treasury_operator`، `academic_affairs`، `dean` (مع الإضافة)، `reviewer` (إن اعتمدته الكلية). للمحاسب صلاحيتان مستقلتان: `accountant` بنطاق الأقسام، و`treasury_operator` للخزينة والبنوك.
 

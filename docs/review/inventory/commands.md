@@ -14,12 +14,12 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 116 |
+| الأوامر (دوال عامة تكتب) | 117 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 85 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 86 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
-| أوامر يناديها الخارج وتكتب بلا تدقيق | 5 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 10 |
+| أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -45,11 +45,12 @@
 - `identity.rotate_session` يكتب في RotatedRefreshToken
 - `identity.set_theme` يكتب في User
 - `identity.sign_in` يكتب في LoginAttempt
-- `identity.sign_out` يكتب في RotatedRefreshToken
+- `identity.sign_out` يكتب في AccountSession، RotatedRefreshToken
+- `identity.unlock_session` يكتب في RotatedRefreshToken
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
+`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
 
 ## `access` الصلاحيات
 
@@ -139,7 +140,8 @@
 | `rotate_session` |  |  |  |  | ✓ | RotatedRefreshToken |
 | `set_theme` |  |  |  |  | ✓ | User |
 | `sign_in` |  |  |  |  | ✓ | LoginAttempt، ؟ `user.save` |
-| `sign_out` |  |  |  |  | ✓ | RotatedRefreshToken |
+| `sign_out` |  |  |  |  | ✓ | AccountSession، RotatedRefreshToken |
+| `unlock_session` |  |  |  |  | ✓ | RotatedRefreshToken |
 
 ## `imports` الاستيراد
 
@@ -247,6 +249,15 @@
 | `apps/identity/mfa.py` | `_new_recovery_codes` | RecoveryCode.bulk_create، RecoveryCode.delete |
 | `apps/identity/mfa.py` | `verify` | RecoveryCode.save |
 | `apps/identity/mfa.py` | `remove` | RecoveryCode.delete |
+| `apps/identity/sessions.py` | `open_session` | AccountSession.create، TrustedDevice.create، TrustedDevice.save |
+| `apps/identity/sessions.py` | `end` | AccountSession.save |
+| `apps/identity/sessions.py` | `end_all` | AccountSession.update |
+| `apps/identity/sessions.py` | `lock` | AccountSession.update |
+| `apps/identity/sessions.py` | `_try_unlock` | AccountSession.save، LoginAttempt.create |
+| `apps/identity/sessions.py` | `set_pin` | AccountSession.update، SecurityPin.update_or_create |
+| `apps/identity/sessions.py` | `remove_pin` | SecurityPin.delete |
+| `apps/identity/sessions.py` | `revoke_device` | TrustedDevice.save |
+| `apps/identity/sessions.py` | `set_policy` | SessionPolicy.save |
 | `apps/students/reference.py` | `ensure_certificate_types` | PriorCertificateType.get_or_create |
 | `apps/treasury/reference.py` | `ensure_base_currencies` | **Currency.get_or_create** |
 | `apps/treasury/reference.py` | `ensure_document_kinds` | **DocumentKind.bulk_create** |

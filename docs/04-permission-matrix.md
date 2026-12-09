@@ -14,6 +14,8 @@
 | تسجيل الدخول | `POST /api/v1/auth/login/` | قفل بعد خمس محاولات فاشلة |
 | تجديد الجلسة | `POST /api/v1/auth/refresh/` | بكوكي الجلسة وحدها |
 | تسجيل الخروج | `POST /api/v1/auth/logout/` | بكوكي الجلسة وحدها |
+| قفل الشاشة في كل التبويبات | `POST /api/v1/auth/lock/` | بكوكي الجلسة وحدها |
+| فتح الشاشة المقفلة | `POST /api/v1/auth/unlock/` | بكوكي الجلسة، وبرمز الأمان على جهاز موثوق أو بكلمة المرور |
 | اختيار كلمة المرور برمز الإعداد | `POST /api/v1/auth/set-password/` | برمز يصلح مرة واحدة ويوماً واحداً |
 
 ## ٢. لكل من سجّل دخوله
@@ -27,6 +29,11 @@
 | تغيير كلمة مروري | `POST /api/v1/auth/change-password/` | حسابه فقط | ✓ |
 | بدء تفعيل المصادقة الثنائية | `POST /api/v1/auth/mfa/setup/` | حسابه فقط | ✓ |
 | تأكيد تفعيل المصادقة الثنائية | `POST /api/v1/auth/mfa/confirm/` | حسابه فقط | ✓ |
+| حالة رمز الأمان | `GET /api/v1/auth/pin/` | حسابه فقط | — |
+| اختيار رمز الأمان أو تغييره | `PUT /api/v1/auth/pin/` | حسابه، بكلمة المرور | — |
+| إلغاء رمز الأمان | `POST /api/v1/auth/pin/remove/` | حسابه، بكلمة المرور | — |
+| الأجهزة الموثوقة | `GET /api/v1/auth/devices/` | أجهزته فقط | — |
+| إلغاء الثقة بجهاز | `POST /api/v1/auth/devices/<uuid:pk>/revoke/` | أجهزته فقط | — |
 | قائمة الأقسام | `GET /api/v1/college/departments/` | أقسامه فقط | — |
 | قراءة قسم | `GET /api/v1/college/departments/{id}/` | أقسامه فقط، وغيرها يُجاب كأنه غير موجود | — |
 | قائمة البرامج | `GET /api/v1/college/programs/` | برامج أقسامه فقط | — |
@@ -216,6 +223,8 @@
 | قائمة الحسابات | `GET /api/v1/identity/users/` |  | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | ✓ |  |
 | قراءة حساب | `GET /api/v1/identity/users/{id}/` |  | ✓ | ✓ | ✓ | — | ✓ | — | — | — | — | ✓ |  |
 | إنشاء حساب | `POST /api/v1/identity/users/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |
+| قراءة مدة قفل الشاشة والجلسة | `GET /api/v1/identity/session-policy/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |
+| ضبط مدة قفل الشاشة والجلسة | `PUT /api/v1/identity/session-policy/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |
 | إصدار رمز إعداد كلمة المرور | `POST /api/v1/identity/users/{id}/password-setup/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |
 | تعطيل حساب | `POST /api/v1/identity/users/{id}/deactivate/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |
 | تفعيل حساب | `POST /api/v1/identity/users/{id}/activate/` |  | ✓ | — | — | — | — | — | — | — | — | — |  |

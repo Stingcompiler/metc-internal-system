@@ -693,6 +693,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/auth/devices/:
+    get:
+      operationId: auth_devices
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrustedDevice'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/devices/{id}/revoke/:
+    post:
+      operationId: auth_device_revoke
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrustedDevice'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/lock/:
+    post:
+      operationId: auth_lock
+      description: 'Locks the session in every tab: idle too long, or its owner stepped
+        away.'
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/auth/login/:
     post:
       operationId: auth_login
@@ -864,6 +937,89 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/auth/pin/:
+    get:
+      operationId: auth_pin
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinState'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    put:
+      operationId: auth_pin_set
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinSet'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/pin/remove/:
+    post:
+      operationId: auth_pin_remove
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordOnly'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/auth/refresh/:
     post:
       operationId: auth_refresh
@@ -885,6 +1041,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '423':
           content:
             application/json:
               schema:
@@ -913,6 +1075,51 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/auth/unlock/:
+    post:
+      operationId: auth_unlock
+      description: 'Opens a locked session: the PIN on a trusted device, or the password
+        anywhere.'
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Unlock'
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
           content:
             application/json:
               schema:
@@ -3446,6 +3653,89 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+          description: ''
+  /api/v1/identity/session-policy/:
+    get:
+      operationId: session_policy
+      description: The college's idle lock and session length.
+      tags:
+      - identity
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    put:
+      operationId: session_policy_set
+      description: The college's idle lock and session length.
+      tags:
+      - identity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionPolicy'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionPolicy'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
           description: ''
   /api/v1/identity/users/:
     get:
@@ -14663,6 +14953,11 @@ components:
           type: string
           writeOnly: true
           description: رمز تطبيق المصادقة أو رمز استرداد. يُطلب إذا أجاب الخادم بـMFA_CODE_REQUIRED.
+        trust_device:
+          type: boolean
+          default: false
+          description: 'جهاز شخصي يوثق به صاحبه: يُفتح قفل شاشته برمز الأمان. لا يُختار
+            على جهاز مشترك.'
       required:
       - email
       - password
@@ -16041,6 +16336,14 @@ components:
       description: |-
         * `registry` - registry
         * `finance` - finance
+    PasswordOnly:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - password
     PatchedCertificateChange:
       type: object
       properties:
@@ -16577,6 +16880,34 @@ components:
       - id
       - name_ar
       - system_no
+    PinSet:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+        pin:
+          type: string
+          writeOnly: true
+      required:
+      - password
+      - pin
+    PinState:
+      type: object
+      properties:
+        is_set:
+          type: boolean
+        length:
+          type: integer
+          nullable: true
+        this_device_trusted:
+          type: boolean
+          description: 'هل يُفتح قفل هذه الجلسة بالرمز: جهاز موثوق لم تُلغَ الثقة
+            به.'
+      required:
+      - is_set
+      - length
+      - this_device_trusted
     Program:
       type: object
       properties:
@@ -17589,9 +17920,33 @@ components:
           description: رمز وصول قصير العمر، يُحفظ في الذاكرة فقط.
         user:
           $ref: '#/components/schemas/Account'
+        idle_lock_minutes:
+          type: integer
+          description: دقائق الخمول قبل قفل الشاشة.
       required:
       - access
+      - idle_lock_minutes
       - user
+    SessionPolicy:
+      type: object
+      properties:
+        idle_lock_minutes:
+          type: integer
+          maximum: 120
+          minimum: 1
+        session_hours:
+          type: integer
+          maximum: 24
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: آخر تعديل
+      required:
+      - idle_lock_minutes
+      - session_hours
+      - updated_at
     SetPassword:
       type: object
       properties:
@@ -18538,6 +18893,45 @@ components:
       - moved
       - since
       - until
+    TrustedDevice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          title: المعرّف
+        label:
+          type: string
+          readOnly: true
+          title: الجهاز
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وُثق في
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: آخر استعمال
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: أُلغي في
+        current:
+          type: boolean
+          readOnly: true
+          description: الجهاز الذي جاء منه هذا الطلب.
+      required:
+      - created_at
+      - current
+      - id
+      - label
+      - last_used_at
+      - revoked_at
     UiThemeEnum:
       enum:
       - system
@@ -18550,6 +18944,15 @@ components:
         * `light` - فاتح
         * `dark` - داكن
         * `warm` - دافئ
+    Unlock:
+      type: object
+      properties:
+        pin:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
     UnsettledPaper:
       type: object
       properties:

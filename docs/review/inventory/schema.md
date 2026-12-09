@@ -8,11 +8,11 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 63 | 8 |
-| قيود التحقق | 187 | 4 |
-| قيود وفهارس التفرد | 81 | 6 |
+| الجداول | 67 | 8 |
+| قيود التحقق | 195 | 4 |
+| قيود وفهارس التفرد | 82 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 177 | 6 |
+| المفاتيح الأجنبية | 181 | 6 |
 | المحفِّزات | 109 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
@@ -323,12 +323,20 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
+| `identity_accountsession` | 1 | 0 | 0 | 2 | 0 |
 | `identity_loginattempt` | 0 | 0 | 0 | 0 | 0 |
 | `identity_recoverycode` | 0 | 1 | 0 | 1 | 0 |
 | `identity_rotatedrefreshtoken` | 0 | 1 | 0 | 1 | 0 |
+| `identity_securitypin` | 2 | 1 | 0 | 1 | 0 |
+| `identity_sessionpolicy` | 5 | 0 | 0 | 0 | 0 |
+| `identity_trusteddevice` | 0 | 0 | 0 | 1 | 0 |
 | `identity_user` | 2 | 1 | 0 | 0 | 0 |
 | `identity_user_groups` | 0 | 1 | 0 | 2 | 0 |
 | `identity_user_user_permissions` | 0 | 1 | 0 | 2 | 0 |
+
+### `identity_accountsession`
+
+- `identity_accountsession_pin_failures_check`: `CHECK ((pin_failures >= 0))`
 
 ### `identity_recoverycode`
 
@@ -337,6 +345,20 @@
 ### `identity_rotatedrefreshtoken`
 
 - `identity_rotatedrefreshtoken_jti_key`: `UNIQUE (jti)`
+
+### `identity_securitypin`
+
+- `identity_pin_length_6_or_8`: `CHECK ((length = ANY (ARRAY[6, 8])))`
+- `identity_securitypin_length_check`: `CHECK ((length >= 0))`
+- `identity_securitypin_user_id_key`: `UNIQUE (user_id)`
+
+### `identity_sessionpolicy`
+
+- `identity_policy_hours_range`: `CHECK (((session_hours >= 1) AND (session_hours <= 24)))`
+- `identity_policy_idle_range`: `CHECK (((idle_lock_minutes >= 1) AND (idle_lock_minutes <= 120)))`
+- `identity_policy_single_row`: `CHECK ((id = 1))`
+- `identity_sessionpolicy_idle_lock_minutes_check`: `CHECK ((idle_lock_minutes >= 0))`
+- `identity_sessionpolicy_session_hours_check`: `CHECK ((session_hours >= 0))`
 
 ### `identity_user`
 

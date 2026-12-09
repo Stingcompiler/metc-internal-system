@@ -22,6 +22,7 @@ from apps.kernel.errors import (
     DomainError,
     InvalidInput,
     InvalidState,
+    Locked,
     NotAllowed,
     RateLimited,
     Unauthenticated,
@@ -35,6 +36,7 @@ DOMAIN_STATUS: dict[type[DomainError], int] = {
     InvalidState: status.HTTP_409_CONFLICT,
     Conflict: status.HTTP_409_CONFLICT,
     RateLimited: status.HTTP_429_TOO_MANY_REQUESTS,
+    Locked: status.HTTP_423_LOCKED,
 }
 
 FRAMEWORK_ERRORS: dict[int, tuple[str, str]] = {

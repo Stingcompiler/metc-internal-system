@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from django.conf import settings
@@ -11,10 +12,14 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.identity import mfa, services
-from apps.identity.models import User
+from apps.identity import mfa, services, sessions
+from apps.identity.models import AccountSession, SecurityPin, SessionPolicy, TrustedDevice, User
 from apps.kernel.api import ErrorSerializer, error_body
 from apps.kernel.errors import NotAllowed, Unauthenticated
+
+# Names a trusted device on the device itself, for as long as a browser keeps a cookie.
+DEVICE_COOKIE_NAME = "metc_device"
+DEVICE_COOKIE_AGE = 400 * 24 * 3600
 
 
 def current_user(request: Request) -> User:
@@ -46,6 +51,11 @@ class LoginSerializer(serializers.Serializer[Any]):
         write_only=True,
         help_text="رمز تطبيق المصادقة أو رمز استرداد. يُطلب إذا أجاب الخادم بـMFA_CODE_REQUIRED.",
     )
+    trust_device = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="جهاز شخصي يوثق به صاحبه: يُفتح قفل شاشته برمز الأمان. لا يُختار على جهاز مشترك.",
+    )
 
 
 class MfaSetupSerializer(serializers.Serializer[Any]):
@@ -66,6 +76,50 @@ class RecoveryCodesSerializer(serializers.Serializer[Any]):
 class SessionSerializer(serializers.Serializer[Any]):
     access = serializers.CharField(help_text="رمز وصول قصير العمر، يُحفظ في الذاكرة فقط.")
     user = AccountSerializer()
+    idle_lock_minutes = serializers.IntegerField(help_text="دقائق الخمول قبل قفل الشاشة.")
+
+
+class UnlockSerializer(serializers.Serializer[Any]):
+    pin = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    password = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False, write_only=True
+    )
+
+
+class PinStateSerializer(serializers.Serializer[Any]):
+    is_set = serializers.BooleanField()
+    length = serializers.IntegerField(allow_null=True)
+    this_device_trusted = serializers.BooleanField(
+        help_text="هل يُفتح قفل هذه الجلسة بالرمز: جهاز موثوق لم تُلغَ الثقة به."
+    )
+
+
+class PinSetSerializer(serializers.Serializer[Any]):
+    password = serializers.CharField(trim_whitespace=False, write_only=True)
+    pin = serializers.CharField(write_only=True)
+
+    def validate_pin(self, pin: str) -> str:
+        if not pin.isascii() or not pin.isdigit() or len(pin) not in sessions.PIN_LENGTHS:
+            raise serializers.ValidationError("رمز الأمان ستة أرقام أو ثمانية.")
+        if sessions.weak(pin):
+            raise serializers.ValidationError("لا أرقام متكررة ولا متسلسلة: اختر رمزاً لا يُخمَّن.")
+        return pin
+
+
+class PasswordOnlySerializer(serializers.Serializer[Any]):
+    password = serializers.CharField(trim_whitespace=False, write_only=True)
+
+
+class TrustedDeviceSerializer(serializers.ModelSerializer[TrustedDevice]):
+    current = serializers.SerializerMethodField(help_text="الجهاز الذي جاء منه هذا الطلب.")
+
+    class Meta:
+        model = TrustedDevice
+        fields = ("id", "label", "created_at", "last_used_at", "revoked_at", "current")
+        read_only_fields = fields
+
+    def get_current(self, device: TrustedDevice) -> bool:
+        return str(device.id) == self.context.get("device_id")
 
 
 class ThemeSerializer(serializers.ModelSerializer[User]):
@@ -92,10 +146,41 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
+def _set_device_cookie(response: Response, refresh: RefreshToken) -> None:
+    """Remember a trusted device on itself, so the next sign-in there keeps the trust."""
+    session = AccountSession.objects.filter(
+        id=sessions.as_uuid(refresh.get(sessions.SID_CLAIM))
+    ).first()
+    if session is None or session.device_id is None:
+        return
+    response.set_cookie(
+        DEVICE_COOKIE_NAME,
+        str(session.device_id),
+        max_age=DEVICE_COOKIE_AGE,
+        path=settings.REFRESH_COOKIE_PATH,
+        secure=settings.REFRESH_COOKIE_SECURE,
+        httponly=True,
+        samesite="Strict",
+    )
+
+
 def session_response(user: User, refresh: RefreshToken) -> Response:
-    response = Response({"access": str(refresh.access_token), "user": AccountSerializer(user).data})
+    response = Response(
+        {
+            "access": str(refresh.access_token),
+            "user": AccountSerializer(user).data,
+            "idle_lock_minutes": SessionPolicy.current().idle_lock_minutes,
+        }
+    )
     _set_refresh_cookie(response, refresh)
+    _set_device_cookie(response, refresh)
     return response
+
+
+def session_id(request: Request) -> Any:
+    """The session the access token belongs to."""
+    token = request.auth
+    return token.get(sessions.SID_CLAIM) if token is not None else None  # type: ignore[union-attr]
 
 
 def _require_same_site_header(request: Request) -> None:
@@ -128,6 +213,8 @@ class LoginView(APIView):
             password=serializer.validated_data["password"],
             otp=serializer.validated_data.get("otp"),
             request=request._request,
+            device_cookie=request.COOKIES.get(DEVICE_COOKIE_NAME),
+            trust_device=serializer.validated_data["trust_device"],
         )
         return session_response(user, refresh)
 
@@ -139,7 +226,12 @@ class RefreshView(APIView):
     @extend_schema(
         operation_id="auth_refresh",
         request=None,
-        responses={200: SessionSerializer, 401: ErrorSerializer, 403: ErrorSerializer},
+        responses={
+            200: SessionSerializer,
+            401: ErrorSerializer,
+            403: ErrorSerializer,
+            423: ErrorSerializer,
+        },
     )
     def post(self, request: Request) -> Response:
         _require_same_site_header(request)
@@ -223,3 +315,133 @@ class MfaConfirmView(APIView):
         serializer.is_valid(raise_exception=True)
         codes = mfa.confirm_setup(current_user(request), serializer.validated_data["code"])
         return Response({"recovery_codes": codes})
+
+
+class LockView(APIView):
+    """Locks the session in every tab: idle too long, or its owner stepped away."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+
+    @extend_schema(
+        operation_id="auth_lock", request=None, responses={204: None, 403: ErrorSerializer}
+    )
+    def post(self, request: Request) -> Response:
+        _require_same_site_header(request)
+        services.lock_session(request.COOKIES.get(settings.REFRESH_COOKIE_NAME))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UnlockView(APIView):
+    """Opens a locked session: the PIN on a trusted device, or the password anywhere."""
+
+    authentication_classes = ()
+    permission_classes = (AllowAny,)
+    throttle_classes = (ScopedRateThrottle,)
+    throttle_scope = "login"
+
+    @extend_schema(
+        operation_id="auth_unlock",
+        request=UnlockSerializer,
+        responses={
+            200: SessionSerializer,
+            400: ErrorSerializer,
+            401: ErrorSerializer,
+            403: ErrorSerializer,
+            429: ErrorSerializer,
+        },
+    )
+    def post(self, request: Request) -> Response:
+        _require_same_site_header(request)
+        serializer = UnlockSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, refresh = services.unlock_session(
+            request.COOKIES.get(settings.REFRESH_COOKIE_NAME),
+            request=request._request,
+            pin=serializer.validated_data.get("pin") or None,
+            password=serializer.validated_data.get("password") or None,
+        )
+        return session_response(user, refresh)
+
+
+def _pin_state(request: Request) -> dict[str, Any]:
+    user = current_user(request)
+    pin = SecurityPin.objects.filter(user=user).first()
+    session = (
+        AccountSession.objects.filter(id=sessions.as_uuid(session_id(request)), user=user)
+        .select_related("device")
+        .first()
+    )
+    trusted = (
+        session is not None and session.device is not None and session.device.revoked_at is None
+    )
+    return {
+        "is_set": pin is not None,
+        "length": pin.length if pin is not None else None,
+        "this_device_trusted": trusted,
+    }
+
+
+class PinView(APIView):
+    @extend_schema(
+        operation_id="auth_pin",
+        request=None,
+        responses={200: PinStateSerializer, 401: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        return Response(_pin_state(request))
+
+    @extend_schema(
+        operation_id="auth_pin_set",
+        request=PinSetSerializer,
+        responses={200: PinStateSerializer, 400: ErrorSerializer, 401: ErrorSerializer},
+    )
+    def put(self, request: Request) -> Response:
+        serializer = PinSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sessions.set_pin(current_user(request), **serializer.validated_data)
+        return Response(_pin_state(request))
+
+
+class PinRemoveView(APIView):
+    @extend_schema(
+        operation_id="auth_pin_remove",
+        request=PasswordOnlySerializer,
+        responses={200: PinStateSerializer, 400: ErrorSerializer, 401: ErrorSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = PasswordOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sessions.remove_pin(current_user(request), **serializer.validated_data)
+        return Response(_pin_state(request))
+
+
+def _current_device_id(request: Request) -> str | None:
+    session = AccountSession.objects.filter(id=sessions.as_uuid(session_id(request))).first()
+    return str(session.device_id) if session is not None and session.device_id else None
+
+
+class TrustedDeviceListView(APIView):
+    @extend_schema(
+        operation_id="auth_devices",
+        request=None,
+        responses={200: TrustedDeviceSerializer(many=True), 401: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        devices = TrustedDevice.objects.filter(user=current_user(request)).order_by(
+            "revoked_at", "-last_used_at"
+        )
+        context = {"device_id": _current_device_id(request)}
+        return Response(TrustedDeviceSerializer(devices, many=True, context=context).data)
+
+
+class TrustedDeviceRevokeView(APIView):
+    @extend_schema(
+        operation_id="auth_device_revoke",
+        request=None,
+        responses={200: TrustedDeviceSerializer, 400: ErrorSerializer, 401: ErrorSerializer},
+    )
+    def post(self, request: Request, pk: uuid.UUID) -> Response:
+        device = sessions.revoke_device(current_user(request), pk)
+        context = {"device_id": _current_device_id(request)}
+        return Response(TrustedDeviceSerializer(device, context=context).data)
