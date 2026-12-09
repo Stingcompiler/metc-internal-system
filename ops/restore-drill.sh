@@ -3,6 +3,7 @@
 # throwaway restic repository, restore the snapshot into a new database beside it, and
 # check it against its manifest. Then check that a posted receipt still cannot be changed
 # there, and that one added record makes the comparison fail, so a pass proves something.
+# Last, a second backup checks that the old snapshot is forgotten.
 #
 #   DATABASE_URL=postgres:///metc_e2e ops/restore-drill.sh
 #
@@ -50,4 +51,15 @@ if (cd "$backend" && DATABASE_URL="$target" uv run --frozen python manage.py \
   echo "an added record was not noticed: the restore check proves nothing" >&2
   exit 1
 fi
-echo "restore drill passed: the restored copy matched its manifest, kept its rules, and an added record did not match"
+# Old snapshots are forgotten. Each backup sits under its own temporary folder, so grouped by
+# path every snapshot was alone in its group and none was ever removed (found 2026-12-10, with
+# 13 snapshots in 13 groups). A second backup the same day, kept one a day and one a month,
+# leaves one. The policy must be one the snapshots fill: restic keeps the oldest snapshot as well
+# while there are fewer days than --keep-daily asks for, so the default 30 would keep both.
+BACKUP_KEEP_DAILY=1 BACKUP_KEEP_MONTHLY=1 "$here/backup.sh" >/dev/null
+kept="$(restic snapshots --tag metc --host metc --json | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))')"
+if [[ "$kept" != "1" ]]; then
+  echo "two backups the same day left $kept snapshots: old snapshots are never forgotten" >&2
+  exit 1
+fi
+echo "restore drill passed: the restored copy matched its manifest, kept its rules, an added record did not match, and old snapshots are forgotten"
