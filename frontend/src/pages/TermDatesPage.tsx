@@ -78,7 +78,7 @@ export function TermDatesPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("termDates.title")}
         {term && year && (
           <>

@@ -58,7 +58,7 @@ export function YearNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("yearNew.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("yearNew.title")}</h1>
       <p className="m-0 text-base text-muted">{t("yearNew.intro")}</p>
       {isGeneral(failure) && (
         <Alert tone="danger">

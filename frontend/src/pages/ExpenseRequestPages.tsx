@@ -64,7 +64,7 @@ export function ExpenseRequestsPage() {
 
   return (
     <>
-      <h1 ref={requests.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={requests.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("expenseRequests.title")}
       </h1>
       <p className="m-0 text-muted">{t("expenseRequests.intro")}</p>
@@ -159,7 +159,7 @@ function FormPage({ start }: { start?: ExpenseRequest }) {
 export function ExpenseRequestNewPage() {
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("expenseRequests.new")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("expenseRequests.new")}</h1>
       <p className="m-0 text-muted">{t("expenseRequests.newIntro")}</p>
       <FormPage />
       <Link to="/expenses/requests" className="text-base text-link">
@@ -194,7 +194,7 @@ export function ExpenseRequestEditPage() {
   const found = request.data;
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("expenseRequests.change")} · {title(found)}
       </h1>
       {isOpen(found) ? (
@@ -544,7 +544,7 @@ export function ExpenseRequestPage() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{title(found)}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{title(found)}</h1>
         <StatusBadge status={EXPENSE_STATE[found.status]} />
       </div>
       {arrived && <Alert tone="success">{t(ARRIVED[arrived])}</Alert>}
@@ -555,7 +555,7 @@ export function ExpenseRequestPage() {
         </h2>
         <Facts>
           <Fact label={t("expenseRequests.amount")}>
-            <span className="text-xl font-bold">
+            <span className="text-amount">
               <Money amount={found.amount} currency={found.currency} />
             </span>
           </Fact>

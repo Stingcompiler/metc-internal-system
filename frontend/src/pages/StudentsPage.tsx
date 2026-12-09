@@ -43,7 +43,7 @@ export function StudentsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={students.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+        <h1 ref={students.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("students.title")}
         </h1>
         {can("students.write") && (

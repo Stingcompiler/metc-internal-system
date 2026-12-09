@@ -16,7 +16,7 @@ export function YearsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">{t("years.title")}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("years.title")}</h1>
         <ButtonLink to="/college/years/new" variant="primary">
           {t("years.new")}
         </ButtonLink>

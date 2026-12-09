@@ -124,7 +124,7 @@ export function BanksPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("banks.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("banks.title")}</h1>
       <p className="m-0 text-muted">{t("banks.intro")}</p>
       {arrived.added && <Alert tone="success">{t("banks.added")}</Alert>}
       {arrived.transferred && <Alert tone="success">{t("banks.transferred")}</Alert>}
@@ -234,7 +234,7 @@ export function BankNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("banks.addTitle")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("banks.addTitle")}</h1>
       <p className="m-0 text-muted">{t("banks.addIntro")}</p>
       {currencies.error && <Alert tone="danger">{currencies.error.message}</Alert>}
       <form noValidate onSubmit={send} className={CARD} aria-label={t("banks.addTitle")}>

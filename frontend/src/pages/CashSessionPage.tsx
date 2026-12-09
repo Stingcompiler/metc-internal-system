@@ -290,7 +290,7 @@ export function CashSessionPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-bold text-heading">
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("cash.sessionTitle")} {formatDate(found.business_date)}
         </h1>
         <StatusBadge status={SESSION_STATE[found.status ?? "open"]} />

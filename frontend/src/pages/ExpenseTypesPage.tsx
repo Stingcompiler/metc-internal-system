@@ -182,7 +182,7 @@ export function ExpenseTypesPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("expenseTypes.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("expenseTypes.title")}</h1>
       <p className="m-0 text-muted">{t("expenseTypes.intro")}</p>
       {canManage && <AddForm />}
       <section aria-labelledby="expense-types-list" className={CARD}>

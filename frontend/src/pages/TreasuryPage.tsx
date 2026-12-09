@@ -94,7 +94,7 @@ export function TreasuryPage() {
 
   return (
     <>
-      <h1 ref={sessions.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={sessions.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("cash.title")}
       </h1>
       <Today />

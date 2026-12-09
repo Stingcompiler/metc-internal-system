@@ -72,7 +72,7 @@ export function SecurityPage() {
     const codes = confirm.data.recovery_codes;
     return (
       <>
-        <h1 className="m-0 text-xl font-bold text-heading">{t("mfa.recoveryTitle")}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("mfa.recoveryTitle")}</h1>
         <Alert tone="warning">{t("mfa.recoveryBody")}</Alert>
         <ul
           className="m-0 grid list-none grid-cols-2 gap-2 card"
@@ -95,7 +95,7 @@ export function SecurityPage() {
   if (me.data?.mfa_enabled) {
     return (
       <>
-        <h1 className="m-0 text-xl font-bold text-heading">{t("mfa.title")}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("mfa.title")}</h1>
         <Alert tone="success">{t("mfa.enabled")}</Alert>
       </>
     );
@@ -103,7 +103,7 @@ export function SecurityPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("mfa.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("mfa.title")}</h1>
       {me.data?.mfa_required && <Alert tone="warning">{t("mfa.requiredNotice")}</Alert>}
       <p className="m-0 text-base text-muted">{t("mfa.intro")}</p>
       {setupFailure && <Alert tone="danger">{setupFailure.message}</Alert>}

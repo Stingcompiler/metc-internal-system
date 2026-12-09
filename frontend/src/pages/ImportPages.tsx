@@ -139,7 +139,7 @@ export function ImportsPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("imports.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("imports.title")}</h1>
       <p className="m-0 text-base text-muted">{t("imports.intro")}</p>
       <TemplateDownload />
       {can("imports.run") && <UploadForm />}
@@ -550,7 +550,7 @@ export function ImportBatchPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {batch.data ? <bdi>{batch.data.file_name}</bdi> : t("imports.batch")}
       </h1>
       {batch.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}

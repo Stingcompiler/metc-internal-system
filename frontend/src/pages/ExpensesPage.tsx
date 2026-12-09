@@ -11,7 +11,7 @@ export function ExpensesPage() {
   const { can } = usePermissions();
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("expenses.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("expenses.title")}</h1>
       <p className="m-0 text-muted">{t("expenses.intro")}</p>
       <section aria-labelledby="expenses-requests" className={CARD}>
         <h2 id="expenses-requests" className="m-0 text-lg font-semibold text-heading">

@@ -269,7 +269,7 @@ function AdmitForm({
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("admit.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("admit.title")}</h1>
       <p className="m-0 text-base text-muted">{t("admit.intro")}</p>
       {restored && (
         <Alert tone="info">

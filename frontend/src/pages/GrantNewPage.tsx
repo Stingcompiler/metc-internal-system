@@ -93,7 +93,7 @@ export function GrantNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("grantNew.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("grantNew.title")}</h1>
       <p className="m-0 text-base text-muted">{t("grantNew.intro")}</p>
       {failure && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>

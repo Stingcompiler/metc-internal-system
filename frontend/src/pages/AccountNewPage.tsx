@@ -44,7 +44,7 @@ export function AccountNewPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("accountNew.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("accountNew.title")}</h1>
       <p className="m-0 text-base text-muted">{t("accountNew.intro")}</p>
       {failure && Object.keys(failure.fieldErrors).length === 0 && (
         <Alert tone="danger">{failure.message}</Alert>

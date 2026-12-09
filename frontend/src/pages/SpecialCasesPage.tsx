@@ -22,7 +22,7 @@ export function SpecialCasesPage() {
 
   return (
     <>
-      <h1 ref={students.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={students.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("special.title")}
       </h1>
       <p className="m-0 text-muted">{t("special.intro")}</p>

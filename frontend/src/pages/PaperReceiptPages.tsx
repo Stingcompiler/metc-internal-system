@@ -46,7 +46,7 @@ export function PaperReceiptsPage() {
 
   return (
     <>
-      <h1 ref={papers.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+      <h1 ref={papers.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("paper.title")}
       </h1>
       <p className="m-0 text-muted">{t("paper.intro")}</p>
@@ -138,7 +138,7 @@ export function PaperReceiptPage() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="m-0 text-xl font-bold text-heading">
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("paper.one")} <Latin>{found.paper_number}</Latin>
         </h1>
         <StatusBadge status={PAPER_STATE[found.outcome]} />
@@ -151,7 +151,7 @@ export function PaperReceiptPage() {
         </h2>
         <Facts>
           <Fact label={t("paper.amount")}>
-            <span className="text-xl font-bold">
+            <span className="text-amount">
               <Money amount={found.amount} currency={found.currency} />
             </span>
           </Fact>

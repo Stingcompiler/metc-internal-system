@@ -24,7 +24,7 @@ export function StudentFormPage({ title, intro, children }: StudentFormPageProps
   return (
     <>
       <div className="grid gap-1">
-        <h1 className="m-0 text-xl font-bold text-heading">{title}</h1>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{title}</h1>
         {file.data && (
           <p className="m-0 text-base text-muted">
             {file.data.name_ar} · <Latin>{file.data.system_no}</Latin>

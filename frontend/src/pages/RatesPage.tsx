@@ -195,7 +195,7 @@ export function RatesPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">{t("rates.title")}</h1>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("rates.title")}</h1>
       {body}
       <Link to="/treasury" className="text-base text-link">
         {t("common.back")}

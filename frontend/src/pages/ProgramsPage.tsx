@@ -31,7 +31,7 @@ export function ProgramsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={programs.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+        <h1 ref={programs.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("programs.title")}
         </h1>
         <ButtonLink

@@ -247,7 +247,7 @@ export function PermitBatchesPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("batch.title")} <YearName yearId={yearId} />
       </h1>
       <p className="m-0 text-base text-muted">{t("batch.intro")}</p>
@@ -411,7 +411,7 @@ export function PermitBatchPage() {
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading">
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
         {t("batch.report")} <YearName yearId={yearId} />
       </h1>
       {report.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}

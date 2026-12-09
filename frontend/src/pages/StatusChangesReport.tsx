@@ -179,7 +179,7 @@ export function ChangesBehindPage() {
         {t("reports.backToReports")}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 ref={decisions.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading">
+        <h1 ref={decisions.top} tabIndex={-1} className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("reports.changesBehind")}
         </h1>
         <Button variant="secondary" onClick={() => window.print()}>
