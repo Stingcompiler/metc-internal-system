@@ -226,7 +226,7 @@ export function AppShell() {
         </nav>
       </aside>
       <div className="min-w-0 pb-20 tablet:pb-0">
-        <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text tablet:border-b tablet:border-line tablet:bg-surface tablet:px-6 tablet:py-3 tablet:text-ink wide:px-8">
+        <header className="flex items-center justify-between gap-3 bg-sidebar px-4 py-2 text-sidebar-text tablet:border-b tablet:border-line tablet:bg-surface tablet:px-6 tablet:py-3 tablet:h-16 tablet:py-0 tablet:text-ink wide:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <Shield className="h-9 w-auto shrink-0 tablet:hidden" />
             <div className="min-w-0">

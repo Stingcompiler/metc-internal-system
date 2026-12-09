@@ -51,7 +51,7 @@ export function ThemeSwitch({ onChoose }: ThemeSwitchProps) {
           return (
             <label
               key={option}
-              className="relative grid min-h-16 cursor-pointer justify-items-center gap-1 rounded-control border border-field-border bg-surface px-1 py-2 text-center text-sm has-checked:border-2 has-checked:border-primary has-checked:bg-info-bg has-checked:font-semibold has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-focus"
+              className="relative grid min-h-16 cursor-pointer justify-items-center gap-1 rounded-control border border-field-border bg-surface px-1 py-2 text-center text-sm has-checked:border-2 has-checked:border-primary has-checked:bg-info-bg has-checked:font-semibold has-checked:text-link has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
             >
               <input
                 type="radio"
@@ -59,7 +59,8 @@ export function ThemeSwitch({ onChoose }: ThemeSwitchProps) {
                 value={option}
                 checked={preference === option}
                 onChange={() => choose(option)}
-                className="sr-only"
+                // Over the whole tile and transparent: the tile is what is seen and clicked.
+                className="absolute inset-0 m-0 cursor-pointer opacity-0"
               />
               <Icon aria-hidden className="size-6" strokeWidth={1.75} />
               {t(LABELS[option])}
