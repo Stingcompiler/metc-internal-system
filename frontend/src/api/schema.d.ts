@@ -2551,6 +2551,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/tuition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrollments_tuition_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/unfreeze/": {
         parameters: {
             query?: never;
@@ -4952,6 +4968,17 @@ export interface components {
             readonly entry_discount: string;
             /** Format: decimal */
             readonly tuition_annual_net: string;
+            /**
+             * Format: decimal
+             * @description الرسوم السنوية التي تُنشأ عليها البنود الآن: آخر تصحيح، أو ما ثبّته القبول.
+             */
+            readonly tuition_now_base: string;
+            /**
+             * Format: decimal
+             * @description الرسوم السنوية الآن بعد تخفيض الدخول.
+             */
+            readonly tuition_now_net: string;
+            readonly tuition_corrections: components["schemas"]["TuitionCorrection"][];
             /** مستندات القبول */
             docs_status?: components["schemas"]["DocsStatusEnum"];
             readonly docs_status_label: string;
@@ -7588,6 +7615,38 @@ export interface components {
             readonly revoked_at: string | null;
             /** @description الجهاز الذي جاء منه هذا الطلب. */
             readonly current: boolean;
+        };
+        TuitionCorrect: {
+            /**
+             * Format: decimal
+             * @description الرسوم الدراسية السنوية الصحيحة بعملة الطالب، قبل تخفيض الدخول. تُنشأ عليها البنود التي لم تُنشأ بعد.
+             */
+            tuition_annual: string;
+            reason: string;
+            /** @description مرجع التصحيح إن وُجد. */
+            reference?: string;
+        };
+        /** @description A tuition corrected for the terms not yet charged: what it was and what it became. */
+        TuitionCorrection: {
+            readonly id: number;
+            /** Format: decimal */
+            readonly from_base: string;
+            /** Format: decimal */
+            readonly from_net: string;
+            /** Format: decimal */
+            readonly tuition_annual_base: string;
+            /** Format: decimal */
+            readonly tuition_annual_net: string;
+            /** السبب */
+            readonly reason: string;
+            /** المرجع */
+            readonly reference: string;
+            readonly corrected_by: components["schemas"]["UserBrief"];
+            /**
+             * وقت التصحيح
+             * Format: date-time
+             */
+            readonly corrected_at: string;
         };
         /**
          * @description * `system` - حسب الجهاز
@@ -16346,6 +16405,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollments_tuition_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TuitionCorrect"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
                 };
             };
             400: {

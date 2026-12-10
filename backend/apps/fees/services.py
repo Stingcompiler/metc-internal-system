@@ -67,7 +67,8 @@ def _raise_charges(actor: User, enrollment: Enrollment, term: Term) -> list[Char
             year_id=year.pk,
         )
     registration_shares = term_shares(fee)
-    tuition_shares = term_shares(enrollment.tuition_annual_net)
+    # The tuition now: a correction made before these charges are raised counts.
+    tuition_shares = term_shares(enrollment.tuition_now[1])
     terms = [term]
     if term.half == Term.Half.FIRST:
         terms = list(Term.objects.filter(year=year).order_by("half"))

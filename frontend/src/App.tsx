@@ -77,6 +77,7 @@ import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
 import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
+import { TuitionCorrectionPage } from "./pages/TuitionCorrectionPage";
 import { StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { SpecialCasesPage } from "./pages/SpecialCasesPage";
@@ -396,6 +397,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/register"
             element={<EnrollmentRegisterPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/tuition"
+            element={<TuitionCorrectionPage />}
           />
           <Route
             path="/students/:id/enrollments/:enrollmentId/registration-correction"

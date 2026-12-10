@@ -41,6 +41,7 @@ from apps.students.models import (
     StatusDecision,
     Student,
     TermRegistration,
+    TuitionCorrection,
 )
 from apps.students.names import searchable, tidy
 
@@ -488,6 +489,104 @@ def _check_tuition(amount: Decimal) -> None:
     exponent = amount.as_tuple().exponent
     if not isinstance(exponent, int) or exponent < -MONEY_PLACES:
         raise InvalidInput("TUITION_PLACES", "اكتب الرسوم الدراسية بخانتين عشريتين على الأكثر.")
+
+
+# Correcting a tuition for the terms not yet charged (2026-12-10).
+
+# An enrollment that has ended raises no charge again, so its tuition is not corrected.
+_TUITION_CORRECTABLE = (
+    Enrollment.Admin.ACTIVE,
+    Enrollment.Admin.FROZEN,
+    Enrollment.Admin.FINANCIALLY_SUSPENDED,
+)
+
+
+@transaction.atomic
+def correct_tuition(
+    *,
+    actor: User,
+    enrollment_id: int,
+    tuition_annual: Decimal,
+    reason: str,
+    reference: str = "",
+) -> TuitionCorrection:
+    """Correct the annual tuition a registrar typed, for the terms not yet charged.
+
+    The charges raised from now on take the corrected amount, less the entry
+    discount the enrollment keeps. Charges raised already stay as they are: a
+    wrong one is corrected by a counter document (a discount, a relief). The
+    enrollment keeps what its admission fixed; the correction is a row of its own
+    with what the tuition was and what it became, never changed or removed.
+
+    It writes no financial document, so it takes no attempt key: sent twice, the
+    second finds the tuition already at that amount and is refused.
+    """
+    _check_tuition(tuition_annual)
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب تصحيح الرسوم.")
+    try:
+        enrollment = (
+            enrollments_to_write(actor)
+            .select_for_update(of=("self",))
+            .select_related("student", "program")
+            .get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    if enrollment.admin_status not in _TUITION_CORRECTABLE:
+        raise InvalidState(
+            "ENROLLMENT_ENDED",
+            f"حالة الطالب «{enrollment.get_admin_status_display()}»، فلا تُنشأ له بنود تُصحَّح رسومها.",
+            admin_status=enrollment.admin_status,
+        )
+    base, net = enrollment.tuition_now
+    if tuition_annual == base:
+        raise Conflict(
+            "TUITION_UNCHANGED",
+            f"الرسوم الدراسية السنوية {base} {enrollment.currency_id} الآن، فلا تصحيح.",
+            tuition_annual=str(base),
+        )
+    discount = base - net
+    if tuition_annual < discount:
+        raise InvalidInput(
+            "TUITION_BELOW_DISCOUNT",
+            f"الرسوم أقل من تخفيض الدخول ({discount} {enrollment.currency_id}).",
+            entry_discount=str(discount),
+        )
+    correction = TuitionCorrection.objects.create(
+        enrollment=enrollment,
+        from_base=base,
+        from_net=net,
+        tuition_annual_base=tuition_annual,
+        tuition_annual_net=tuition_annual - discount,
+        reason=reason,
+        reference=reference,
+        corrected_by=actor,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action="students.tuition.correct",
+        summary=(
+            f"صحّح الرسوم الدراسية السنوية للطالب {student.name_ar} ({student.system_no}) "
+            f"في «{enrollment.program.name}» من {base} إلى {tuition_annual} "
+            f"{enrollment.currency_id} للفصول التي لم تُنشأ بنودها"
+        ),
+        target=enrollment,
+        data={
+            "correction_id": correction.pk,
+            "currency": enrollment.currency_id,
+            "from_base": str(base),
+            "from_net": str(net),
+            "tuition_annual_base": str(correction.tuition_annual_base),
+            "tuition_annual_net": str(correction.tuition_annual_net),
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return correction
 
 
 IMPORT = "students.student.import"

@@ -1916,5 +1916,18 @@
   "admit.tuitionPositive": "الرسوم الدراسية السنوية أكبر من صفر.",
   "transfer.tuition": "الرسوم الدراسية السنوية في البرنامج الجديد",
   "transfer.tuitionFromTariff": "من تعرفة البرنامج لدفعة الطالب. غيّرها إن كانت رسومه غيرها، وتُقسم على الفصلين.",
-  "transfer.tuitionNoTariff": "لا تعرفة لهذا البرنامج لدفعة الطالب: اكتب رسومه، وتُقسم على الفصلين."
+  "transfer.tuitionNoTariff": "لا تعرفة لهذا البرنامج لدفعة الطالب: اكتب رسومه، وتُقسم على الفصلين.",
+  "tuitionCorrection.title": "تصحيح الرسوم الدراسية",
+  "tuitionCorrection.intro": "يصحّح الرسوم الدراسية السنوية التي كُتبت للطالب، فتُنشأ عليها بنود الفصول التي لم تُنشأ بعد. يبقى تخفيض الدخول كما هو، ويُحفظ ما كانت عليه الرسوم في سجل لا يُعدَّل ولا يُحذف.",
+  "tuitionCorrection.now": "الرسوم السنوية الآن",
+  "tuitionCorrection.amount": "الرسوم الدراسية السنوية الصحيحة",
+  "tuitionCorrection.amountHint": "قبل تخفيض الدخول، وتُقسم على الفصلين.",
+  "tuitionCorrection.reason": "سبب التصحيح",
+  "tuitionCorrection.reference": "مرجع التصحيح",
+  "tuitionCorrection.charged": "البنود التي أُنشئت قبل التصحيح تبقى كما هي، ويُصحَّح الخطأ فيها بتخفيض أو مستند مقابل.",
+  "tuitionCorrection.submit": "تصحيح الرسوم",
+  "tuitionCorrection.done": "صُحِّحت الرسوم الدراسية للفصول التي لم تُنشأ بنودها. البنود القائمة كما هي.",
+  "tuitionCorrection.ended": "انتهى التحاق الطالب، فلا تُنشأ له بنود تُصحَّح رسومها.",
+  "tuitionCorrection.history": "تصحيحات الرسوم",
+  "tuitionCorrection.became": "صارت"
 }

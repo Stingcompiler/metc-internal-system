@@ -522,6 +522,8 @@ describe("student file", () => {
       tuition_annual_base: "600.00",
       entry_discount: "60.00",
       tuition_annual_net: "540.00",
+      tuition_now_base: "600.00",
+      tuition_now_net: "540.00",
       docs_status: "pending",
       docs_note: "أصل الشهادة",
       admin_status: "financially_suspended",

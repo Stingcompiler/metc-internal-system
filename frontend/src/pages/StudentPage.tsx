@@ -9,7 +9,7 @@ import type { Permit } from "../api/permits";
 import { useEnrollmentCertificates } from "../api/certificates";
 import { adminStatusKey, examineeYears, useStatement, useStudent } from "../api/students";
 import type { Enrollment } from "../api/students";
-import { formatCount, formatDate } from "../design/format";
+import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
@@ -20,6 +20,7 @@ import { StatementView } from "../ui/StatementView";
 import { DiscountTuition } from "./DiscountTuition";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useArrival } from "../ui/useArrival";
+import { TUITION_CORRECTABLE } from "./TuitionCorrectionPage";
 import { RequestList } from "./CertificateRequestPages";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
@@ -149,7 +150,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
           </>
         )}
         <Fact label={t("enrollment.tuition")}>
-          <Money amount={enrollment.tuition_annual_base} currency={enrollment.currency} />
+          <Money amount={enrollment.tuition_now_base} currency={enrollment.currency} />
         </Fact>
         {discounted && (
           <>
@@ -157,7 +158,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
               <Money amount={enrollment.entry_discount} currency={enrollment.currency} />
             </Fact>
             <Fact label={t("enrollment.tuitionNet")}>
-              <Money amount={enrollment.tuition_annual_net} currency={enrollment.currency} />
+              <Money amount={enrollment.tuition_now_net} currency={enrollment.currency} />
             </Fact>
           </>
         )}
@@ -171,10 +172,18 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
           )}
         </Fact>
       </Facts>
+      {enrollment.tuition_corrections.length > 0 && (
+        <TuitionCorrections enrollment={enrollment} />
+      )}
       {writes && (
-        <ButtonLink to={`${forms}/docs`}>
-          {t("enrollment.updateDocs")}
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink to={`${forms}/docs`}>
+            {t("enrollment.updateDocs")}
+          </ButtonLink>
+          {TUITION_CORRECTABLE.has(enrollment.admin_status ?? "active") && (
+            <ButtonLink to={`${forms}/tuition`}>{t("tuitionCorrection.title")}</ButtonLink>
+          )}
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -299,6 +308,35 @@ function EnrollmentCertificates({
   );
 }
 
+/** Each correction of the tuition, oldest first: what it was, what it became, by whom and why. */
+function TuitionCorrections({ enrollment }: { enrollment: Enrollment }) {
+  const headingId = `tuition-corrections-${enrollment.id}`;
+  return (
+    <section aria-labelledby={headingId} className="grid gap-2">
+      <h3 id={headingId} className="m-0 text-base font-semibold text-heading">
+        {t("tuitionCorrection.history")}
+      </h3>
+      <ul className="m-0 grid list-none gap-2 p-0">
+        {enrollment.tuition_corrections.map((row) => (
+          <li key={row.id} className="grid gap-1 rounded-control bg-canvas p-3 text-sm">
+            <span className="flex flex-wrap items-center gap-1 font-semibold">
+              <Money amount={row.from_base} currency={enrollment.currency} />
+              <span aria-hidden="true">←</span>
+              <span className="sr-only">{t("tuitionCorrection.became")}</span>
+              <Money amount={row.tuition_annual_base} currency={enrollment.currency} />
+            </span>
+            <span>{row.reason}</span>
+            <span className="text-muted">
+              {row.corrected_by.full_name} · <Latin>{formatDateTime(row.corrected_at)}</Latin>
+              {row.reference && <> · {row.reference}</>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function StudentPage() {
   const id = Number(useParams().id);
   const {
@@ -312,6 +350,7 @@ export function StudentPage() {
     spent,
     corrected,
     suspended,
+    tuitionCorrected,
   } = useArrival<
     | "admitted"
     | "saved"
@@ -323,6 +362,7 @@ export function StudentPage() {
     | "spent"
     | "corrected"
     | "suspended"
+    | "tuitionCorrected"
   >();
   const { can } = usePermissions();
   const writes = can("students.write");
@@ -363,6 +403,7 @@ export function StudentPage() {
       {spent && <Alert tone="success">{t("examPermit.spent")}</Alert>}
       {corrected && <Alert tone="success">{t("registrationCorrection.done")}</Alert>}
       {suspended && <Alert tone="success">{t("registrationCorrection.suspendedDone")}</Alert>}
+      {tuitionCorrected && <Alert tone="success">{t("tuitionCorrection.done")}</Alert>}
 
       <section aria-labelledby="student-identity" className={CARD}>
         <h2 id="student-identity" className={HEADING}>

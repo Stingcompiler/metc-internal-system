@@ -26,6 +26,7 @@ from apps.students.models import (
     RegistrationCorrection,
     Student,
     TermRegistration,
+    TuitionCorrection,
 )
 
 ERRORS = {
@@ -43,6 +44,31 @@ class CertificateTypeSerializer(serializers.ModelSerializer[PriorCertificateType
     class Meta:
         model = PriorCertificateType
         fields = ("id", "code", "name", "currency")
+
+
+class TuitionCorrectionSerializer(serializers.ModelSerializer[TuitionCorrection]):
+    """A tuition corrected for the terms not yet charged: what it was and what it became."""
+
+    from_base = MoneyField(read_only=True)
+    from_net = MoneyField(read_only=True)
+    tuition_annual_base = MoneyField(read_only=True)
+    tuition_annual_net = MoneyField(read_only=True)
+    corrected_by = UserBriefSerializer(read_only=True)
+
+    class Meta:
+        model = TuitionCorrection
+        fields = (
+            "id",
+            "from_base",
+            "from_net",
+            "tuition_annual_base",
+            "tuition_annual_net",
+            "reason",
+            "reference",
+            "corrected_by",
+            "corrected_at",
+        )
+        read_only_fields = fields
 
 
 class ExternalExamineeSerializer(serializers.ModelSerializer[ExternalExaminee]):
@@ -81,6 +107,12 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     tuition_annual_base = MoneyField(read_only=True)
     entry_discount = MoneyField(read_only=True)
     tuition_annual_net = MoneyField(read_only=True)
+    tuition_now_base = MoneyField(
+        read_only=True,
+        help_text="الرسوم السنوية التي تُنشأ عليها البنود الآن: آخر تصحيح، أو ما ثبّته القبول.",
+    )
+    tuition_now_net = MoneyField(read_only=True, help_text="الرسوم السنوية الآن بعد تخفيض الدخول.")
+    tuition_corrections = TuitionCorrectionSerializer(many=True, read_only=True)
     docs_status_label = serializers.CharField(source="get_docs_status_display", read_only=True)
     admin_status_label = serializers.CharField(source="get_admin_status_display", read_only=True)
     examinee_years = ExternalExamineeSerializer(many=True, read_only=True)
@@ -110,6 +142,9 @@ class EnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "tuition_annual_base",
             "entry_discount",
             "tuition_annual_net",
+            "tuition_now_base",
+            "tuition_now_net",
+            "tuition_corrections",
             "docs_status",
             "docs_status_label",
             "docs_note",
@@ -287,7 +322,11 @@ def _enrollments(user: Any) -> Prefetch[Any]:
                 queryset=ExternalExaminee.objects.select_related(
                     "year", "created_by", "ended_by"
                 ).order_by("year__start_year"),
-            )
+            ),
+            Prefetch(
+                "tuition_corrections",
+                queryset=TuitionCorrection.objects.select_related("corrected_by").order_by("id"),
+            ),
         ),
     )
 
@@ -464,6 +503,32 @@ class RegistrationCorrectSerializer(serializers.Serializer[Any]):
     )
     reason = serializers.CharField(max_length=300)
     reference = serializers.CharField(max_length=200, help_text="مرجع الكشف الذي صدر به القرار.")
+
+
+class TuitionCorrectSerializer(serializers.Serializer[Any]):
+    tuition_annual = MoneyField(
+        help_text="الرسوم الدراسية السنوية الصحيحة بعملة الطالب، قبل تخفيض الدخول. "
+        "تُنشأ عليها البنود التي لم تُنشأ بعد."
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, help_text="مرجع التصحيح إن وُجد."
+    )
+
+
+class TuitionCorrectView(APIView):
+    @extend_schema(
+        operation_id="enrollments_tuition_correct",
+        request=TuitionCorrectSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = TuitionCorrectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        correction = services.correct_tuition(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(student_file(request, correction.enrollment.student_id))
 
 
 class RegistrationCorrectView(APIView):

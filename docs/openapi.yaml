@@ -8215,6 +8215,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/enrollments/{id}/tuition/:
+    post:
+      operationId: enrollments_tuition_correct
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TuitionCorrect'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/enrollments/{id}/unfreeze/:
     post:
       operationId: enrollment_unfreeze
@@ -13965,6 +14021,24 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           readOnly: true
+        tuition_now_base:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'الرسوم السنوية التي تُنشأ عليها البنود الآن: آخر تصحيح، أو
+            ما ثبّته القبول.'
+        tuition_now_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: الرسوم السنوية الآن بعد تخفيض الدخول.
+        tuition_corrections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TuitionCorrection'
+          readOnly: true
         docs_status:
           allOf:
           - $ref: '#/components/schemas/DocsStatusEnum'
@@ -14019,6 +14093,9 @@ components:
       - transferred_to
       - tuition_annual_base
       - tuition_annual_net
+      - tuition_corrections
+      - tuition_now_base
+      - tuition_now_net
     EnrollmentBrief:
       type: object
       description: An enrollment as a row of the student list shows it.
@@ -19393,6 +19470,80 @@ components:
       - label
       - last_used_at
       - revoked_at
+    TuitionCorrect:
+      type: object
+      properties:
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: الرسوم الدراسية السنوية الصحيحة بعملة الطالب، قبل تخفيض الدخول.
+            تُنشأ عليها البنود التي لم تُنشأ بعد.
+        reason:
+          type: string
+          maxLength: 300
+        reference:
+          type: string
+          description: مرجع التصحيح إن وُجد.
+          maxLength: 200
+      required:
+      - reason
+      - tuition_annual
+    TuitionCorrection:
+      type: object
+      description: 'A tuition corrected for the terms not yet charged: what it was
+        and what it became.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        from_base:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        from_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        tuition_annual_base:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        tuition_annual_net:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+          title: السبب
+        reference:
+          type: string
+          readOnly: true
+          title: المرجع
+        corrected_by:
+          allOf:
+          - $ref: '#/components/schemas/UserBrief'
+          readOnly: true
+        corrected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت التصحيح
+      required:
+      - corrected_at
+      - corrected_by
+      - from_base
+      - from_net
+      - id
+      - reason
+      - reference
+      - tuition_annual_base
+      - tuition_annual_net
     UiThemeEnum:
       enum:
       - system

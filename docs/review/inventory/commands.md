@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 120 |
+| الأوامر (دوال عامة تكتب) | 121 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 89 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 90 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
@@ -195,6 +195,7 @@
 | `cancel_registration` |  |  |  |  |  | RegistrationCorrection، TermRegistration |
 | `correct_registration` | ✓ |  | AcademicYear، Enrollment | ✓ | ✓ | AuditEvent، RegistrationCorrection، ؟ `registration.save` |
 | `correct_student` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، ؟ `student.save` |
+| `correct_tuition` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، TuitionCorrection |
 | `decide_at_once` |  |  |  |  |  | Enrollment، StatusDecision |
 | `decide_suspension_after_move` |  |  |  |  |  | Enrollment، StatusDecision |
 | `end_examinees_at_close` |  |  | ExternalExaminee |  |  | ExternalExaminee |

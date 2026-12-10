@@ -608,6 +608,8 @@ const MOVED = {
       entry_decision_reference: "قرار تحويل 7",
       tuition_annual_base: "400000.00",
       tuition_annual_net: "400000.00",
+      tuition_now_base: "400000.00",
+      tuition_now_net: "400000.00",
       transferred_from: 9,
     },
   ],
