@@ -506,7 +506,7 @@ function Payment({ request }: { request: ExpenseRequest }) {
   if (open.error) {
     return <Alert tone="danger">{open.error.message}</Alert>;
   }
-  if (!open.data || open.data.business_date !== dayAfter(0)) {
+  if (!open.data) {
     return (
       <Alert tone="warning">
         {t("expenseRequests.payNoBox")}{" "}

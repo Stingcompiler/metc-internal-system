@@ -311,19 +311,22 @@ describe("depositing cash in the bank", () => {
     expect(screen.queryByText("تحقق من الحقول.")).toBeNull();
   });
 
-  it("deposits nothing from a box not open today, or into no account", async () => {
+  it("deposits from a box opened the day before and still open", async () => {
     box(KEEPER, { ...TODAY, business_date: dayAfter(-1) });
+    renderApp("/treasury/deposits/new");
+
+    expect(await screen.findByRole("button", { name: t("deposit.send") })).toBeVisible();
+    expect(screen.queryByText(t("deposit.noSession"))).toBeNull();
+  });
+
+  it("deposits nothing while no box is open, or into no account", async () => {
+    box(KEEPER, null);
     const { unmount } = renderApp("/treasury/deposits/new");
     const word = await screen.findByText(t("deposit.noSession"));
     // It says where the box is opened (review F-074): the page had «back» and nothing else.
     expect(within(word).getByRole("link", { name: t("cash.title") })).toHaveAttribute("href", "/treasury");
     expect(screen.queryByRole("button", { name: t("deposit.send") })).toBeNull();
     unmount();
-
-    box(KEEPER, null);
-    const second = renderApp("/treasury/deposits/new");
-    expect(await screen.findByText(t("deposit.noSession"))).toBeVisible();
-    second.unmount();
 
     box(KEEPER, TODAY, [RETIRED]);
     renderApp("/treasury/deposits/new");

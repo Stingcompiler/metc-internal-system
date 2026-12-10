@@ -1,14 +1,16 @@
 """The cash box and the ledger over HTTP: what is returned, and to whom."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils.dateparse import parse_datetime
 
 from apps.identity.models import User
 from apps.treasury.models import CashSession
-from apps.treasury.tests.conftest import open_today, past_day, take
+from apps.treasury.tests.conftest import open_today, opened_ago, past_day, take
 from conftest import ClientFor, MakeUser
 
 SESSIONS = "/api/v1/treasury/sessions/"
@@ -168,6 +170,44 @@ def test_sessions_are_listed_latest_first_and_narrowed_to_a_state(
     assert listed(status="open") == [today.pk]
     assert listed(status="closed") == [last.pk, older.pk]
     assert listed(status="other") == [today.pk, last.pk, older.pk]
+
+
+@pytest.mark.django_db
+def test_an_open_session_says_when_it_closes_on_its_own(
+    client_for: ClientFor, keeper: User
+) -> None:
+    opened = client_for(keeper).post(SESSIONS, counted("0.00", "0.00"), format="json").json()
+
+    session = CashSession.objects.get(pk=opened["id"])
+    assert session.closes_at == session.opened_at + timedelta(hours=24)
+    assert parse_datetime(opened["closes_at"]) == session.closes_at
+    assert (opened["closed_automatically"], opened["closed_by"]) == (False, None)
+
+
+@pytest.mark.django_db
+def test_a_session_left_past_its_hours_reads_closed_on_its_own_and_the_box_opens_again(
+    client_for: ClientFor, keeper: User
+) -> None:
+    client = client_for(keeper)
+    left = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=26)
+
+    # Reading it is enough to find it closed, by no one and with no closing count.
+    read = client.get(f"{SESSIONS}{left.pk}/").json()
+
+    assert (read["status"], read["closed_by"], read["closed_automatically"]) == (
+        "closed",
+        None,
+        True,
+    )
+    assert parse_datetime(read["closed_at"]) == left.opened_at + timedelta(hours=24)
+    pounds = next(row for row in read["figures"] if row["currency"] == "SDG")
+    assert (pounds["expected"], pounds["closing_counted"]) == ("100.00", None)
+    assert client.get(SESSIONS, {"status": "open"}).json()["results"] == []
+    # The box opens again at once, counted against what the ledger said.
+    again = client.post(SESSIONS, counted("100.00", "0.00"), format="json")
+    assert again.status_code == 201, again.content
+    pounds = next(row for row in again.json()["figures"] if row["currency"] == "SDG")
+    assert (pounds["opening_expected"], pounds["opening_difference"]) == ("100.00", "0.00")
 
 
 @pytest.mark.django_db

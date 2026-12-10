@@ -55,6 +55,8 @@ export const OPEN_SESSION = {
   opened_at: "2026-12-02T06:00:00Z",
   closed_by: null,
   closed_at: null,
+  closes_at: "2026-12-03T06:00:00Z",
+  closed_automatically: false,
   figures: [
     figures("SDG", {
       opening_expected: "1500.00",

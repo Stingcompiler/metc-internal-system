@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { page, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
@@ -38,6 +39,16 @@ function posted(server: FakeServer, path: string) {
 
 const counted = (currency: string) => screen.getByRole("textbox", { name: new RegExp(currency) });
 
+/** Left open past its 24 hours: closed by no one at the end of them, with no closing count. */
+const CLOSED_ON_ITS_OWN = {
+  ...OPEN_SESSION,
+  status: "closed",
+  status_label: "مقفلة",
+  closed_by: null,
+  closed_at: OPEN_SESSION.closes_at,
+  closed_automatically: true,
+};
+
 describe("the cash box today", () => {
   it("offers the keeper to open it when it is closed, and lists the days before", async () => {
     box();
@@ -67,6 +78,33 @@ describe("the cash box today", () => {
       "/treasury/sessions/8",
     );
     expect(screen.queryByRole("link", { name: t("cash.openBox") })).toBeNull();
+  });
+
+  it("tells when the open box was opened and when it closes on its own", async () => {
+    box(KEEPER, OPEN_SESSION);
+    renderApp("/treasury");
+
+    const now = await screen.findByRole("region", { name: t("cash.box") });
+    await within(now).findByText(t("cash.open"));
+    expect(now).toHaveTextContent(`${t("cash.openSince")} ${formatDateTime(OPEN_SESSION.opened_at)}`);
+    expect(now).toHaveTextContent(`${t("cash.closesAt")} ${formatDateTime(OPEN_SESSION.closes_at)}`);
+  });
+
+  it("lists a day's sessions by when each opened, and marks the one that closed on its own", async () => {
+    const server = serverFor(KEEPER);
+    latest(server, "open", null);
+    const evening = { ...CLOSED_TODAY, id: 9, opened_at: "2026-12-02T15:00:00Z" };
+    serveList(server, "/treasury/sessions/", [evening, CLOSED_ON_ITS_OWN]);
+    renderApp("/treasury");
+
+    const rows = await within(await screen.findByRole("list", { name: t("cash.sessions") })).findAllByRole(
+      "link",
+    );
+    expect(rows.map((row) => row.getAttribute("href"))).toEqual(["/treasury/sessions/9", "/treasury/sessions/8"]);
+    expect(rows[0]).toHaveTextContent(formatDateTime("2026-12-02T15:00:00Z"));
+    expect(rows[0]).not.toHaveTextContent(t("cash.closedAuto"));
+    expect(rows[1]).toHaveTextContent(formatDateTime(OPEN_SESSION.opened_at));
+    expect(rows[1]).toHaveTextContent(t("cash.closedAuto"));
   });
 
   it("does not offer opening to an accountant while it is closed", async () => {
@@ -129,6 +167,17 @@ describe("opening the box", () => {
         { currency: "USD", counted: "20.00", explanation: "ورقة وُجدت في الدرج" },
       ],
     });
+  });
+
+  it("expects what the ledger said of a box that closed on its own with no count", async () => {
+    const server = serverFor(KEEPER);
+    latest(server, "closed", CLOSED_ON_ITS_OWN);
+    server.on("GET", "/treasury/currencies/", () => json(CURRENCIES));
+    renderApp("/treasury/open");
+
+    const pounds = await screen.findByRole("group", { name: "ج.س" });
+    expect(pounds).toHaveTextContent(`${t("cash.expected")}: 351,500 ج.س`);
+    expect(screen.getByRole("group", { name: "دولار" })).toHaveTextContent(`${t("cash.expected")}: 20 دولار`);
   });
 
   it("expects nothing in a box never closed before", async () => {
@@ -280,6 +329,33 @@ describe("a session of the box", () => {
     expect(within(none).queryByRole("list", { name: t("cash.flows") })).toBeNull();
   });
 
+  it("says it closed on its own after 24 hours, by no one and with no closing count", async () => {
+    const server = serverFor(KEEPER);
+    session(server, CLOSED_ON_ITS_OWN);
+    renderApp("/treasury/sessions/8");
+
+    expect(await screen.findByText(t("cash.closedAutoNote"))).toBeVisible();
+    const facts = screen.getByRole("region", { name: t("cash.details") });
+    expect(within(facts).getByText(t("cash.closedAuto")).nextSibling).toHaveTextContent(
+      formatDateTime(OPEN_SESSION.closes_at),
+    );
+    expect(within(facts).queryByText(t("cash.closedBy"))).toBeNull();
+    expect(within(facts).queryByText(t("cash.closesAt"))).toBeNull();
+    expect(screen.queryByRole("link", { name: t("cash.closeBox") })).toBeNull();
+  });
+
+  it("tells an open session when it closes on its own", async () => {
+    const server = serverFor(KEEPER);
+    session(server, OPEN_SESSION);
+    renderApp("/treasury/sessions/8");
+
+    const facts = await screen.findByRole("region", { name: t("cash.details") });
+    expect(within(facts).getByText(t("cash.closesAt")).nextSibling).toHaveTextContent(
+      formatDateTime(OPEN_SESSION.closes_at),
+    );
+    expect(screen.queryByText(t("cash.closedAutoNote"))).toBeNull();
+  });
+
   it("is read by an accountant, who does not close it", async () => {
     const server = serverFor(ACCOUNTANT);
     session(server, OPEN_SESSION);
@@ -326,6 +402,26 @@ describe("closing the box", () => {
         { currency: "USD", counted: "20.00", explanation: "" },
       ],
     });
+  });
+
+  it("shows the refusal when the session ran past its 24 hours before the count was sent", async () => {
+    const server = serverFor(KEEPER);
+    session(server, OPEN_SESSION);
+    const word = "مرّت 24 ساعة على فتح هذه الجلسة فأُقفلت تلقائياً.";
+    server.on("POST", "/treasury/sessions/8/close/", () => apiError(409, "SESSION_RAN_OUT", word));
+    const user = userEvent.setup();
+    renderApp("/treasury/sessions/8/close");
+
+    await screen.findByRole("group", { name: "ج.س" });
+    expect(screen.getByText(new RegExp(`^${t("cash.closeIntro")}`))).toHaveTextContent(
+      formatDateTime(OPEN_SESSION.opened_at),
+    );
+    await user.type(counted("ج.س"), "351500");
+    await user.type(counted("دولار"), "20");
+    await user.click(screen.getByRole("button", { name: t("cash.closeBox") }));
+
+    expect(await screen.findByText(word)).toBeVisible();
+    expect(screen.queryByText(t("cash.closedDone"))).toBeNull();
   });
 
   it("offers no count for a session closed already", async () => {

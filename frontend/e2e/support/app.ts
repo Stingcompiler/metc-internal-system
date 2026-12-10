@@ -171,11 +171,11 @@ export async function violations(page: Page): Promise<string[]> {
 }
 
 /**
- * Opens the page of today's cash session, for whoever is signed in.
+ * Opens the page of the open cash session, for whoever is signed in.
  *
- * The box opens once a day and the files share one database, so a file that needs the box
- * takes the one already open. Run on its own over a fresh database there is none yet: it is
- * opened here with a float in each currency and the reason for it.
+ * One session is open at a time and the files share one database, so a file that needs the
+ * box takes the one already open. Where none is open, on a fresh database or after a file
+ * closed it, it is opened here with a float in each currency and the reason for it.
  */
 export async function daySession(page: Page): Promise<void> {
   await page.goto("/treasury");

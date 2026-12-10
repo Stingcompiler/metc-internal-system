@@ -18,7 +18,7 @@ from apps.permits.tests.conftest import registered  # noqa: F401
 from apps.reports import services
 from apps.students.models import Enrollment
 from apps.treasury import services as treasury
-from apps.treasury.tests.conftest import keeper, open_today, past_day  # noqa: F401
+from apps.treasury.tests.conftest import keeper, open_today  # noqa: F401
 from conftest import ClientFor
 
 D = Decimal
@@ -40,23 +40,30 @@ def papers(
     accountant: User,
     permit: Permit,  # noqa: F811
     registered: Enrollment,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> dict[str, EmergencyReceipt]:
     """Four days ago a paper named the permit before it was issued, so it is the student's
     credit, and a name alone held 75.50 dollars. Today pounds for a dollar student and 20
     dollars by a name alone were held, and a paper collected its permit. Today's papers
     are numbered before the earlier ones, as a second book would be."""
-    earlier = past_day(keeper, 4, {"SDG": "0.00", "USD": "0.00"}, left_open=True)
-    day = earlier.business_date
+    day = timezone.localdate() - timedelta(days=4)
     student = registered.student.system_no
-    credited = post(
-        accountant, "B-0001", day, written_permit=permit.number, written_student_no=student
-    )
-    named = post(accountant, "B-0002", day, amount=D("75.50"), written_name="منى")
-    treasury.close_session(
-        actor=keeper,
-        session_id=earlier.pk,
-        counts=[treasury.Count("SDG", D("0.00")), treasury.Count("USD", D("425.50"))],
-    )
+    # Four days ago, as that day went: its box opened, took its papers and was counted.
+    # A box stays open 24 hours and no longer, so the papers of a day are posted in it.
+    really = timezone.localdate
+    with monkeypatch.context() as then:
+        # The day of a given moment stays its own; only "today" is four days back.
+        then.setattr(timezone, "localdate", lambda at=None: really(at) if at else day)
+        earlier = open_today(keeper)
+        credited = post(
+            accountant, "B-0001", day, written_permit=permit.number, written_student_no=student
+        )
+        named = post(accountant, "B-0002", day, amount=D("75.50"), written_name="منى")
+        treasury.close_session(
+            actor=keeper,
+            session_id=earlier.pk,
+            counts=[treasury.Count("SDG", D("0.00")), treasury.Count("USD", D("425.50"))],
+        )
     open_today(keeper, usd="425.50")
     today = timezone.localdate()
     pounds = post(accountant, "A-0003", today, currency="SDG", written_student_no=student)

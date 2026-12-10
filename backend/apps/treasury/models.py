@@ -6,7 +6,7 @@ the ledger says should be there. Every amount that enters or leaves is a row
 in the ledger, and a row is never changed.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, ClassVar
 
@@ -57,14 +57,26 @@ class Currency(models.Model):
         super().save(*args, **kwargs)
 
 
+SESSION_HOURS = 24
+"""How long the cash box stays open once opened. After it the session closes on its own."""
+
+
 class CashSession(models.Model):
-    """One working day of the cash box."""
+    """One opening of the cash box, from its opening count to its closing.
+
+    The box is opened and closed at any time, as often as the work needs (the
+    developer's instruction of 2026-12-10). A session left open closes on its
+    own `SESSION_HOURS` after it opened, uncounted: `closed_automatically`,
+    by no one, and the next opening counts what the box holds against what
+    the ledger says it should. `business_date` is the day it was opened; its
+    documents carry the day they were written, that day or the one after.
+    """
 
     class Status(models.TextChoices):
         OPEN = "open", "مفتوحة"
         CLOSED = "closed", "مقفلة"
 
-    business_date = models.DateField("يوم العمل", unique=True)
+    business_date = models.DateField("يوم الفتح", db_index=True)
     status = models.CharField("الحالة", max_length=6, choices=Status.choices, default=Status.OPEN)
     opened_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name="فتحها", on_delete=models.PROTECT, related_name="+"
@@ -79,20 +91,38 @@ class CashSession(models.Model):
         related_name="+",
     )
     closed_at = models.DateTimeField("وقت الإقفال", null=True, blank=True)
+    closed_automatically = models.BooleanField("أُقفلت تلقائياً", default=False)
 
     class Meta:
         verbose_name = "جلسة خزينة"
         verbose_name_plural = "جلسات الخزينة"
-        ordering: ClassVar = ["-business_date"]
+        ordering: ClassVar = ["-opened_at", "-id"]
         constraints: ClassVar = [
-            # One cash box, open for one day at a time.
+            # One cash box, open once at a time.
             models.UniqueConstraint(
                 fields=["status"], condition=Q(status="open"), name="treasury_session_single_open"
             ),
+            # Closed by whoever counted it, or on its own by no one.
             models.CheckConstraint(
-                condition=Q(status="closed", closed_by__isnull=False, closed_at__isnull=False)
-                | Q(status="open", closed_by__isnull=True, closed_at__isnull=True),
-                name="treasury_session_closed_by_someone",
+                condition=Q(
+                    status="closed",
+                    closed_by__isnull=False,
+                    closed_at__isnull=False,
+                    closed_automatically=False,
+                )
+                | Q(
+                    status="closed",
+                    closed_by__isnull=True,
+                    closed_at__isnull=False,
+                    closed_automatically=True,
+                )
+                | Q(
+                    status="open",
+                    closed_by__isnull=True,
+                    closed_at__isnull=True,
+                    closed_automatically=False,
+                ),
+                name="treasury_session_closed_by_someone_or_on_its_own",
             ),
         ]
 
@@ -102,6 +132,11 @@ class CashSession(models.Model):
     @property
     def is_open(self) -> bool:
         return self.status == self.Status.OPEN
+
+    @property
+    def closes_at(self) -> datetime:
+        """When the session closes on its own if no one closes it before."""
+        return self.opened_at + timedelta(hours=SESSION_HOURS)
 
 
 class CashCount(models.Model):

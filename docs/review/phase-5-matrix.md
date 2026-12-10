@@ -25,11 +25,12 @@
 
 ## جلسة الخزينة: `treasury.CashSession.status`
 
-| حال اليوم | `open_session` | `close_session` | `collect (نقداً)` | `pay_expense_request` |
+| حال الخزينة | `open_session` | `close_session` | `collect (نقداً)` | `pay_expense_request` |
 |---|---|---|---|---|
-| لا جلسة اليوم | → open | — | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| لا جلسة مفتوحة | → open | — | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
 | `open` | ✗ SESSION_ALREADY_OPEN | → closed | ✓ | ✓ |
-| `closed` (أُقفلت اليوم) | ✗ SESSION_DAY_CLOSED | ✗ SESSION_CLOSED | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| `closed` (بيد أمينها أو تلقائياً بعد 24 ساعة) | → open (جلسة جديدة، منذ ٢٠٢٦-١٢-١٠) | ✗ SESSION_CLOSED | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| `open` ومرّت 24 ساعة | → open (تُقفل تلقائياً أولاً) | ✗ SESSION_RAN_OUT | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`
 
@@ -170,11 +171,12 @@
 
 ## جلسة الخزينة: `treasury.CashSession.status`
 
-| حال اليوم | `open_session` | `close_session` | `collect (نقداً)` | `pay_expense_request` |
+| حال الخزينة | `open_session` | `close_session` | `collect (نقداً)` | `pay_expense_request` |
 |---|---|---|---|---|
-| لا جلسة اليوم | → open | — | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| لا جلسة مفتوحة | → open | — | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
 | `open` | ✗ SESSION_ALREADY_OPEN | → closed | ✓ | ✓ |
-| `closed` (أُقفلت اليوم) | ✗ SESSION_DAY_CLOSED | ✗ SESSION_CLOSED | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| `closed` (بيد أمينها أو تلقائياً بعد 24 ساعة) | → open (جلسة جديدة، منذ ٢٠٢٦-١٢-١٠) | ✗ SESSION_CLOSED | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
+| `open` ومرّت 24 ساعة | → open (تُقفل تلقائياً أولاً) | ✗ SESSION_RAN_OUT | ✗ NO_OPEN_SESSION | ✗ NO_OPEN_SESSION |
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`
 

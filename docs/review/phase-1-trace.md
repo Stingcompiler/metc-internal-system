@@ -129,7 +129,7 @@
 | 4.18 | تحويل بنكي زائد يُقيد رصيداً للطالب (خ:83) | `B/payments/services.py:331–341` | `test_plan_examples.py::test_the_same_40_dollars_by_transfer_leave_2_000_credit_taken_from_the_next_permit_once` | مطابق |
 | 4.19 | السداد البنكي يشترط المرجع (خ:83) | `B/payments/services.py:173–176` | `test_collect_by_transfer.py::test_a_transfer_names_an_account_in_its_currency_and_a_reference` | مطابق (استنتاج في التأكيدات) |
 | 4.20 | …وإشعار التحويل (خ:83) | لا مرفق. المرجع وحده يُكتب | لا اختبار | ناقص: المرفقات غير مبنية (F-032، A-017) |
-| 4.21 | النقد يشترط خزينة مفتوحة (خ:83) | `B/treasury/services.py:351` `lock_todays_session` | `B/payments/tests/test_collect.py::test_nothing_is_collected_while_the_box_is_not_open_today` | مطابق (استنتاج في التأكيدات) |
+| 4.21 | النقد يشترط خزينة مفتوحة (خ:83) | `B/treasury/services.py:423` `lock_open_session` | `B/payments/tests/test_collect.py::test_nothing_is_collected_while_the_box_is_not_open` | مطابق (استنتاج في التأكيدات) |
 | 4.22 | مبلغ أصغر يعود للمسجل لإصدار الإذن المناسب (خ:83) | `B/payments/services.py:323` `TOTAL_MISMATCH` | `test_plan_examples.py:84–88` | مطابق |
 | 4.23 | عند التأكيد تُكتب ذرّياً الدفعة والتوزيعات والإيصال والحركات (خ:85) | `B/payments/services.py:531` `collect`، `:430` `_post_receipt` | `B/payments/tests/test_collect.py::test_two_clerks_collecting_one_permit_at_once_post_one_receipt`، `test_the_books_agree_after_a_day_of_collecting` | مطابق |
 | 4.24 | يظهر المتبقي للتسجيل والدراسة والرصيد له أو عليه (خ:85) | `P/ReceiptPage.tsx`؛ `GET /payments/receipts/{id}/` | `E/collection-day.e2e.ts:160–163` (`receipt.remainingNow`) | مطابق |

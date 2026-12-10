@@ -28,7 +28,7 @@ from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment, TermRegistration
 from apps.treasury import services as treasury
 from apps.treasury.models import CashSession, MoneyMovement
-from apps.treasury.tests.conftest import counts
+from apps.treasury.tests.conftest import counts, opened_ago
 from conftest import Assign
 
 pytestmark = pytest.mark.usefixtures("box")
@@ -313,7 +313,37 @@ def test_currency_is_read_in_capitals(accountant: User, permit: Permit) -> None:
 
 
 @pytest.mark.django_db
-def test_nothing_is_collected_while_the_box_is_not_open_today(
+def test_cash_is_collected_in_a_box_opened_the_day_before_and_dated_the_day_it_is_taken(
+    accountant: User, keeper: User, permit: Permit, box: CashSession
+) -> None:
+    treasury.close_session(actor=keeper, session_id=box.pk, counts=counts())
+    held = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=23)
+
+    receipt = collect(accountant, permit)
+
+    assert (receipt.session, receipt.business_date) == (held, timezone.localdate())
+    assert set(
+        MoneyMovement.objects.filter(session=held).values_list("business_date", flat=True)
+    ) == {timezone.localdate()}
+
+
+@pytest.mark.django_db
+def test_nothing_is_collected_in_a_box_past_its_24_hours(
+    accountant: User, keeper: User, permit: Permit, box: CashSession
+) -> None:
+    treasury.close_session(actor=keeper, session_id=box.pk, counts=counts())
+    held = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=24, minutes=1)
+
+    with pytest.raises(InvalidState) as refusal:
+        collect(accountant, permit)
+
+    assert refusal.value.code == "NO_OPEN_SESSION"
+    assert refusal.value.state == {"session_id": held.pk, "ran_out": True}
+    nothing_written(permit)
+
+
+@pytest.mark.django_db
+def test_nothing_is_collected_while_the_box_is_not_open(
     accountant: User, keeper: User, permit: Permit, box: CashSession
 ) -> None:
     treasury.close_session(actor=keeper, session_id=box.pk, counts=counts())

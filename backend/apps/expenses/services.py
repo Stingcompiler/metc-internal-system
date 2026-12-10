@@ -557,7 +557,7 @@ def pay_expense_request(
     request = _locked(request_id)
     _refuse_unapproved(request)
     _refuse_other_version(request, version)
-    session = treasury.lock_todays_session()
+    session = treasury.lock_open_session()
     voucher = ExpenseVoucher.objects.create(
         number=next_number(PAY),
         request=request,
@@ -567,7 +567,7 @@ def pay_expense_request(
         amount=request.amount,
         approval_reference=request.approval_reference,
         session=session,
-        business_date=session.business_date,
+        business_date=timezone.localdate(),
         note=note,
         paid_by=actor,
     )

@@ -9263,7 +9263,7 @@ paths:
   /api/v1/treasury/sessions/:
     get:
       operationId: cash_sessions_list
-      description: Sessions of the cash box, the latest day first.
+      description: Sessions of the cash box, the latest opened first.
       parameters:
       - name: limit
         required: false
@@ -9304,7 +9304,7 @@ paths:
           description: ''
     post:
       operationId: cash_sessions_open
-      description: Sessions of the cash box, the latest day first.
+      description: Sessions of the cash box, the latest opened first.
       tags:
       - treasury
       requestBody:
@@ -11484,8 +11484,15 @@ components:
         business_date:
           type: string
           format: date
+          description: يوم فتح الجلسة. اليوم الواحد قد يحمل أكثر من جلسة.
+        opened_at:
+          type: string
+          format: date-time
         status:
           type: string
+        closed_automatically:
+          type: boolean
+          description: أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد إقفال.
         currency:
           type: string
         opening_counted:
@@ -11517,7 +11524,7 @@ components:
           format: decimal
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           nullable: true
-          description: فارغ ليوم لم يُقفل.
+          description: فارغ لجلسة لم تُقفل، ولجلسة أُقفلت تلقائياً بلا جرد.
         closing_difference:
           type: string
           format: decimal
@@ -11529,11 +11536,13 @@ components:
       - business_date
       - cash_in
       - cash_out
+      - closed_automatically
       - closing_counted
       - closing_difference
       - closing_explanation
       - currency
       - expected
+      - opened_at
       - opening_counted
       - opening_difference
       - opening_explanation
@@ -11648,7 +11657,7 @@ components:
         business_date:
           type: string
           format: date
-          title: يوم العمل
+          title: يوم الفتح
         status:
           allOf:
           - $ref: '#/components/schemas/CashSessionStatusEnum'
@@ -11662,16 +11671,26 @@ components:
         opened_at:
           type: string
           format: date-time
-          title: وقت الفتح
+          readOnly: true
         closed_by:
           type: string
           readOnly: true
           nullable: true
+          description: من عدّها وأقفلها. فارغ لجلسة مفتوحة، ولجلسة أُقفلت تلقائياً.
         closed_at:
           type: string
           format: date-time
           nullable: true
           title: وقت الإقفال
+        closes_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: 'متى تُقفل تلقائياً إن لم تُقفل قبله: 24 ساعة بعد فتحها.'
+        closed_automatically:
+          type: boolean
+          readOnly: true
+          description: أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد.
         figures:
           type: array
           items:
@@ -11680,9 +11699,12 @@ components:
           description: عملة في كل صف.
       required:
       - business_date
+      - closed_automatically
       - closed_by
+      - closes_at
       - figures
       - id
+      - opened_at
       - opened_by
       - status_label
     CashSessionStatusEnum:

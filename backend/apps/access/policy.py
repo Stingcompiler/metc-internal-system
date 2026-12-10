@@ -574,6 +574,11 @@ FINANCE_OFFICE: tuple[str, ...] = (
 )
 
 
+# Done by no one: the cash box closing itself 24 hours after it opened. It is the one
+# thing the system does to the office's own books, so the office's log tells it.
+BOX_CLOSED_ON_ITS_OWN = "treasury.session.close_automatically"
+
+
 def can_read_finance_audit(user: User) -> bool:
     return has_role(user, Role.FINANCE_MANAGER)
 
@@ -582,7 +587,9 @@ def finance_audit_for(user: User) -> QuerySet[AuditEvent]:
     """What the finance office did, newest first, for the finance manager alone."""
     if not can_read_finance_audit(user):
         raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق المالية للمدير المالي.")
-    return _done_in_office(FINANCE_OFFICE, FINANCE_ACTIONS)
+    return _done_in_office(FINANCE_OFFICE, FINANCE_ACTIONS) | AuditEvent.objects.select_related(
+        "actor"
+    ).filter(action=BOX_CLOSED_ON_ITS_OWN)
 
 
 # What the system administrator keeps: accounts, roles and sign-in, whoever acted.

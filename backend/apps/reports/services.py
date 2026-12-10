@@ -1697,7 +1697,9 @@ class CashDay:
 
     session: int
     business_date: date
+    opened_at: datetime
     status: str
+    closed_automatically: bool
     currency: str
     opening_counted: Decimal
     opening_difference: Decimal
@@ -1746,14 +1748,16 @@ def cash_counts(
     sessions = list(
         treasury.sessions_for(user)
         .filter(business_date__gte=since, business_date__lte=until)
-        .order_by("-business_date")
+        .order_by("-opened_at", "-id")
     )
     treasury.attach_figures(sessions)
     days = [
         CashDay(
             session=session.pk,
             business_date=session.business_date,
+            opened_at=session.opened_at,
             status=session.status,
+            closed_automatically=session.closed_automatically,
             currency=figures.currency,
             opening_counted=figures.opening_counted,
             opening_difference=figures.opening_difference,

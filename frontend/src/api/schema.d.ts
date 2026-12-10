@@ -2852,10 +2852,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Sessions of the cash box, the latest day first. */
+        /** @description Sessions of the cash box, the latest opened first. */
         get: operations["cash_sessions_list"];
         put?: never;
-        /** @description Sessions of the cash box, the latest day first. */
+        /** @description Sessions of the cash box, the latest opened first. */
         post: operations["cash_sessions_open"];
         delete?: never;
         options?: never;
@@ -3764,9 +3764,16 @@ export interface components {
         };
         CashDay: {
             session: number;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description يوم فتح الجلسة. اليوم الواحد قد يحمل أكثر من جلسة.
+             */
             business_date: string;
+            /** Format: date-time */
+            opened_at: string;
             status: string;
+            /** @description أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد إقفال. */
+            closed_automatically: boolean;
             currency: string;
             /** Format: decimal */
             opening_counted: string;
@@ -3784,7 +3791,7 @@ export interface components {
             expected: string;
             /**
              * Format: decimal
-             * @description فارغ ليوم لم يُقفل.
+             * @description فارغ لجلسة لم تُقفل، ولجلسة أُقفلت تلقائياً بلا جرد.
              */
             closing_counted: string | null;
             /** Format: decimal */
@@ -3832,7 +3839,7 @@ export interface components {
         CashSession: {
             readonly id: number;
             /**
-             * يوم العمل
+             * يوم الفتح
              * Format: date
              */
             business_date: string;
@@ -3840,17 +3847,22 @@ export interface components {
             status?: components["schemas"]["CashSessionStatusEnum"];
             readonly status_label: string;
             readonly opened_by: string;
-            /**
-             * وقت الفتح
-             * Format: date-time
-             */
-            opened_at?: string;
+            /** Format: date-time */
+            readonly opened_at: string;
+            /** @description من عدّها وأقفلها. فارغ لجلسة مفتوحة، ولجلسة أُقفلت تلقائياً. */
             readonly closed_by: string | null;
             /**
              * وقت الإقفال
              * Format: date-time
              */
             closed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description متى تُقفل تلقائياً إن لم تُقفل قبله: 24 ساعة بعد فتحها.
+             */
+            readonly closes_at: string;
+            /** @description أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد. */
+            readonly closed_automatically: boolean;
             /** @description عملة في كل صف. */
             readonly figures: components["schemas"]["CashFigures"][];
         };

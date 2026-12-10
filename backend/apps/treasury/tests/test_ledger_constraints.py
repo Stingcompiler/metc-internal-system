@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.identity.models import User
 from apps.treasury import services
 from apps.treasury.models import CashCount, CashSession, DocumentKind, MoneyMovement
-from apps.treasury.tests.conftest import counts, open_today, stand_in, take
+from apps.treasury.tests.conftest import counts, open_today, opened_ago, stand_in, take
 
 
 def refused(action: Callable[[], Any]) -> bool:
@@ -107,14 +107,32 @@ def test_cash_moves_only_through_a_session(keeper: User) -> None:
 
 
 @pytest.mark.django_db
-def test_cash_does_not_move_in_a_closed_session_or_on_another_day(keeper: User) -> None:
+def test_cash_does_not_move_in_a_closed_session_or_on_a_day_it_does_not_hold(
+    keeper: User,
+) -> None:
     session = open_today(keeper)
-    other_day = timezone.localdate() - timedelta(days=1)
+    opened = session.business_date
 
-    assert refused(lambda: movement(session, keeper, business_date=other_day))
+    # A session holds the day it opened and, past midnight, the one after.
+    assert refused(lambda: movement(session, keeper, business_date=opened - timedelta(days=1)))
+    assert refused(lambda: movement(session, keeper, business_date=opened + timedelta(days=2)))
+    assert not refused(lambda: movement(session, keeper, business_date=opened + timedelta(days=1)))
 
-    session = services.close_session(actor=keeper, session_id=session.pk, counts=counts())
+    session = services.close_session(
+        actor=keeper, session_id=session.pk, counts=counts("10.00", why_sdg="دخل عشرة")
+    )
     assert refused(lambda: movement(session, keeper))
+
+
+@pytest.mark.django_db
+def test_cash_does_not_move_in_a_session_once_its_24_hours_are_over(keeper: User) -> None:
+    session = opened_ago(keeper, {"SDG": "0.00"}, hours=30)
+    over = session.opened_at + timedelta(hours=24)
+
+    assert not refused(lambda: movement(session, keeper, created_at=over - timedelta(seconds=1)))
+    assert refused(lambda: movement(session, keeper, created_at=over))
+    # Written now, six hours late.
+    assert refused(lambda: movement(session, keeper, business_date=timezone.localdate()))
 
 
 @pytest.mark.django_db
@@ -269,20 +287,29 @@ def test_the_database_pays_no_more_cash_out_of_the_box_than_it_holds(keeper: Use
 
 
 @pytest.mark.django_db
-def test_one_session_is_open_at_a_time_and_a_day_has_one_session(keeper: User) -> None:
+def test_one_session_is_open_at_a_time_and_a_day_holds_as_many_as_were_opened(
+    keeper: User,
+) -> None:
     session = open_today(keeper)
-    yesterday = timezone.localdate() - timedelta(days=1)
+    today = session.business_date
+    yesterday = today - timedelta(days=1)
 
     assert refused(lambda: CashSession.objects.create(business_date=yesterday, opened_by=keeper))
+    assert refused(lambda: CashSession.objects.create(business_date=today, opened_by=keeper))
+    # None is written closed to begin with.
     assert refused(
         lambda: CashSession.objects.create(
-            business_date=session.business_date,
+            business_date=today,
             status="closed",
             opened_by=keeper,
             closed_by=keeper,
             closed_at=timezone.now(),
         )
     )
+
+    services.close_session(actor=keeper, session_id=session.pk, counts=counts())
+    assert not refused(lambda: CashSession.objects.create(business_date=today, opened_by=keeper))
+    assert CashSession.objects.filter(business_date=today).count() == 2
 
 
 @pytest.mark.django_db
@@ -293,6 +320,49 @@ def test_a_session_is_closed_by_someone_at_some_time(keeper: User) -> None:
     assert refused(lambda: rows.update(status="closed"))
     assert refused(lambda: rows.update(status="closed", closed_by=keeper))
     assert refused(lambda: rows.update(closed_by=keeper, closed_at=timezone.now()))
+    # Closed by someone is not closed on its own, and an open session is neither.
+    assert refused(
+        lambda: rows.update(
+            status="closed",
+            closed_by=keeper,
+            closed_at=session.opened_at + timedelta(hours=24),
+            closed_automatically=True,
+        )
+    )
+    assert refused(lambda: rows.update(closed_automatically=True))
+
+
+@pytest.mark.django_db
+def test_a_session_closes_on_its_own_only_at_the_end_of_its_24_hours_by_no_one(
+    keeper: User,
+) -> None:
+    session = opened_ago(keeper, {"SDG": "100.00"}, hours=30)
+    rows = CashSession.objects.filter(pk=session.pk)
+    over = session.opened_at + timedelta(hours=24)
+
+    # Not at another moment: a close that names no counter is the 24-hour rule and nothing else.
+    assert refused(
+        lambda: rows.update(status="closed", closed_at=timezone.now(), closed_automatically=True)
+    )
+    assert refused(
+        lambda: rows.update(
+            status="closed", closed_at=over - timedelta(hours=1), closed_automatically=True
+        )
+    )
+    # By someone it is still closed against its counts, and it has none.
+    assert refused(lambda: rows.update(status="closed", closed_by=keeper, closed_at=over))
+
+    assert not refused(
+        lambda: rows.update(status="closed", closed_at=over, closed_automatically=True)
+    )
+    session.refresh_from_db()
+    assert (session.status, session.closed_by, session.closed_automatically) == (
+        "closed",
+        None,
+        True,
+    )
+    # Closed, it is not opened or touched again.
+    assert refused(lambda: rows.update(closed_automatically=False, closed_by=keeper))
 
 
 @pytest.mark.django_db

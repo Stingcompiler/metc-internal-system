@@ -13,7 +13,15 @@ from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.treasury import services
 from apps.treasury.models import CashCount, CashSession
-from apps.treasury.tests.conftest import counts, open_today, past_day, stand_in, take
+from apps.treasury.tests.conftest import (
+    counts,
+    open_today,
+    opened_ago,
+    past_day,
+    stand_in,
+    take,
+    took_earlier,
+)
 
 
 def figures(session: CashSession) -> dict[str, services.Figures]:
@@ -138,27 +146,112 @@ def test_opening_twice_names_the_open_session_and_adds_nothing(keeper: User) -> 
 
 
 @pytest.mark.django_db
-def test_a_day_is_not_opened_again_after_it_is_closed(keeper: User) -> None:
-    close(keeper, open_today(keeper), "0.00", "0.00")
+def test_the_box_opens_again_the_same_day_expecting_what_it_closed_with(keeper: User) -> None:
+    first = open_today(keeper)
+    take(keeper, first, "SDG", "500.00")
+    close(keeper, first, "500.00", "0.00")
 
-    with pytest.raises(Conflict) as refusal:
-        open_today(keeper)
+    second = open_today(keeper, "500.00")
 
-    assert refusal.value.code == "SESSION_DAY_CLOSED"
-    assert CashSession.objects.count() == 1
+    assert second.pk != first.pk
+    assert (second.business_date, second.status) == (timezone.localdate(), "open")
+    assert figures(second)["SDG"].opening_expected == Decimal("500.00")
+    assert CashSession.objects.filter(business_date=timezone.localdate()).count() == 2
+    # And a third time, after a second closing.
+    close(keeper, second, "500.00", "0.00")
+    assert open_today(keeper, "500.00").status == "open"
 
 
 @pytest.mark.django_db
-def test_a_day_left_open_is_closed_before_the_next_opens(keeper: User) -> None:
-    yesterday = past_day(keeper, 1, {"SDG": "100.00", "USD": "0.00"}, left_open=True)
+def test_a_session_within_its_hours_is_the_open_one_whatever_day_it_opened(
+    keeper: User,
+) -> None:
+    held = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=23)
+
+    with pytest.raises(Conflict) as refusal:
+        open_today(keeper, "100.00")
+
+    assert refusal.value.code == "SESSION_ALREADY_OPEN"
+    assert refusal.value.state["session_id"] == held.pk
+    # It is counted and closed at any time, and the box opens after it.
+    close(keeper, held, "100.00", "0.00")
+    assert open_today(keeper, "100.00").business_date == timezone.localdate()
+
+
+# A session left open closes on its own 24 hours after it opened.
+
+
+@pytest.mark.django_db
+def test_a_session_left_open_closes_on_its_own_at_the_end_of_its_hours(keeper: User) -> None:
+    held = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=30)
+    assert services.close_run_out() == held
+
+    held.refresh_from_db()
+    assert (held.status, held.closed_by, held.closed_automatically) == ("closed", None, True)
+    # At the end of its hours, whenever it was noticed.
+    assert held.closed_at == held.opened_at + timedelta(hours=24)
+    # Nobody counted it.
+    assert not held.counts.filter(kind=CashCount.Kind.CLOSING).exists()
+    event = AuditEvent.objects.get(action="treasury.session.close_automatically")
+    assert (event.actor, event.object_id) == (None, str(held.pk))
+    assert "24 ساعة" in event.summary
+    # Once written it is not written again.
+    assert services.close_run_out() is None
+    assert AuditEvent.objects.filter(action="treasury.session.close_automatically").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_session_within_its_hours_is_left_open(keeper: User) -> None:
+    held = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=23, minutes=59)
+
+    assert services.close_run_out() is None
+
+    held.refresh_from_db()
+    assert held.status == "open"
+    assert not AuditEvent.objects.filter(action="treasury.session.close_automatically").exists()
+
+
+@pytest.mark.django_db
+def test_the_box_opens_after_a_session_that_ran_out_counted_against_its_ledger(
+    keeper: User,
+) -> None:
+    held = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=30)
+    took_earlier(keeper, held, "SDG", "250.00")
+
+    # Uncounted, what the box should hold is what its ledger says: 100 and the 250 taken.
+    with pytest.raises(InvalidInput) as refusal:
+        open_today(keeper, "300.00")
+    assert refusal.value.code == "DIFFERENCE_UNEXPLAINED"
+
+    following = open_today(keeper, "300.00", why_sdg="نقص خمسون عند العدّ بعد إقفال تلقائي")
+
+    held.refresh_from_db()
+    assert (held.status, held.closed_automatically) == ("closed", True)
+    row = figures(following)["SDG"]
+    assert (row.opening_expected, row.opening_counted) == (Decimal("350.00"), Decimal("300.00"))
+    assert CashSession.objects.filter(status="open").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_session_past_its_hours_is_not_closed_by_a_count(keeper: User) -> None:
+    held = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=25)
 
     with pytest.raises(InvalidState) as refusal:
-        open_today(keeper, "100.00")
-    assert refusal.value.code == "PREVIOUS_SESSION_OPEN"
-    assert refusal.value.state["session_id"] == yesterday.pk
+        close(keeper, held, "100.00", "0.00")
 
-    close(keeper, yesterday, "100.00", "0.00")
-    assert open_today(keeper, "100.00").business_date == timezone.localdate()
+    assert refusal.value.code == "SESSION_RAN_OUT"
+    assert not CashCount.objects.filter(session=held, kind="closing").exists()
+
+
+@pytest.mark.django_db
+def test_reading_the_sessions_closes_the_one_that_ran_out(keeper: User) -> None:
+    held = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=24, minutes=1)
+
+    listed = list(services.sessions_for(keeper))
+
+    assert [(row.pk, row.status, row.closed_automatically) for row in listed] == [
+        (held.pk, "closed", True)
+    ]
 
 
 @pytest.mark.django_db

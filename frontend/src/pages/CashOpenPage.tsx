@@ -10,7 +10,7 @@ import { CountGrid } from "../ui/CountGrid";
 import type { CashCount } from "../ui/CountGrid";
 
 /** Refusals that name the session already open, which the clerk goes to instead. */
-const HELD = new Set(["SESSION_ALREADY_OPEN", "PREVIOUS_SESSION_OPEN"]);
+const HELD = new Set(["SESSION_ALREADY_OPEN"]);
 
 export function CashOpenPage() {
   const navigate = useNavigate();

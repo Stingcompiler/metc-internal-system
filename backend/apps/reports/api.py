@@ -1515,8 +1515,14 @@ class ArrearsBehindView(generics.ListAPIView[Enrollment]):
 
 class CashDaySerializer(serializers.Serializer[Any]):
     session = serializers.IntegerField()
-    business_date = serializers.DateField()
+    business_date = serializers.DateField(
+        help_text="يوم فتح الجلسة. اليوم الواحد قد يحمل أكثر من جلسة."
+    )
+    opened_at = serializers.DateTimeField()
     status = serializers.CharField()
+    closed_automatically = serializers.BooleanField(
+        help_text="أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد إقفال."
+    )
     currency = serializers.CharField()
     opening_counted = MoneyField()
     opening_difference = MoneyField()
@@ -1526,7 +1532,9 @@ class CashDaySerializer(serializers.Serializer[Any]):
     expected = MoneyField(
         help_text="الفتح المعدود والداخل ناقص الخارج: ما يجب أن يكون الآن أو عند الإقفال."
     )
-    closing_counted = MoneyField(allow_null=True, help_text="فارغ ليوم لم يُقفل.")
+    closing_counted = MoneyField(
+        allow_null=True, help_text="فارغ لجلسة لم تُقفل، ولجلسة أُقفلت تلقائياً بلا جرد."
+    )
     closing_difference = MoneyField(allow_null=True)
     closing_explanation = serializers.CharField()
 

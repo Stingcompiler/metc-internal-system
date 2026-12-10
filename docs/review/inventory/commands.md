@@ -14,12 +14,12 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 127 |
-| منها تكتب في جدول مالي | 52 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 95 |
-| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 14 |
+| الأوامر (دوال عامة تكتب) | 130 |
+| منها تكتب في جدول مالي | 55 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 98 |
+| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 17 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -36,8 +36,11 @@
 - `permits.cancel_permit` يكتب في Permit
 - `permits.cancel_request` يكتب في Charge، ChargeRelief
 - `permits.run_batch` يكتب في CreditEntry، Permit، PermitBatch، PermitBatchRow، PermitLine
+- `reports.cash_counts` يكتب في CashSession
+- `treasury.close_run_out` يكتب في CashSession
 - `treasury.close_session` يكتب في CashCount، CashSession
 - `treasury.open_session` يكتب في CashCount، CashSession
+- `treasury.sessions_for` يكتب في CashSession
 - `treasury.set_rate` يكتب في ExchangeRate
 
 ### أوامر يناديها الخارج وتكتب بلا تدقيق
@@ -51,7 +54,7 @@
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`
+`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`، `reports.cash_counts`، `treasury.sessions_for`
 
 ## `access` الصلاحيات
 
@@ -191,6 +194,12 @@
 | `spend_credit` | ✓ | ✓ | AcademicYear، Charge، ؟ | ✓ | ✓ | AuditEvent، **Charge**، **CreditEntry**، TermRegistration، ؟ `charge.save` |
 | `start_batch` | ✓ | ✓ | AcademicYear | ✓ | ✓ | AuditEvent، **PermitBatch** |
 
+## `reports` التقارير
+
+| الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
+|---|---|---|---|---|---|---|
+| `cash_counts` |  |  | CashSession | ✓ | ✓ | AuditEvent، **CashSession** |
+
 ## `students` الطلاب
 
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
@@ -227,13 +236,15 @@
 
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
+| `close_run_out` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashSession** |
 | `close_session` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashCount**، **CashSession** |
 | `deposit` | ✓ | ✓ | BankAccount، CashSession | ✓ | ✓ | AuditEvent، **MoneyMovement**، **Transfer** |
 | `move_between_accounts` | ✓ | ✓ | BankAccount | ✓ | ✓ | AuditEvent، **BankFee**، **MoneyMovement**، **Transfer**، SQL مباشر |
 | `open_bank_account` | ✓ | ✓ |  | ✓ | ✓ | AuditEvent، **BankAccount**، **MoneyMovement** |
-| `open_session` | ✓ |  |  | ✓ | ✓ | AuditEvent، **CashCount**، **CashSession** |
+| `open_session` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashCount**، **CashSession** |
 | `rate_between` |  |  |  |  |  | SQL مباشر |
 | `reconcile` | ✓ | ✓ | BankAccount | ✓ | ✓ | AuditEvent، **BankReconciliation** |
+| `sessions_for` |  |  | CashSession | ✓ | ✓ | AuditEvent، **CashSession** |
 | `set_rate` | ✓ |  | Currency | ✓ | ✓ | AuditEvent، **ExchangeRate** |
 | `take_cash` |  |  |  |  |  | **MoneyMovement** |
 | `take_into_bank` |  |  |  |  |  | **MoneyMovement** |

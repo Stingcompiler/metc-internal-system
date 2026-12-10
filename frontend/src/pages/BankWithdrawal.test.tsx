@@ -392,19 +392,22 @@ describe("drawing cash from the bank into the box", () => {
     expect(second).toEqual(first);
   });
 
-  it("draws nothing into a box not open today, or from no account", async () => {
+  it("draws into a box opened the day before and still open", async () => {
     box(KEEPER, { ...TODAY, business_date: dayAfter(-1) });
+    renderApp(NEW);
+
+    expect(await screen.findByRole("button", { name: t("bankWithdraw.send") })).toBeVisible();
+    expect(screen.queryByText(t("bankWithdraw.noSession"))).toBeNull();
+  });
+
+  it("draws nothing while no box is open, or from no account", async () => {
+    box(KEEPER, null);
     const { unmount } = renderApp(NEW);
     const word = await screen.findByText(t("bankWithdraw.noSession"));
     // It says where the box is opened (review F-074): the page had «back» and nothing else.
     expect(within(word).getByRole("link", { name: t("cash.title") })).toHaveAttribute("href", "/treasury");
     expect(screen.queryByRole("button", { name: t("bankWithdraw.send") })).toBeNull();
     unmount();
-
-    box(KEEPER, null);
-    const second = renderApp(NEW);
-    expect(await screen.findByText(t("bankWithdraw.noSession"))).toBeVisible();
-    second.unmount();
 
     box(KEEPER, TODAY, [CLOSED]);
     renderApp(NEW);

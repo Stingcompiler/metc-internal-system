@@ -508,6 +508,7 @@ def _post_receipt(
                 document=receipt,
                 currency=part.currency,
                 amount=part.amount,
+                on=receipt.business_date,
             )
         if change is not None:
             treasury.take_cash(
@@ -517,6 +518,7 @@ def _post_receipt(
                 currency=change.currency,
                 amount=change.amount,
                 direction=MoneyMovement.Direction.OUT,
+                on=receipt.business_date,
             )
     for part in transfers:
         treasury.take_into_bank(
@@ -595,7 +597,7 @@ def collect(
     fees.settle([(line.charge_id, line.amount) for line in lines])
     cash = [part for part in checked if part.method == ReceiptPart.Method.CASH]
     transfers = [part for part in checked if part.method == ReceiptPart.Method.BANK]
-    session = treasury.lock_todays_session() if cash else None
+    session = treasury.lock_open_session() if cash else None
     accounts = treasury.lock_receiving_accounts(
         {part.bank_account_id: part.currency for part in transfers if part.bank_account_id}
     )
@@ -901,6 +903,7 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
             document=emergency,
             currency=paper.currency,
             amount=paper.amount,
+            on=paper.business_date,
         )
     record(
         actor=actor,

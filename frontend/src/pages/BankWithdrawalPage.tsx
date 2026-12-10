@@ -8,7 +8,7 @@ import { useAttemptKey } from "../api/permits";
 import { answerLost } from "../api/receipts";
 import { cashSessionKey, useBankAccounts, useLatestSession } from "../api/treasury";
 import type { BankAccount, BankWithdrawal, CashSession } from "../api/treasury";
-import { dayAfter, parseAmount, subtractAmounts } from "../design/format";
+import { parseAmount, subtractAmounts } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
@@ -206,7 +206,7 @@ export function BankWithdrawalPage() {
     body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (open.error ?? accounts.error) {
     body = <Alert tone="danger">{(open.error ?? accounts.error)?.message}</Alert>;
-  } else if (!open.data || open.data.business_date !== dayAfter(0)) {
+  } else if (!open.data) {
     body = (
       <Alert tone="warning">
         {t("bankWithdraw.noSession")}{" "}
