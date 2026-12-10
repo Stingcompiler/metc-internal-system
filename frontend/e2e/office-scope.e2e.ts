@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { PEOPLE, signIn, text, visit } from "./support/app";
+
+/** Signs in, and returns the headers the page itself sends the API with. */
+async function signedIn(page: Page, person: (typeof PEOPLE)[keyof typeof PEOPLE]) {
+  const profile = page.waitForRequest((request) => request.url().endsWith("/api/v1/auth/me/"));
+  await signIn(page, person);
+  const authorization = (await profile).headers().authorization ?? "";
+  expect(authorization).toMatch(/^Bearer /);
+  return { Authorization: authorization, "X-Requested-With": "XMLHttpRequest" };
+}
 
 test("the chief registrar finds the registry's accounts and nobody else's", async ({ page }) => {
   await signIn(page, PEOPLE.chief);
@@ -58,6 +68,37 @@ test("the finance manager reads what the finance office did, and not the registr
   for (const outsider of [PEOPLE.chief, PEOPLE.registrarIt, PEOPLE.admin]) {
     await page.getByLabel(text["audit.search"]).fill(outsider.name);
     await expect(page.getByText(text["audit.none"])).toBeVisible();
+  }
+});
+
+test("the finance manager reads finance's reports and certificate tracking, not the registry's", async ({
+  page,
+}) => {
+  // Plan §7 gives each office its reports (review F-080): finance reads files to collect.
+  const headers = await signedIn(page, PEOPLE.finance);
+  await visit(page, "nav.reports");
+
+  await expect(page.getByRole("region", { name: text["reports.arrears"], exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: text["reports.certificates"], exact: true })).toBeVisible();
+  for (const registry of [
+    "reports.students",
+    "reports.moves",
+    "reports.statusChanges",
+    "reports.awaiting",
+    "reports.permits",
+    "reports.pendingDocuments",
+    "reports.graduates",
+    "reports.decisions",
+  ] as const) {
+    await expect(page.getByRole("region", { name: text[registry], exact: true })).toHaveCount(0);
+  }
+
+  // Nor by the address of a number's list, nor by calling the API past the page.
+  await page.goto("/reports/graduates/list");
+  await expect(page.getByRole("heading", { name: text["reports.graduatesBehind"] })).toHaveCount(0);
+  for (const report of ["students", "awaiting-payment", "pending-documents", "certificate-decisions"]) {
+    const refused = await page.request.get(`/api/v1/reports/${report}/`, { headers });
+    expect(refused.status(), report).toBe(403);
   }
 });
 

@@ -50,8 +50,9 @@ def test_me_lists_what_the_interface_may_offer(
         "imports.run",
         "students.read",
         "students.write",
+        "reports.registry",
     }
-    assert permissions(clerk) == {"students.read", "students.write"}
+    assert permissions(clerk) == {"students.read", "students.write", "reports.registry"}
     assert permissions(teller) == {"students.read", "treasury.read", "payments.collect"}
     assert permissions(cashier) == {"treasury.read", "treasury.keep", "expenses.spend"}
     assert permissions(finance) == {

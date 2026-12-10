@@ -167,7 +167,7 @@ export function App() {
         <Route
           path="/reports/students/registrations"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["reports.registry"]}>
               <StudentRegistrationsPage />
             </Require>
           }
@@ -175,7 +175,7 @@ export function App() {
         <Route
           path="/reports/status-changes/decisions"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["reports.registry"]}>
               <ChangesBehindPage />
             </Require>
           }
@@ -183,7 +183,7 @@ export function App() {
         <Route
           path="/reports/permits/list"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["reports.registry"]}>
               <PermitsBehindPage />
             </Require>
           }
@@ -191,7 +191,7 @@ export function App() {
         <Route
           path="/reports/permits/excluded"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["reports.registry"]}>
               <ExcludedBehindPage />
             </Require>
           }
@@ -199,7 +199,7 @@ export function App() {
         <Route
           path="/reports/graduates/list"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["reports.registry"]}>
               <GraduatesBehindPage />
             </Require>
           }

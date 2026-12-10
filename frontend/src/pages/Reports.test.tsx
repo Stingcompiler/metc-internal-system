@@ -8,7 +8,7 @@ import { listPath, renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 
-const REGISTRAR = ["students.read", "students.write"];
+const REGISTRAR = ["students.read", "students.write", "reports.registry"];
 const ACADEMIC = ["certificates.decide"];
 
 const REPORT = "/reports/certificates/";
@@ -235,6 +235,33 @@ describe("the certificate tracking report", () => {
     server.on("GET", REPORT, () => apiError(403, "FORBIDDEN", "لا تملك قراءة هذا التقرير"));
     renderApp("/reports");
     expect(await screen.findByText("لا تملك قراءة هذا التقرير")).toBeInTheDocument();
+  });
+
+  it("gives finance its own reports and certificate tracking, not the registry's (F-080)", async () => {
+    const server = reports(["students.read", "payments.collect", "treasury.read", "reports.budget"]);
+    renderApp("/reports");
+    await table();
+
+    const index = screen.getByRole("navigation", { name: t("reports.index") });
+    const titles = within(index)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(titles).toContain(t("reports.certificates"));
+    expect(titles).toContain(t("reports.arrears"));
+    for (const registry of [
+      "reports.students",
+      "reports.moves",
+      "reports.statusChanges",
+      "reports.awaiting",
+      "reports.permits",
+      "reports.pendingDocuments",
+      "reports.graduates",
+      "reports.decisions",
+    ] as const) {
+      expect(titles).not.toContain(t(registry));
+    }
+    // Not asked for either: the page reads only what it shows.
+    expect(server.callsTo("GET", DECISIONS)).toHaveLength(0);
   });
 
   it("is not in the way of those with no certificate work", async () => {

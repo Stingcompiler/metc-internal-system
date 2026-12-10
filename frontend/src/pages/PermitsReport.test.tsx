@@ -9,7 +9,7 @@ import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 import { BA, IT, YEAR } from "../test/students";
 
-const REGISTRAR = ["students.read", "students.write"];
+const REGISTRAR = ["students.read", "students.write", "reports.registry"];
 const REPORT = "/reports/permits/";
 const LIST = "/reports/permits/list/";
 const EXCLUDED = "/reports/permits/excluded/";

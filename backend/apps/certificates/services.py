@@ -154,6 +154,24 @@ def decided(
     return requests.filter(pk__in=steps.values("request_id"))
 
 
+def decisions_read_by(user: User) -> QuerySet[CertificateRequest]:
+    """Requests whose academic decisions the user may report on.
+
+    Academic affairs every request referred to it, and the registry office the requests
+    of its departments. Finance follows the requests, not academic affairs' work (F-080).
+    """
+    policy.require_decisions_reader(user)
+    within = Q(pk__in=[])
+    if policy.reads_registry_reports(user):
+        scope = policy.registry_reports_scope(user)
+        if scope is None:
+            return CertificateRequest.objects.all()
+        within = Q(enrollment__program__department_id__in=scope)
+    if policy.can_review_eligibility(user):
+        within |= Q(_referred_to_academic())
+    return CertificateRequest.objects.filter(within)
+
+
 def requests_for(user: User) -> QuerySet[CertificateRequest]:
     """Requests the user reads, the latest first, each with when it came into its status.
 

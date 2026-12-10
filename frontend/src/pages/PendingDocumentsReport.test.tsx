@@ -9,7 +9,7 @@ import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
 import { BA, IT, YEAR } from "../test/students";
 
-const REGISTRAR = ["students.read", "students.write"];
+const REGISTRAR = ["students.read", "students.write", "reports.registry"];
 const LIST = "/reports/pending-documents/";
 const EXTRACTED = "2026-12-05T10:30:00Z";
 

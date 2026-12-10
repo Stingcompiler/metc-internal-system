@@ -283,5 +283,6 @@ def test_over_http_by_year_and_the_registrations_behind(
     assert len(every["rows"]) == 2
     assert (every["moved_in"], every["repeating"], every["pending_review"]) == (5, 1, 3)
 
-    assert client_for(accountant).get(REPORT).json()["pending_review"] == 2
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(REPORT).status_code == 403
     assert client_for(academic).get(REPORT).status_code == 403

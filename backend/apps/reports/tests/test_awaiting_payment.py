@@ -234,5 +234,6 @@ def test_over_http_with_the_permit_and_whether_it_expired(
     # What is not a kind filters nothing.
     assert chief_client.get(LIST, {"kind": "graduation"}).json()["count"] == 3
 
-    assert client_for(accountant).get(LIST).json()["count"] == 2
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(LIST).status_code == 403
     assert client_for(academic).get(LIST).status_code == 403

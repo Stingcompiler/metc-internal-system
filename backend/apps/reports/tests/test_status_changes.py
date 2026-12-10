@@ -296,6 +296,7 @@ def test_over_http_with_the_days_and_the_decisions_behind(
     assert client_for(chief).get(BEHIND, deaths).json()["count"] == 1
     assert client.get(BEHIND, {"to": str(today - timedelta(days=5))}).json()["count"] == 1
 
-    assert client_for(accountant).get(REPORT).json()["frozen"] == 1
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(REPORT).status_code == 403
     assert client_for(academic).get(REPORT).status_code == 403
     assert client_for(academic).get(BEHIND).status_code == 403
