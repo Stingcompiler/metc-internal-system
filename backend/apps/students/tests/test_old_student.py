@@ -258,6 +258,8 @@ def test_over_http_the_file_comes_back_and_a_malformed_form_names_its_fields(
         "registrations.non_field_errors",
         "tuition_annual",
     }
+    endless = client.post(OLD, {**body, "registrations": body["registrations"] * 6}, format="json")
+    assert (endless.status_code, set(endless.json()["field_errors"])) == (400, {"registrations"})
     assert client_for(accountant).post(OLD, body, format="json").status_code == 403
     assert not Student.objects.exists()
 

@@ -354,9 +354,13 @@ class OldStudentSerializer(AdmitSerializer):
     registrations = PastTermSerializer(
         many=True,
         allow_empty=False,
-        max_length=LAST_LEVEL * 2,
         help_text="الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة بلا رسوم.",
     )
+
+    def validate_registrations(self, value: list[dict[str, int]]) -> list[dict[str, int]]:
+        if len(value) > LAST_LEVEL * 2:
+            raise serializers.ValidationError("الفصول السابقة أكثر من فصول أي برنامج.")
+        return value
 
 
 class CorrectionSerializer(IdentitySerializer):
