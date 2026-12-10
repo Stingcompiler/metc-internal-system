@@ -110,7 +110,7 @@ export async function visit(page: Page, key: keyof typeof text) {
  * reaches past an edge of the window while its parent does not: an empty list when the page
  * fits. A page wider than a phone scrolls sideways under the employee's thumb, and in RTL its
  * start is cut off. Chromium on a phone then zooms out, and a click aimed at a button lands on
- * the form around it (the CI failures after #268).
+ * the form around it (the CI failures after #268, PR #279).
  */
 export async function overflow(page: Page): Promise<string[]> {
   return page.evaluate(() => {

@@ -59,7 +59,10 @@ export function MoneyField({
           aria-labelledby={`${groupLabelId ?? `${id}-label`} ${unitId}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, hint, error)}
-          className="block min-w-0 flex-1 rounded-control border-0 bg-transparent px-3 text-field tabular-nums text-ink"
+          // Width 0, grown by flex-1 to what the currency tab leaves. Without it the input asks
+          // for its default twenty characters, over 360px at the field size, and the field
+          // pushes a phone page wider than the screen (PR #279).
+          className="block w-0 min-w-0 flex-1 rounded-control border-0 bg-transparent px-3 text-field tabular-nums text-ink"
           {...input}
         />
         <span

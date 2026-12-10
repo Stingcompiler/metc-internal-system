@@ -29,7 +29,9 @@ export function CopyField({ id, label, value }: { id: string; label: string; val
           dir="ltr"
           value={value}
           onFocus={(event) => event.target.select()}
-          className="block min-h-11 min-w-0 flex-1 rounded-field border border-field-border bg-surface px-3 text-field text-ink"
+          // Width 0 grown by flex-1, as in MoneyField: the default twenty characters would
+          // widen a phone page.
+          className="block min-h-11 w-0 min-w-0 flex-1 rounded-field border border-field-border bg-surface px-3 text-field text-ink"
         />
         <Button variant="secondary" onClick={() => void copy()}>
           {copied ? t("common.copied") : t("common.copy")}
