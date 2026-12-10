@@ -165,6 +165,22 @@ def admit_student(
 
 
 @transaction.atomic
+def admit_listed_student(*, actor: User, term_id: int, **listed: Any) -> Student:
+    """Open a file from a line of a list and register the student in the term at once.
+
+    A list of new students is registered as it is posted (the developer's
+    instruction of 2026-12-10): semester 1, in the first term of the admission
+    year, with all the term makes due and nothing paid. It is the listed-file
+    command and the registration command, one after the other in one
+    transaction: a registration that is refused leaves no file behind.
+    """
+    student = students.open_listed_file(actor=actor, **listed)
+    enrollment = Enrollment.objects.get(student=student)
+    register_for_term(actor=actor, enrollment_id=enrollment.pk, term_id=term_id, semester_no=1)
+    return student
+
+
+@transaction.atomic
 def open_old_file(
     *, actor: User, term_id: int | None = None, semester_no: int | None = None, **old: Any
 ) -> Student:

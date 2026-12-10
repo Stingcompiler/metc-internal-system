@@ -62,6 +62,8 @@ from apps.payments.models import (
 from apps.payments.tests.paying import pay
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
+from apps.rosters.models import Roster
+from apps.rosters.tests.conftest import book as roster_book
 from apps.students.models import (
     Enrollment,
     ExternalExaminee,
@@ -460,6 +462,22 @@ class World:
             file_sha256="0" * 64,
             reference="سجلات للاختبار",
             status=ImportBatch.Status.READY,
+            uploaded_by=self.preparer,
+        )
+
+    def roster(self) -> Roster:
+        """A clean list with no lines, uploaded for the IT program: read, and posted at once."""
+        existing = Roster.objects.first()
+        return existing or Roster.objects.create(
+            program=self.program(),
+            admission_year=self.year(),
+            term=self.first_term(),
+            prior_certificate_type=PriorCertificateType.objects.get(code="sudanese"),
+            currency_id="SDG",
+            tuition_annual="600000.00",
+            file_name="قائمة.xlsx",
+            file_sha256="0" * 64,
+            status=Roster.Status.READY,
             uploaded_by=self.preparer,
         )
 
@@ -1139,6 +1157,22 @@ def _complete(world: World, actor: User | None, client: APIClient, _: str) -> An
         "prior_certificate_date": "2025-06-30",
     }
     return client.post(_url("student-completion", pk=listed.pk), payload, format="json")
+
+
+def _upload_roster(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    """A list of one new student for the IT program, in a year ready to register into."""
+    content = roster_book([("منى الطيب إدريس", "U-2026-0888")])
+    return client.post(
+        _url("rosters"),
+        {
+            "file": SimpleUploadedFile("قائمة.xlsx", content),
+            "program_id": world.program().pk,
+            "admission_year_id": world.first_term().year_id,
+            "prior_certificate_type_id": PriorCertificateType.objects.get(code="sudanese").pk,
+            "tuition_annual": "600000.00",
+        },
+        format="multipart",
+    )
 
 
 def _discount(world: World, actor: User | None, client: APIClient, _: str) -> Any:
@@ -1889,6 +1923,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("import-batch-post", "POST"): lambda w, a, c, _: c.post(
         _url("import-batch-post", pk=w.approved_import_batch().pk)
     ),
+    ("roster-template", "GET"): lambda w, a, c, _: c.get(_url("roster-template")),
+    ("rosters", "GET"): lambda w, a, c, _: c.get(_url("rosters")),
+    ("rosters", "POST"): _upload_roster,
+    ("roster", "GET"): lambda w, a, c, _: c.get(_url("roster", pk=w.roster().pk)),
+    ("roster-post", "POST"): lambda w, a, c, _: c.post(_url("roster-post", pk=w.roster().pk)),
     ("import-batch-differences", "GET"): lambda w, a, c, _: c.get(
         _url("import-batch-differences", pk=w.import_batch().pk)
     ),

@@ -1,0 +1,385 @@
+"""Commands and readings on the lists of students the college uploads (2026-12-10).
+
+Uploading reads the file, checks every line, and keeps it as a roster with what
+was found. It writes nothing outside its own tables: one line is tried as
+posting would write it and rolled back, so a list whose program, year, fees or
+tuition would refuse every student is refused at once, with the reason. Posting
+goes through the registry's and finance's own commands, a student at a time:
+this module writes into no table of theirs.
+
+Whoever may open a program's files uploads and posts its lists: the registrar
+within their departments, the chief registrar everywhere.
+"""
+
+import hashlib
+import time
+from collections import Counter
+from dataclasses import dataclass
+from decimal import Decimal
+
+from django.db import connection, transaction
+from django.db.models import QuerySet
+from django.utils import timezone
+
+from apps.access import policy
+from apps.audit.services import record
+from apps.college.models import AcademicYear, Program, Term
+from apps.fees import services as fees
+from apps.identity.models import User
+from apps.kernel.errors import DomainError, InvalidInput, InvalidState
+from apps.rosters import reading
+from apps.rosters.models import Roster, RosterRow
+from apps.students import services as student_files
+from apps.students.models import PriorCertificateType, Student
+from apps.students.names import tidy
+
+MAX_BYTES = 5 * 1024 * 1024
+UPLOAD = "rosters.roster.upload"
+POST = "rosters.roster.post"
+CHUNK = 25
+BUDGET_SECONDS = 50.0
+"""A request posts for this long and answers; the next one goes on from there."""
+POSTING_LOCK = 9_140_002
+"""Lists are posted one at a time, so two never open the same university number."""
+NAME_LIMIT = 150
+NUMBER_LIMIT = 30
+SHOWN = 200
+"""The lines a roster shows with something to say: enough to correct a file from."""
+
+
+def _within(user: User) -> QuerySet[Roster]:
+    scope = policy.student_files_scope(user, write=True)
+    found = Roster.objects.select_related(
+        "program__department",
+        "admission_year",
+        "term",
+        "prior_certificate_type",
+        "uploaded_by",
+        "posted_by",
+    )
+    return found if scope is None else found.filter(program__department_id__in=scope)
+
+
+def rosters_for(user: User) -> QuerySet[Roster]:
+    """The lists of the programs whose files the user opens. Refused to anyone else."""
+    return _within(user)
+
+
+def _problem(code: str, message: str) -> dict[str, str]:
+    return {"code": code, "message": message}
+
+
+def _checked(lines: list[reading.Line]) -> list[RosterRow]:
+    """Each line as a row, with what is wrong with it on its own and beside the others."""
+    numbers = Counter(
+        number for line in lines if (number := student_files.university_number(line.number))
+    )
+    rows = []
+    for line in lines:
+        name = tidy(line.name)
+        number = student_files.university_number(line.number)
+        problems = []
+        if not name:
+            problems.append(_problem("NAME_REQUIRED", f"«{reading.NAME_HEADER}» فارغ."))
+        elif len(name) > NAME_LIMIT:
+            problems.append(_problem("TEXT_TOO_LONG", f"الاسم أطول من {NAME_LIMIT} حرفاً."))
+        if not number:
+            problems.append(_problem("UNIVERSITY_NO_REQUIRED", f"«{reading.NUMBER_HEADER}» فارغ."))
+        elif len(number) > NUMBER_LIMIT:
+            problems.append(
+                _problem("TEXT_TOO_LONG", f"الرقم الجامعي أطول من {NUMBER_LIMIT} حرفاً.")
+            )
+        elif numbers[number] > 1:
+            problems.append(
+                _problem(
+                    "NUMBER_REPEATED",
+                    f"الرقم الجامعي {number} مكرر في القائمة {numbers[number]} مرات.",
+                )
+            )
+        rows.append(
+            RosterRow(
+                row_no=line.row_no,
+                name_ar=name[:200],
+                university_no=number[:60],
+                problems=problems,
+            )
+        )
+    return rows
+
+
+class _TrialOver(Exception):
+    """Raised to roll back the one student written to try the list."""
+
+
+def _open(actor: User, roster: Roster, row: RosterRow) -> Student:
+    return fees.admit_listed_student(
+        actor=actor,
+        term_id=roster.term_id,
+        program_id=roster.program_id,
+        admission_year_id=roster.admission_year_id,
+        name_ar=row.name_ar,
+        university_no=row.university_no,
+        prior_certificate_type_id=roster.prior_certificate_type_id,
+        tuition_annual=roster.tuition_annual,
+    )
+
+
+def _try_one(actor: User, roster: Roster, rows: list[RosterRow]) -> None:
+    """Write the first new student as posting would, and take it back.
+
+    What refuses that student for the list's sake (a closed year, no fee set, a
+    tuition out of range) refuses every other, so it is said now.
+    """
+    on_file = set(
+        Student.objects.filter(
+            university_no__in=[row.university_no for row in rows if not row.problems]
+        ).values_list("university_no", flat=True)
+    )
+    fresh = next(
+        (row for row in rows if not row.problems and row.university_no not in on_file), None
+    )
+    if fresh is None:
+        return
+    try:
+        with transaction.atomic():
+            _open(actor, roster, fresh)
+            raise _TrialOver
+    except _TrialOver:
+        pass
+
+
+@transaction.atomic
+def upload(
+    *,
+    actor: User,
+    file_name: str,
+    content: bytes,
+    program_id: int,
+    admission_year_id: int,
+    prior_certificate_type_id: int,
+    tuition_annual: Decimal,
+) -> Roster:
+    """Read a list of new students, check it, and keep it as a roster with what was found.
+
+    Writes nothing outside the roster's own tables. Uploading the same file
+    again makes another roster: the checks read the system as it is now, and a
+    student who has a file by then is left as they are.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    programs = Program.objects.select_related("department")
+    if scope is not None:
+        programs = programs.filter(department_id__in=scope)
+    program = programs.filter(pk=program_id).first()
+    if program is None:
+        raise InvalidState("PROGRAM_NOT_FOUND", "البرنامج غير موجود ضمن أقسامك.")
+    year = AcademicYear.objects.filter(pk=admission_year_id).first()
+    if year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "دفعة القبول غير موجودة.")
+    term = Term.objects.filter(year=year, half=Term.Half.FIRST).first()
+    if term is None:
+        raise InvalidState("TERM_NOT_FOUND", f"لا فصل أول في العام {year}.")
+    certificate = PriorCertificateType.objects.filter(pk=prior_certificate_type_id).first()
+    if certificate is None:
+        raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
+    if tuition_annual <= 0:
+        raise InvalidInput("TUITION_NOT_POSITIVE", "الرسوم الدراسية السنوية أكبر من صفر.")
+    if len(content) > MAX_BYTES:
+        raise InvalidInput("FILE_TOO_LARGE", "الملف أكبر من 5 ميغابايت. قسّمه إلى قوائم أصغر.")
+    try:
+        lines = reading.read(content)
+    except reading.Unreadable:
+        raise InvalidInput(
+            "FILE_UNREADABLE", "الملف ليس ملف Excel (xlsx). احفظ القائمة بصيغة xlsx ثم ارفعها."
+        ) from None
+    except reading.NoColumns:
+        raise InvalidInput(
+            "COLUMNS_NOT_FOUND",
+            f"لا عمودان بعنواني «{reading.NAME_HEADER}» و«{reading.NUMBER_HEADER}» في السطور "
+            "الأولى من الملف. سمِّ العمودين بهما ثم ارفع القائمة.",
+        ) from None
+    except reading.TooLong:
+        raise InvalidInput(
+            "TOO_MANY_ROWS",
+            f"القائمة أكثر من {reading.MAX_ROWS} سطر. قسّمها إلى قوائم أصغر.",
+            limit=reading.MAX_ROWS,
+        ) from None
+    if not lines:
+        raise InvalidInput("LIST_EMPTY", "لا طالب في القائمة: لا سطر تحت العنوانين.")
+    rows = _checked(lines)
+    roster = Roster(
+        program=program,
+        admission_year=year,
+        term=term,
+        prior_certificate_type=certificate,
+        currency_id=certificate.currency_id,
+        tuition_annual=tuition_annual,
+        file_name=" ".join(file_name.split())[:200] or "قائمة",
+        file_sha256=hashlib.sha256(content).hexdigest(),
+        status=(
+            Roster.Status.PROBLEMS if any(row.problems for row in rows) else Roster.Status.READY
+        ),
+        uploaded_by=actor,
+    )
+    _try_one(actor, roster, rows)
+    roster.save()
+    for row in rows:
+        row.roster = roster
+    RosterRow.objects.bulk_create(rows)
+    record(
+        actor=actor,
+        action=UPLOAD,
+        summary=(
+            f"رفع قائمة طلاب «{roster.file_name}» لبرنامج {program.name} دفعة {year}: "
+            f"{len(rows)} سطراً، {roster.get_status_display()}"
+        ),
+        target=roster,
+        data={
+            "file_sha256": roster.file_sha256,
+            "status": roster.status,
+            "program_id": program.pk,
+            "admission_year_id": year.pk,
+            "prior_certificate_type_id": certificate.pk,
+            "currency": roster.currency_id,
+            "tuition_annual": str(roster.tuition_annual),
+            "rows": len(rows),
+            "rows_with_problems": sum(1 for row in rows if row.problems),
+        },
+    )
+    return roster
+
+
+def _roster(actor: User, roster_id: int, *, lock: bool = False) -> Roster:
+    found = _within(actor)
+    if lock:
+        found = Roster.objects.select_for_update().filter(pk__in=found.values("pk"))
+    roster = found.filter(pk=roster_id).first()
+    if roster is None:
+        raise InvalidState("ROSTER_NOT_FOUND", "القائمة غير موجودة ضمن أقسامك.")
+    return roster
+
+
+def post_roster(*, actor: User, roster_id: int) -> Roster:
+    """Post a clean list: each line's file, and its registration in the first term.
+
+    Each part is its own transaction, and each line is posted once: asking
+    again goes on from the lines not posted yet. A student who has a file by
+    the same university number is left as they are. A student the commands
+    refuse is left out with the reason. The roster is posted once every line
+    has an outcome.
+    """
+    roster = _roster(actor, roster_id)
+    if roster.status == Roster.Status.POSTED:
+        raise InvalidState("ROSTER_POSTED", "رُحِّلت القائمة من قبل ولا تُرحَّل ثانية.")
+    if roster.status != Roster.Status.READY:
+        raise InvalidState(
+            "ROSTER_HAS_PROBLEMS",
+            "في القائمة سطور فيها أخطاء. صحّح الملف وارفعه قائمة جديدة.",
+            status=roster.status,
+        )
+    started = time.monotonic()
+    while _post_some(actor, roster_id) and time.monotonic() - started < BUDGET_SECONDS:
+        pass
+    return _roster(actor, roster_id)
+
+
+@transaction.atomic
+def _post_some(actor: User, roster_id: int) -> bool:
+    """Post the next lines. False once there are none left and the roster is posted."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [POSTING_LOCK])
+    roster = _roster(actor, roster_id, lock=True)
+    if roster.status != Roster.Status.READY:
+        return False
+    rows = list(roster.rows.filter(outcome="").order_by("row_no")[:CHUNK])
+    if not rows:
+        _close(actor, roster)
+        return False
+    on_file = dict(
+        Student.objects.filter(university_no__in=[row.university_no for row in rows]).values_list(
+            "university_no", "pk"
+        )
+    )
+    for row in rows:
+        if row.university_no in on_file:
+            row.outcome = RosterRow.Outcome.ON_FILE
+            row.student_id = on_file[row.university_no]
+            continue
+        try:
+            with transaction.atomic():
+                row.student = _open(actor, roster, row)
+                row.outcome = RosterRow.Outcome.OPENED
+        except DomainError as error:
+            row.student = None
+            row.outcome = RosterRow.Outcome.REFUSED
+            row.refusal = _problem(error.code, error.message)
+    RosterRow.objects.bulk_update(rows, ["outcome", "student", "refusal"])
+    return True
+
+
+def _close(actor: User, roster: Roster) -> None:
+    counts = summary(roster)
+    roster.status = Roster.Status.POSTED
+    roster.posted_by = actor
+    roster.posted_at = timezone.now()
+    roster.save(update_fields=["status", "posted_by", "posted_at"])
+    record(
+        actor=actor,
+        action=POST,
+        summary=(
+            f"رُحِّلت قائمة «{roster.file_name}»: {counts.opened} ملفاً"
+            + (f"، ولـ{counts.on_file} ملف من قبل" if counts.on_file else "")
+            + (f"، ورُفض {counts.refused}" if counts.refused else "")
+        ),
+        target=roster,
+        data=counts.as_json(),
+    )
+
+
+@dataclass(frozen=True)
+class Summary:
+    rows: int
+    with_problems: int
+    on_file: int
+    """Before posting: the lines whose student has a file now. After: those left as they were."""
+    opened: int
+    refused: int
+    left: int
+    """The clean lines posting has not reached yet."""
+
+    def as_json(self) -> dict[str, int]:
+        return {
+            "rows": self.rows,
+            "with_problems": self.with_problems,
+            "on_file": self.on_file,
+            "opened": self.opened,
+            "refused": self.refused,
+            "left": self.left,
+        }
+
+
+def summary(roster: Roster) -> Summary:
+    rows = list(roster.rows.values_list("university_no", "problems", "outcome"))
+    outcomes = Counter(outcome for _, _, outcome in rows)
+    waiting = [number for number, problems, outcome in rows if not outcome and not problems]
+    found_now = (
+        Student.objects.filter(university_no__in=waiting).count()
+        if waiting and roster.status != Roster.Status.POSTED
+        else 0
+    )
+    return Summary(
+        rows=len(rows),
+        with_problems=sum(1 for _, problems, _ in rows if problems),
+        on_file=outcomes[RosterRow.Outcome.ON_FILE] + found_now,
+        opened=outcomes[RosterRow.Outcome.OPENED],
+        refused=outcomes[RosterRow.Outcome.REFUSED],
+        left=len(waiting) - found_now,
+    )
+
+
+def flagged(roster: Roster) -> QuerySet[RosterRow]:
+    """The lines that have something to say, in the order of the file: the first of them."""
+    return (
+        roster.rows.exclude(problems=[], outcome__in=["", RosterRow.Outcome.OPENED])
+        .select_related("student")
+        .order_by("row_no")[:SHOWN]
+    )

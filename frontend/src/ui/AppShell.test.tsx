@@ -30,7 +30,7 @@ describe("a bar with more pages than places", () => {
     const names = within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent);
-    // Daily work comes first; the side list of a wide screen shows all ten in this order.
+    // Daily work comes first; the side list of a wide screen shows all eleven in this order.
     expect(names).toEqual(
       (
         [
@@ -41,6 +41,7 @@ describe("a bar with more pages than places", () => {
           "nav.special",
           "nav.reports",
           "nav.college",
+          "nav.rosters",
           "nav.accounts",
           "nav.grants",
           "nav.security",
@@ -50,7 +51,15 @@ describe("a bar with more pages than places", () => {
     for (const kept of ["nav.home", "nav.students", "nav.permits", "nav.certificates"] as const) {
       expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
     }
-    for (const moved of ["nav.special", "nav.reports", "nav.college", "nav.accounts", "nav.grants", "nav.security"] as const) {
+    for (const moved of [
+      "nav.special",
+      "nav.reports",
+      "nav.college",
+      "nav.rosters",
+      "nav.accounts",
+      "nav.grants",
+      "nav.security",
+    ] as const) {
       // Out of the phone's bar, back on a tablet's rail and in a wide screen's side list.
       expect(within(nav).getByRole("link", { name: t(moved) })).toHaveClass("hidden", "tablet:flex");
     }
@@ -105,6 +114,7 @@ describe("a bar with more pages than places", () => {
       t("nav.special"),
       t("nav.reports"),
       t("nav.college"),
+      t("nav.rosters"),
       t("nav.accounts"),
       t("nav.grants"),
       t("nav.security"),
@@ -156,7 +166,7 @@ describe("the places' icons", () => {
     const nav = await bar();
     const more = await within(nav).findByRole("button", { name: t("nav.more") });
     const places = [...within(nav).getAllByRole("link"), more];
-    expect(places).toHaveLength(11);
+    expect(places).toHaveLength(12);
     for (const place of places) {
       const icons = place.querySelectorAll("svg");
       expect(icons).toHaveLength(1);

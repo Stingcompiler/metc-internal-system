@@ -32,6 +32,7 @@ ORDER = [
     "certificates",
     "reports",
     "imports",
+    "rosters",
 ]
 RANK = {name: index for index, name in enumerate(ORDER)}
 WRITES = {

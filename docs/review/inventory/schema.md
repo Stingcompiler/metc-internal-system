@@ -8,11 +8,11 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 69 | 8 |
-| قيود التحقق | 209 | 4 |
-| قيود وفهارس التفرد | 83 | 6 |
+| الجداول | 71 | 8 |
+| قيود التحقق | 217 | 4 |
+| قيود وفهارس التفرد | 84 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 189 | 6 |
+| المفاتيح الأجنبية | 198 | 6 |
 | المحفِّزات | 113 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
@@ -557,6 +557,28 @@
 - `permits_line_one_per_charge`: `UNIQUE (permit_id, charge_id)`
 - محفِّز `permits_line_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `permits_line_is_fixed()`
 - محفِّز `permits_line_total_matches_lines`: AFTER INSERT، ينفّذ `permits_total_matches_lines()`
+
+## `rosters` قوائم الطلاب
+
+| الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
+|---|---|---|---|---|---|
+| `rosters_roster` | 4 | 0 | 0 | 7 | 0 |
+| `rosters_rosterrow` | 4 | 1 | 0 | 2 | 0 |
+
+### `rosters_roster`
+
+- `rosters_roster_posted_by_someone`: `CHECK ((((posted_at IS NOT NULL) AND (posted_by_id IS NOT NULL) AND ((status)::text = 'posted'::text)) OR ((NOT ((status)::text = 'posted'::text)) AND (posted_at IS NULL) AND (posted_by_id IS NULL))))`
+- `rosters_roster_sha256_is_hex`: `CHECK (((file_sha256)::text ~ '^[0-9a-f]{64}$'::text))`
+- `rosters_roster_status_known`: `CHECK (((status)::text = ANY ((ARRAY['problems'::character varying, 'ready'::character varying, 'posted'::character varying])::text[])))`
+- `rosters_roster_tuition_positive`: `CHECK ((tuition_annual > (0)::numeric))`
+
+### `rosters_rosterrow`
+
+- `rosters_rosterrow_row_no_check`: `CHECK ((row_no >= 0))`
+- `rosters_row_names_its_file`: `CHECK (((((outcome)::text = ANY ((ARRAY['opened'::character varying, 'on_file'::character varying])::text[])) AND (student_id IS NOT NULL)) OR (((outcome)::text = ANY ((ARRAY[''::character varying, 'refused'::character varying])::text[])) AND (student_id IS NULL))))`
+- `rosters_row_once_in_its_roster`: `UNIQUE (roster_id, row_no)`
+- `rosters_row_outcome_known`: `CHECK (((outcome)::text = ANY ((ARRAY[''::character varying, 'opened'::character varying, 'on_file'::character varying, 'refused'::character varying])::text[])))`
+- `rosters_row_refusal_with_its_outcome`: `CHECK ((((outcome)::text = 'refused'::text) OR (refusal = '{}'::jsonb)))`
 
 ## `students` الطلاب
 

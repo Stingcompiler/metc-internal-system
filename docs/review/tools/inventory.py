@@ -60,6 +60,7 @@ APP_NAMES = {
     "payments": "التحصيل",
     "permits": "الأذونات",
     "reports": "التقارير",
+    "rosters": "قوائم الطلاب",
     "students": "الطلاب",
     "treasury": "الخزينة والبنوك",
 }
@@ -706,6 +707,8 @@ MACHINES: list[tuple[str, str, str, str]] = [
     ("ExpenseRequest", "status", "expenseRequest", "طلب الصرف"),
     ("CertificateRequest", "status", "certificate", "طلب الشهادة"),
     ("ImportBatch", "status", "import", "دفعة الاستيراد"),
+    ("Roster", "status", "roster", "قائمة الطلاب"),
+    ("RosterRow", "outcome", "rosterRow", "سطر قائمة الطلاب"),
     ("RoleGrantRequest", "status", "grant", "طلب التكليف"),
     ("PriorPayment", "status", "priorPayment", "السداد السابق للنظام"),
 ]

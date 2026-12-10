@@ -12,7 +12,7 @@ from apps.fees import services
 from apps.fees.models import Charge
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, NotAllowed
-from apps.students.models import Enrollment, Student, TermRegistration
+from apps.students.models import Enrollment, PriorCertificateType, Student, TermRegistration
 from apps.students.tests.test_old_student import past, values  # noqa: F401
 from conftest import Assign, ClientFor, MakeUser
 
@@ -217,3 +217,84 @@ def test_the_old_student_route_takes_the_present_term_and_answers_with_the_file(
     assert alone.status_code == 400
     assert alone.json()["code"] == "TERM_AND_SEMESTER_TOGETHER"
     assert Student.objects.count() == 1
+
+
+# A line of a list: the file and the registration together.
+
+
+def listed(program: Program, year: AcademicYear, **changes: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "program_id": program.pk,
+        "admission_year_id": year.pk,
+        "name_ar": "منى الطيب إدريس",
+        "university_no": "U-2026-0041",
+        "prior_certificate_type_id": PriorCertificateType.objects.get(code="sudanese").pk,
+        "tuition_annual": D("450000.00"),
+    }
+    return {**base, **changes}
+
+
+@pytest.mark.django_db
+def test_a_listed_student_is_registered_in_the_term_with_what_it_makes_due(
+    registrar: User, program: Program, year: AcademicYear, first_term: Term
+) -> None:
+    student = services.admit_listed_student(
+        actor=registrar, term_id=first_term.pk, **listed(program, year)
+    )
+
+    enrollment = Enrollment.objects.get(student=student)
+    registration = TermRegistration.objects.get(enrollment=enrollment)
+    assert student.incomplete is True
+    assert (registration.term, registration.semester_no) == (first_term, 1)
+    owed = Charge.objects.filter(enrollment=enrollment, term=first_term)
+    assert {charge.fee_type: (charge.net, charge.paid) for charge in owed} == {
+        "tuition": (D("225000.00"), D("0.00")),
+        "registration": (D("50000.00"), D("0.00")),
+    }
+
+
+@pytest.mark.django_db
+def test_a_listed_student_whose_registration_is_refused_leaves_no_file(
+    registrar: User, program: Program, year: AcademicYear
+) -> None:
+    # No registration fee is set for the year.
+    term = year.terms.get(half=1)
+
+    with pytest.raises(DomainError) as caught:
+        services.admit_listed_student(actor=registrar, term_id=term.pk, **listed(program, year))
+
+    assert caught.value.code == "REGISTRATION_FEE_NOT_SET"
+    assert nothing_written()
+
+
+@pytest.mark.django_db
+def test_a_registrar_of_another_department_opens_no_listed_file(
+    registrar: User, ba_program: Program, year: AcademicYear, first_term: Term
+) -> None:
+    with pytest.raises(DomainError) as caught:
+        services.admit_listed_student(
+            actor=registrar, term_id=first_term.pk, **listed(ba_program, year)
+        )
+
+    assert caught.value.code == "PROGRAM_NOT_FOUND"
+    assert nothing_written()
+
+
+@pytest.mark.django_db
+def test_the_same_line_sent_again_opens_and_registers_nothing_twice(
+    registrar: User, program: Program, year: AcademicYear, first_term: Term
+) -> None:
+    first = services.admit_listed_student(
+        actor=registrar, term_id=first_term.pk, **listed(program, year)
+    )
+
+    with pytest.raises(DomainError) as caught:
+        services.admit_listed_student(
+            actor=registrar, term_id=first_term.pk, **listed(program, year)
+        )
+
+    assert (caught.value.code, caught.value.state["student_id"]) == (
+        "UNIVERSITY_NO_TAKEN",
+        first.pk,
+    )
+    assert (Student.objects.count(), TermRegistration.objects.count()) == (1, 1)

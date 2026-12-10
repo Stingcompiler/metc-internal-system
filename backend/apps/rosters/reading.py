@@ -1,0 +1,128 @@
+"""Read a list of students out of an Excel file: a name and a university number a line.
+
+The college's lists are its own files, not a template of ours, so the reading
+looks for the two columns by their headers wherever they stand: the first sheet
+that has, within its first lines, a header saying «اسم» and one saying «جامعي».
+Nothing here reads the database, and nothing else in the file is kept.
+"""
+
+from dataclasses import dataclass
+from io import BytesIO
+from typing import Any
+from zipfile import BadZipFile
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+from openpyxl.utils.exceptions import InvalidFileException
+
+from apps.students.names import searchable
+
+MAX_ROWS = 5_000
+"""One list is one program's intake of a year: a longer one is several lists in one file."""
+HEADER_LINES = 15
+"""A list often opens with the college's name and the list's title before its headers."""
+
+NAME_HEADER = "اسم الطالب"
+NUMBER_HEADER = "الرقم الجامعي"
+SHEET = "القائمة"
+GUIDE = "الإرشادات"
+GUIDE_LINES: tuple[str, ...] = (
+    "قائمة طلاب لنظام كلية الشرق الأوسط التكنولوجية.",
+    f"عمودان: «{NAME_HEADER}» و«{NUMBER_HEADER}». سطر لكل طالب، ولا يُترك أيٌّ منهما فارغاً.",
+    "القائمة الواحدة لبرنامج واحد ودفعة قبول واحدة. القسم والبرنامج والدفعة ونوع الشهادة "
+    "والرسوم تُختار عند الرفع، لا في الملف.",
+    "الأعمدة الأخرى في الملف لا تُقرأ. الرقم الجامعي لا يتكرر في القائمة.",
+    "من له ملف بالرقم الجامعي نفسه يُترك كما هو ولا يُفتح له ملف ثانٍ.",
+)
+
+
+@dataclass
+class Line:
+    row_no: int
+    name: str
+    number: str
+
+
+class Unreadable(Exception):
+    """The file is not an Excel workbook."""
+
+
+class NoColumns(Exception):
+    """No sheet has the two headers within its first lines."""
+
+
+class TooLong(Exception):
+    """More lines than one list holds."""
+
+
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return " ".join(str(value).split())
+
+
+def _headers(line: tuple[Any, ...]) -> tuple[int, int] | None:
+    """Where the name and the number stand, if this line is the header line."""
+    name = number = None
+    for index, cell in enumerate(line):
+        said = searchable(_text(cell))
+        if number is None and ("جامعي" in said or "university" in said):
+            number = index
+        elif name is None and ("اسم" in said or "name" in said):
+            name = index
+    if name is None or number is None:
+        return None
+    return name, number
+
+
+def read(content: bytes) -> list[Line]:
+    """Every line under the headers that has anything in either column."""
+    try:
+        book = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    except (BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
+        raise Unreadable from error
+    try:
+        for sheet in book.worksheets:
+            found: list[Line] = []
+            where: tuple[int, int] | None = None
+            for row_no, line in enumerate(sheet.iter_rows(values_only=True), start=1):
+                if where is None:
+                    where = _headers(line)
+                    if where is None and row_no >= HEADER_LINES:
+                        break
+                    continue
+                name = _text(line[where[0]]) if where[0] < len(line) else ""
+                number = _text(line[where[1]]) if where[1] < len(line) else ""
+                if not name and not number:
+                    continue
+                if len(found) >= MAX_ROWS:
+                    raise TooLong
+                found.append(Line(row_no, name, number))
+            if where is not None:
+                return found
+    finally:
+        book.close()
+    raise NoColumns
+
+
+def template() -> bytes:
+    """A blank list with the two headers, and a sheet saying how it is filled."""
+    book = Workbook()
+    sheet = book.create_sheet(SHEET, 0)
+    book.remove(book.worksheets[1])  # the blank sheet a new workbook starts with
+    sheet.sheet_view.rightToLeft = True
+    sheet.append([NAME_HEADER, NUMBER_HEADER])
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    sheet.column_dimensions["A"].width = 40
+    sheet.column_dimensions["B"].width = 22
+    guide = book.create_sheet(GUIDE)
+    guide.sheet_view.rightToLeft = True
+    for line in GUIDE_LINES:
+        guide.append([line])
+    guide.column_dimensions["A"].width = 110
+    out = BytesIO()
+    book.save(out)
+    return out.getvalue()

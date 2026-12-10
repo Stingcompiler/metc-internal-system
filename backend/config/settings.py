@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.expenses",
     "apps.certificates",
     "apps.imports",
+    "apps.rosters",
     "apps.reports",
 ]
 
@@ -191,6 +192,8 @@ SPECTACULAR_SETTINGS = {
         "DuesReviewOutcomeEnum": "apps.certificates.models.DuesReview.Outcome",
         "MovedKindEnum": "apps.reports.services.MOVED_KINDS",
         "ImportBatchStatusEnum": "apps.imports.models.ImportBatch.Status",
+        "RosterStatusEnum": "apps.rosters.models.Roster.Status",
+        "RosterRowOutcomeEnum": "apps.rosters.models.RosterRow.Outcome",
     },
 }
 

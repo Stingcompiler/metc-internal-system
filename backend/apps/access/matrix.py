@@ -843,6 +843,41 @@ RULES: tuple[Rule, ...] = (
         "تقرير الفروق: الملف بجانب ما كتبته التجربة أو الترحيل، والبنوك والخزينة بجانب أرصدتها",
         IMPORTS,
     ),
+    # Lists of students.
+    Rule(
+        "roster-template",
+        "GET",
+        "تنزيل قائمة طلاب فارغة بعمودي الاسم والرقم الجامعي",
+        WRITES_STUDENT_FILES,
+    ),
+    Rule(
+        "rosters",
+        "GET",
+        "قوائم الطلاب المرفوعة، الأحدث أولاً",
+        WRITES_STUDENT_FILES,
+        reach="قوائم برامج أقسامه فقط",
+    ),
+    Rule(
+        "rosters",
+        "POST",
+        "رفع قائمة طلاب جدد لبرنامج ودفعة قبول وفحصها دون فتح ملف",
+        WRITES_STUDENT_FILES,
+        reach="برامج أقسامه فقط",
+    ),
+    Rule(
+        "roster",
+        "GET",
+        "قائمة طلاب بأعدادها والسطور التي فيها خطأ أو لم يُفتح لها ملف",
+        WRITES_STUDENT_FILES,
+        reach="قوائم برامج أقسامه فقط",
+    ),
+    Rule(
+        "roster-post",
+        "POST",
+        "ترحيل قائمة سليمة: ملف ناقص لكل طالب وقيده في الفصل الأول من عام القبول",
+        WRITES_STUDENT_FILES,
+        reach="قوائم برامج أقسامه فقط",
+    ),
     # Certificates.
     Rule(
         "certificate-requests",

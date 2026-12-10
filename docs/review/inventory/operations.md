@@ -8,11 +8,11 @@
 
 | | العدد |
 |---|---|
-| العمليات | 209 |
-| المسارات | 177 |
-| عمليات تكتب (غير `GET`) | 106 |
-| عمليات تحمل معرّفاً في المسار | 90 |
-| منها يستدعيها دور بنطاق قسم | 42 |
+| العمليات | 214 |
+| المسارات | 181 |
+| عمليات تكتب (غير `GET`) | 108 |
+| عمليات تحمل معرّفاً في المسار | 92 |
+| منها يستدعيها دور بنطاق قسم | 44 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
 
@@ -35,6 +35,7 @@
 | `payments` | 13 |
 | `permits` | 13 |
 | `reports` | 35 |
+| `rosters` | 5 |
 | `students` | 22 |
 | `treasury` | 20 |
 
@@ -270,6 +271,16 @@
 | المطابقة والتحويلات: ما انتقل بين الخزينة والبنوك، ومطابقة كل حساب بكشف البنك | `GET /api/v1/reports/transfers/` | `report-transfers` | `accountant`، `finance_manager`، `treasury_operator` |  |  | ✓ |
 | المستندات خلف رقم في تقرير المطابقة والتحويلات | `GET /api/v1/reports/transfers/list/` | `report-transfers-list` | `accountant`، `finance_manager`، `treasury_operator` |  |  | ✓ |
 | إيصالات الطوارئ غير المخصَّصة: رصيد قيد المراجعة وقيد التعريف، بعمر كلٍّ ومن رحّله | `GET /api/v1/reports/unsettled-receipts/` | `report-unsettled-receipts` | `accountant`، `finance_manager` |  |  | ✓ |
+
+## `rosters`
+
+| الفعل | العملية | اسم المسار | من يستدعيه | معرّف | يكتب | نطاق قسم |
+|---|---|---|---|---|---|---|
+| قوائم الطلاب المرفوعة، الأحدث أولاً | `GET /api/v1/rosters/` | `rosters` | `chief_registrar`، `registrar` |  |  | ✓ |
+| رفع قائمة طلاب جدد لبرنامج ودفعة قبول وفحصها دون فتح ملف | `POST /api/v1/rosters/` | `rosters` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
+| تنزيل قائمة طلاب فارغة بعمودي الاسم والرقم الجامعي | `GET /api/v1/rosters/template/` | `roster-template` | `chief_registrar`، `registrar` |  |  | ✓ |
+| قائمة طلاب بأعدادها والسطور التي فيها خطأ أو لم يُفتح لها ملف | `GET /api/v1/rosters/{id}/` | `roster` | `chief_registrar`، `registrar` | ✓ |  | ✓ |
+| ترحيل قائمة سليمة: ملف ناقص لكل طالب وقيده في الفصل الأول من عام القبول | `POST /api/v1/rosters/{id}/post/` | `roster-post` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 
 ## `students`
 

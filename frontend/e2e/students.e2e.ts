@@ -203,6 +203,7 @@ test("on a phone the chief registrar reaches the pages beyond the bar from «mor
         "nav.special",
         "nav.reports",
         "nav.college",
+        "nav.rosters",
         "nav.imports",
         "nav.audit",
         "nav.accounts",
