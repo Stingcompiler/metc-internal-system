@@ -330,7 +330,7 @@ function TuitionCorrections({ enrollment }: { enrollment: Enrollment }) {
             </span>
             <span>{row.reason}</span>
             <span className="text-muted">
-              {row.corrected_by.full_name} · <Latin>{formatDateTime(row.corrected_at)}</Latin>
+              {row.corrected_by.full_name} · {formatDateTime(row.corrected_at)}
               {row.reference && <> · {row.reference}</>}
             </span>
           </li>
