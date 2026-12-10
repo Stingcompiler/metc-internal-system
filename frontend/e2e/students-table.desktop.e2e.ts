@@ -21,9 +21,7 @@ test("on a wide screen the students are a table, narrowed by what is owed, each 
   const row = table.getByRole("row").filter({ hasText: "نهى الصادق الطيب" });
   await expect(row).toContainText("علوم الحاسوب");
   await expect(row).toContainText("2026-2027");
-  // A program and a status read on one line, never broken across two.
-  const oneLine = (cell: Element) => getComputedStyle(cell).whiteSpace === "nowrap";
-  expect(await row.getByRole("cell", { name: "علوم الحاسوب" }).evaluate(oneLine)).toBe(true);
+  // A status reads on one line, never broken across two.
   const badges = row.locator("[data-tone]");
   await expect(badges.first()).toBeVisible();
   expect(await badges.evaluateAll((all) => all.every((badge) => getComputedStyle(badge).whiteSpace === "nowrap"))).toBe(true);
@@ -64,4 +62,54 @@ test("on a wide screen the students are a table, narrowed by what is owed, each 
 
   await row.getByRole("link", { name: "نهى الصادق الطيب" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "نهى الصادق الطيب" })).toBeVisible();
+});
+
+// The college's own names: six words to a student, a program named for all it teaches.
+const LONG_NAME = "عبد الرحمن عبد اللطيف محمد أحمد الطيب عبد الماجد";
+const LONG_PROGRAM = "تقانة المعلومات وهندسة البرمجيات ونظم المعلومات الإدارية";
+
+test("with names as long as the college's, the table keeps its last column on a laptop's screen", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.registrarIt);
+  // The file the test above admitted, read with the longest names it could carry and its
+  // admission documents still missing, so the status column holds two badges.
+  await page.route("**/api/v1/students/?*", async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      results: { name_ar: string; enrollments: { program_name: string; docs_status: string }[] }[];
+    };
+    for (const student of body.results) {
+      student.name_ar = LONG_NAME;
+      for (const enrollment of student.enrollments) {
+        enrollment.program_name = LONG_PROGRAM;
+        enrollment.docs_status = "pending";
+      }
+    }
+    await route.fulfill({ response: answer, json: body });
+  });
+
+  // A 15.6-inch laptop at its own size, and the same panel scaled up by its system.
+  for (const width of [1366, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/students");
+    const table = page.getByRole("table", { name: text["students.list"] });
+    await expect(table.getByRole("rowheader", { name: LONG_NAME }).first()).toBeVisible();
+    await expect(table.getByRole("cell", { name: LONG_PROGRAM }).first()).toBeVisible();
+    const box = page.getByRole("group", { name: text["students.list"] });
+    expect(await box.evaluate((el) => el.scrollWidth <= el.clientWidth), `at ${width}`).toBe(true);
+    // The last column is inside the card, not past its edge.
+    const edges = await box.evaluate((el) => {
+      const last = el.querySelector("thead th:last-child");
+      const card = el.getBoundingClientRect();
+      const cell = last?.getBoundingClientRect();
+      return cell ? cell.left >= card.left - 1 && cell.right <= card.right + 1 : false;
+    });
+    expect(edges, `at ${width}`).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    ).toBe(false);
+  }
 });

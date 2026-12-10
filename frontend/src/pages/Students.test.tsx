@@ -1018,9 +1018,12 @@ describe("admitting a student", () => {
     await user.type(screen.getByLabelText(t("student.nameAr")), "منى");
 
     expect(await screen.findByText(t("draft.notKept"))).toBeInTheDocument();
-    const leaving = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(leaving);
-    expect(leaving.defaultPrevented).toBe(true);
+    // The page begins to guard the leaving in an effect, a moment after the notice is drawn.
+    await waitFor(() => {
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+    });
   });
 
   it("sends once however many times the button is pressed while the answer is awaited", async () => {
