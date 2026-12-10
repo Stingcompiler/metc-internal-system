@@ -26,6 +26,8 @@ import {
   TUITION,
   YEAR,
   charge,
+  TERM_1,
+  TERM_2,
 } from "../test/students";
 
 /** A device slow to finish forgetting a draft: what follows the removal waits for this. */
@@ -775,6 +777,116 @@ describe("admitting a student", () => {
     const posts = server.callsTo("POST", "/students/");
     expect(posts).toHaveLength(1);
     expect(posts[0]?.body).toEqual(SENT);
+  });
+
+  const WITH_TERMS = { ...YEAR, terms: [TERM_1, TERM_2] };
+  const term = () => screen.getByLabelText(t("register.term"));
+  const semester = () => screen.getByLabelText(t("register.semester"));
+
+  it("registers the student at once in the term chosen on the form, and says both", async () => {
+    const server = desk([IT], [WITH_TERMS, CLOSED]);
+    server.on("POST", "/students/", () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
+      return json(STUDENT, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    // No term is chosen for the registrar, and no semester is asked before one is.
+    expect(term()).toHaveValue("");
+    expect(screen.queryByLabelText(t("register.semester"))).not.toBeInTheDocument();
+    await user.selectOptions(term(), "الفصل الأول 2026-2027");
+    // A new admission starts at the first semester; only the first term's semesters are offered.
+    expect(semester()).toHaveValue("1");
+    expect(within(semester()).getAllByRole("option")).toHaveLength(5);
+    await submit(user);
+
+    expect(await screen.findByText(t("student.admitted"))).toBeInTheDocument();
+    expect(screen.getByText(t("register.done"))).toBeInTheDocument();
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual({
+      ...SENT,
+      term_id: 11,
+      semester_no: 1,
+    });
+  });
+
+  it("registers no one when the terms are offered and none is chosen", async () => {
+    const server = desk([IT], [WITH_TERMS, CLOSED]);
+    server.on("POST", "/students/", () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
+      return json(STUDENT, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    expect(within(term()).getAllByRole("option")).toHaveLength(3);
+    await submit(user);
+
+    expect(await screen.findByText(t("student.admitted"))).toBeInTheDocument();
+    expect(screen.queryByText(t("register.done"))).not.toBeInTheDocument();
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual(SENT);
+  });
+
+  it("starts a transfer at its level's semester in that term, and sends the one the registrar chooses", async () => {
+    const server = desk([IT], [WITH_TERMS, CLOSED]);
+    server.on("POST", "/students/", () => apiError(409, "X", "رُفض."));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await user.selectOptions(screen.getByLabelText(t("enrollment.path")), "transfer");
+    await user.selectOptions(screen.getByLabelText(t("enrollment.entryLevel")), "2");
+    await user.type(screen.getByLabelText(t("enrollment.priorQualification")), "سنة في كلية أخرى");
+    await user.type(screen.getByLabelText(t("enrollment.decisionReference")), "قرار 12/2026");
+    await user.selectOptions(term(), "الفصل الثاني 2026-2027");
+    // The second level in the second term of the year is the fourth semester.
+    expect(semester()).toHaveValue("4");
+    await user.selectOptions(semester(), "2");
+    await submit(user);
+
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    expect(server.callsTo("POST", "/students/")[0]?.body).toMatchObject({
+      entry_level_no: 2,
+      term_id: 12,
+      semester_no: 2,
+    });
+
+    // Another term is another half of the year: the semester starts again from the level's own.
+    await user.selectOptions(term(), "الفصل الأول 2026-2027");
+    expect(semester()).toHaveValue("3");
+    // Back to registering later: no semester is asked, and none is sent.
+    await user.selectOptions(term(), "");
+    expect(screen.queryByLabelText(t("register.semester"))).not.toBeInTheDocument();
+    await submit(user);
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(2));
+    expect(server.callsTo("POST", "/students/")[1]?.body).not.toHaveProperty("term_id");
+    expect(server.callsTo("POST", "/students/")[1]?.body).not.toHaveProperty("semester_no");
+  });
+
+  it("keeps the term chosen with the draft, and brings it back", async () => {
+    desk([IT], [WITH_TERMS, CLOSED]);
+    const user = userEvent.setup();
+    const first = renderApp("/students/new");
+    await fill(user);
+    await user.selectOptions(term(), "الفصل الأول 2026-2027");
+    await user.selectOptions(semester(), "3");
+    await screen.findByRole("note", { name: t("draft.kept") });
+    await waitFor(async () =>
+      expect((await readDraft<{ term?: string }>(ADMISSION_DRAFT, ADMIN.id))?.values.term).toBe("11"),
+    );
+    first.unmount();
+
+    renderApp("/students/new");
+    await screen.findByText(new RegExp(t("draft.restored")));
+    await screen.findByRole("option", { name: "الفصل الأول 2026-2027" });
+    await waitFor(() => expect(term()).toHaveValue("11"));
+    expect(semester()).toHaveValue("3");
   });
 
   /** The draft as the device keeps it, once the form has been saved after typing stopped. */

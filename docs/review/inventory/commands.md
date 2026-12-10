@@ -14,10 +14,10 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 126 |
-| منها تكتب في جدول مالي | 51 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 94 |
-| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
+| الأوامر (دوال عامة تكتب) | 127 |
+| منها تكتب في جدول مالي | 52 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 95 |
+| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 14 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
 
@@ -27,6 +27,7 @@
 
 - `expenses.add_expense_type` يكتب في ExpenseType
 - `expenses.change_expense_type` يكتب في ExpenseType
+- `fees.admit_student` يكتب في Charge
 - `fees.promote_between_years` يكتب في Charge
 - `fees.promote_within_year` يكتب في Charge
 - `fees.register_for_term` يكتب في Charge
@@ -122,6 +123,7 @@
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
 | `add_credit` |  |  |  |  |  | **CreditEntry** |
+| `admit_student` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، **Charge**، Enrollment، Student، TermRegistration |
 | `apply_credit` |  |  |  |  |  | **CreditEntry**، TermRegistration، ؟ `charge.save` |
 | `bring_prior_payment` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save` |
 | `discount_tuition` | ✓ | ✓ | AcademicYear، Charge، DiscountDelegation، Enrollment | ✓ | ✓ | AuditEvent، **Charge**، **Discount**، TermRegistration |

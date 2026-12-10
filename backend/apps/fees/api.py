@@ -20,7 +20,14 @@ from apps.fees.models import Charge, Discount
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
-from apps.students.api import StudentBriefSerializer, current_registrations
+from apps.students.api import (
+    AdmitSerializer,
+    StudentBriefSerializer,
+    StudentListCreateView,
+    StudentSerializer,
+    current_registrations,
+    student_file,
+)
 from apps.students.models import LAST_SEMESTER, Enrollment, Student, TermRegistration
 
 ERRORS = {
@@ -161,6 +168,44 @@ def _statement(user: User, enrollment_id: int) -> dict[str, Any]:
         return dict(StatementSerializer(services.statement(user, enrollment_id)).data)
     except Enrollment.DoesNotExist:
         raise Http404 from None
+
+
+class AdmitAndRegisterSerializer(AdmitSerializer):
+    """An admission that may register the student in a term at once."""
+
+    term_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        help_text="الفصل من العام الذي يُقيَّد فيه الطالب عند قبوله، فتُنشأ مستحقاته. "
+        "إن لم يُرسل قُبل بلا قيد.",
+    )
+    semester_no = serializers.IntegerField(
+        min_value=1,
+        max_value=LAST_SEMESTER,
+        required=False,
+        allow_null=True,
+        help_text="الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام.",
+    )
+
+
+class StudentAdmissionView(StudentListCreateView):
+    """The students list, and the admission that may register the student at once.
+
+    The admission lives here because registering raises charges: the fees
+    module calls the students module, never the other way.
+    """
+
+    @extend_schema(
+        operation_id="students_admit",
+        request=AdmitAndRegisterSerializer,
+        responses={201: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = AdmitAndRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        student = services.admit_student(actor=current_user(request), **serializer.validated_data)
+        return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
 
 
 class EnrollmentRegistrationView(APIView):

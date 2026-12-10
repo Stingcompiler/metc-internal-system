@@ -91,6 +91,9 @@ type Kept = {
   /** An old student's form only: the year study began, and each past term's semester. */
   studyStart?: string;
   past?: Past;
+  /** A new student's form only: the term to register in at once, and the semester chosen. */
+  term?: string;
+  semester?: string;
 };
 /** The terms studied before the system: a term's id to the semester studied in it. */
 type Past = Record<string, string>;
@@ -102,10 +105,21 @@ function keptOf(
   docsComplete: boolean,
   studyStart: string,
   past: Past,
+  term: string,
+  semester: string,
 ): Kept {
   const rest: Partial<Typed> = { ...typed };
   delete rest.id_document_no;
-  return { typed: rest as Kept["typed"], department, year, docsComplete, studyStart, past };
+  return {
+    typed: rest as Kept["typed"],
+    department,
+    year,
+    docsComplete,
+    studyStart,
+    past,
+    term,
+    semester,
+  };
 }
 
 /** The semesters a term can hold: the odd ones in a year's first half, the even in its second. */
@@ -177,6 +191,8 @@ function AdmitForm({
   const [docsComplete, setDocsComplete] = useState(restored?.values.docsComplete ?? true);
   const [studyStart, setStudyStart] = useState(restored?.values.studyStart ?? "");
   const [past, setPast] = useState<Past>(restored?.values.past ?? {});
+  const [chosenTerm, setChosenTerm] = useState(restored?.values.term ?? "");
+  const [chosenSemester, setChosenSemester] = useState(restored?.values.semester ?? "");
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   // Whether the registrar has typed anything since the form opened, and where it is kept.
   const [touched, setTouched] = useState(false);
@@ -193,7 +209,16 @@ function AdmitForm({
     if (!touched) {
       return undefined;
     }
-    const values = keptOf(typed, chosenDepartment, chosenYear, docsComplete, studyStart, past);
+    const values = keptOf(
+      typed,
+      chosenDepartment,
+      chosenYear,
+      docsComplete,
+      studyStart,
+      past,
+      chosenTerm,
+      chosenSemester,
+    );
     const timer = window.setTimeout(() => {
       if (admitted.current) {
         return;
@@ -201,7 +226,19 @@ function AdmitForm({
       void keepDraft(scope, me.id, values).then((saved) => setKept(saved ?? "lost"));
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [touched, typed, chosenDepartment, chosenYear, docsComplete, studyStart, past, scope, me.id]);
+  }, [
+    touched,
+    typed,
+    chosenDepartment,
+    chosenYear,
+    docsComplete,
+    studyStart,
+    past,
+    chosenTerm,
+    chosenSemester,
+    scope,
+    me.id,
+  ]);
 
   // Where the device keeps nothing, leaving the page loses what was typed: the browser asks.
   useEffect(() => {
@@ -279,6 +316,30 @@ function AdmitForm({
     programs.data?.results.find((program) => String(program.id) === typed.program_id)
       ?.last_semester_no ?? 10;
 
+  // A new student may be registered at once: in a term of an open year, from the year of
+  // admission on. The semester starts at the entry level's own for that half of the year.
+  const admittedIn = openYears.find((year) => String(year.id) === yearId);
+  const nowTerms = old
+    ? []
+    : openYears
+        .filter((year) => admittedIn !== undefined && year.start_year >= admittedIn.start_year)
+        .sort((a, b) => a.start_year - b.start_year)
+        .flatMap((year) =>
+          [...year.terms].sort((a, b) => a.half - b.half).map((term) => ({ ...term, year })),
+        );
+  // A term chosen for a year since changed is no term at all.
+  const nowTerm = nowTerms.find((term) => String(term.id) === chosenTerm);
+  const nowSemesters = nowTerm ? semestersOf(nowTerm.half, lastSemester) : [];
+  const entryLevel = byDecision ? Number(typed.entry_level_no) : 1;
+  const entrySemester = nowTerm ? entryLevel * 2 - (nowTerm.half === 1 ? 1 : 0) : 0;
+  const nowSemester = !nowTerm
+    ? ""
+    : nowSemesters.includes(Number(chosenSemester))
+      ? chosenSemester
+      : nowSemesters.includes(entrySemester)
+        ? String(entrySemester)
+        : "";
+
   /** Ticks a past term as studied, in the semester after the last one ticked before it. */
   function toggleTerm(id: number, half: number) {
     setTouched(true);
@@ -314,7 +375,9 @@ function AdmitForm({
                   semester_no: Number(past[String(term.id)]),
                 })),
               }
-            : {}),
+            : nowTerm
+              ? { term_id: nowTerm.id, semester_no: Number(nowSemester) }
+              : {}),
           program_id: Number(typed.program_id),
           admission_year_id: Number(yearId),
           prior_certificate_type_id: Number(typed.prior_certificate_type_id),
@@ -335,7 +398,7 @@ function AdmitForm({
       await queryClient.invalidateQueries({ queryKey: ["students"] });
       await navigate(`/students/${student.id}`, {
         replace: true,
-        state: old ? { openedOld: true } : { admitted: true },
+        state: old ? { openedOld: true } : { admitted: true, registered: nowTerm !== undefined },
       });
     },
   });
@@ -365,6 +428,7 @@ function AdmitForm({
     else if (tuition === null) found.tuition_annual = t("money.invalid");
     else if (Number(tuition) <= 0) found.tuition_annual = t("admit.tuitionPositive");
     if (old && studied.length === 0) found.registrations = t("old.termsRequired");
+    if (nowTerm && !nowSemester) found.semester_no = t("field.required");
     setProblems(found);
     if (Object.keys(found).length === 0) {
       admit.mutate();
@@ -564,6 +628,54 @@ function AdmitForm({
             </>
           )}
         </fieldset>
+
+        {!old && (
+          <fieldset className={FIELDSET} aria-describedby="admit-term-hint">
+            <legend className={LEGEND}>{t("admit.register")}</legend>
+            <p id="admit-term-hint" data-field="full" className="m-0 text-base text-muted">
+              {t("admit.registerHint")}
+            </p>
+            <SelectField
+              id="admit-term"
+              label={t("register.term")}
+              value={nowTerm ? chosenTerm : ""}
+              onChange={(event) => {
+                setTouched(true);
+                setChosenTerm(event.target.value);
+                setChosenSemester("");
+              }}
+              error={fieldError("term_id")}
+            >
+              <option value="">{t("admit.registerLater")}</option>
+              {nowTerms.map((term) => (
+                <option key={term.id} value={term.id}>
+                  {term.half_label} {term.year.name}
+                </option>
+              ))}
+            </SelectField>
+            {nowTerm && (
+              <SelectField
+                id="admit-semester"
+                label={t("register.semester")}
+                hint={t("register.semesterHint")}
+                value={nowSemester}
+                onChange={(event) => {
+                  setTouched(true);
+                  setChosenSemester(event.target.value);
+                }}
+                error={fieldError("semester_no")}
+              >
+                <option value="">{t("register.chooseSemester")}</option>
+                {nowSemesters.map((semester) => (
+                  <option key={semester} value={semester}>
+                    {t("statement.semester")} {formatCount(semester)} · {t("enrollment.level")}{" "}
+                    {formatCount(Math.ceil(semester / 2))}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+          </fieldset>
+        )}
 
         {old && (
           <fieldset className={FIELDSET} aria-describedby="old-terms-hint">
