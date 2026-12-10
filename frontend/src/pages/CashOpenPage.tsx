@@ -41,7 +41,11 @@ export function CashOpenPage() {
       expected: openingExpected(lastClosed.data, currency.code),
     }));
     body = (
-      <CountGrid
+      <>
+        {lastClosed.data?.closed_automatically && (
+          <Alert tone="warning">{t("cash.papersFirst")}</Alert>
+        )}
+        <CountGrid
         rows={rows}
         submitLabel={t("cash.openBox")}
         busy={open.isPending}
@@ -55,6 +59,7 @@ export function CashOpenPage() {
           )
         }
       />
+      </>
     );
   }
 

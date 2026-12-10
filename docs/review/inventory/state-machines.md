@@ -92,7 +92,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `open` | مفتوحة | `access/volume.py:fill`، `treasury.close_run_out`، `treasury.lock_open_session`، `treasury.lock_session_on`، `treasury.open_session` | ✓ |
+| `open` | مفتوحة | `access/volume.py:fill`، `treasury.close_run_out`، `treasury.lock_open_session`، `treasury.open_session` | ✓ |
 | `closed` | مقفلة | `treasury._last_closing`، `treasury.close_run_out`، `treasury.close_session` | ✓ |
 
 ## العام: `college.AcademicYear.status`

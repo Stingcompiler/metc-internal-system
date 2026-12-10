@@ -14,8 +14,8 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 130 |
-| منها تكتب في جدول مالي | 55 |
+| الأوامر (دوال عامة تكتب) | 131 |
+| منها تكتب في جدول مالي | 56 |
 | منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 98 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 17 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
@@ -168,7 +168,7 @@
 | `approve_prior_payment` | ✓ | ✓ | Charge، Enrollment، PriorPayment | ✓ | ✓ | AuditEvent، **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save`، `prior.save` |
 | `collect` | ✓ | ✓ | BankAccount، CashSession، Charge، Enrollment، Permit، StatusDecision | ✓ | ✓ | **Allocation**، AuditEvent، **Charge**، **ChargeRelief**، **CreditEntry**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
 | `move_paid` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **PaidMove**، **PaidMoveLine**، TermRegistration |
-| `post_emergency_receipt` | ✓ | ✓ | CashSession، Charge، Enrollment، Permit، StatusDecision، استشاري | ✓ | ✓ | **Allocation**، AuditEvent، **Charge**، **ChargeRelief**، **CreditEntry**، **EmergencyReceipt**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
+| `post_emergency_receipt` | ✓ | ✓ | CashSession، Charge، Enrollment، Permit، StatusDecision، استشاري | ✓ | ✓ | **Allocation**، AuditEvent، **CashSession**، **Charge**، **ChargeRelief**، **CreditEntry**، **EmergencyReceipt**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
 | `quote` |  |  |  |  | ✓ | SQL مباشر |
 | `record_prior_payment` | ✓ | ✓ | Charge، ؟ | ✓ | ✓ | AuditEvent، **PriorPayment** |
 | `reject_prior_payment` | ✓ |  | PriorPayment | ✓ | ✓ | AuditEvent، ؟ `prior.save` |
@@ -239,6 +239,7 @@
 | `close_run_out` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashSession** |
 | `close_session` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashCount**، **CashSession** |
 | `deposit` | ✓ | ✓ | BankAccount، CashSession | ✓ | ✓ | AuditEvent، **MoneyMovement**، **Transfer** |
+| `lock_session_on` |  |  | CashSession | ✓ |  | AuditEvent، **CashSession** |
 | `move_between_accounts` | ✓ | ✓ | BankAccount | ✓ | ✓ | AuditEvent، **BankFee**، **MoneyMovement**، **Transfer**، SQL مباشر |
 | `open_bank_account` | ✓ | ✓ |  | ✓ | ✓ | AuditEvent، **BankAccount**، **MoneyMovement** |
 | `open_session` | ✓ |  | CashSession | ✓ | ✓ | AuditEvent، **CashCount**، **CashSession** |

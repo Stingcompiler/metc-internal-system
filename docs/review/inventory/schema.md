@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 83 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 189 | 6 |
-| المحفِّزات | 112 | 0 |
+| المحفِّزات | 113 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -422,7 +422,7 @@
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
 | `payments_priorpayment` | 4 | 2 | 0 | 5 | 1 |
-| `payments_receipt` | 4 | 3 | 0 | 6 | 4 |
+| `payments_receipt` | 4 | 3 | 0 | 6 | 5 |
 | `payments_receiptchange` | 2 | 1 | 0 | 3 | 3 |
 | `payments_receiptpart` | 3 | 2 | 0 | 4 | 3 |
 
@@ -483,6 +483,7 @@
 - `payments_receipt_number_key`: `UNIQUE (number)`
 - `payments_receipt_permit_id_key`: `UNIQUE (permit_id)`
 - `payments_receipt_total_positive`: `CHECK ((total > (0)::numeric))`
+- محفِّز `payments_counter_receipt_in_an_open_box`: BEFORE INSERT، ينفّذ `payments_counter_receipt_in_an_open_box()`
 - محفِّز `payments_emergency_receipt_is_named`: AFTER INSERT، ينفّذ `payments_emergency_is_named()`
 - محفِّز `payments_receipt_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
 - محفِّز `payments_receipt_moves_once`: AFTER INSERT، ينفّذ `payments_receipt_moves_once()`

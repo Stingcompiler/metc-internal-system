@@ -6,7 +6,7 @@ the ledger says should be there. Every amount that enters or leaves is a row
 in the ledger, and a row is never changed.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, ClassVar
 
@@ -132,6 +132,11 @@ class CashSession(models.Model):
     @property
     def is_open(self) -> bool:
         return self.status == self.Status.OPEN
+
+    @property
+    def closes_on(self) -> date:
+        """The last day it holds: the day after it opened."""
+        return self.business_date + timedelta(days=1)
 
     @property
     def closes_at(self) -> datetime:
