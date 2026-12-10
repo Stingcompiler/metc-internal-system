@@ -71,7 +71,11 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
 }
 
 const CELL = "border-b border-line py-2 text-start align-middle";
-/** What must read whole on one line: a number, a year, a program, an amount, a heading. */
+/**
+ * What must read whole on one line: a number, a year, an amount, a heading. Not a name and
+ * not a program: the college's own are long, and a line that cannot break pushes the last
+ * column out of the card on a laptop's screen.
+ */
 const WHOLE = `${CELL} whitespace-nowrap`;
 
 /**
@@ -103,7 +107,7 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
                 <td rowSpan={span} className={WHOLE}>
                   <Latin>{student.system_no}</Latin>
                 </td>
-                <th scope="rowgroup" rowSpan={span} className={`${CELL} min-w-44 text-base font-semibold`}>
+                <th scope="rowgroup" rowSpan={span} className={`${CELL} min-w-40 text-base font-semibold`}>
                   <Link to={`/students/${student.id}`} className="no-underline hover:underline">
                     {student.name_ar}
                   </Link>
@@ -124,12 +128,12 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
               return (
                 <tr key={enrollment.id}>
                   {index === 0 && who}
-                  <td className={WHOLE}>{enrollment.program_name}</td>
+                  <td className={`${CELL} min-w-32`}>{enrollment.program_name}</td>
                   <td className={`${WHOLE} text-muted`}>
                     <Latin>{enrollment.admission_year_name}</Latin>
                   </td>
                   <td className={CELL}>
-                    <span className="flex gap-1">
+                    <span className="flex flex-wrap gap-1">
                       <StatusBadge status={standingKey(enrollment.admin_status)} />
                       {enrollment.docs_status === "pending" && (
                         <StatusBadge status="admission.docsPending" />
