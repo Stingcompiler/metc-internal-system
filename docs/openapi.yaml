@@ -7719,7 +7719,11 @@ paths:
   /api/v1/students/:
     get:
       operationId: students_list
-      description: Students with an enrollment in the caller's departments.
+      description: |-
+        The students list, and the admission that may register the student at once.
+
+        The admission lives here because registering raises charges: the fees
+        module calls the students module, never the other way.
       parameters:
       - in: query
         name: department
@@ -7794,14 +7798,18 @@ paths:
           description: ''
     post:
       operationId: students_admit
-      description: Students with an enrollment in the caller's departments.
+      description: |-
+        The students list, and the admission that may register the student at once.
+
+        The admission lives here because registering raises charges: the fees
+        module calls the students module, never the other way.
       tags:
       - students
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Admit'
+              $ref: '#/components/schemas/AdmitAndRegister'
         required: true
       security:
       - jwtAuth: []
@@ -10038,8 +10046,9 @@ components:
         * `regular` - قبول جديد
         * `transfer` - تحويل
         * `bridging` - تجسير
-    Admit:
+    AdmitAndRegister:
       type: object
+      description: An admission that may register the student in a term at once.
       properties:
         name_ar:
           type: string
@@ -10122,6 +10131,18 @@ components:
           pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
           description: الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته.
             إن لم تُرسل أُخذت من تعرفة البرنامج للدفعة.
+        term_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: الفصل من العام الذي يُقيَّد فيه الطالب عند قبوله، فتُنشأ مستحقاته.
+            إن لم يُرسل قُبل بلا قيد.
+        semester_no:
+          type: integer
+          maximum: 10
+          minimum: 1
+          nullable: true
+          description: الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام.
       required:
       - admission_year_id
       - birth_date

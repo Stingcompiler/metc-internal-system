@@ -137,6 +137,33 @@ def register_for_term(
     return registration
 
 
+@transaction.atomic
+def admit_student(
+    *, actor: User, term_id: int | None = None, semester_no: int | None = None, **admission: Any
+) -> Student:
+    """Open a new student's file and, when a term is named, register them in it at once.
+
+    The registrar chooses the term and the semester on the admission form
+    (the developer's instruction of 2026-12-10), so the file opens with what the
+    term makes due. It is the admission command and the registration command,
+    one after the other in one transaction: a registration that is refused
+    leaves no file behind. With no term the student is admitted only, and is
+    registered later from the file.
+    """
+    if (term_id is None) != (semester_no is None):
+        raise InvalidInput(
+            "TERM_AND_SEMESTER_TOGETHER",
+            "القيد عند القبول يحتاج الفصل من العام والفصل الدراسي في البرنامج معاً.",
+        )
+    student = students.admit_student(actor=actor, **admission)
+    if term_id is not None and semester_no is not None:
+        enrollment = Enrollment.objects.get(student=student)
+        register_for_term(
+            actor=actor, enrollment_id=enrollment.pk, term_id=term_id, semester_no=semester_no
+        )
+    return student
+
+
 # Moving students on from the first term of a year to the second.
 
 PROMOTE = "fees.promotion.within_year"

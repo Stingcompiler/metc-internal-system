@@ -2396,10 +2396,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Students with an enrollment in the caller's departments. */
+        /**
+         * @description The students list, and the admission that may register the student at once.
+         *
+         *     The admission lives here because registering raises charges: the fees
+         *     module calls the students module, never the other way.
+         */
         get: operations["students_list"];
         put?: never;
-        /** @description Students with an enrollment in the caller's departments. */
+        /**
+         * @description The students list, and the admission that may register the student at once.
+         *
+         *     The admission lives here because registering raises charges: the fees
+         *     module calls the students module, never the other way.
+         */
         post: operations["students_admit"];
         delete?: never;
         options?: never;
@@ -3137,7 +3147,8 @@ export interface components {
          * @enum {string}
          */
         AdmissionPathEnum: "regular" | "transfer" | "bridging";
-        Admit: {
+        /** @description An admission that may register the student in a term at once. */
+        AdmitAndRegister: {
             name_ar: string;
             name_en: string;
             /** Format: date */
@@ -3171,6 +3182,10 @@ export interface components {
              * @description الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته. إن لم تُرسل أُخذت من تعرفة البرنامج للدفعة.
              */
             tuition_annual?: string;
+            /** @description الفصل من العام الذي يُقيَّد فيه الطالب عند قبوله، فتُنشأ مستحقاته. إن لم يُرسل قُبل بلا قيد. */
+            term_id?: number | null;
+            /** @description الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام. */
+            semester_no?: number | null;
         };
         AdvanceCount: {
             term: components["schemas"]["CountedTerm"];
@@ -16139,7 +16154,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Admit"];
+                "application/json": components["schemas"]["AdmitAndRegister"];
             };
         };
         responses: {
