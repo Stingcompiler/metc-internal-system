@@ -43,7 +43,10 @@ test("a registrar corrects a typed tuition, and the terms registered after take 
     .selectOption({ label: "الفصل الأول 2026-2027" });
   await page.getByRole("button", { name: text["register.submit"] }).click();
   await expect(page.getByText(text["register.done"])).toBeVisible();
-  await expect(enrollment.getByRole("heading", { name: "الفصل الأول 2026-2027" })).toBeVisible();
-  await expect(enrollment).toContainText("350,000 ج.س");
+  // The tuition line itself: the term's total holds the registration share too.
+  const term = enrollment.getByRole("region", { name: "الفصل الأول 2026-2027" });
+  const tuitionLine = term.getByRole("listitem").filter({ hasText: "رسوم الدراسة" });
+  await expect(tuitionLine).toContainText("350,000 ج.س");
+  await expect(tuitionLine).not.toContainText("300,000");
   expect(await violations(page)).toEqual([]);
 });
