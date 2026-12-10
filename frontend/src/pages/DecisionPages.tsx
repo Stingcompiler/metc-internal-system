@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -12,7 +12,7 @@ import type { Listing } from "../api/paging";
 import { useAttemptKey } from "../api/permits";
 import { useStatement } from "../api/students";
 import type { Enrollment, Statement, Student } from "../api/students";
-import { dayAfter, formatCount } from "../design/format";
+import { dayAfter, formatCount, parseAmount } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { Alert } from "../ui/Alert";
@@ -20,6 +20,7 @@ import { Button } from "../ui/Button";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money } from "../ui/Money";
+import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
 import { StudentFormPage } from "./StudentFormPage";
@@ -584,6 +585,7 @@ export function GraduationPage() {
 }
 
 interface TransferProblems {
+  tuition?: string;
   program?: string;
   term?: string;
   reason?: string;
@@ -613,6 +615,10 @@ function TransferForm({
   const [reason, setReason] = useState("");
   const [reference, setReference] = useState("");
   const [problems, setProblems] = useState<TransferProblems>({});
+  // The new program's tuition, typed by the registrar (2026-12-10). Until it is typed it
+  // follows the new program's tariff for the student's cohort and currency.
+  const [tuition, setTuition] = useState("");
+  const [tuitionTyped, setTuitionTyped] = useState(false);
 
   const programs = useQuery({
     queryKey: ["programs", "in-scope"],
@@ -634,6 +640,16 @@ function TransferForm({
     },
   });
   const failure = transfer.error instanceof ApiError ? transfer.error : null;
+  const tariff = tariffs.data?.find(
+    (row) =>
+      row.cohort_year.id === enrollment.admission_year.id && row.currency === enrollment.currency,
+  );
+  const tariffAmount = tariff?.annual_amount ?? "";
+  useEffect(() => {
+    if (!tuitionTyped) {
+      setTuition(tariffAmount);
+    }
+  }, [tariffAmount, tuitionTyped]);
 
   if (!latest) {
     return <Alert tone="warning">{t("transfer.noTerm")}</Alert>;
@@ -650,18 +666,14 @@ function TransferForm({
   if (choices.length === 0) {
     return <Alert tone="warning">{t("transfer.noProgram")}</Alert>;
   }
-  // The new program's price for the student's cohort, in the currency fixed at admission.
-  const tariff = tariffs.data?.find(
-    (row) =>
-      row.cohort_year.id === enrollment.admission_year.id && row.currency === enrollment.currency,
-  );
-  const unpriced = programId !== "" && tariffs.data !== undefined && tariff === undefined;
-
   function submit(event: FormEvent) {
     event.preventDefault();
     const found: TransferProblems = {};
     if (!programId) found.program = t("field.required");
-    else if (unpriced) found.program = t("transfer.noTariff");
+    const typed = parseAmount(tuition);
+    if (!tuition.trim()) found.tuition = t("field.required");
+    else if (typed === null) found.tuition = t("money.invalid");
+    else if (Number(typed) <= 0) found.tuition = t("admit.tuitionPositive");
     if (!termId) found.term = t("field.required");
     if (!reason.trim()) found.reason = t("field.required");
     if (!reference.trim()) found.reference = t("field.required");
@@ -673,6 +685,7 @@ function TransferForm({
         term_id: Number(termId),
         reason,
         reference,
+        tuition_annual: typed,
         attempt_key: attemptKey,
       });
     }
@@ -697,14 +710,20 @@ function TransferForm({
             </option>
           ))}
         </SelectField>
-        {tariff && (
-          <Facts>
-            <Fact label={t("transfer.tariff")}>
-              <Money amount={tariff.annual_amount} currency={tariff.currency} />
-            </Fact>
-          </Facts>
+        {programId !== "" && tariffs.data !== undefined && (
+          <MoneyField
+            id="transfer-tuition"
+            label={t("transfer.tuition")}
+            hint={t(tariff ? "transfer.tuitionFromTariff" : "transfer.tuitionNoTariff")}
+            currency={enrollment.currency}
+            value={tuition}
+            onChange={(event) => {
+              setTuitionTyped(true);
+              setTuition(event.target.value);
+            }}
+            error={problems.tuition || failure?.fieldErrors.tuition_annual?.[0]}
+          />
         )}
-        {unpriced && <Alert tone="warning">{t("transfer.noTariff")}</Alert>}
         <SelectField
           id="transfer-term"
           label={t("transfer.term")}

@@ -7545,6 +7545,11 @@ export interface components {
             reason: string;
             /** @description مرجع قرار التحويل. */
             reference: string;
+            /**
+             * Format: decimal
+             * @description الرسوم الدراسية السنوية في البرنامج الجديد يكتبها المسجل بعملة الطالب. إن لم تُرسل أُخذت من تعرفة البرنامج لدفعته.
+             */
+            tuition_annual?: string;
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين. */
             attempt_key: string;
         };

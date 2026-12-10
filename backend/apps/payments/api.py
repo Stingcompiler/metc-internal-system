@@ -456,6 +456,11 @@ class TransferSerializer(serializers.Serializer[Any]):
     )
     reason = serializers.CharField(max_length=300)
     reference = serializers.CharField(max_length=80, help_text="مرجع قرار التحويل.")
+    tuition_annual = MoneyField(
+        required=False,
+        help_text="الرسوم الدراسية السنوية في البرنامج الجديد يكتبها المسجل بعملة الطالب. "
+        "إن لم تُرسل أُخذت من تعرفة البرنامج لدفعته.",
+    )
     attempt_key = serializers.CharField(
         max_length=80,
         help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُنقل المال مرتين.",
