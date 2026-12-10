@@ -42,10 +42,24 @@ class RosterSummarySerializer(serializers.Serializer[services.Summary]):
 
 class RosterSerializer(serializers.ModelSerializer[Roster]):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
     program_name = serializers.CharField(source="program.name", read_only=True)
     department_code = serializers.CharField(source="program.department.code", read_only=True)
     admission_year_name = serializers.CharField(source="admission_year.name", read_only=True)
-    term_label = serializers.CharField(source="term.get_half_display", read_only=True)
+    study_start_year_name = serializers.CharField(
+        source="study_start_year.name",
+        read_only=True,
+        allow_null=True,
+        default=None,
+        help_text="لقائمة الطلاب القدامى وحدها.",
+    )
+    term_label = serializers.CharField(
+        source="term.get_half_display",
+        read_only=True,
+        allow_null=True,
+        default=None,
+        help_text="لقائمة الطلاب الجدد وحدها: الفصل الذي يُقيَّدون فيه عند الترحيل.",
+    )
     certificate_name = serializers.CharField(source="prior_certificate_type.name", read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
     tuition_annual = MoneyField(read_only=True)
@@ -61,9 +75,12 @@ class RosterSerializer(serializers.ModelSerializer[Roster]):
             "file_name",
             "status",
             "status_label",
+            "kind",
+            "kind_label",
             "program_name",
             "department_code",
             "admission_year_name",
+            "study_start_year_name",
             "term_label",
             "certificate_name",
             "currency",
@@ -135,6 +152,18 @@ class RosterDetailSerializer(RosterSerializer):
 
 class RosterUploadSerializer(serializers.Serializer[dict[str, Any]]):
     file = serializers.FileField(help_text="القائمة، xlsx: عمود للاسم وعمود للرقم الجامعي.")
+    kind = serializers.ChoiceField(
+        choices=Roster.Kind.choices,
+        default=Roster.Kind.NEW,
+        help_text="طلاب جدد يُقيَّدون عند الترحيل، أو طلاب قدامى يُقيَّدون لاحقاً من ملفاتهم.",
+    )
+    study_start_year_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="لقائمة الطلاب القدامى: تُكتب فصول الأعوام المغلقة منذه فصولاً سابقة.",
+    )
     program_id = serializers.IntegerField(min_value=1)
     admission_year_id = serializers.IntegerField(min_value=1)
     prior_certificate_type_id = serializers.IntegerField(
@@ -172,8 +201,9 @@ class RosterListView(APIView):
         request={"multipart/form-data": RosterUploadSerializer},
         responses={201: RosterDetailSerializer, **ERRORS},
         description=(
-            "يقرأ قائمة طلاب جدد ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في ملف طالب: يجرّب "
-            "طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم تُرفض بسببها."
+            "يقرأ قائمة طلاب جدد أو قدامى ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في ملف "
+            "طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم "
+            "تُرفض بسببها."
         ),
     )
     def post(self, request: Request) -> Response:
@@ -189,6 +219,8 @@ class RosterListView(APIView):
             admission_year_id=sent["admission_year_id"],
             prior_certificate_type_id=sent["prior_certificate_type_id"],
             tuition_annual=sent["tuition_annual"],
+            kind=sent["kind"],
+            study_start_year_id=sent["study_start_year_id"],
         )
         return Response(RosterDetailSerializer(roster).data, status=status.HTTP_201_CREATED)
 
@@ -211,7 +243,8 @@ class RosterPostView(APIView):
         request=None,
         responses={200: RosterDetailSerializer, **ERRORS},
         description=(
-            "يرحّل القائمة السليمة: ملف ناقص لكل طالب وقيده في الفصل الأول. يعمل حتى دقيقة "
+            "يرحّل القائمة السليمة: ملف ناقص لكل طالب، وقيد الطالب الجديد في الفصل الأول. "
+            "الطالب القديم يُفتح ملفه بفصوله السابقة ويُقيَّد لاحقاً من ملفه. يعمل حتى دقيقة "
             "تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد الطلب فيكمل، ولا "
             "يُرحَّل سطر مرتين."
         ),

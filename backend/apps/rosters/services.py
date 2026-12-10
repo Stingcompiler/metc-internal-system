@@ -7,6 +7,11 @@ tuition would refuse every student is refused at once, with the reason. Posting
 goes through the registry's and finance's own commands, a student at a time:
 this module writes into no table of theirs.
 
+A list is of new students or of old ones (2026-12-11). A new student is
+registered in the first term of the admission year when the list is posted. An
+old one studied since a year chosen for the list: their file opens with the
+terms of the closed years since, and they are registered later, from the file.
+
 Whoever may open a program's files uploads and posts its lists: the registrar
 within their departments, the chief registrar everywhere.
 """
@@ -52,6 +57,7 @@ def _within(user: User) -> QuerySet[Roster]:
     found = Roster.objects.select_related(
         "program__department",
         "admission_year",
+        "study_start_year",
         "term",
         "prior_certificate_type",
         "uploaded_by",
@@ -112,6 +118,21 @@ class _TrialOver(Exception):
 
 
 def _open(actor: User, roster: Roster, row: RosterRow) -> Student:
+    # The table gives a list of old students the year their study began and no term,
+    # and a list of new ones the term they are registered in and no such year.
+    if roster.study_start_year_id is not None:
+        return student_files.open_listed_old_file(
+            actor=actor,
+            program_id=roster.program_id,
+            admission_year_id=roster.admission_year_id,
+            study_start_year_id=roster.study_start_year_id,
+            name_ar=row.name_ar,
+            university_no=row.university_no,
+            prior_certificate_type_id=roster.prior_certificate_type_id,
+            tuition_annual=roster.tuition_annual,
+        )
+    if roster.term_id is None:
+        raise InvalidState("ROSTER_KIND_UNKNOWN", "القائمة بلا فصل قيد ولا سنة بدء دراسة.")
     return fees.admit_listed_student(
         actor=actor,
         term_id=roster.term_id,
@@ -158,13 +179,24 @@ def upload(
     admission_year_id: int,
     prior_certificate_type_id: int,
     tuition_annual: Decimal,
+    kind: str = Roster.Kind.NEW,
+    study_start_year_id: int | None = None,
 ) -> Roster:
-    """Read a list of new students, check it, and keep it as a roster with what was found.
+    """Read a list of students, check it, and keep it as a roster with what was found.
 
     Writes nothing outside the roster's own tables. Uploading the same file
     again makes another roster: the checks read the system as it is now, and a
-    student who has a file by then is left as they are.
+    student who has a file by then is left as they are. A list of old students
+    names the year their study began, and that year and those after it must be
+    closed years the system holds: their terms become each student's history.
     """
+    if kind not in Roster.Kind.values:
+        raise InvalidInput("ROSTER_KIND_UNKNOWN", "نوع القائمة: طلاب جدد أو طلاب قدامى.")
+    if kind == Roster.Kind.NEW and study_start_year_id is not None:
+        raise InvalidInput(
+            "STUDY_START_NOT_FOR_NEW",
+            "سنة بدء الدراسة لقائمة الطلاب القدامى. الطالب الجديد يبدأ في عام قبوله.",
+        )
     scope = policy.student_files_scope(actor, write=True)
     programs = Program.objects.select_related("department")
     if scope is not None:
@@ -175,9 +207,23 @@ def upload(
     year = AcademicYear.objects.filter(pk=admission_year_id).first()
     if year is None:
         raise InvalidState("YEAR_NOT_FOUND", "دفعة القبول غير موجودة.")
-    term = Term.objects.filter(year=year, half=Term.Half.FIRST).first()
-    if term is None:
-        raise InvalidState("TERM_NOT_FOUND", f"لا فصل أول في العام {year}.")
+    term = None
+    study_start_year = None
+    if kind == Roster.Kind.NEW:
+        term = Term.objects.filter(year=year, half=Term.Half.FIRST).first()
+        if term is None:
+            raise InvalidState("TERM_NOT_FOUND", f"لا فصل أول في العام {year}.")
+    else:
+        if study_start_year_id is None:
+            raise InvalidInput("STUDY_START_REQUIRED", "اختر سنة بدء الدراسة لطلاب القائمة.")
+        study_start_year = AcademicYear.objects.filter(pk=study_start_year_id).first()
+        if study_start_year is None:
+            raise InvalidState("YEAR_NOT_FOUND", "سنة بدء الدراسة غير موجودة.")
+        if study_start_year.start_year < year.start_year:
+            raise InvalidInput("STUDY_BEFORE_ADMISSION", "عام بدء الدراسة لا يسبق عام القبول.")
+        # Said here as well as by the trial below, which tries nothing when every
+        # student of the list has a file already.
+        student_files.past_terms_since(study_start_year)
     certificate = PriorCertificateType.objects.filter(pk=prior_certificate_type_id).first()
     if certificate is None:
         raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
@@ -207,8 +253,10 @@ def upload(
         raise InvalidInput("LIST_EMPTY", "لا طالب في القائمة: لا سطر تحت العنوانين.")
     rows = _checked(lines)
     roster = Roster(
+        kind=kind,
         program=program,
         admission_year=year,
+        study_start_year=study_start_year,
         term=term,
         prior_certificate_type=certificate,
         currency_id=certificate.currency_id,
@@ -229,15 +277,18 @@ def upload(
         actor=actor,
         action=UPLOAD,
         summary=(
-            f"رفع قائمة طلاب «{roster.file_name}» لبرنامج {program.name} دفعة {year}: "
+            f"رفع قائمة {roster.get_kind_display()} «{roster.file_name}» "
+            f"لبرنامج {program.name} دفعة {year}: "
             f"{len(rows)} سطراً، {roster.get_status_display()}"
         ),
         target=roster,
         data={
             "file_sha256": roster.file_sha256,
             "status": roster.status,
+            "kind": roster.kind,
             "program_id": program.pk,
             "admission_year_id": year.pk,
+            "study_start_year_id": study_start_year.pk if study_start_year else None,
             "prior_certificate_type_id": certificate.pk,
             "currency": roster.currency_id,
             "tuition_annual": str(roster.tuition_annual),
@@ -259,7 +310,7 @@ def _roster(actor: User, roster_id: int, *, lock: bool = False) -> Roster:
 
 
 def post_roster(*, actor: User, roster_id: int) -> Roster:
-    """Post a clean list: each line's file, and its registration in the first term.
+    """Post a clean list: each line's file and, for a new student, the first term's registration.
 
     Each part is its own transaction, and each line is posted once: asking
     again goes on from the lines not posted yet. A student who has a file by
