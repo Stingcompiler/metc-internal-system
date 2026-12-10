@@ -11,6 +11,7 @@ from apps.imports import api as imports_api
 from apps.payments import api as payments_api
 from apps.permits import api as permits_api
 from apps.reports import api as reports_api
+from apps.rosters import api as rosters_api
 from apps.students import api as students_api
 from apps.treasury import api as treasury_api
 from config.health import health
@@ -362,6 +363,10 @@ api_v1 = [
         imports_api.ImportBatchDifferencesView.as_view(),
         name="import-batch-differences",
     ),
+    path("rosters/template/", rosters_api.RosterTemplateView.as_view(), name="roster-template"),
+    path("rosters/", rosters_api.RosterListView.as_view(), name="rosters"),
+    path("rosters/<int:pk>/", rosters_api.RosterDetailView.as_view(), name="roster"),
+    path("rosters/<int:pk>/post/", rosters_api.RosterPostView.as_view(), name="roster-post"),
     path(
         "certificates/requests/",
         certificates_api.CertificateRequestListCreateView.as_view(),

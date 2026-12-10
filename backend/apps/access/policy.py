@@ -446,6 +446,7 @@ REGISTRY_ACTIONS: tuple[str, ...] = (
     "certificates.request.deliver",
     "college.",
     "imports.",
+    "rosters.",
     "payments.transfer",
     "payments.academic_suspension",
     "payments.prior.record",

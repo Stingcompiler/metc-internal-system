@@ -60,6 +60,7 @@ APP_NAMES = {
     "payments": "التحصيل",
     "permits": "الأذونات",
     "reports": "التقارير",
+    "rosters": "قوائم الطلاب",
     "students": "الطلاب",
     "treasury": "الخزينة والبنوك",
 }

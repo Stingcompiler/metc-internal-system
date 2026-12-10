@@ -193,6 +193,11 @@ def _number(text: str) -> str:
     return searchable(text).replace(" ", "").upper()
 
 
+def university_number(text: str) -> str:
+    """A university number as a file stores it, for whoever looks a student up by it."""
+    return _number(text)
+
+
 def _phone(text: str, *, whose: str) -> str:
     plain = _PHONE_FILLER.sub("", searchable(text))
     if not _PHONE.fullmatch(plain):
