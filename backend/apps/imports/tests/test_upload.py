@@ -13,7 +13,7 @@ from apps.imports import services, template
 from apps.imports.models import ImportBatch, ImportRow
 from apps.imports.tests.conftest import Book, charge, good, workbook
 from apps.kernel.errors import InvalidInput, NotAllowed
-from apps.students.models import Student
+from apps.students.models import PriorCertificateType, Student
 from conftest import enroll_directly
 
 
@@ -172,6 +172,26 @@ def test_a_key_or_an_identity_twice_is_a_problem_on_both_lines(
     book["الطلاب"][1]["رقم الهوية"] = book["الطلاب"][0]["رقم الهوية"]
     batch = upload(chief, book)
     assert found(batch) == {2: ["KEY_REPEATED", "ID_REPEATED"], 3: ["KEY_REPEATED", "ID_REPEATED"]}
+
+
+def test_a_line_with_no_identity_number_is_not_taken_for_a_file_opened_from_a_list(
+    chief: User, system: Program, last_year: Any
+) -> None:
+    # A listed file has no identity number yet. A line that has none either is refused
+    # for that, and is not said to be that student.
+    Student.objects.create(
+        system_no="IT-00070",
+        name_ar="منى الطيب إدريس",
+        name_search="مني الطيب ادريس",
+        university_no="U-2026-0070",
+        incomplete=True,
+        prior_certificate_type=PriorCertificateType.objects.get(code="sudanese"),
+        created_by=chief,
+    )
+    book = good()
+    book["الطلاب"][0]["رقم الهوية"] = ""
+    batch = upload(chief, book)
+    assert found(batch) == {2: ["VALUE_REQUIRED"]}
 
 
 def test_a_student_already_on_file_is_a_problem(

@@ -8,11 +8,11 @@
 
 | | العدد |
 |---|---|
-| العمليات | 208 |
-| المسارات | 176 |
-| عمليات تكتب (غير `GET`) | 105 |
-| عمليات تحمل معرّفاً في المسار | 89 |
-| منها يستدعيها دور بنطاق قسم | 41 |
+| العمليات | 209 |
+| المسارات | 177 |
+| عمليات تكتب (غير `GET`) | 106 |
+| عمليات تحمل معرّفاً في المسار | 90 |
+| منها يستدعيها دور بنطاق قسم | 42 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
 
@@ -35,7 +35,7 @@
 | `payments` | 13 |
 | `permits` | 13 |
 | `reports` | 35 |
-| `students` | 21 |
+| `students` | 22 |
 | `treasury` | 20 |
 
 
@@ -294,6 +294,7 @@
 | فتح ملف طالب قديم بفصوله السابقة مغلقة بلا رسوم، وقيده في فصله الحالي إن اختير | `POST /api/v1/students/old/` | `student-old` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
 | تصحيح أحدث قيد للطالب باعتماد ترحيله أو إعادة المستوى، بسبب ومرجع كشف | `POST /api/v1/students/registrations/{id}/correct/` | `registration-correct` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | قراءة ملف طالب | `GET /api/v1/students/{id}/` | `student` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` | ✓ |  | ✓ |
+| إكمال بيانات ملف فُتح من قائمة بالاسم والرقم الجامعي | `POST /api/v1/students/{id}/completion/` | `student-completion` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | تعديل بيانات الاتصال بالطالب وولي أمره | `POST /api/v1/students/{id}/contact/` | `student-contact` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | تصحيح موثّق لبيانات هوية الطالب | `POST /api/v1/students/{id}/correction/` | `student-correction` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 

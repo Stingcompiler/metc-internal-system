@@ -9,7 +9,7 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 69 | 8 |
-| قيود التحقق | 208 | 4 |
+| قيود التحقق | 209 | 4 |
 | قيود وفهارس التفرد | 83 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 189 | 6 |
@@ -568,7 +568,7 @@
 | `students_promotiondecision` | 1 | 1 | 0 | 3 | 2 |
 | `students_registrationcorrection` | 6 | 0 | 0 | 2 | 1 |
 | `students_statusdecision` | 10 | 1 | 0 | 4 | 1 |
-| `students_student` | 3 | 3 | 0 | 2 | 1 |
+| `students_student` | 4 | 3 | 0 | 2 | 1 |
 | `students_termregistration` | 9 | 1 | 0 | 3 | 1 |
 | `students_tuitioncorrection` | 4 | 0 | 0 | 2 | 1 |
 
@@ -637,11 +637,12 @@
 
 ### `students_student`
 
-- `students_student_id_document_kind_known`: `CHECK (((id_document_kind)::text = ANY ((ARRAY['national_id'::character varying, 'passport'::character varying])::text[])))`
-- `students_student_id_document_no_key`: `UNIQUE (id_document_no)`
+- `students_student_complete_or_marked`: `CHECK (((incomplete AND (NOT ((university_no)::text = ''::text))) OR ((NOT incomplete) AND (NOT ((name_en)::text = ''::text)) AND (NOT ((id_document_no)::text = ''::text)) AND (NOT ((nationality)::text = ''::text)) AND (NOT ((phone)::text = ''::text)) AND (NOT ((guardian_name)::text = ''::text)) AND (NOT ((guardian_phone)::text = ''::text)) AND ((id_document_kind)::text = ANY ((ARRAY['national_id'::character varying, 'passport'::character varying])::text[])) AND (birth_date IS NOT NULL) AND (prior_certificate_date IS NOT NULL))))`
+- `students_student_id_document_kind_or_none`: `CHECK (((id_document_kind)::text = ANY ((ARRAY[''::character varying, 'national_id'::character varying, 'passport'::character varying])::text[])))`
+- `students_student_named`: `CHECK (((NOT ((system_no)::text = ''::text)) AND (NOT ((name_ar)::text = ''::text)) AND (NOT ((name_search)::text = ''::text))))`
 - `students_student_numbers_upper`: `CHECK ((((id_document_no)::text = upper((id_document_no)::text)) AND ((university_no)::text = upper((university_no)::text))))`
-- `students_student_required_text`: `CHECK (((NOT ((system_no)::text = ''::text)) AND (NOT ((name_ar)::text = ''::text)) AND (NOT ((name_en)::text = ''::text)) AND (NOT ((name_search)::text = ''::text)) AND (NOT ((id_document_no)::text = ''::text)) AND (NOT ((nationality)::text = ''::text)) AND (NOT ((phone)::text = ''::text)) AND (NOT ((guardian_name)::text = ''::text)) AND (NOT ((guardian_phone)::text = ''::text))))`
 - `students_student_system_no_key`: `UNIQUE (system_no)`
+- `students_student_id_document_no_unique`: فهرس تفرد على `btree (id_document_no)` حيث `(NOT ((id_document_no)::text = ''::text))`
 - `students_student_university_no_unique`: فهرس تفرد على `btree (university_no)` حيث `(NOT ((university_no)::text = ''::text))`
 - محفِّز `students_student_kept`: BEFORE UPDATE، ينفّذ `students_student_is_kept()`
 

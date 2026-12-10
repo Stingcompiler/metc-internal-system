@@ -23,6 +23,7 @@ export const STATUS = {
   "delegation.ended": { label: "delegation.ended", tone: "neutral" },
   "delegation.revoked": { label: "delegation.revoked", tone: "neutral" },
   "admission.docsPending": { label: "admission.docsPending", tone: "warning" },
+  "student.incomplete": { label: "student.incomplete", tone: "warning" },
   "enrollment.active": { label: "enrollment.active", tone: "success" },
   "enrollment.frozen": { label: "enrollment.frozen", tone: "neutral" },
   "enrollment.withdrawn": { label: "enrollment.withdrawn", tone: "neutral" },

@@ -68,6 +68,7 @@ from apps.students.models import (
     PriorCertificateType,
     PromotionDecision,
     StatusDecision,
+    Student,
     TermRegistration,
 )
 from apps.treasury.models import (
@@ -1100,6 +1101,46 @@ def _correct(world: World, actor: User | None, client: APIClient, _: str) -> Any
     return client.post(_url("student-correction", pk=student.pk), payload, format="json")
 
 
+def _complete(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    """A file opened from a list, with a name and a university number and no more."""
+    listed = Student.objects.filter(incomplete=True).first()
+    if listed is None:
+        listed = Student.objects.create(
+            system_no=f"{world.it.code}-00777",
+            name_ar="منى الطيب إدريس",
+            name_search="منى الطيب ادريس",
+            university_no="U-2026-0777",
+            incomplete=True,
+            prior_certificate_type=PriorCertificateType.objects.get(code="sudanese"),
+            created_by=world.preparer,
+        )
+        Enrollment.objects.create(
+            student=listed,
+            program=world.program(),
+            admission_year=world.year(),
+            study_start_year=world.year(),
+            admission_path="regular",
+            currency_id="SDG",
+            tuition_annual_base="600000.00",
+            tuition_annual_net="600000.00",
+            created_by=world.preparer,
+        )
+    payload = {
+        "name_ar": listed.name_ar,
+        "name_en": "Mona Eltayeb Idris",
+        "birth_date": "2007-02-11",
+        "nationality": "سودانية",
+        "id_document_kind": "national_id",
+        "id_document_no": "77700000777",
+        "university_no": listed.university_no,
+        "phone": "0912000777",
+        "guardian_name": "الطيب إدريس",
+        "guardian_phone": "0123000777",
+        "prior_certificate_date": "2025-06-30",
+    }
+    return client.post(_url("student-completion", pk=listed.pk), payload, format="json")
+
+
 def _discount(world: World, actor: User | None, client: APIClient, _: str) -> Any:
     """A tuition share of the open year, and a delegation for whoever asks."""
     enrollment, _registration = world.owing()
@@ -1271,6 +1312,7 @@ CALLS: dict[tuple[str, str], Call] = {
         format="json",
     ),
     ("student-correction", "POST"): _correct,
+    ("student-completion", "POST"): _complete,
     ("enrollment-docs-status", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-docs-status", pk=w.enrollment().pk),
         {"complete": False, "note": "أصل الشهادة"},

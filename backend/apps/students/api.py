@@ -219,7 +219,18 @@ class StudentBriefSerializer(serializers.ModelSerializer[Student]):
 
     class Meta:
         model = Student
-        fields = ("id", "system_no", "university_no", "name_ar", "name_en", "enrollments")
+        fields = (
+            "id",
+            "system_no",
+            "university_no",
+            "name_ar",
+            "name_en",
+            "incomplete",
+            "enrollments",
+        )
+        read_only_fields = ("incomplete",)
+        # Always in the answer, and empty on a file opened from a list.
+        extra_kwargs: ClassVar = {"name_en": {"required": True, "allow_blank": True}}
 
 
 # What a reader who does not write the file is not shown: the identity document, birth
@@ -284,11 +295,16 @@ class StudentSerializer(serializers.ModelSerializer[Student]):
             "guardian_occupation",
             "prior_certificate_type",
             "prior_certificate_date",
+            "incomplete",
             "enrollments",
             "identity_shown",
             "created_at",
         )
-        extra_kwargs: ClassVar = {name: {"required": False} for name in WITHHELD}
+        extra_kwargs: ClassVar = {
+            **{name: {"required": False} for name in WITHHELD},
+            "incomplete": {"read_only": True},
+            "name_en": {"required": True, "allow_blank": True},
+        }
 
 
 class ContactSerializer(serializers.Serializer[Any]):
@@ -365,6 +381,13 @@ class OldStudentSerializer(AdmitSerializer):
 
 class CorrectionSerializer(IdentitySerializer):
     reason = serializers.CharField(max_length=300, help_text="سبب التصحيح، يُحفظ في سجل التدقيق.")
+
+
+class CompletionSerializer(IdentitySerializer, ContactSerializer):
+    """All the admission form asks about the student, for a file opened from a list."""
+
+    university_no = serializers.CharField(max_length=30)
+    prior_certificate_date = serializers.DateField()
 
 
 class DocsStatusSerializer(serializers.Serializer[Any]):
@@ -510,6 +533,21 @@ class StudentCorrectionView(APIView):
         serializer = CorrectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         student = services.correct_student(
+            actor=current_user(request), student_id=pk, **serializer.validated_data
+        )
+        return Response(student_file(request, student.pk))
+
+
+class StudentCompletionView(APIView):
+    @extend_schema(
+        operation_id="students_complete",
+        request=CompletionSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = CompletionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        student = services.complete_file(
             actor=current_user(request), student_id=pk, **serializer.validated_data
         )
         return Response(student_file(request, student.pk))

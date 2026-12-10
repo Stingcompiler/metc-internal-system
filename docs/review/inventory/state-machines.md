@@ -13,7 +13,7 @@
 | الحالات | 63 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
-| مفاتيح في الدليل بلا حقل حالة | 14 |
+| مفاتيح في الدليل بلا حقل حالة | 15 |
 
 
 ## الحالة الإدارية للالتحاق: `students.Enrollment.admin_status`
@@ -33,7 +33,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs`، `students.open_imported_file` | — |
+| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs`، `students.open_imported_file`، `students.open_listed_file` | — |
 | `pending` | بانتظار مستند القبول | `reports.pending_documents`، `students._docs` | — |
 
 ## القرار الأكاديمي للقيد: `students.TermRegistration.academic_decision`
@@ -162,4 +162,4 @@
 
 حالات يشتقها الخادم أو الواجهة من حقول أخرى (حساب نشط، تفويض نافذ، وما يماثلهما).
 
-`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `department.inactive`، `expenseType.inactive`، `program.inactive`، `transfer.pending`
+`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `department.inactive`، `expenseType.inactive`، `program.inactive`، `student.incomplete`، `transfer.pending`

@@ -400,6 +400,20 @@ export function StudentPage() {
           {t("student.systemNo")}: <Latin>{student.system_no}</Latin>
         </p>
       </div>
+      {student.incomplete && (
+        // A file opened from a list: what it lacks is said once, with the way to write it.
+        <div className="grid justify-items-start gap-2">
+          <StatusBadge status="student.incomplete" />
+          <Alert tone="warning">
+            {t(writes ? "incomplete.notice" : "incomplete.noticeReader")}
+          </Alert>
+          {writes && (
+            <ButtonLink to={`/students/${student.id}/completion`}>
+              {t("incomplete.complete")}
+            </ButtonLink>
+          )}
+        </div>
+      )}
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
       {openedOld && (
         <Alert tone="success">{t(registered ? "old.doneRegistered" : "old.done")}</Alert>
@@ -416,7 +430,23 @@ export function StudentPage() {
       {suspended && <Alert tone="success">{t("registrationCorrection.suspendedDone")}</Alert>}
       {tuitionCorrected && <Alert tone="success">{t("tuitionCorrection.done")}</Alert>}
 
-      {student.identity_shown ? (
+      {student.identity_shown && student.incomplete ? (
+        // What the list gave and what was chosen for it. The rest is not on file yet.
+        <section aria-labelledby="student-identity" className={CARD}>
+          <h2 id="student-identity" className={HEADING}>
+            {t("student.identity")}
+          </h2>
+          <Facts>
+            <Fact label={t("student.nameEn")}>
+              <Kept value={student.name_en} latin />
+            </Fact>
+            <Fact label={t("student.universityNo")}>
+              <Kept value={student.university_no} latin />
+            </Fact>
+            <Fact label={t("student.certificateType")}>{student.prior_certificate_type?.name}</Fact>
+          </Facts>
+        </section>
+      ) : student.identity_shown ? (
         <>
         <section aria-labelledby="student-identity" className={CARD}>
           <h2 id="student-identity" className={HEADING}>
@@ -484,7 +514,7 @@ export function StudentPage() {
           </h2>
           <Facts>
             <Fact label={t("student.nameEn")}>
-              <Latin>{student.name_en}</Latin>
+              <Kept value={student.name_en} latin />
             </Fact>
             <Fact label={t("student.universityNo")}>
               <Kept value={student.university_no} latin />

@@ -83,7 +83,24 @@ export const STUDENT = {
   prior_certificate_date: "2025-07-01",
   enrollments: [ENROLLMENT],
   identity_shown: true,
+  incomplete: false,
   created_at: "2026-09-02T08:00:00Z",
+};
+/** A file opened from a list: a name, a university number and the certificate chosen for it. */
+export const LISTED = {
+  ...STUDENT,
+  university_no: "U-2026-0041",
+  name_en: "",
+  birth_date: null,
+  nationality: "",
+  id_document_kind: "",
+  id_document_kind_label: "",
+  id_document_no: "",
+  phone: "",
+  guardian_name: "",
+  guardian_phone: "",
+  prior_certificate_date: null,
+  incomplete: true,
 };
 export const BRIEF = {
   id: 3,
@@ -91,6 +108,7 @@ export const BRIEF = {
   university_no: "",
   name_ar: "منى أحمد علي",
   name_en: "Mona Ahmed Ali",
+  incomplete: false,
   enrollments: [
     {
       id: 9,

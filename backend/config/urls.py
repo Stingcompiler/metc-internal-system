@@ -194,6 +194,11 @@ api_v1 = [
         name="student-correction",
     ),
     path(
+        "students/<int:pk>/completion/",
+        students_api.StudentCompletionView.as_view(),
+        name="student-completion",
+    ),
+    path(
         "students/enrollments/<int:pk>/docs-status/",
         students_api.EnrollmentDocsView.as_view(),
         name="enrollment-docs-status",
