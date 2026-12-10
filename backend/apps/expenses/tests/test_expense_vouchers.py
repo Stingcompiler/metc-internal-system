@@ -15,6 +15,7 @@ from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.treasury import services as treasury
 from apps.treasury.models import CashSession, MoneyMovement
+from apps.treasury.tests.conftest import opened_ago
 from conftest import ClientFor
 
 REQUESTS = "/api/v1/expenses/requests/"
@@ -255,6 +256,31 @@ def test_a_payment_names_the_version_it_pays(
 
 
 @pytest.mark.django_db
+def test_a_voucher_is_paid_out_of_a_box_opened_the_day_before_and_dated_the_day_it_is_paid(
+    keeper: User, ready: ExpenseRequest
+) -> None:
+    held = opened_ago(keeper, {"SDG": "200000.00", "USD": "0.00"}, hours=23)
+
+    voucher = pay(keeper, ready)
+
+    assert (voucher.session, voucher.business_date) == (held, timezone.localdate())
+    assert cash(held) == Decimal("50000.00")
+
+
+@pytest.mark.django_db
+def test_nothing_is_paid_out_of_a_box_past_its_24_hours(
+    keeper: User, ready: ExpenseRequest
+) -> None:
+    opened_ago(keeper, {"SDG": "200000.00", "USD": "0.00"}, hours=24, minutes=1)
+
+    error = refused(InvalidState, lambda: pay(keeper, ready))
+
+    assert (error.code, error.state["ran_out"]) == ("NO_OPEN_SESSION", True)
+    assert not ExpenseVoucher.objects.exists()
+    assert not MoneyMovement.objects.exists()
+
+
+@pytest.mark.django_db
 def test_nothing_is_paid_while_the_box_is_closed(keeper: User, ready: ExpenseRequest) -> None:
     error = refused(InvalidState, lambda: pay(keeper, ready))
 
@@ -392,7 +418,9 @@ def test_the_database_pays_only_an_approved_request_as_it_was_approved(
         {"payee": "غيره"},
         {"version": 2},
         {"approval_reference": "ع/آخر"},
+        # A box holds the day it opened and the one after, and no other.
         {"business_date": box.business_date - timedelta(days=1)},
+        {"business_date": box.business_date + timedelta(days=2)},
     ):
         assert db_refuses(_voucher(ready, box, keeper, **wrong)), wrong
     assert not db_refuses(_with_its_cash(ready, box, keeper))

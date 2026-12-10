@@ -4,11 +4,12 @@ import { Link } from "react-router";
 import { usePagedList } from "../api/paging";
 import { SESSION_STATE, useLatestSession } from "../api/treasury";
 import type { CashSession } from "../api/treasury";
-import { formatDate } from "../design/format";
+import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
+import { Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -52,7 +53,11 @@ function Today() {
       {session ? (
         <>
           <p className="m-0">
-            {t("cash.openSince")} {formatDate(session.business_date)} · {session.opened_by}
+            {t("cash.openSince")} <Latin>{formatDateTime(session.opened_at)}</Latin> ·{" "}
+            {session.opened_by}
+          </p>
+          <p className="m-0 text-sm text-muted">
+            {t("cash.closesAt")} <Latin>{formatDateTime(session.closes_at)}</Latin>
           </p>
           <NowHeld session={session} />
           <div className="flex flex-wrap gap-3">
@@ -120,9 +125,16 @@ export function TreasuryPage() {
               to={`/treasury/sessions/${session.id}`}
               className="flex flex-wrap items-center justify-between gap-2 card [--card-p:0.75rem] text-ink no-underline"
             >
-              <span className="font-semibold">{formatDate(session.business_date)}</span>
+              <span className="font-semibold">
+                <Latin>{formatDateTime(session.opened_at)}</Latin>
+              </span>
               <span className="text-sm text-muted">{session.opened_by}</span>
-              <StatusBadge status={SESSION_STATE[session.status ?? "open"]} />
+              <span className="flex flex-wrap items-center gap-2">
+                {session.closed_automatically && (
+                  <span className="text-sm text-muted">{t("cash.closedAuto")}</span>
+                )}
+                <StatusBadge status={SESSION_STATE[session.status ?? "open"]} />
+              </span>
             </Link>
           </li>
         ))}

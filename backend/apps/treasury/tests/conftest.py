@@ -86,6 +86,47 @@ def past_day(actor: User, days_ago: int, closing: dict[str, str], **changes: Any
     return session
 
 
+def opened_ago(actor: User, opening: dict[str, str], **ago: float) -> CashSession:
+    """A session left open, opened this long ago, written straight to the tables.
+
+    Its day is the day it opened, as the opening command writes it.
+    """
+    at = timezone.now() - timedelta(**ago)
+    session = CashSession.objects.create(
+        business_date=timezone.localtime(at).date(), opened_by=actor, opened_at=at
+    )
+    for currency, counted in opening.items():
+        CashCount.objects.create(
+            session=session,
+            currency_id=currency,
+            kind="opening",
+            counted=counted,
+            expected=counted,
+            difference="0.00",
+        )
+    return session
+
+
+def took_earlier(
+    actor: User, session: CashSession, currency: str, amount: str, **after_opening: float
+) -> MoneyMovement:
+    """Cash that came into a session some time after it opened, an hour unless said."""
+    stand_in(session)
+    at = session.opened_at + timedelta(**(after_opening or {"hours": 1}))
+    return MoneyMovement.objects.create(
+        document_type=session._meta.label_lower,
+        document_id=session.pk,
+        account_kind=MoneyMovement.Account.CASH,
+        currency_id=currency,
+        direction="in",
+        amount=Decimal(amount),
+        business_date=timezone.localtime(at).date(),
+        session=session,
+        created_by=actor,
+        created_at=at,
+    )
+
+
 def stand_in(*documents: Any) -> None:
     """Lets a test's stand-in for a document into the ledger.
 

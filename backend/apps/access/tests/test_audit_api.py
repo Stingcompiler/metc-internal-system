@@ -137,6 +137,24 @@ def test_the_finance_manager_reads_what_the_finance_office_did(
 
 
 @pytest.mark.django_db
+def test_the_finance_manager_reads_the_box_closing_on_its_own_and_no_other_work_of_the_system(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign, chief: User
+) -> None:
+    manager = make_user("المدير المالي")
+    assign(manager, Role.FINANCE_MANAGER)
+    did(None, "أُقفلت الخزينة تلقائياً", action="treasury.session.close_automatically")
+    did(None, "أنهى النظام تكليفاً", action="access.assignment_expired")
+    did(None, "عمل آخر للنظام في الخزينة", action="treasury.session.other")
+
+    answer = client_for(manager).get(FINANCE)
+
+    assert summaries(answer) == ["أُقفلت الخزينة تلقائياً"]
+    assert answer.json()["results"][0]["actor"] is None
+    # It is the finance office's box: the registry's log does not tell it.
+    assert summaries(client_for(chief).get(AUDIT)) == []
+
+
+@pytest.mark.django_db
 def test_the_administrator_reads_accounts_and_roles_and_nothing_of_the_offices(
     client_for: ClientFor, make_user: MakeUser, assign: Assign, chief: User
 ) -> None:

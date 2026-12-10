@@ -8,13 +8,20 @@ from typing import Any
 
 import pytest
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.identity.models import User
 from apps.kernel.errors import NotAllowed
 from apps.reports import services
 from apps.treasury import services as treasury
 from apps.treasury.models import CashSession
-from apps.treasury.tests.conftest import keeper, open_today, past_day, take  # noqa: F401
+from apps.treasury.tests.conftest import (  # noqa: F401
+    keeper,
+    open_today,
+    opened_ago,
+    past_day,
+    take,
+)
 from conftest import ClientFor
 
 D = Decimal
@@ -157,6 +164,45 @@ def test_a_day_still_open_has_no_closing_yet(keeper: User) -> None:  # noqa: F81
 
 
 @pytest.mark.django_db
+def test_a_day_opened_twice_is_two_sessions_the_later_first(keeper: User) -> None:  # noqa: F811
+    morning = open_today(keeper)
+    take(keeper, morning, "SDG", "250.00")
+    treasury.close_session(
+        actor=keeper,
+        session_id=morning.pk,
+        counts=[treasury.Count("SDG", D("250.00")), treasury.Count("USD", D("0.00"))],
+    )
+    evening = open_today(keeper, sdg="250.00")
+
+    found = services.cash_counts(keeper, **week())
+
+    pounds = [day for day in found.days if day.currency == "SDG"]
+    assert [(day.session, day.status) for day in pounds] == [
+        (evening.pk, "open"),
+        (morning.pk, "closed"),
+    ]
+    assert pounds[0].business_date == pounds[1].business_date == timezone.localdate()
+    assert pounds[0].opened_at > pounds[1].opened_at
+    assert next(total for total in found.totals if total.currency == "SDG").days == 2
+
+
+@pytest.mark.django_db
+def test_a_session_closed_on_its_own_has_no_closing_count(keeper: User) -> None:  # noqa: F811
+    left = opened_ago(keeper, {"SDG": "100.00", "USD": "0.00"}, hours=26)
+    since = left.business_date
+
+    [pounds, _] = services.cash_counts(keeper, since=since, until=timezone.localdate()).days
+
+    assert (pounds.status, pounds.closed_automatically) == ("closed", True)
+    assert (pounds.expected, pounds.closing_counted, pounds.closing_difference) == (
+        D("100.00"),
+        None,
+        None,
+    )
+    assert not pounds.differs
+
+
+@pytest.mark.django_db
 def test_an_accountant_reads_it_and_a_registrar_does_not(
     accountant: User,
     registrar: User,
@@ -186,11 +232,14 @@ def test_the_report_over_the_api(
         True,
     )
     assert [day["currency"] for day in body["days"]] == ["SDG", "USD"]
+    opened_at = body["days"][0].pop("opened_at")
+    assert parse_datetime(opened_at) == box["today"].opened_at
     assert body["days"][:1] == [
         {
             "session": box["today"].pk,
             "business_date": today.isoformat(),
             "status": "closed",
+            "closed_automatically": False,
             "currency": "SDG",
             "opening_counted": "195000.00",
             "opening_difference": "-5000.00",

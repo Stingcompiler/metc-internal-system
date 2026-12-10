@@ -118,7 +118,9 @@ def fill(
     permits.run_batch(actor=chief, batch_id=batch.pk)
     batch_seconds = time.monotonic() - started
 
-    if not CashSession.objects.filter(business_date=timezone.localdate()).exists():
+    # The box as it stands: one left open past its hours is closed first, then one is opened.
+    treasury.close_run_out()
+    if not CashSession.objects.filter(status=CashSession.Status.OPEN).exists():
         treasury.open_session(
             actor=finance,
             counts=[

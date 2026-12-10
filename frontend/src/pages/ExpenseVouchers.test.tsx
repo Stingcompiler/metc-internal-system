@@ -158,20 +158,21 @@ describe("paying an approved request", () => {
     expect(submit()).toBeVisible();
   });
 
-  it("says so when today's box is not open", async () => {
+  it("pays out of a box opened the day before and still open", async () => {
     office(APPROVED, { ...BOX, business_date: dayAfter(-1) });
+    renderApp("/expenses/requests/5");
+
+    expect(await screen.findByRole("form", { name: t("expenseRequests.pay") })).toBeVisible();
+    expect(screen.queryByText(t("expenseRequests.payNoBox"))).toBeNull();
+  });
+
+  it("says so when no box is open", async () => {
+    office(APPROVED, null);
     renderApp("/expenses/requests/5");
 
     const word = await screen.findByText(t("expenseRequests.payNoBox"));
     expect(within(word).getByRole("link", { name: t("cash.title") })).toHaveAttribute("href", "/treasury");
     expect(screen.queryByRole("form", { name: t("expenseRequests.pay") })).toBeNull();
-  });
-
-  it("says so when no box is open at all", async () => {
-    office(APPROVED, null);
-    renderApp("/expenses/requests/5");
-
-    expect(await screen.findByText(t("expenseRequests.payNoBox"))).toBeVisible();
     expect(submit()).toBeNull();
   });
 

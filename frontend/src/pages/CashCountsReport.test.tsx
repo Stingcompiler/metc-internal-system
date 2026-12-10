@@ -15,7 +15,9 @@ const EXTRACTED = "2026-12-05T10:30:00Z";
 const DAY = {
   session: 23,
   business_date: "2026-12-05",
+  opened_at: "2026-12-05T06:00:00Z",
   status: "closed",
+  closed_automatically: false,
   currency: "SDG",
   opening_counted: "195000.00",
   opening_difference: "-5000.00",
@@ -39,6 +41,7 @@ const COUNTS = {
       ...DAY,
       session: 22,
       business_date: "2026-12-04",
+      opened_at: "2026-12-04T06:30:00Z",
       status: "open",
       currency: "USD",
       opening_counted: "50.00",
@@ -109,7 +112,7 @@ describe("the cash count", () => {
 
     const days = within(report).getByRole("table", { name: t("reports.cashCounts") });
     expect(within(days).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      t("reports.day"),
+      t("reports.session"),
       t("cash.openingCounted"),
       t("cash.in"),
       t("cash.out"),
@@ -117,13 +120,13 @@ describe("the cash count", () => {
       t("cash.closingCounted"),
     ]);
     const [closed, open] = within(days).getAllByRole("row").slice(1) as HTMLElement[];
-    expect(within(closed as HTMLElement).getByRole("link", { name: formatDate("2026-12-05") })).toHaveAttribute(
+    // A day may hold several sessions, so a row is told by when its session opened.
+    const openedAt = formatDateTime("2026-12-05T06:00:00Z");
+    expect(within(closed as HTMLElement).getByRole("link", { name: openedAt })).toHaveAttribute(
       "href",
       "/treasury/sessions/23",
     );
-    expect(within(closed as HTMLElement).getByRole("rowheader")).toHaveTextContent(
-      new RegExp(`^${formatDate("2026-12-05")}ج\\.س$`),
-    );
+    expect(within(closed as HTMLElement).getByRole("rowheader").textContent).toBe(`${openedAt}ج.س`);
     const [opening, cashIn, cashOut, expected, closing] = within(closed as HTMLElement).getAllByRole("cell");
     expect(opening).toHaveTextContent(`195,000 ج.س${t("cash.difference")}: -5,000 ج.س · نقص عن إقفال أمس`);
     expect(cashIn).toHaveTextContent(/^30,000 ج\.س$/);
@@ -135,6 +138,28 @@ describe("the cash count", () => {
     const cells = within(open as HTMLElement).getAllByRole("cell");
     expect(cells[0]).toHaveTextContent(/^50 دولار$/);
     expect(cells[4]).toHaveTextContent(t("reports.stillOpen"));
+  });
+
+  it("says a session that closed on its own was not counted, and not that it is still open", async () => {
+    const server = treasury();
+    const left = {
+      ...DAY,
+      closed_automatically: true,
+      closing_counted: null,
+      closing_difference: null,
+      closing_explanation: "",
+    };
+    server.on("GET", REPORT, () => json({ ...COUNTS, days: [left] }));
+    renderApp("/reports");
+    const report = await shown();
+
+    const [row] = within(within(report).getByRole("table", { name: t("reports.cashCounts") }))
+      .getAllByRole("row")
+      .slice(1) as HTMLElement[];
+    expect(within(row as HTMLElement).getByRole("rowheader")).toHaveTextContent(t("cash.closedAuto"));
+    const cells = within(row as HTMLElement).getAllByRole("cell");
+    expect(cells[4]).toHaveTextContent(t("reports.notCounted"));
+    expect(cells[4]).not.toHaveTextContent(t("reports.stillOpen"));
   });
 
   it("is narrowed to days and to the days that differed", async () => {

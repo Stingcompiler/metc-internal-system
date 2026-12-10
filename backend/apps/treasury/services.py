@@ -4,7 +4,10 @@ Opening and closing a session write no financial document, so they take no
 attempt key: sent twice, the second arrival is told the session is already
 open, or already closed, and nothing changes. Cash itself moves only through
 `take_cash`, which a collecting command calls inside its own transaction after
-locking the day's session with `lock_todays_session`. A transfer comes into a
+locking the open session with `lock_open_session`. The box is opened and closed
+at any time; a session left open closes on its own 24 hours after it opened
+(`close_run_out`), and until that is written every command already takes it
+for closed. A transfer comes into a
 bank account only through `take_into_bank`, after `lock_receiving_accounts`.
 A deposit moves cash from the box to a bank through both, in one transaction.
 """
@@ -30,6 +33,7 @@ from apps.treasury.models import (
     BANK_DATE_LAG_DAYS,
     RATE_DIGITS,
     RATE_PLACES,
+    SESSION_HOURS,
     BankAccount,
     BankFee,
     BankReconciliation,
@@ -107,8 +111,13 @@ class _Tally:
 
 
 def sessions_for(user: User) -> models.QuerySet[CashSession]:
-    """Sessions, latest first, for whoever may read the cash box."""
+    """Sessions, latest first, for whoever may read the cash box.
+
+    A session that ran its hours is written closed first, so nobody reads as
+    open a box that takes no cash.
+    """
     policy.require_treasury(user)
+    close_run_out()
     return CashSession.objects.select_related("opened_by", "closed_by").prefetch_related("counts")
 
 
@@ -159,17 +168,87 @@ def movements_for(user: User) -> models.QuerySet[MoneyMovement]:
 
 
 def _last_closing() -> dict[str, Decimal]:
+    """What the box was left with: the last closing count, or what the ledger says.
+
+    A session closed on its own was never counted, so the next opening is
+    counted against what its ledger expected.
+    """
     last = (
         CashSession.objects.filter(status=CashSession.Status.CLOSED)
-        .order_by("-business_date")
+        .order_by("-opened_at", "-id")
         .first()
     )
     if last is None:
         return {}
+    attach_figures([last])
     return {
-        count.currency_id: count.counted
-        for count in last.counts.filter(kind=CashCount.Kind.CLOSING)
+        row.currency: row.expected if row.closing_counted is None else row.closing_counted
+        for row in last.figures  # type: ignore[attr-defined]
     }
+
+
+# The hours a session stays open.
+
+CLOSE_ON_ITS_OWN = policy.BOX_CLOSED_ON_ITS_OWN
+
+
+def _ran_out(session: CashSession) -> bool:
+    """Whether an open session has run its hours and takes no more cash.
+
+    By the clock, and by the calendar too: its documents carry the day they are
+    written, the day it opened or the one after, and none later.
+    """
+    return (
+        timezone.now() >= session.closes_at
+        or timezone.localdate() > session.business_date + timedelta(days=1)
+    )
+
+
+def _opened(session: CashSession) -> str:
+    return timezone.localtime(session.opened_at).strftime("%Y-%m-%d %H:%M")
+
+
+@transaction.atomic
+def close_run_out() -> CashSession | None:
+    """Close the open session if it has run its hours, and say which; None otherwise.
+
+    Nobody counted it, so it closes with no closing count, by no one, at the
+    end of its hours whenever this is noticed. What the box holds is counted
+    when it is opened again.
+    """
+    session = CashSession.objects.select_for_update().filter(status=CashSession.Status.OPEN).first()
+    if session is None or not _ran_out(session):
+        return None
+    session.status = CashSession.Status.CLOSED
+    session.closed_at = session.closes_at
+    session.closed_automatically = True
+    session.save(update_fields=["status", "closed_at", "closed_automatically"])
+    record(
+        actor=None,
+        action=CLOSE_ON_ITS_OWN,
+        summary=(
+            f"أُقفلت تلقائياً خزينة فُتحت {_opened(session)}: مرّت عليها "
+            f"{SESSION_HOURS} ساعة مفتوحة، بلا جرد"
+        ),
+        target=session,
+        data={
+            "business_date": session.business_date.isoformat(),
+            "opened_at": session.opened_at.isoformat(),
+            "closed_at": session.closes_at.isoformat(),
+        },
+    )
+    return session
+
+
+def _refuse_ran_out(session: CashSession) -> None:
+    if _ran_out(session):
+        raise InvalidState(
+            "SESSION_RAN_OUT",
+            f"مرّت {SESSION_HOURS} ساعة على فتح الخزينة فأُقفلت تلقائياً بلا جرد. "
+            "تُفتح من جديد بعدّ ما فيها.",
+            session_id=session.pk,
+            opened_at=session.opened_at.isoformat(),
+        )
 
 
 def _checked(counts: Iterable[Count], currencies: set[str], *, what: str) -> dict[str, Count]:
@@ -240,22 +319,20 @@ def _as_text(counts: Mapping[str, CashCount]) -> list[dict[str, str]]:
 
 @transaction.atomic
 def open_session(*, actor: User, counts: Iterable[Count]) -> CashSession:
-    """Open the cash box for today with what is counted in it, in each currency.
+    """Open the cash box with what is counted in it, in each currency.
 
-    What is expected is what the last session closed with. A difference is kept
-    with its explanation, and the box opens all the same: the cash is there.
+    At any time, and again after a closing on the same day. What is expected is
+    what the last session closed with, or what its ledger said if it closed on
+    its own. A difference is kept with its explanation, and the box opens all
+    the same: the cash is there.
     """
     policy.require_treasury(actor, keep=True)
+    # A session that ran its hours is closed here and now, and the box opens after it.
+    close_run_out()
     today = timezone.localdate()
     held = CashSession.objects.filter(status=CashSession.Status.OPEN).first()
     if held is not None:
-        _refuse_held(held, today)
-    if CashSession.objects.filter(business_date=today).exists():
-        raise Conflict(
-            "SESSION_DAY_CLOSED",
-            f"جلسة يوم {today.isoformat()} أُقفلت، ولا تُفتح للمرة الثانية.",
-            business_date=today.isoformat(),
-        )
+        _refuse_held(held)
     currencies = set(Currency.objects.filter(is_active=True).values_list("code", flat=True))
     checked = _checked(counts, currencies, what="فتح الخزينة")
     expected = _last_closing()
@@ -269,7 +346,7 @@ def open_session(*, actor: User, counts: Iterable[Count]) -> CashSession:
         # Another clerk opened the box between the check above and this write.
         held = CashSession.objects.filter(status=CashSession.Status.OPEN).first()
         if held is not None:
-            _refuse_held(held, today)
+            _refuse_held(held)
         raise
     written = {
         count.currency: _write_count(
@@ -280,24 +357,17 @@ def open_session(*, actor: User, counts: Iterable[Count]) -> CashSession:
     record(
         actor=actor,
         action="treasury.session.open",
-        summary=f"فتح خزينة يوم {today.isoformat()}",
+        summary=f"فتح الخزينة {_opened(session)}",
         target=session,
         data={"business_date": today.isoformat(), "counts": _as_text(written)},
     )
     return session
 
 
-def _refuse_held(held: CashSession, today: date) -> None:
-    if held.business_date == today:
-        raise Conflict(
-            "SESSION_ALREADY_OPEN",
-            "خزينة اليوم مفتوحة من قبل.",
-            session_id=held.pk,
-            business_date=held.business_date.isoformat(),
-        )
-    raise InvalidState(
-        "PREVIOUS_SESSION_OPEN",
-        f"جلسة يوم {held.business_date.isoformat()} لم تُقفل. تُجرد وتُقفل قبل فتح غيرها.",
+def _refuse_held(held: CashSession) -> None:
+    raise Conflict(
+        "SESSION_ALREADY_OPEN",
+        f"الخزينة مفتوحة من قبل، منذ {_opened(held)}.",
         session_id=held.pk,
         business_date=held.business_date.isoformat(),
     )
@@ -316,9 +386,11 @@ def close_session(*, actor: User, session_id: int, counts: Iterable[Count]) -> C
     if not session.is_open:
         raise InvalidState(
             "SESSION_CLOSED",
-            f"جلسة يوم {session.business_date.isoformat()} مقفلة من قبل.",
+            f"الجلسة التي فُتحت {_opened(session)} مقفلة من قبل.",
             status=session.status,
         )
+    # Past its hours it is closed already, uncounted: a count now belongs to the next opening.
+    _refuse_ran_out(session)
     attach_figures([session])
     figures = {row.currency: row for row in session.figures}  # type: ignore[attr-defined]
     checked = _checked(counts, set(figures), what="إقفال الخزينة")
@@ -338,7 +410,7 @@ def close_session(*, actor: User, session_id: int, counts: Iterable[Count]) -> C
     record(
         actor=actor,
         action="treasury.session.close",
-        summary=f"أقفل خزينة يوم {session.business_date.isoformat()}",
+        summary=f"أقفل الخزينة التي فُتحت {_opened(session)}",
         target=session,
         data={"business_date": session.business_date.isoformat(), "counts": _as_text(written)},
     )
@@ -348,45 +420,69 @@ def close_session(*, actor: User, session_id: int, counts: Iterable[Count]) -> C
 # For collecting commands, inside their own transaction.
 
 
-def lock_todays_session() -> CashSession:
-    """Today's open session, locked until the calling transaction ends.
+def lock_open_session() -> CashSession:
+    """The open session, locked until the calling transaction ends.
 
     Locked so a closing waits for the cash being taken, and cash taken after a
-    closing finds the session closed.
+    closing finds the session closed. A session past its hours is closed as far
+    as any command goes, whether or not that is written yet.
     """
-    today = timezone.localdate()
     session = CashSession.objects.select_for_update().filter(status=CashSession.Status.OPEN).first()
-    if session is None or session.business_date != today:
+    if session is None:
         raise InvalidState(
             "NO_OPEN_SESSION",
-            "الخزينة غير مفتوحة اليوم. يفتحها المدير المالي أو من له صلاحية الخزينة."
-            if session is None
-            else f"جلسة يوم {session.business_date.isoformat()} لم تُقفل، وخزينة اليوم لم تُفتح.",
+            "الخزينة مقفلة. يفتحها المدير المالي أو من له صلاحية الخزينة.",
+        )
+    if _ran_out(session):
+        raise InvalidState(
+            "NO_OPEN_SESSION",
+            f"مرّت {SESSION_HOURS} ساعة على فتح الخزينة فأُقفلت تلقائياً. "
+            "يفتحها من جديد المدير المالي أو من له صلاحية الخزينة.",
+            session_id=session.pk,
+            ran_out=True,
         )
     return session
 
 
 def lock_session_on(day: date) -> CashSession:
-    """The session of one day, open and locked until the calling transaction ends.
+    """The session that held the box on a day, still open, locked until the transaction ends.
 
-    For cash taken on paper while the system was out of reach: the box of that day
-    stays open until its paper receipts are posted, then it is counted and closed.
+    For cash taken on paper while the system was out of reach: the box that
+    took it stays open until its paper receipts are posted, then it is counted
+    and closed. A session covers the day it opened and, within its hours, the
+    one after.
     """
-    session = CashSession.objects.select_for_update().filter(business_date=day).first()
-    if session is None:
+    session = CashSession.objects.select_for_update().filter(status=CashSession.Status.OPEN).first()
+    if (
+        session is not None
+        and not _ran_out(session)
+        and session.business_date <= day <= timezone.localdate()
+    ):
+        return session
+    earlier = CashSession.objects.filter(business_date__in=[day, day - timedelta(days=1)]).order_by(
+        "-opened_at", "-id"
+    )
+    held = next(
+        (
+            one
+            for one in earlier
+            if one.business_date == day
+            or timezone.localtime(one.closed_at or one.closes_at).date() >= day
+        ),
+        None,
+    )
+    if held is None:
         raise InvalidState(
             "NO_SESSION_ON_DAY",
             f"لم تُفتح الخزينة يوم {day.isoformat()}، فلا يُرحَّل إليه نقد.",
             day=day.isoformat(),
         )
-    if not session.is_open:
-        raise InvalidState(
-            "SESSION_CLOSED_ON_DAY",
-            f"أُقفلت خزينة يوم {day.isoformat()} قبل ترحيل إيصالاته الورقية.",
-            day=day.isoformat(),
-            session_id=session.pk,
-        )
-    return session
+    raise InvalidState(
+        "SESSION_CLOSED_ON_DAY",
+        f"أُقفلت الخزينة التي كانت مفتوحة يوم {day.isoformat()} قبل ترحيل إيصالاته الورقية.",
+        day=day.isoformat(),
+        session_id=held.pk,
+    )
 
 
 def cash_on_hand(session: CashSession, currency: str) -> Decimal:
@@ -404,12 +500,16 @@ def take_cash(
     currency: str,
     amount: Decimal,
     direction: str = MoneyMovement.Direction.IN,
+    on: date | None = None,
 ) -> MoneyMovement:
-    """Write one cash amount into or out of the box, against the document it belongs to."""
+    """Write one cash amount into or out of the box, against the document it belongs to.
+
+    It carries the day it is written, or the day of the paper it was taken on.
+    """
     if not session.is_open:
         raise InvalidState(
             "NO_OPEN_SESSION",
-            "جلسة الخزينة مقفلة، فلا يدخلها نقد ولا يخرج منها. افتح خزينة اليوم أولاً.",
+            "جلسة الخزينة مقفلة، فلا يدخلها نقد ولا يخرج منها. افتح الخزينة أولاً.",
         )
     if direction == MoneyMovement.Direction.OUT and amount > cash_on_hand(session, currency):
         raise InvalidState(
@@ -426,7 +526,7 @@ def take_cash(
         currency_id=currency,
         direction=direction,
         amount=amount,
-        business_date=session.business_date,
+        business_date=on or timezone.localdate(),
         session=session,
         created_by=actor,
     )
@@ -964,7 +1064,7 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
         replayed: Transfer = attempt.result()
         return replayed
 
-    session = lock_todays_session()
+    session = lock_open_session()
     account = lock_receiving_accounts({checked.bank_account_id: checked.currency})[
         checked.bank_account_id
     ]
@@ -978,7 +1078,7 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
     transfer = Transfer.objects.create(
         kind=Transfer.Kind.DEPOSIT,
         session=session,
-        business_date=session.business_date,
+        business_date=today,
         to_account=account,
         currency_id=checked.currency,
         amount=checked.amount,
@@ -1006,7 +1106,7 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
         actor=actor,
         action=DEPOSIT,
         summary=(
-            f"أودع {checked.amount} {checked.currency} من خزينة {session.business_date} "
+            f"أودع {checked.amount} {checked.currency} من الخزينة يوم {today} "
             f"في الحساب {account.label} بالإشعار {checked.reference}"
         ),
         target=transfer,
@@ -1015,7 +1115,7 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
             "currency": checked.currency,
             "amount": str(checked.amount),
             "reference": checked.reference,
-            "business_date": session.business_date.isoformat(),
+            "business_date": today.isoformat(),
             "bank_date": bank_date.isoformat(),
         },
     )
@@ -1389,7 +1489,7 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
         replayed: BankWithdrawal = attempt.result()
         return replayed
 
-    session = lock_todays_session()
+    session = lock_open_session()
     account = BankAccount.objects.select_for_update().filter(pk=checked.bank_account_id).first()
     if account is None:
         raise InvalidInput(
@@ -1397,7 +1497,8 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
             "الحساب البنكي غير موجود.",
             bank_account_id=checked.bank_account_id,
         )
-    available = bank_balance(account, on=session.business_date)
+    today = timezone.localdate()
+    available = bank_balance(account, on=today)
     if checked.amount > available:
         raise InvalidState(
             "BANK_BALANCE_SHORT",
@@ -1417,7 +1518,7 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
     withdrawal = BankWithdrawal.objects.create(
         from_account=account,
         session=session,
-        business_date=session.business_date,
+        business_date=today,
         currency_id=account.currency_id,
         amount=checked.amount,
         reference=checked.reference,
@@ -1430,7 +1531,7 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
         account=account,
         document=withdrawal,
         amount=checked.amount,
-        business_date=session.business_date,
+        business_date=today,
     )
     take_cash(
         actor=actor,
@@ -1445,7 +1546,7 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
         action=WITHDRAW,
         summary=(
             f"سحب {checked.amount} {account.currency_id} من الحساب {account.label} "
-            f"إلى خزينة {session.business_date} بالمرجع {checked.reference}"
+            f"إلى الخزينة يوم {today} بالمرجع {checked.reference}"
         ),
         target=withdrawal,
         data={
@@ -1454,7 +1555,7 @@ def withdraw(*, actor: User, new: NewWithdrawal, attempt_key: str) -> BankWithdr
             "amount": str(checked.amount),
             "reference": checked.reference,
             "approval_reference": checked.approval_reference,
-            "business_date": session.business_date.isoformat(),
+            "business_date": today.isoformat(),
             "note": checked.note,
         },
     )

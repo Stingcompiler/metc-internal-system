@@ -10,7 +10,7 @@
 |---|---|---|
 | الجداول | 69 | 8 |
 | قيود التحقق | 208 | 4 |
-| قيود وفهارس التفرد | 84 | 6 |
+| قيود وفهارس التفرد | 83 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 189 | 6 |
 | المحفِّزات | 112 | 0 |
@@ -675,7 +675,7 @@
 | `treasury_bankreconciliation` | 4 | 1 | 0 | 2 | 2 |
 | `treasury_bankwithdrawal` | 4 | 1 | 0 | 4 | 2 |
 | `treasury_cashcount` | 3 | 1 | 0 | 2 | 2 |
-| `treasury_cashsession` | 1 | 2 | 0 | 2 | 2 |
+| `treasury_cashsession` | 1 | 1 | 0 | 2 | 2 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 1 |
 | `treasury_documentkind` | 0 | 0 | 0 | 0 | 1 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
@@ -726,8 +726,7 @@
 
 ### `treasury_cashsession`
 
-- `treasury_cashsession_business_date_key`: `UNIQUE (business_date)`
-- `treasury_session_closed_by_someone`: `CHECK ((((closed_at IS NOT NULL) AND (closed_by_id IS NOT NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NULL) AND (closed_by_id IS NULL) AND ((status)::text = 'open'::text))))`
+- `treasury_session_closed_by_someone_or_on_its_own`: `CHECK ((((closed_at IS NOT NULL) AND (NOT closed_automatically) AND (closed_by_id IS NOT NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NOT NULL) AND closed_automatically AND (closed_by_id IS NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NULL) AND (NOT closed_automatically) AND (closed_by_id IS NULL) AND ((status)::text = 'open'::text))))`
 - `treasury_session_single_open`: فهرس تفرد على `btree (status)` حيث `((status)::text = 'open'::text)`
 - محفِّز `treasury_session_closes_counted`: BEFORE INSERT/UPDATE، ينفّذ `treasury_session_closes_counted()`
 - محفِّز `treasury_session_no_rewrite_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_session_is_fixed()`

@@ -180,7 +180,7 @@ export function DepositPage() {
     body = <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   } else if (open.error ?? accounts.error) {
     body = <Alert tone="danger">{(open.error ?? accounts.error)?.message}</Alert>;
-  } else if (!open.data || open.data.business_date !== dayAfter(0)) {
+  } else if (!open.data) {
     body = (
       <Alert tone="warning">
         {t("deposit.noSession")}{" "}

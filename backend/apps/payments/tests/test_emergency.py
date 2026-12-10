@@ -28,7 +28,7 @@ from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
 from apps.treasury.models import CashSession, MoneyMovement
-from apps.treasury.tests.conftest import open_today, past_day
+from apps.treasury.tests.conftest import open_today, opened_ago, past_day
 
 KEY = "paper-attempt-key-0001"
 OTHER_KEY = "paper-attempt-key-0002"
@@ -492,6 +492,56 @@ def test_a_day_whose_box_was_never_opened_takes_no_paper(
 
 
 @pytest.mark.django_db
+def test_a_paper_taken_past_midnight_enters_the_box_opened_the_day_before(
+    keeper: User, accountant: User
+) -> None:
+    held = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=23)
+    today = timezone.localdate()
+
+    posted = post(accountant, business_date=today, written_name="منى")
+
+    assert (posted.session, posted.business_date) == (held, today)
+    row = MoneyMovement.objects.get(
+        document_id=posted.pk, document_type="payments.emergencyreceipt"
+    )
+    assert (row.session, row.business_date) == (held, today)
+
+
+@pytest.mark.django_db
+def test_a_box_that_closed_on_its_own_takes_no_paper_of_its_day(
+    keeper: User, accountant: User
+) -> None:
+    ran_out = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=24, minutes=1)
+
+    error = refused(
+        InvalidState,
+        lambda: post(accountant, business_date=ran_out.business_date, written_name="منى"),
+    )
+
+    assert error.code == "SESSION_CLOSED_ON_DAY"
+    assert error.state["session_id"] == ran_out.pk
+    assert not EmergencyReceipt.objects.exists()
+    assert not MoneyMovement.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_paper_older_than_the_open_box_is_not_taken_into_it(
+    keeper: User, accountant: User
+) -> None:
+    # Its own box was closed yesterday; the one open now was not there when it was taken.
+    closed = past_day(keeper, 1, {"USD": "0.00"})
+    box = open_today(keeper)
+
+    error = refused(
+        InvalidState,
+        lambda: post(accountant, business_date=closed.business_date, written_name="منى"),
+    )
+
+    assert error.code == "SESSION_CLOSED_ON_DAY"
+    assert not MoneyMovement.objects.filter(session=box).exists()
+
+
+@pytest.mark.django_db
 def test_a_day_whose_box_was_closed_takes_no_paper(keeper: User, accountant: User) -> None:
     closed = past_day(keeper, 1, {"USD": "0.00"})
 
@@ -633,14 +683,20 @@ def test_a_paper_receipt_allocated_with_cash_of_its_own_too_is_refused(
 
 
 @pytest.mark.django_db
-def test_a_paper_receipt_in_the_box_of_another_day_is_refused(
+def test_a_paper_receipt_in_a_box_that_did_not_hold_its_day_is_refused(
     keeper: User, accountant: User
 ) -> None:
-    yesterday = past_day(keeper, 1, {"USD": "0.00"}, left_open=True)
+    box = past_day(keeper, 3, {"USD": "0.00"}, left_open=True)
+    opened = box.business_date
 
-    assert db_refuses(
+    # A box holds the day it opened and the one after: not the day before, not two days on.
+    for day in (opened - timedelta(days=1), opened + timedelta(days=2)):
+        assert db_refuses(
+            lambda day=day: its_cash(accountant, held(accountant, box, business_date=day))
+        )
+    assert not db_refuses(
         lambda: its_cash(
-            accountant, held(accountant, yesterday, business_date=timezone.localdate())
+            accountant, held(accountant, box, business_date=opened + timedelta(days=1))
         )
     )
 

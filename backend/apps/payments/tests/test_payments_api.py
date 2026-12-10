@@ -181,7 +181,7 @@ def test_pounds_taken_on_a_dollar_permit_over_http_carry_their_rate_and_the_chan
     stand_in(permit)
     treasury.take_cash(
         actor=keeper,
-        session=treasury.lock_todays_session(),
+        session=treasury.lock_open_session(),
         document=permit,
         currency="USD",
         amount=Decimal("20.00"),

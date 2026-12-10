@@ -7,6 +7,7 @@ import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { CheckField } from "../ui/CheckField";
+import { Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money, currencyName } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -122,7 +123,7 @@ export function CashCountsReport() {
               <thead>
                 <tr className="text-sm text-muted">
                   {[
-                    t("reports.day"),
+                    t("reports.session"),
                     t("cash.openingCounted"),
                     t("cash.in"),
                     t("cash.out"),
@@ -140,9 +141,12 @@ export function CashCountsReport() {
                   <tr key={`${row.session}-${row.currency}`}>
                     <th scope="row" className={`${CELL} font-normal`}>
                       <Link to={`/treasury/sessions/${row.session}`} className="text-link">
-                        {formatDate(row.business_date)}
+                        <Latin>{formatDateTime(row.opened_at)}</Latin>
                       </Link>
                       <span className="block text-sm text-muted">{currencyName(row.currency)}</span>
+                      {row.closed_automatically && (
+                        <span className="block text-sm text-muted">{t("cash.closedAuto")}</span>
+                      )}
                       {row.status === "open" && (
                         <StatusBadge status={SESSION_STATE[row.status as keyof typeof SESSION_STATE]} />
                       )}
@@ -166,7 +170,9 @@ export function CashCountsReport() {
                     </td>
                     <td className={CELL}>
                       {row.closing_counted === null ? (
-                        <span className="text-muted">{t("reports.stillOpen")}</span>
+                        <span className="text-muted">
+                          {t(row.closed_automatically ? "reports.notCounted" : "reports.stillOpen")}
+                        </span>
                       ) : (
                         <Counted
                           counted={row.closing_counted}

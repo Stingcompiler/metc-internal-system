@@ -4,10 +4,11 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import { cashSessionKey, useCashSession } from "../api/treasury";
 import type { CashSession } from "../api/treasury";
-import { formatDate } from "../design/format";
+import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { CountGrid } from "../ui/CountGrid";
+import { Latin } from "../ui/Facts";
 import type { CashCount } from "../ui/CountGrid";
 
 export function CashClosePage() {
@@ -37,7 +38,7 @@ export function CashClosePage() {
     body = (
       <>
         <p className="m-0 text-muted">
-          {t("cash.closeIntro")} {formatDate(session.data.business_date)}
+          {t("cash.closeIntro")} <Latin>{formatDateTime(session.data.opened_at)}</Latin>.
         </p>
         <CountGrid
           rows={session.data.figures.map((row) => ({

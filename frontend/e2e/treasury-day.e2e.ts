@@ -48,6 +48,8 @@ interface Figures {
 /** What the day's box held when this file began, in each currency, and where it is. */
 let session = "";
 const start: Partial<Record<"SDG" | "USD", Figures>> = {};
+/** What the box was counted at when it closed, in each currency. */
+const closedWith: Partial<Record<"SDG" | "USD", number>> = {};
 /** The permit the paper receipt names, by its number. */
 let paperPermit = "";
 let paperPermitNumber = "";
@@ -389,10 +391,55 @@ test("the day's end matches its start, receipts and deposits in each currency, a
     );
   }
 
-  // A closed day takes no paper: its box was counted without it.
+  // A closed box takes no paper: it was counted without it.
   await signOut(page);
   await signIn(page, PEOPLE.accountant);
   await postPaper(page, `${PAPER}-B`);
-  await expect(page.getByText(/أُقفلت خزينة يوم/)).toBeVisible();
+  await expect(page.getByText(/أُقفلت الخزينة التي كانت مفتوحة يوم/)).toBeVisible();
+  await signOut(page);
+  closedWith.SDG = pounds.expected;
+  closedWith.USD = dollars.expected;
+});
+
+test("the box closed today opens again the same day, expecting what it closed with", async ({
+  page,
+}) => {
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/treasury");
+  const now = page.getByRole("region", { name: text["cash.box"] });
+  await expect(now.getByText(text["cash.closedNow"])).toBeVisible();
+  await now.getByRole("link", { name: text["cash.openBox"] }).click();
+
+  // What it closed with a moment ago is what it should hold now, in each currency.
+  for (const [currency, code] of [
+    ["ج.س", "SDG"],
+    ["دولار", "USD"],
+  ] as const) {
+    const group = page.getByRole("group", { name: currency });
+    await expect(group).toContainText(
+      new RegExp(`${text["cash.expected"]}: ${(closedWith[code] ?? -1).toLocaleString("en-US")} `),
+    );
+    await group
+      .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+      .fill(String(closedWith[code]));
+    await expect(group).toContainText(`${text["cash.difference"]}: 0 ${currency}`);
+  }
+  await page.getByRole("button", { name: text["cash.openBox"] }).click();
+
+  // A second session of the same day, not the closed one opened again.
+  await expect(page.getByText(text["cash.openedDone"])).toBeVisible();
+  await expect(page).toHaveURL(/\/treasury\/sessions\/\d+$/);
+  const fresh = new URL(page.url()).pathname;
+  expect(fresh).not.toBe(session);
+  // It says when it closes on its own, and the day's list holds both.
+  await expect(
+    page.getByRole("region", { name: text["cash.details"] }).getByText(text["cash.closesAt"]),
+  ).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.goto("/treasury");
+  await expect(now.getByText(text["cash.closesAt"])).toBeVisible();
+  const listed = page.getByRole("list", { name: text["cash.sessions"] }).getByRole("link");
+  await expect(listed.nth(0)).toHaveAttribute("href", fresh);
+  await expect(listed.nth(1)).toHaveAttribute("href", session);
   await signOut(page);
 });

@@ -16,7 +16,7 @@ import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
-import { Fact, Facts } from "../ui/Facts";
+import { Fact, Facts, Latin } from "../ui/Facts";
 import { currencyName, Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -291,7 +291,7 @@ export function CashSessionPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
-          {t("cash.sessionTitle")} {formatDate(found.business_date)}
+          {t("cash.sessionTitle")} <Latin>{formatDateTime(found.opened_at)}</Latin>
         </h1>
         <StatusBadge status={SESSION_STATE[found.status ?? "open"]} />
       </div>
@@ -299,6 +299,7 @@ export function CashSessionPage() {
       {closed && <Alert tone="success">{t("cash.closedDone")}</Alert>}
       {deposited && <Alert tone="success">{t("cash.deposited")}</Alert>}
       {withdrawn && <Alert tone="success">{t("cash.withdrawn")}</Alert>}
+      {found.closed_automatically && <Alert tone="warning">{t("cash.closedAutoNote")}</Alert>}
 
       <section aria-labelledby="cash-facts" className={CARD}>
         <h2 id="cash-facts" className="m-0 text-lg font-semibold text-heading">
@@ -307,12 +308,22 @@ export function CashSessionPage() {
         <Facts>
           <Fact label={t("cash.openedBy")}>
             {found.opened_by}
-            {found.opened_at && <> · {formatDateTime(found.opened_at)}</>}
+            <> · {formatDateTime(found.opened_at)}</>
           </Fact>
           {found.closed_by && (
             <Fact label={t("cash.closedBy")}>
               {found.closed_by}
               {found.closed_at && <> · {formatDateTime(found.closed_at)}</>}
+            </Fact>
+          )}
+          {found.closed_automatically && found.closed_at && (
+            <Fact label={t("cash.closedAuto")}>
+              <Latin>{formatDateTime(found.closed_at)}</Latin>
+            </Fact>
+          )}
+          {isOpen && (
+            <Fact label={t("cash.closesAt")}>
+              <Latin>{formatDateTime(found.closes_at)}</Latin>
             </Fact>
           )}
         </Facts>

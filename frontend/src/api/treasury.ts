@@ -50,10 +50,13 @@ export function useLatestSession(status: "open" | "closed") {
   });
 }
 
-/** What the box should hold in each currency when it opens: what it last closed with. */
+/**
+ * What the box should hold in each currency when it opens: what it last closed with, or
+ * what its ledger said if it closed on its own with nobody to count it.
+ */
 export function openingExpected(lastClosed: CashSession | null, currency: string): string {
   const figures = lastClosed?.figures.find((row) => row.currency === currency);
-  return figures?.closing_counted ?? "0.00";
+  return figures?.closing_counted ?? figures?.expected ?? "0.00";
 }
 
 export type ExchangeRate = Schemas["ExchangeRate"];

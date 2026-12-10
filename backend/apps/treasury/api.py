@@ -94,7 +94,19 @@ class CashFiguresSerializer(serializers.Serializer[Any]):
 class CashSessionSerializer(serializers.ModelSerializer[CashSession]):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     opened_by = serializers.CharField(source="opened_by.full_name", read_only=True)
-    closed_by = serializers.CharField(source="closed_by.full_name", read_only=True, allow_null=True)
+    closed_by = serializers.CharField(
+        source="closed_by.full_name",
+        read_only=True,
+        allow_null=True,
+        help_text="من عدّها وأقفلها. فارغ لجلسة مفتوحة، ولجلسة أُقفلت تلقائياً.",
+    )
+    opened_at = serializers.DateTimeField(read_only=True)
+    closes_at = serializers.DateTimeField(
+        read_only=True, help_text="متى تُقفل تلقائياً إن لم تُقفل قبله: 24 ساعة بعد فتحها."
+    )
+    closed_automatically = serializers.BooleanField(
+        read_only=True, help_text="أُقفلت تلقائياً عند تمام 24 ساعة، بلا جرد."
+    )
     figures = CashFiguresSerializer(many=True, read_only=True, help_text="عملة في كل صف.")
 
     class Meta:
@@ -108,6 +120,8 @@ class CashSessionSerializer(serializers.ModelSerializer[CashSession]):
             "opened_at",
             "closed_by",
             "closed_at",
+            "closes_at",
+            "closed_automatically",
             "figures",
         )
 
@@ -141,7 +155,7 @@ def _session(request: Request, pk: int) -> dict[str, Any]:
 
 
 class SessionListCreateView(generics.ListAPIView[CashSession]):
-    """Sessions of the cash box, the latest day first."""
+    """Sessions of the cash box, the latest opened first."""
 
     serializer_class = CashSessionSerializer
 
