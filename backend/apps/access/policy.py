@@ -424,16 +424,87 @@ def accounts_for(user: User) -> QuerySet[User]:
 # The registry office: its manager and its staff.
 REGISTRY_OFFICE: tuple[str, ...] = (Role.CHIEF_REGISTRAR.value, Role.REGISTRAR.value)
 
+# What each office's log holds goes by what was done as well as by who did it (F-076):
+# someone who holds a role in both offices shows in each only with that office's work.
+# A name ending in "." covers every action under it; any other name is one action.
+# Accounts and sign-in are the system administrator's (ACCESS_ACTIONS below), and an
+# action a test finds in no list fails it, so a new command is placed when it is written.
+REGISTRY_ACTIONS: tuple[str, ...] = (
+    "students.",
+    "fees.charges.",
+    "fees.discount",
+    "fees.promotion.",
+    "fees.opening_balance",
+    "permits.",
+    "certificates.request.submit",
+    "certificates.request.change",
+    "certificates.request.cancel",
+    "certificates.request.refer_to_finance",
+    "certificates.request.refer_to_academic",
+    "certificates.request.issue_fee_permit",
+    "certificates.request.record_print",
+    "certificates.request.deliver",
+    "college.",
+    "imports.",
+    "payments.transfer",
+    "payments.academic_suspension",
+    # The chief registrar delegates the power to discount; the grant is also an access event.
+    "access.discount_delegat",
+)
+FINANCE_ACTIONS: tuple[str, ...] = (
+    "payments.collect",
+    "payments.emergency.",
+    "treasury.",
+    "expenses.",
+    "certificates.request.review_dues",
+    "certificates.request.confirm_fee",
+    "imports.",
+    "fees.opening_balance",
+)
+# Decided by academic affairs, which keeps no log of its own yet.
+ACADEMIC_ACTIONS: tuple[str, ...] = ("certificates.request.decide",)
+
+
+def actions_matching(names: tuple[str, ...]) -> Q:
+    """The audit events whose action is one of these names, or under one ending in "."."""
+    matching = Q(pk__in=[])
+    for name in names:
+        matching |= Q(action__startswith=name) if name.endswith(".") else Q(action=name)
+    return matching
+
+
+def office_of(action: str) -> list[str]:
+    """The logs an action belongs to, by the lists above: for the test that places them all."""
+
+    def holds(names: tuple[str, ...]) -> bool:
+        return any(
+            action.startswith(name) if name.endswith(".") else action == name for name in names
+        )
+
+    logs = [
+        log
+        for log, names in (
+            ("registry", REGISTRY_ACTIONS),
+            ("finance", FINANCE_ACTIONS),
+            ("academic", ACADEMIC_ACTIONS),
+        )
+        if holds(names)
+    ]
+    if any(action.startswith(prefix) for prefix in ACCESS_ACTIONS):
+        logs.append("access")
+    return logs
+
 
 def can_read_registry_audit(user: User) -> bool:
     return has_role(user, Role.CHIEF_REGISTRAR)
 
 
-def _done_in_office(roles: tuple[str, ...]) -> QuerySet[AuditEvent]:
-    """Events whose actor held one of the roles at the moment of the event.
+def _done_in_office(roles: tuple[str, ...], actions: tuple[str, ...]) -> QuerySet[AuditEvent]:
+    """The office's own work, done by someone holding one of its roles at the moment.
 
-    What the same person did before the role, or after it ended, stays out,
-    and so does everything the system did by itself.
+    What the same person did before the role, or after it ended, stays out, and
+    so does everything the system did by itself. So does what they did in
+    another office's role, or to their own account: only the office's actions count.
     """
     moment = OuterRef("at")
     in_office = RoleAssignment.objects.filter(
@@ -443,14 +514,16 @@ def _done_in_office(roles: tuple[str, ...]) -> QuerySet[AuditEvent]:
         role__in=roles,
         starts_at__lte=moment,
     )
-    return AuditEvent.objects.select_related("actor").filter(Exists(in_office))
+    return AuditEvent.objects.select_related("actor").filter(
+        actions_matching(actions), Exists(in_office)
+    )
 
 
 def registry_audit_for(user: User) -> QuerySet[AuditEvent]:
     """What the registry office did, newest first, for the chief registrar alone."""
     if not can_read_registry_audit(user):
         raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق مكتب التسجيل لكبير المسجلين.")
-    return _done_in_office(REGISTRY_OFFICE)
+    return _done_in_office(REGISTRY_OFFICE, REGISTRY_ACTIONS)
 
 
 # The finance office: its manager and its staff.
@@ -469,7 +542,7 @@ def finance_audit_for(user: User) -> QuerySet[AuditEvent]:
     """What the finance office did, newest first, for the finance manager alone."""
     if not can_read_finance_audit(user):
         raise NotAllowed("ROLE_REQUIRED", "سجل تدقيق المالية للمدير المالي.")
-    return _done_in_office(FINANCE_OFFICE)
+    return _done_in_office(FINANCE_OFFICE, FINANCE_ACTIONS)
 
 
 # What the system administrator keeps: accounts, roles and sign-in, whoever acted.

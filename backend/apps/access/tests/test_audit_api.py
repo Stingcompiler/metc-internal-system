@@ -13,9 +13,7 @@ from conftest import Assign, ClientFor, MakeUser
 AUDIT = "/api/v1/audit/registry/"
 
 
-def did(
-    actor: User | None, summary: str, *, at: datetime | None = None, action: str = "test.done"
-) -> AuditEvent:
+def did(actor: User | None, summary: str, *, action: str, at: datetime | None = None) -> AuditEvent:
     if at is None:
         return audit.record(actor=actor, action=action, summary=summary)
     # The trail refuses UPDATE, so an older event is written with its time.
@@ -39,11 +37,11 @@ def test_the_chief_registrar_reads_what_the_registry_office_did(
     assign(accountant, Role.ACCOUNTANT)
     admin = make_user("مدير النظام")
     assign(admin, Role.SYSTEM_ADMIN)
-    did(registrar, "قيّد طالباً")
-    did(chief, "فتح عاماً")
-    did(accountant, "حصّل إذناً")
-    did(admin, "أنشأ حساباً")
-    did(None, "أنهى النظام تكليفاً")
+    did(registrar, "قيّد طالباً", action="students.registration.open")
+    did(chief, "فتح عاماً", action="college.year.open")
+    did(accountant, "حصّل إذناً", action="payments.collect")
+    did(admin, "أنشأ حساباً", action="access.account_created")
+    did(None, "أنهى النظام تكليفاً", action="access.assignment_expired")
 
     answer = client_for(chief).get(AUDIT)
 
@@ -61,7 +59,7 @@ def test_the_chief_registrar_reads_what_the_registry_office_did(
 def test_only_the_chief_registrar_reads_the_registry_audit(
     client_for: ClientFor, make_user: MakeUser, assign: Assign, chief: User
 ) -> None:
-    did(chief, "فتح عاماً")
+    did(chief, "فتح عاماً", action="college.year.open")
     for role in (
         Role.REGISTRAR,
         Role.FINANCE_MANAGER,
@@ -91,9 +89,9 @@ def test_what_someone_did_outside_the_registry_role_stays_out(
     assign(
         mover, Role.REGISTRAR, starts_at=now - timedelta(days=20), ends_at=now - timedelta(days=13)
     )
-    did(mover, "وهو محاسب", at=now - timedelta(days=30))
-    did(mover, "وهو مسجل", at=now - timedelta(days=15))
-    did(mover, "بعد انتهاء دوره", at=now - timedelta(days=5))
+    did(mover, "وهو محاسب", action="students.registration.open", at=now - timedelta(days=30))
+    did(mover, "وهو مسجل", action="students.registration.open", at=now - timedelta(days=15))
+    did(mover, "بعد انتهاء دوره", action="students.registration.open", at=now - timedelta(days=5))
 
     answer = client_for(chief).get(AUDIT)
 
@@ -121,10 +119,10 @@ def test_the_finance_manager_reads_what_the_finance_office_did(
     assign(keeper, Role.TREASURY_OPERATOR)
     admin = make_user("مدير النظام")
     assign(admin, Role.SYSTEM_ADMIN)
-    did(accountant, "حصّل إذناً")
-    did(keeper, "فتح الخزينة")
-    did(manager, "طابق حساباً")
-    did(chief, "فتح عاماً")
+    did(accountant, "حصّل إذناً", action="payments.collect")
+    did(keeper, "فتح الخزينة", action="treasury.session.open")
+    did(manager, "طابق حساباً", action="treasury.bank.reconcile")
+    did(chief, "فتح عاماً", action="college.year.open")
     did(admin, "أنشأ حساباً", action="access.account_created")
     did(None, "أنهى النظام تكليفاً", action="access.assignment_expired")
 
@@ -185,3 +183,29 @@ def test_each_audit_trail_answers_its_one_reader(
         assert answer.status_code == 403, role
         assert answer.json()["code"] == "ROLE_REQUIRED"
         assert "حدث سري" not in answer.content.decode()
+
+
+@pytest.mark.django_db
+def test_someone_in_both_offices_shows_in_each_only_with_its_work(
+    client_for: ClientFor, make_user: MakeUser, assign: Assign, chief: User
+) -> None:
+    """F-076: a log went by who acted, so one person's work in both offices showed in both."""
+    manager = make_user("المدير المالي")
+    assign(manager, Role.FINANCE_MANAGER)
+    both = make_user("موظف المكتبين")
+    assign(both, Role.REGISTRAR)
+    assign(both, Role.ACCOUNTANT)
+    did(both, "فتح ملف طالب", action="students.student.admit")
+    did(both, "أصدر إذناً", action="permits.issue")
+    did(both, "حصّل إذناً", action="payments.collect")
+    did(both, "أودع الخزينة في البنك", action="treasury.deposit")
+    did(both, "صرف طلب صرف", action="expenses.request.pay")
+    did(both, "غيّر كلمة مروره", action="access.password_changed")
+    did(both, "فعّل المصادقة الثنائية", action="auth.mfa_enabled")
+
+    assert summaries(client_for(chief).get(AUDIT)) == ["أصدر إذناً", "فتح ملف طالب"]
+    assert summaries(client_for(manager).get(FINANCE)) == [
+        "صرف طلب صرف",
+        "أودع الخزينة في البنك",
+        "حصّل إذناً",
+    ]
