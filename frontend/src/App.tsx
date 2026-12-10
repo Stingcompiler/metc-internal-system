@@ -77,6 +77,7 @@ import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
 import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
+import { PriorPaymentNewPage, PriorPaymentsPage } from "./pages/PriorPaymentPages";
 import { TuitionCorrectionPage } from "./pages/TuitionCorrectionPage";
 import { OldStudentPage, StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
@@ -400,6 +401,10 @@ export function App() {
             element={<EnrollmentRegisterPage />}
           />
           <Route
+            path="/students/:id/enrollments/:enrollmentId/prior-payment"
+            element={<PriorPaymentNewPage />}
+          />
+          <Route
             path="/students/:id/enrollments/:enrollmentId/tuition"
             element={<TuitionCorrectionPage />}
           />
@@ -515,6 +520,15 @@ export function App() {
           <Route path="/receipts/paper" element={<PaperReceiptsPage />} />
           <Route path="/receipts/paper/new" element={<PaperReceiptNewPage />} />
           <Route path="/receipts/paper/:id" element={<PaperReceiptPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["payments.prior"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/receipts/prior" element={<PriorPaymentsPage />} />
         </Route>
         <Route
           element={
