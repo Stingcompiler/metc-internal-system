@@ -468,21 +468,6 @@ class StudentListCreateView(generics.ListAPIView[Student]):
         return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
 
 
-class OldStudentView(APIView):
-    @extend_schema(
-        operation_id="students_open_old",
-        request=OldStudentSerializer,
-        responses={201: StudentSerializer, **ERRORS},
-    )
-    def post(self, request: Request) -> Response:
-        serializer = OldStudentSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        values = dict(serializer.validated_data)
-        past = [(line["term_id"], line["semester_no"]) for line in values.pop("registrations")]
-        student = services.open_old_file(actor=current_user(request), registrations=past, **values)
-        return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
-
-
 class StudentDetailView(generics.RetrieveAPIView[Student]):
     """A file outside the caller's departments answers 404, as if it did not exist."""
 

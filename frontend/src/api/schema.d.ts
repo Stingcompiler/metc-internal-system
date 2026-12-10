@@ -2701,6 +2701,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description An old student's file, opened and at once registered in the present term if one is named.
+         *
+         *     Here for the same reason as the admission: registering raises charges.
+         */
         post: operations["students_open_old"];
         delete?: never;
         options?: never;
@@ -5905,8 +5910,8 @@ export interface components {
          * @enum {string}
          */
         OfficeEnum: "registry" | "finance" | "academic";
-        /** @description An old student's file: an admission with the terms studied before the system. */
-        OldStudent: {
+        /** @description An old student's file that may register the student in their present term at once. */
+        OldStudentAndRegister: {
             name_ar: string;
             name_en: string;
             /** Format: date */
@@ -5944,6 +5949,10 @@ export interface components {
             study_start_year_id?: number | null;
             /** @description الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة بلا رسوم. */
             registrations: components["schemas"]["PastTerm"][];
+            /** @description فصل العام المفتوح الذي يُقيَّد فيه الطالب الآن، فتُنشأ مستحقاته. إن لم يُرسل فُتح الملف بفصوله السابقة وحدها. */
+            term_id?: number | null;
+            /** @description الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام. */
+            semester_no?: number | null;
         };
         OpenBankAccount: {
             bank_name: string;
@@ -17224,7 +17233,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OldStudent"];
+                "application/json": components["schemas"]["OldStudentAndRegister"];
             };
         };
         responses: {

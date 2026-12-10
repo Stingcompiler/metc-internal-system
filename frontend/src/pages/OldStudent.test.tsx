@@ -148,9 +148,99 @@ describe("adding an old student", () => {
       name_ar: "منى أحمد علي",
       docs_complete: true,
     });
+    // No present term chosen: none is sent, and the file says where the student is registered.
+    expect(server.callsTo("POST", OLD)[0]?.body).not.toHaveProperty("term_id");
+    expect(server.callsTo("POST", OLD)[0]?.body).not.toHaveProperty("semester_no");
     expect(server.callsTo("POST", "/students/")).toEqual([]);
     expect(await screen.findByText(t("old.done"))).toBeVisible();
+    expect(screen.queryByText(t("register.done"))).not.toBeInTheDocument();
     expect(screen.queryByText(t("student.admitted"))).not.toBeInTheDocument();
+  });
+
+  it("registers the present term with the file, in the semester after the last past one", async () => {
+    const server = desk();
+    server.on("POST", OLD, () => {
+      server.on("GET", "/students/3/", () => json(STUDENT));
+      server.on("GET", "/fees/enrollments/9/statement/", () => json(NOTHING_OWED));
+      server.on("GET", "/students/enrollments/9/decisions/", () => json([]));
+      serveList(server, "/permits/", [], "enrollment=9");
+      return json(STUDENT, 201);
+    });
+    const user = userEvent.setup();
+    renderApp("/students/old/new");
+
+    const now = () => screen.getByRole("group", { name: t("admit.register") });
+    const term = () => within(now()).getByLabelText(t("register.term"));
+    // Until the year study began is known, no term is offered.
+    await screen.findByRole("heading", { level: 1, name: t("old.title") });
+    expect(within(term()).getAllByRole("option")).toHaveLength(1);
+    await fill(user);
+    await user.type(
+      await screen.findByRole("textbox", { name: new RegExp(t("admit.tuition")) }),
+      "450000",
+    );
+    for (const name of [
+      "2024-2025 · الفصل الأول",
+      "2024-2025 · الفصل الثاني",
+      "2025-2026 · الفصل الأول",
+      "2025-2026 · الفصل الثاني",
+    ]) {
+      await user.click(within(past()).getByRole("checkbox", { name }));
+    }
+    expect(within(now()).getByText(t("old.registerHint"))).toBeVisible();
+    // The terms of the open year only: a closed year's term is a past one.
+    expect(
+      within(term())
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      t("admit.registerLater"),
+      `الفصل الأول ${THIS_YEAR.name}`,
+      `الفصل الثاني ${THIS_YEAR.name}`,
+    ]);
+    expect(within(now()).queryByLabelText(t("register.semester"))).not.toBeInTheDocument();
+
+    await user.selectOptions(term(), "51");
+    const semester = within(now()).getByLabelText(t("register.semester"));
+    expect(semester).toHaveValue("5");
+    await submit(user);
+
+    await waitFor(() => expect(server.callsTo("POST", OLD)).toHaveLength(1));
+    expect(server.callsTo("POST", OLD)[0]?.body).toMatchObject({
+      registrations: [
+        { term_id: 31, semester_no: 1 },
+        { term_id: 32, semester_no: 2 },
+        { term_id: 41, semester_no: 3 },
+        { term_id: 42, semester_no: 4 },
+      ],
+      term_id: 51,
+      semester_no: 5,
+    });
+    expect(await screen.findByText(t("old.doneRegistered"))).toBeVisible();
+    expect(screen.getByText(t("register.done"))).toBeVisible();
+    expect(screen.queryByText(t("old.done"))).not.toBeInTheDocument();
+  });
+
+  it("asks for the semester of a present term that does not follow the past ones", async () => {
+    const server = desk();
+    const user = userEvent.setup();
+    renderApp("/students/old/new");
+
+    await fill(user);
+    await user.type(
+      await screen.findByRole("textbox", { name: new RegExp(t("admit.tuition")) }),
+      "450000",
+    );
+    // One past term, the first: the second term of the open year is no semester 2 by itself.
+    await user.click(within(past()).getByRole("checkbox", { name: "2024-2025 · الفصل الأول" }));
+    const now = screen.getByRole("group", { name: t("admit.register") });
+    await user.selectOptions(within(now).getByLabelText(t("register.term")), "51");
+    const semester = within(now).getByLabelText(t("register.semester"));
+    expect(semester).toHaveValue("");
+    await submit(user);
+
+    expect(semester).toHaveAccessibleDescription(new RegExp(t("field.required")));
+    expect(server.callsTo("POST", OLD)).toEqual([]);
   });
 
   it("lists the terms of closed years only, from the year study began", async () => {

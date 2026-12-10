@@ -164,6 +164,34 @@ def admit_student(
     return student
 
 
+@transaction.atomic
+def open_old_file(
+    *, actor: User, term_id: int | None = None, semester_no: int | None = None, **old: Any
+) -> Student:
+    """Open an old student's file and, when a term is named, register them in it at once.
+
+    The registrar chooses the student's present term on the old student's form
+    as on the admission form (the developer's instruction of 2026-12-10). The
+    terms studied before the system are written closed with nothing due, by the
+    students module's own command; then the present term is registered by the
+    registration command, with what it makes due. One transaction: a
+    registration that is refused leaves no file behind. With no term the file
+    opens with its past terms only, and the student is registered from it later.
+    """
+    if (term_id is None) != (semester_no is None):
+        raise InvalidInput(
+            "TERM_AND_SEMESTER_TOGETHER",
+            "القيد عند فتح الملف يحتاج الفصل من العام والفصل الدراسي في البرنامج معاً.",
+        )
+    student = students.open_old_file(actor=actor, **old)
+    if term_id is not None and semester_no is not None:
+        enrollment = Enrollment.objects.get(student=student)
+        register_for_term(
+            actor=actor, enrollment_id=enrollment.pk, term_id=term_id, semester_no=semester_no
+        )
+    return student
+
+
 # Moving students on from the first term of a year to the second.
 
 PROMOTE = "fees.promotion.within_year"

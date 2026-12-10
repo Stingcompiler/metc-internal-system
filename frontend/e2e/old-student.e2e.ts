@@ -113,3 +113,51 @@ test("a registrar adds an old student with the terms studied, then registers thi
   await page.getByRole("button", { name: text["old.submit"] }).click();
   await expect(page.getByRole("link", { name: text["admit.openExisting"] })).toBeVisible();
 });
+
+test("a registrar registers an old student's present term from the same form", async ({ page }) => {
+  // The closed year is the one the test above added.
+  await signIn(page, PEOPLE.registrarIt);
+  await page.goto("/students/old/new");
+  await fillAdmission(page, {
+    nameAr: "طالب قديم مقيَّد اصطناعي",
+    nameEn: "Synthetic Old Registered Student",
+    idNo: "P0100778",
+    certificate: "شهادة سودانية (ج.س)",
+  });
+  await page
+    .getByLabel(text["enrollment.admissionYear"], { exact: true })
+    .selectOption({ label: "2024-2025" });
+  const past = page.getByRole("group", { name: text["old.terms"] });
+  await past.getByRole("checkbox", { name: "2024-2025 · الفصل الأول" }).check();
+  await past.getByRole("checkbox", { name: "2024-2025 · الفصل الثاني" }).check();
+  await page
+    .getByRole("textbox", { name: `${text["admit.tuition"]} ${text["currency.SDG"]}` })
+    .fill("300000");
+
+  // The present term is of the open year, and its semester follows the last past one.
+  const now = page.getByRole("group", { name: text["admit.register"] });
+  await expect(now.getByText(text["old.registerHint"])).toBeVisible();
+  await now
+    .getByLabel(text["register.term"], { exact: true })
+    .selectOption({ label: "الفصل الأول 2026-2027" });
+  await expect(now.getByLabel(text["register.semester"], { exact: true })).toHaveValue("3");
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["old.submit"] }).click();
+
+  // The file opens registered: the present term owes the typed tuition, the past ones nothing.
+  await expect(page.getByText(text["old.doneRegistered"])).toBeVisible();
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: ${PROGRAM}` });
+  await expect(
+    enrollment
+      .getByRole("region", { name: "الفصل الأول 2026-2027" })
+      .getByRole("listitem")
+      .filter({ hasText: "رسوم الدراسة" }),
+  ).toContainText("150,000 ج.س");
+  await expect(
+    enrollment
+      .getByRole("region", { name: "الفصل الأول 2024-2025" })
+      .getByRole("listitem")
+      .filter({ hasText: "رسوم الدراسة" }),
+  ).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+});

@@ -8719,13 +8719,17 @@ paths:
   /api/v1/students/old/:
     post:
       operationId: students_open_old
+      description: |-
+        An old student's file, opened and at once registered in the present term if one is named.
+
+        Here for the same reason as the admission: registering raises charges.
       tags:
       - students
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OldStudent'
+              $ref: '#/components/schemas/OldStudentAndRegister'
         required: true
       security:
       - jwtAuth: []
@@ -16138,10 +16142,10 @@ components:
         * `registry` - التسجيل
         * `finance` - المالية
         * `academic` - الشؤون العلمية
-    OldStudent:
+    OldStudentAndRegister:
       type: object
-      description: 'An old student''s file: an admission with the terms studied before
-        the system.'
+      description: An old student's file that may register the student in their present
+        term at once.
       properties:
         name_ar:
           type: string
@@ -16234,6 +16238,18 @@ components:
             $ref: '#/components/schemas/PastTerm'
           description: الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة
             بلا رسوم.
+        term_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: فصل العام المفتوح الذي يُقيَّد فيه الطالب الآن، فتُنشأ مستحقاته.
+            إن لم يُرسل فُتح الملف بفصوله السابقة وحدها.
+        semester_no:
+          type: integer
+          maximum: 10
+          minimum: 1
+          nullable: true
+          description: الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام.
       required:
       - admission_year_id
       - birth_date

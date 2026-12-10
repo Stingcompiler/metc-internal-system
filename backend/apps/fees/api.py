@@ -22,6 +22,7 @@ from apps.identity.models import User
 from apps.kernel.api import ErrorSerializer, MoneyField, PercentField
 from apps.students.api import (
     AdmitSerializer,
+    OldStudentSerializer,
     StudentBriefSerializer,
     StudentListCreateView,
     StudentSerializer,
@@ -205,6 +206,45 @@ class StudentAdmissionView(StudentListCreateView):
         serializer = AdmitAndRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         student = services.admit_student(actor=current_user(request), **serializer.validated_data)
+        return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
+
+
+class OldStudentAndRegisterSerializer(OldStudentSerializer):
+    """An old student's file that may register the student in their present term at once."""
+
+    term_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        help_text="فصل العام المفتوح الذي يُقيَّد فيه الطالب الآن، فتُنشأ مستحقاته. "
+        "إن لم يُرسل فُتح الملف بفصوله السابقة وحدها.",
+    )
+    semester_no = serializers.IntegerField(
+        min_value=1,
+        max_value=LAST_SEMESTER,
+        required=False,
+        allow_null=True,
+        help_text="الفصل الدراسي في البرنامج. يُرسل مع الفصل من العام.",
+    )
+
+
+class OldStudentFileView(APIView):
+    """An old student's file, opened and at once registered in the present term if one is named.
+
+    Here for the same reason as the admission: registering raises charges.
+    """
+
+    @extend_schema(
+        operation_id="students_open_old",
+        request=OldStudentAndRegisterSerializer,
+        responses={201: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = OldStudentAndRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = dict(serializer.validated_data)
+        past = [(line["term_id"], line["semester_no"]) for line in values.pop("registrations")]
+        student = services.open_old_file(actor=current_user(request), registrations=past, **values)
         return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
 
 

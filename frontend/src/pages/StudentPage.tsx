@@ -401,7 +401,9 @@ export function StudentPage() {
         </p>
       </div>
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
-      {openedOld && <Alert tone="success">{t("old.done")}</Alert>}
+      {openedOld && (
+        <Alert tone="success">{t(registered ? "old.doneRegistered" : "old.done")}</Alert>
+      )}
       {priorRecorded && <Alert tone="success">{t("prior.recorded")}</Alert>}
       {saved && <Alert tone="success">{t("common.saved")}</Alert>}
       {registered && <Alert tone="success">{t("register.done")}</Alert>}

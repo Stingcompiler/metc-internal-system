@@ -14,10 +14,10 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 131 |
-| منها تكتب في جدول مالي | 56 |
+| الأوامر (دوال عامة تكتب) | 132 |
+| منها تكتب في جدول مالي | 57 |
 | منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 98 |
-| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 17 |
+| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 18 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
 
@@ -28,6 +28,7 @@
 - `expenses.add_expense_type` يكتب في ExpenseType
 - `expenses.change_expense_type` يكتب في ExpenseType
 - `fees.admit_student` يكتب في Charge
+- `fees.open_old_file` يكتب في Charge
 - `fees.promote_between_years` يكتب في Charge
 - `fees.promote_within_year` يكتب في Charge
 - `fees.register_for_term` يكتب في Charge
@@ -131,6 +132,7 @@
 | `bring_prior_payment` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save` |
 | `discount_tuition` | ✓ | ✓ | AcademicYear، Charge، DiscountDelegation، Enrollment | ✓ | ✓ | AuditEvent، **Charge**، **Discount**، TermRegistration |
 | `open_balance` |  |  |  |  |  | **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save` |
+| `open_old_file` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، **Charge**، Enrollment، Student، TermRegistration |
 | `promote_between_years` | ✓ |  | AcademicYear، Enrollment، ؟ | ✓ | ✓ | AuditEvent، **Charge**، PromotionDecision، TermRegistration |
 | `promote_within_year` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، **Charge**، PromotionDecision، TermRegistration |
 | `raise_certificate_charge` |  |  |  |  |  | **Charge** |
@@ -218,7 +220,7 @@
 | `graduate` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، Enrollment، StatusDecision |
 | `mark_external_examinee` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، ExternalExaminee |
 | `open_imported_file` | ✓ |  |  | ✓ |  | AuditEvent، Enrollment، Student، TermRegistration |
-| `open_old_file` | ✓ |  |  | ✓ | ✓ | AuditEvent، Enrollment، Student، TermRegistration |
+| `open_old_file` | ✓ |  |  | ✓ |  | AuditEvent، Enrollment، Student، TermRegistration |
 | `open_registration` | ✓ |  | AcademicYear، ؟ | ✓ |  | AuditEvent، TermRegistration |
 | `open_transfer` |  |  |  |  |  | Enrollment، StatusDecision |
 | `record_promotion` |  |  |  |  |  | PromotionDecision |
