@@ -316,22 +316,27 @@ function AdmitForm({
     programs.data?.results.find((program) => String(program.id) === typed.program_id)
       ?.last_semester_no ?? 10;
 
-  // A new student may be registered at once: in a term of an open year, from the year of
-  // admission on. The semester starts at the entry level's own for that half of the year.
+  // The student may be registered at once: in a term of an open year, from the year of
+  // admission on, or for an old student from the year study began. The semester starts at the
+  // entry level's own for that half of the year, or after the last past term of an old student.
   const admittedIn = openYears.find((year) => String(year.id) === yearId);
-  const nowTerms = old
-    ? []
-    : openYears
-        .filter((year) => admittedIn !== undefined && year.start_year >= admittedIn.start_year)
-        .sort((a, b) => a.start_year - b.start_year)
-        .flatMap((year) =>
-          [...year.terms].sort((a, b) => a.half - b.half).map((term) => ({ ...term, year })),
-        );
+  const from = old ? startedIn : admittedIn;
+  const nowTerms = openYears
+    .filter((year) => from !== undefined && year.start_year >= from.start_year)
+    .sort((a, b) => a.start_year - b.start_year)
+    .flatMap((year) =>
+      [...year.terms].sort((a, b) => a.half - b.half).map((term) => ({ ...term, year })),
+    );
   // A term chosen for a year since changed is no term at all.
   const nowTerm = nowTerms.find((term) => String(term.id) === chosenTerm);
   const nowSemesters = nowTerm ? semestersOf(nowTerm.half, lastSemester) : [];
   const entryLevel = byDecision ? Number(typed.entry_level_no) : 1;
-  const entrySemester = nowTerm ? entryLevel * 2 - (nowTerm.half === 1 ? 1 : 0) : 0;
+  const lastStudied = Math.max(0, ...studied.map((term) => Number(past[String(term.id)])));
+  const entrySemester = !nowTerm
+    ? 0
+    : old
+      ? lastStudied + 1
+      : entryLevel * 2 - (nowTerm.half === 1 ? 1 : 0);
   const nowSemester = !nowTerm
     ? ""
     : nowSemesters.includes(Number(chosenSemester))
@@ -375,9 +380,8 @@ function AdmitForm({
                   semester_no: Number(past[String(term.id)]),
                 })),
               }
-            : nowTerm
-              ? { term_id: nowTerm.id, semester_no: Number(nowSemester) }
-              : {}),
+            : {}),
+          ...(nowTerm ? { term_id: nowTerm.id, semester_no: Number(nowSemester) } : {}),
           program_id: Number(typed.program_id),
           admission_year_id: Number(yearId),
           prior_certificate_type_id: Number(typed.prior_certificate_type_id),
@@ -398,7 +402,10 @@ function AdmitForm({
       await queryClient.invalidateQueries({ queryKey: ["students"] });
       await navigate(`/students/${student.id}`, {
         replace: true,
-        state: old ? { openedOld: true } : { admitted: true, registered: nowTerm !== undefined },
+        state: {
+          ...(old ? { openedOld: true } : { admitted: true }),
+          registered: nowTerm !== undefined,
+        },
       });
     },
   });
@@ -441,6 +448,54 @@ function AdmitForm({
     onChange: (event: { target: { value: string } }) => set(name, event.target.value),
     error: fieldError(name),
   });
+
+  const registerNow = (
+    <fieldset className={FIELDSET} aria-describedby="admit-term-hint">
+      <legend className={LEGEND}>{t("admit.register")}</legend>
+      <p id="admit-term-hint" data-field="full" className="m-0 text-base text-muted">
+        {t(old ? "old.registerHint" : "admit.registerHint")}
+      </p>
+      <SelectField
+        id="admit-term"
+        label={t("register.term")}
+        value={nowTerm ? chosenTerm : ""}
+        onChange={(event) => {
+          setTouched(true);
+          setChosenTerm(event.target.value);
+          setChosenSemester("");
+        }}
+        error={fieldError("term_id")}
+      >
+        <option value="">{t("admit.registerLater")}</option>
+        {nowTerms.map((term) => (
+          <option key={term.id} value={term.id}>
+            {term.half_label} {term.year.name}
+          </option>
+        ))}
+      </SelectField>
+      {nowTerm && (
+        <SelectField
+          id="admit-semester"
+          label={t("register.semester")}
+          hint={t("register.semesterHint")}
+          value={nowSemester}
+          onChange={(event) => {
+            setTouched(true);
+            setChosenSemester(event.target.value);
+          }}
+          error={fieldError("semester_no")}
+        >
+          <option value="">{t("register.chooseSemester")}</option>
+          {nowSemesters.map((semester) => (
+            <option key={semester} value={semester}>
+              {t("statement.semester")} {formatCount(semester)} · {t("enrollment.level")}{" "}
+              {formatCount(Math.ceil(semester / 2))}
+            </option>
+          ))}
+        </SelectField>
+      )}
+    </fieldset>
+  );
 
   return (
     <>
@@ -629,53 +684,7 @@ function AdmitForm({
           )}
         </fieldset>
 
-        {!old && (
-          <fieldset className={FIELDSET} aria-describedby="admit-term-hint">
-            <legend className={LEGEND}>{t("admit.register")}</legend>
-            <p id="admit-term-hint" data-field="full" className="m-0 text-base text-muted">
-              {t("admit.registerHint")}
-            </p>
-            <SelectField
-              id="admit-term"
-              label={t("register.term")}
-              value={nowTerm ? chosenTerm : ""}
-              onChange={(event) => {
-                setTouched(true);
-                setChosenTerm(event.target.value);
-                setChosenSemester("");
-              }}
-              error={fieldError("term_id")}
-            >
-              <option value="">{t("admit.registerLater")}</option>
-              {nowTerms.map((term) => (
-                <option key={term.id} value={term.id}>
-                  {term.half_label} {term.year.name}
-                </option>
-              ))}
-            </SelectField>
-            {nowTerm && (
-              <SelectField
-                id="admit-semester"
-                label={t("register.semester")}
-                hint={t("register.semesterHint")}
-                value={nowSemester}
-                onChange={(event) => {
-                  setTouched(true);
-                  setChosenSemester(event.target.value);
-                }}
-                error={fieldError("semester_no")}
-              >
-                <option value="">{t("register.chooseSemester")}</option>
-                {nowSemesters.map((semester) => (
-                  <option key={semester} value={semester}>
-                    {t("statement.semester")} {formatCount(semester)} · {t("enrollment.level")}{" "}
-                    {formatCount(Math.ceil(semester / 2))}
-                  </option>
-                ))}
-              </SelectField>
-            )}
-          </fieldset>
-        )}
+        {!old && registerNow}
 
         {old && (
           <fieldset className={FIELDSET} aria-describedby="old-terms-hint">
@@ -720,6 +729,8 @@ function AdmitForm({
             {problems.registrations && <Alert tone="danger">{problems.registrations}</Alert>}
           </fieldset>
         )}
+
+        {old && registerNow}
 
         <fieldset className={FIELDSET}>
           <legend className={LEGEND}>{t("admit.student")}</legend>
