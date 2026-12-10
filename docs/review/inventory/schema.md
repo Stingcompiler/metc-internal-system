@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 67 | 8 |
-| قيود التحقق | 200 | 4 |
+| الجداول | 68 | 8 |
+| قيود التحقق | 204 | 4 |
 | قيود وفهارس التفرد | 82 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 182 | 6 |
-| المحفِّزات | 110 | 0 |
+| المفاتيح الأجنبية | 184 | 6 |
+| المحفِّزات | 111 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -557,6 +557,7 @@
 | `students_statusdecision` | 10 | 1 | 0 | 4 | 1 |
 | `students_student` | 3 | 3 | 0 | 2 | 1 |
 | `students_termregistration` | 9 | 1 | 0 | 3 | 1 |
+| `students_tuitioncorrection` | 4 | 0 | 0 | 2 | 1 |
 
 ### `students_enrollment`
 
@@ -644,6 +645,14 @@
 - `students_termregistration_level_no_check`: `CHECK ((level_no >= 0))`
 - `students_termregistration_semester_no_check`: `CHECK ((semester_no >= 0))`
 - محفِّز `students_registration_kept`: BEFORE UPDATE، ينفّذ `students_registration_is_kept()`
+
+### `students_tuitioncorrection`
+
+- `students_tuition_correction_amounts`: `CHECK (((tuition_annual_base > (0)::numeric) AND (tuition_annual_net >= (0)::numeric) AND (from_base > (0)::numeric) AND (from_net >= (0)::numeric)))`
+- `students_tuition_correction_changes_the_amount`: `CHECK ((NOT (tuition_annual_base = from_base)))`
+- `students_tuition_correction_has_reason`: `CHECK ((NOT ((reason)::text = ''::text)))`
+- `students_tuition_correction_keeps_the_discount`: `CHECK ((tuition_annual_net = ((tuition_annual_base - from_base) + from_net)))`
+- محفِّز `students_tuition_correction_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `students_tuition_correction_is_fixed()`
 
 ## `treasury` الخزينة والبنوك
 

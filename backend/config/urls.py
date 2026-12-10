@@ -248,6 +248,11 @@ api_v1 = [
         name="external-examinee-end",
     ),
     path(
+        "students/enrollments/<int:pk>/tuition/",
+        students_api.TuitionCorrectView.as_view(),
+        name="enrollment-tuition-correct",
+    ),
+    path(
         "students/registrations/<int:pk>/correct/",
         students_api.RegistrationCorrectView.as_view(),
         name="registration-correct",

@@ -608,6 +608,8 @@ const MOVED = {
       entry_decision_reference: "قرار تحويل 7",
       tuition_annual_base: "400000.00",
       tuition_annual_net: "400000.00",
+      tuition_now_base: "400000.00",
+      tuition_now_net: "400000.00",
       transferred_from: 9,
     },
   ],
@@ -737,6 +739,24 @@ describe("transferring to another program", () => {
 
     await waitFor(() => expect(posts(server, TRANSFERS)).toHaveLength(1));
     expect(posts(server, TRANSFERS)[0]).toMatchObject({ tuition_annual: "550000.00" });
+  });
+
+  it("sends the transfer when the tariff has not answered yet, for the server to take it", async () => {
+    const server = transferDesk();
+    server.on("GET", "/college/programs/10/tariffs/", () => new Promise<Response>(() => undefined));
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/transfer");
+
+    await user.selectOptions(
+      await screen.findByLabelText(t("transfer.program")),
+      "نظم المعلومات · إدارة الأعمال",
+    );
+    await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    await waitFor(() => expect(posts(server, TRANSFERS)).toHaveLength(1));
+    expect(posts(server, TRANSFERS)[0]).not.toHaveProperty("tuition_annual");
   });
 
   it("transfers no one who is in no term", async () => {

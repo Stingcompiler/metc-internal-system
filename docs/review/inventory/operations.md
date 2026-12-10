@@ -8,11 +8,11 @@
 
 | | العدد |
 |---|---|
-| العمليات | 202 |
-| المسارات | 171 |
-| عمليات تكتب (غير `GET`) | 100 |
-| عمليات تحمل معرّفاً في المسار | 86 |
-| منها يستدعيها دور بنطاق قسم | 40 |
+| العمليات | 203 |
+| المسارات | 172 |
+| عمليات تكتب (غير `GET`) | 101 |
+| عمليات تحمل معرّفاً في المسار | 87 |
+| منها يستدعيها دور بنطاق قسم | 41 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
 
@@ -35,7 +35,7 @@
 | `payments` | 9 |
 | `permits` | 13 |
 | `reports` | 35 |
-| `students` | 19 |
+| `students` | 20 |
 | `treasury` | 20 |
 
 
@@ -282,6 +282,7 @@
 | توثيق تخرج الطالب من آخر فصل في برنامجه بمرجع أكاديمي معتمد | `POST /api/v1/students/enrollments/{id}/graduate/` | `enrollment-graduate` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | قيد الطالب في فصل وإنشاء مستحقاته | `POST /api/v1/students/enrollments/{id}/registrations/` | `enrollment-registrations` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | عودة الطالب المنسحب على ملفه بمرجع | `POST /api/v1/students/enrollments/{id}/return/` | `enrollment-return` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
+| تصحيح الرسوم الدراسية السنوية للفصول التي لم تُنشأ بنودها، بسبب | `POST /api/v1/students/enrollments/{id}/tuition/` | `enrollment-tuition-correct` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | فك تجميد الطالب على ملفه بمرجع | `POST /api/v1/students/enrollments/{id}/unfreeze/` | `enrollment-unfreeze` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | رفع الإيقاف المالي عن الطالب على ملفه بمرجع | `POST /api/v1/students/enrollments/{id}/unsuspend/` | `enrollment-unsuspend` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | طلب انسحاب بإذن رسمه، أو توثيق الوفاة والانقطاع بمرجع | `POST /api/v1/students/enrollments/{id}/withdrawal/` | `enrollment-withdrawal` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |

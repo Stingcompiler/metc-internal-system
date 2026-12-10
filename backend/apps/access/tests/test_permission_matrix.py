@@ -1271,6 +1271,11 @@ CALLS: dict[tuple[str, str], Call] = {
         {"reason": "للاختبار"},
         format="json",
     ),
+    ("enrollment-tuition-correct", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-tuition-correct", pk=w.enrollment().pk),
+        {"tuition_annual": "700000.00", "reason": "للاختبار"},
+        format="json",
+    ),
     ("registration-correct", "POST"): lambda w, a, c, _: c.post(
         _url("registration-correct", pk=w.promoted().pk),
         {"outcome": "repeat", "reason": "للاختبار", "reference": "كشف للاختبار"},

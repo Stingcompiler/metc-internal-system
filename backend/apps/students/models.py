@@ -2,9 +2,11 @@
 
 A student is one person. An enrollment is that person in one program, admitted
 in one year: it fixes the currency and the annual tuition for as long as the
-student stays in the program.
+student stays in the program. The tuition is corrected for the terms not yet
+charged by a tuition correction, which the enrollment keeps beside it.
 """
 
+from decimal import Decimal
 from typing import ClassVar
 
 from django.conf import settings
@@ -302,6 +304,27 @@ class Enrollment(models.Model):
     def __str__(self) -> str:
         return f"{self.student} · {self.program}"
 
+    @property
+    def tuition_now(self) -> tuple[Decimal, Decimal]:
+        """The annual tuition before and after the entry discount that charges are raised on now.
+
+        The latest tuition correction's, or the admission's when there is none. Reads
+        the corrections prefetched with the enrollment when there are.
+        """
+        corrections = list(self.tuition_corrections.all())
+        if not corrections:
+            return self.tuition_annual_base, self.tuition_annual_net
+        latest = max(corrections, key=lambda row: row.pk)
+        return latest.tuition_annual_base, latest.tuition_annual_net
+
+    @property
+    def tuition_now_base(self) -> Decimal:
+        return self.tuition_now[0]
+
+    @property
+    def tuition_now_net(self) -> Decimal:
+        return self.tuition_now[1]
+
 
 class RegistrationQuerySet(models.QuerySet["TermRegistration"]):
     def studied(self) -> "RegistrationQuerySet":
@@ -532,6 +555,76 @@ class RegistrationCorrection(models.Model):
 
     def __str__(self) -> str:
         return f"{self.registration} · {self.get_outcome_display()}"
+
+
+class TuitionCorrection(models.Model):
+    """An enrollment's annual tuition corrected for the terms not yet charged (2026-12-10).
+
+    The enrollment keeps the tuition its admission fixed (migration 0018); the
+    charges raised after this row take its amounts instead. Charges raised before
+    it stay as they are and are corrected by a counter document. The entry
+    discount is kept, so the net moves with the base. A correction is never
+    changed or removed (migration 0020).
+    """
+
+    enrollment = models.ForeignKey(
+        Enrollment,
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="tuition_corrections",
+    )
+    from_base = models.DecimalField(
+        "الرسوم قبل التصحيح", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+    from_net = models.DecimalField(
+        "الصافي قبل التصحيح", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+    tuition_annual_base = models.DecimalField(
+        "الرسوم بعد التصحيح", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+    tuition_annual_net = models.DecimalField(
+        "الصافي بعد التصحيح", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES
+    )
+    reason = models.CharField("السبب", max_length=300)
+    reference = models.CharField("المرجع", max_length=200, blank=True)
+    corrected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="صحّحه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    corrected_at = models.DateTimeField("وقت التصحيح", default=timezone.now)
+
+    class Meta:
+        verbose_name = "تصحيح رسوم دراسية"
+        verbose_name_plural = "تصحيحات الرسوم الدراسية"
+        ordering: ClassVar = ["enrollment", "id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=~Q(reason=""), name="students_tuition_correction_has_reason"
+            ),
+            models.CheckConstraint(
+                condition=Q(tuition_annual_base__gt=0)
+                & Q(tuition_annual_net__gte=0)
+                & Q(from_base__gt=0)
+                & Q(from_net__gte=0),
+                name="students_tuition_correction_amounts",
+            ),
+            # The entry discount stays: what lies between base and net is the same after.
+            models.CheckConstraint(
+                condition=Q(
+                    tuition_annual_net=F("tuition_annual_base") - F("from_base") + F("from_net")
+                ),
+                name="students_tuition_correction_keeps_the_discount",
+            ),
+            models.CheckConstraint(
+                condition=~Q(tuition_annual_base=F("from_base")),
+                name="students_tuition_correction_changes_the_amount",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.enrollment} · {self.from_base} ← {self.tuition_annual_base}"
 
 
 class StatusDecision(models.Model):
