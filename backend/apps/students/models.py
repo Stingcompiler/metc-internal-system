@@ -70,20 +70,20 @@ class Student(models.Model):
         "الرقم الجامعي", max_length=30, blank=True, help_text="فارغ حتى يُعطى للطالب."
     )
     name_ar = models.CharField("الاسم بالعربية", max_length=150)
-    name_en = models.CharField("الاسم بالإنجليزية", max_length=150)
+    name_en = models.CharField("الاسم بالإنجليزية", max_length=150, blank=True)
     name_search = models.CharField(
         "الاسم للبحث", max_length=320, help_text="الاسمان مطبَّعين، يُبنى عند كل حفظ للاسم."
     )
-    birth_date = models.DateField("تاريخ الميلاد")
-    nationality = models.CharField("الجنسية", max_length=60)
+    birth_date = models.DateField("تاريخ الميلاد", null=True, blank=True)
+    nationality = models.CharField("الجنسية", max_length=60, blank=True)
     id_document_kind = models.CharField(
-        "نوع إثبات الهوية", max_length=20, choices=IdDocument.choices
+        "نوع إثبات الهوية", max_length=20, choices=IdDocument.choices, blank=True
     )
-    id_document_no = models.CharField("رقم إثبات الهوية", max_length=40, unique=True)
-    phone = models.CharField("الهاتف", max_length=20)
+    id_document_no = models.CharField("رقم إثبات الهوية", max_length=40, blank=True)
+    phone = models.CharField("الهاتف", max_length=20, blank=True)
     email = models.EmailField("البريد الإلكتروني", blank=True)
-    guardian_name = models.CharField("اسم ولي الأمر", max_length=150)
-    guardian_phone = models.CharField("هاتف ولي الأمر", max_length=20)
+    guardian_name = models.CharField("اسم ولي الأمر", max_length=150, blank=True)
+    guardian_phone = models.CharField("هاتف ولي الأمر", max_length=20, blank=True)
     guardian_address = models.CharField("عنوان ولي الأمر", max_length=200, blank=True)
     guardian_occupation = models.CharField("مهنة ولي الأمر", max_length=100, blank=True)
     prior_certificate_type = models.ForeignKey(
@@ -92,7 +92,15 @@ class Student(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
-    prior_certificate_date = models.DateField("تاريخ الشهادة السابقة")
+    prior_certificate_date = models.DateField("تاريخ الشهادة السابقة", null=True, blank=True)
+    incomplete = models.BooleanField(
+        "بيانات ناقصة",
+        default=False,
+        # The database's own default too: the release before this one writes no such column.
+        db_default=False,
+        help_text="ملف فُتح من قائمة باسم الطالب ورقمه الجامعي فقط. يكمله المسجل بأمر "
+        "واحد عند حضور الطالب، ولا يعود ناقصاً بعدها.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name="فتح الملف",
@@ -107,8 +115,14 @@ class Student(models.Model):
         ordering: ClassVar = ["system_no"]
         constraints: ClassVar = [
             models.CheckConstraint(
-                condition=Q(id_document_kind__in=["national_id", "passport"]),
-                name="students_student_id_document_kind_known",
+                condition=Q(id_document_kind__in=["", "national_id", "passport"]),
+                name="students_student_id_document_kind_or_none",
+            ),
+            # Two files never share an identity document. An incomplete file has none yet.
+            models.UniqueConstraint(
+                fields=["id_document_no"],
+                condition=~Q(id_document_no=""),
+                name="students_student_id_document_no_unique",
             ),
             models.UniqueConstraint(
                 fields=["university_no"],
@@ -116,16 +130,26 @@ class Student(models.Model):
                 name="students_student_university_no_unique",
             ),
             models.CheckConstraint(
-                condition=~Q(system_no="")
-                & ~Q(name_ar="")
-                & ~Q(name_en="")
-                & ~Q(name_search="")
-                & ~Q(id_document_no="")
-                & ~Q(nationality="")
-                & ~Q(phone="")
-                & ~Q(guardian_name="")
-                & ~Q(guardian_phone=""),
-                name="students_student_required_text",
+                condition=~Q(system_no="") & ~Q(name_ar="") & ~Q(name_search=""),
+                name="students_student_named",
+            ),
+            # A file holds all of who the student is, or says that it does not. The
+            # incomplete one is found by its university number, the one thing its list gave.
+            models.CheckConstraint(
+                condition=(Q(incomplete=True) & ~Q(university_no=""))
+                | (
+                    Q(incomplete=False)
+                    & ~Q(name_en="")
+                    & ~Q(id_document_no="")
+                    & ~Q(nationality="")
+                    & ~Q(phone="")
+                    & ~Q(guardian_name="")
+                    & ~Q(guardian_phone="")
+                    & Q(id_document_kind__in=["national_id", "passport"])
+                    & Q(birth_date__isnull=False)
+                    & Q(prior_certificate_date__isnull=False)
+                ),
+                name="students_student_complete_or_marked",
             ),
             models.CheckConstraint(
                 condition=Q(id_document_no=Upper("id_document_no"))

@@ -173,7 +173,9 @@ def _check_students(rows: list[Row], found: _Lookups) -> None:
                 "UNIVERSITY_NO_TAKEN",
                 f"الرقم الجامعي {university} لطالب له ملف في النظام من قبل.",
             )
-        if number in found.on_file:
+        # A line with no identity number is refused for that, not for matching the files
+        # opened from a list, which have none yet either.
+        if number and number in found.on_file:
             _fail(
                 row,
                 "رقم الهوية",

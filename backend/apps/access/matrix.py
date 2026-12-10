@@ -450,6 +450,13 @@ RULES: tuple[Rule, ...] = (
         reach="طلاب أقسامه فقط",
     ),
     Rule(
+        "student-completion",
+        "POST",
+        "إكمال بيانات ملف فُتح من قائمة بالاسم والرقم الجامعي",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه فقط",
+    ),
+    Rule(
         "enrollment-docs-status",
         "POST",
         "تحديث حالة مستندات القبول",

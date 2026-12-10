@@ -255,7 +255,8 @@ def _identity(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def _name_search(identity: dict[str, Any]) -> str:
-    return f"{searchable(identity['name_ar'])} {searchable(identity['name_en'])}"
+    # An incomplete file may have no English name yet: the Arabic one alone is searched.
+    return f"{searchable(identity['name_ar'])} {searchable(identity['name_en'])}".strip()
 
 
 def _refuse_a_twin(
@@ -267,7 +268,10 @@ def _refuse_a_twin(
     it exists elsewhere, and no more.
     """
     others = Student.objects.exclude(pk=other_than) if other_than else Student.objects.all()
-    checks = [("id_document_no", "STUDENT_EXISTS", "رقم الهوية أو الجواز")]
+    checks = []
+    # An incomplete file has no identity document yet, and two of those are not twins.
+    if identity["id_document_no"]:
+        checks.append(("id_document_no", "STUDENT_EXISTS", "رقم الهوية أو الجواز"))
     if identity["university_no"]:
         checks.append(("university_no", "UNIVERSITY_NO_TAKEN", "الرقم الجامعي"))
     for field, code, label in checks:
@@ -302,9 +306,26 @@ def _lock_student(actor: User, student_id: int) -> Student:
 
 def _as_text(values: dict[str, Any]) -> dict[str, str]:
     return {
-        name: value.isoformat() if isinstance(value, date) else str(value)
+        name: value.isoformat() if isinstance(value, date) else str(value or "")
         for name, value in values.items()
     }
+
+
+def refuse_incomplete(student: Student) -> None:
+    """Refuse what needs to know who the student is, while their file does not say.
+
+    A file opened from a list holds a name and a university number. The student
+    is registered, charged and collected from as any other; what is written from
+    the identity (a certificate, a correction of it) waits until the registrar
+    completes the file.
+    """
+    if student.incomplete:
+        raise InvalidState(
+            "FILE_INCOMPLETE",
+            f"بيانات ملف الطالب {student.name_ar} ({student.system_no}) ناقصة. "
+            "أكملها أولاً من «إكمال البيانات» في ملفه.",
+            student_id=student.pk,
+        )
 
 
 # Commands.
@@ -393,7 +414,50 @@ def admit_student(
     docs_status, docs_note = _docs(complete=docs_complete, note=docs_note)
     if tuition_annual is not None:
         _check_tuition(tuition_annual)
+    return _open_new_file(
+        actor=actor,
+        scope=scope,
+        identity=identity,
+        contact=contact,
+        prior_certificate_type_id=prior_certificate_type_id,
+        prior_certificate_date=prior_certificate_date,
+        program_id=program_id,
+        admission_year_id=admission_year_id,
+        admission_path=admission_path,
+        prior_qualification=prior_qualification,
+        entry_level_no=entry_level_no,
+        entry_decision_reference=entry_decision_reference,
+        docs_status=docs_status,
+        docs_note=docs_note,
+        tuition_annual=tuition_annual,
+        incomplete=False,
+    )
 
+
+def _open_new_file(
+    *,
+    actor: User,
+    scope: set[int] | None,
+    identity: dict[str, Any],
+    contact: dict[str, str],
+    prior_certificate_type_id: int,
+    prior_certificate_date: date | None,
+    program_id: int,
+    admission_year_id: int,
+    admission_path: str,
+    prior_qualification: str,
+    entry_level_no: int,
+    entry_decision_reference: str,
+    docs_status: str,
+    docs_note: str,
+    tuition_annual: Decimal | None,
+    incomplete: bool,
+) -> Student:
+    """Write a new student's file and enrollment, once who they are has been checked.
+
+    Shared by the admission form, which knows all of the student, and by a list
+    of names and university numbers, which opens the file incomplete.
+    """
     try:
         program = _programs_within(scope).get(pk=program_id)
     except Program.DoesNotExist:
@@ -448,6 +512,7 @@ def admit_student(
                 name_search=_name_search(identity),
                 prior_certificate_type=certificate,
                 prior_certificate_date=prior_certificate_date,
+                incomplete=incomplete,
                 created_by=actor,
                 **identity,
                 **contact,
@@ -475,7 +540,8 @@ def admit_student(
     record(
         actor=actor,
         action="students.student.admit",
-        summary=f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}»",
+        summary=f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}»"
+        + (" من قائمة، ببيانات ناقصة" if incomplete else ""),
         target=student,
         data={
             "enrollment_id": enrollment.pk,
@@ -483,6 +549,7 @@ def admit_student(
             "department": department.code,
             "admission_year": year.name,
             "admission_path": admission_path,
+            "incomplete": incomplete,
             "certificate_type": certificate.code,
             "currency": currency,
             "tuition_annual": str(tuition_annual),
@@ -490,6 +557,172 @@ def admit_student(
             "tariff_annual": str(tariff.annual_amount) if tariff else None,
             "docs_status": docs_status,
         },
+    )
+    return student
+
+
+@transaction.atomic
+def open_listed_file(
+    *,
+    actor: User,
+    program_id: int,
+    admission_year_id: int,
+    name_ar: str,
+    university_no: str,
+    prior_certificate_type_id: int,
+    tuition_annual: Decimal | None = None,
+    name_en: str = "",
+) -> Student:
+    """Open a new student's file from a line of a list: a name and a university number.
+
+    The college's lists hold no more (2026-12-10), so the file is opened
+    incomplete: no identity document, no birth date, no way to reach the student
+    or a guardian, and no certificate date. The kind of certificate and the
+    annual tuition are chosen once for the whole list, since the first decides
+    the currency and the second what a term makes due. The university number is
+    required: it is all that tells this student from another, and what a list
+    sent again finds the file by.
+
+    The admission documents stand as complete, since the college has admitted
+    the student; the registrar marks them pending by the usual command if one is
+    missing. The registrar completes the file with `complete_file`.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    number = _number(university_no)
+    if not number:
+        raise InvalidInput(
+            "UNIVERSITY_NO_REQUIRED", "اكتب الرقم الجامعي: به يُعرف ملف الطالب قبل إكماله."
+        )
+    name_ar = _required(name_ar, code="NAME_REQUIRED", message="اكتب اسم الطالب بالعربية.")
+    name_en = tidy(name_en)
+    for text, limit, label in (
+        (name_ar, 150, "الاسم بالعربية"),
+        (name_en, 150, "الاسم بالإنجليزية"),
+        (number, 30, "الرقم الجامعي"),
+    ):
+        if len(text) > limit:
+            raise InvalidInput("TEXT_TOO_LONG", f"{label} أطول من {limit} حرفاً.", limit=limit)
+    if tuition_annual is not None:
+        _check_tuition(tuition_annual)
+    return _open_new_file(
+        actor=actor,
+        scope=scope,
+        identity={
+            "name_ar": name_ar,
+            "name_en": name_en,
+            "birth_date": None,
+            "nationality": "",
+            "id_document_kind": "",
+            "id_document_no": "",
+            "university_no": number,
+        },
+        contact=dict.fromkeys(CONTACT_FIELDS, ""),
+        prior_certificate_type_id=prior_certificate_type_id,
+        prior_certificate_date=None,
+        program_id=program_id,
+        admission_year_id=admission_year_id,
+        admission_path=Enrollment.Path.REGULAR,
+        prior_qualification="",
+        entry_level_no=FIRST_LEVEL,
+        entry_decision_reference="",
+        docs_status=Enrollment.Docs.COMPLETE,
+        docs_note="",
+        tuition_annual=tuition_annual,
+        incomplete=True,
+    )
+
+
+@transaction.atomic
+def complete_file(
+    *,
+    actor: User,
+    student_id: int,
+    name_ar: str,
+    name_en: str,
+    birth_date: date,
+    nationality: str,
+    id_document_kind: str,
+    id_document_no: str,
+    university_no: str,
+    phone: str,
+    guardian_name: str,
+    guardian_phone: str,
+    prior_certificate_date: date,
+    email: str = "",
+    guardian_address: str = "",
+    guardian_occupation: str = "",
+) -> Student:
+    """Write the rest of a file opened from a list, once, when the student is there to ask.
+
+    Everything the admission form asks is asked here and checked the same way.
+    The kind of certificate is not: it was chosen for the list and has priced
+    the student since. The file is then as any other, corrected by the usual
+    commands, and never incomplete again. The same completion sent twice is
+    answered with the file as it stands.
+    """
+    student = _lock_student(actor, student_id)
+    scope = policy.student_files_scope(actor, write=True)
+    identity = _identity(
+        {
+            "name_ar": name_ar,
+            "name_en": name_en,
+            "birth_date": birth_date,
+            "nationality": nationality,
+            "id_document_kind": id_document_kind,
+            "id_document_no": id_document_no,
+            "university_no": university_no,
+        }
+    )
+    contact = _contact(
+        {
+            "phone": phone,
+            "email": email,
+            "guardian_name": guardian_name,
+            "guardian_phone": guardian_phone,
+            "guardian_address": guardian_address,
+            "guardian_occupation": guardian_occupation,
+        }
+    )
+    if not identity["birth_date"] < prior_certificate_date <= timezone.localdate():
+        raise InvalidInput(
+            "CERTIFICATE_DATE_OUT_OF_RANGE",
+            "تاريخ الشهادة السابقة يكون بعد الميلاد ولا يتجاوز اليوم.",
+        )
+    after: dict[str, Any] = {
+        **identity,
+        **contact,
+        "prior_certificate_date": prior_certificate_date,
+    }
+    if not student.incomplete:
+        if all(getattr(student, name) == value for name, value in after.items()):
+            return student
+        raise InvalidState(
+            "FILE_ALREADY_COMPLETE",
+            "بيانات هذا الملف مكتملة. عدّلها من «تصحيح البيانات» أو «بيانات الاتصال».",
+        )
+    if not identity["university_no"]:
+        raise InvalidInput(
+            "UNIVERSITY_NO_REQUIRED",
+            "الرقم الجامعي يبقى في الملف: به تعرف القائمة أن الطالب له ملف.",
+        )
+    _refuse_a_twin(identity, scope=scope, other_than=student.pk)
+    before = {name: getattr(student, name) for name in ("name_ar", "name_en", "university_no")}
+    for name, value in after.items():
+        setattr(student, name, value)
+    student.name_search = _name_search(identity)
+    student.incomplete = False
+    try:
+        with transaction.atomic():
+            student.save(update_fields=[*after, "name_search", "incomplete"])
+    except IntegrityError:
+        _refuse_a_twin(identity, scope=scope, other_than=student.pk)
+        raise
+    record(
+        actor=actor,
+        action="students.student.complete",
+        summary=f"أكمل بيانات ملف الطالب {student.name_ar} ({student.system_no})",
+        target=student,
+        data={"before": before, "after": _as_text(after)},
     )
     return student
 
@@ -914,6 +1147,7 @@ def update_contact(
 ) -> Student:
     """Replace how the student and their guardian are reached."""
     student = _lock_student(actor, student_id)
+    refuse_incomplete(student)
     after = _contact(
         {
             "phone": phone,
@@ -963,6 +1197,7 @@ def correct_student(
     that one decides the currency, and its correction is a document of its own.
     """
     student = _lock_student(actor, student_id)
+    refuse_incomplete(student)
     scope = policy.student_files_scope(actor, write=True)
     after = _identity(
         {

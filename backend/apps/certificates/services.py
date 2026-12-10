@@ -395,6 +395,8 @@ def submit_request(
     )
     if enrollment is None:
         raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+    # A certificate says who the student is, and a file opened from a list does not yet.
+    students.refuse_incomplete(enrollment.student)
     kind = _usable_kind(kind_id)
     checked = _checked(wording, kind)
     _refuse_running_twin(enrollment, kind)
