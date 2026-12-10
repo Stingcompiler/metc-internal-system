@@ -8495,6 +8495,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/old/:
+    post:
+      operationId: students_open_old
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OldStudent'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/registrations/{id}/correct/:
     post:
       operationId: registrations_correct
@@ -15824,6 +15874,118 @@ components:
         * `registry` - التسجيل
         * `finance` - المالية
         * `academic` - الشؤون العلمية
+    OldStudent:
+      type: object
+      description: 'An old student''s file: an admission with the terms studied before
+        the system.'
+      properties:
+        name_ar:
+          type: string
+          maxLength: 150
+        name_en:
+          type: string
+          maxLength: 150
+        birth_date:
+          type: string
+          format: date
+        nationality:
+          type: string
+          maxLength: 60
+        id_document_kind:
+          $ref: '#/components/schemas/IdDocumentKindEnum'
+        id_document_no:
+          type: string
+          maxLength: 40
+        university_no:
+          type: string
+          maxLength: 30
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        guardian_name:
+          type: string
+          maxLength: 150
+        guardian_phone:
+          type: string
+          maxLength: 20
+        guardian_address:
+          type: string
+          maxLength: 200
+        guardian_occupation:
+          type: string
+          maxLength: 100
+        program_id:
+          type: integer
+          minimum: 1
+        admission_year_id:
+          type: integer
+          minimum: 1
+        prior_certificate_type_id:
+          type: integer
+          minimum: 1
+        prior_certificate_date:
+          type: string
+          format: date
+        admission_path:
+          allOf:
+          - $ref: '#/components/schemas/AdmissionPathEnum'
+          default: regular
+        prior_qualification:
+          type: string
+          maxLength: 150
+        entry_level_no:
+          type: integer
+          maximum: 5
+          minimum: 1
+          default: 1
+        entry_decision_reference:
+          type: string
+          maxLength: 80
+        docs_complete:
+          type: boolean
+          default: true
+        docs_note:
+          type: string
+          maxLength: 200
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته.
+        study_start_year_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: العام الذي بدأ فيه الدراسة. إن لم يُرسل فهو عام القبول.
+        registrations:
+          type: array
+          items:
+            $ref: '#/components/schemas/PastTerm'
+          description: الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة
+            بلا رسوم.
+      required:
+      - admission_year_id
+      - birth_date
+      - guardian_name
+      - guardian_phone
+      - id_document_kind
+      - id_document_no
+      - name_ar
+      - name_en
+      - nationality
+      - phone
+      - prior_certificate_date
+      - prior_certificate_type_id
+      - program_id
+      - registrations
+      - tuition_annual
     OpenBankAccount:
       type: object
       properties:
@@ -16861,6 +17023,19 @@ components:
           writeOnly: true
       required:
       - password
+    PastTerm:
+      type: object
+      properties:
+        term_id:
+          type: integer
+          minimum: 1
+        semester_no:
+          type: integer
+          maximum: 10
+          minimum: 1
+      required:
+      - semester_no
+      - term_id
     PatchedCertificateChange:
       type: object
       properties:

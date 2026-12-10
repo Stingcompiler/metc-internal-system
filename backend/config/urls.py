@@ -181,6 +181,7 @@ api_v1 = [
         name="certificate-types",
     ),
     path("students/", students_api.StudentListCreateView.as_view(), name="students"),
+    path("students/old/", students_api.OldStudentView.as_view(), name="student-old"),
     path("students/<int:pk>/", students_api.StudentDetailView.as_view(), name="student"),
     path(
         "students/<int:pk>/contact/",

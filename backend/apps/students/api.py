@@ -334,6 +334,31 @@ class AdmitSerializer(IdentitySerializer, ContactSerializer):
     )
 
 
+class PastTermSerializer(serializers.Serializer[Any]):
+    term_id = serializers.IntegerField(min_value=1)
+    semester_no = serializers.IntegerField(min_value=1, max_value=LAST_LEVEL * 2)
+
+
+class OldStudentSerializer(AdmitSerializer):
+    """An old student's file: an admission with the terms studied before the system."""
+
+    tuition_annual = MoneyField(
+        help_text="الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته."
+    )
+    study_start_year_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        help_text="العام الذي بدأ فيه الدراسة. إن لم يُرسل فهو عام القبول.",
+    )
+    registrations = PastTermSerializer(
+        many=True,
+        allow_empty=False,
+        max_length=LAST_LEVEL * 2,
+        help_text="الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة بلا رسوم.",
+    )
+
+
 class CorrectionSerializer(IdentitySerializer):
     reason = serializers.CharField(max_length=300, help_text="سبب التصحيح، يُحفظ في سجل التدقيق.")
 
@@ -436,6 +461,21 @@ class StudentListCreateView(generics.ListAPIView[Student]):
         serializer = AdmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         student = services.admit_student(actor=current_user(request), **serializer.validated_data)
+        return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
+
+
+class OldStudentView(APIView):
+    @extend_schema(
+        operation_id="students_open_old",
+        request=OldStudentSerializer,
+        responses={201: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = OldStudentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = dict(serializer.validated_data)
+        past = [(line["term_id"], line["semester_no"]) for line in values.pop("registrations")]
+        student = services.open_old_file(actor=current_user(request), registrations=past, **values)
         return Response(student_file(request, student.pk), status=status.HTTP_201_CREATED)
 
 

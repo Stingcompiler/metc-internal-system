@@ -121,3 +121,5 @@ export function draftKey(scope: string, user: number) {
 }
 
 export const ADMISSION_DRAFT = "admission";
+/** An old student's file, kept apart from a new admission's draft. */
+export const OLD_STUDENT_DRAFT = "old-student";

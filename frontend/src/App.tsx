@@ -78,7 +78,7 @@ import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
 import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
 import { TuitionCorrectionPage } from "./pages/TuitionCorrectionPage";
-import { StudentNewPage } from "./pages/StudentNewPage";
+import { OldStudentPage, StudentNewPage } from "./pages/StudentNewPage";
 import { StudentPage } from "./pages/StudentPage";
 import { SpecialCasesPage } from "./pages/SpecialCasesPage";
 import { StudentsPage } from "./pages/StudentsPage";
@@ -388,6 +388,7 @@ export function App() {
           }
         >
           <Route path="/students/new" element={<StudentNewPage />} />
+          <Route path="/students/old/new" element={<OldStudentPage />} />
           <Route path="/students/:id/contact" element={<StudentContactPage />} />
           <Route path="/students/:id/correction" element={<StudentCorrectionPage />} />
           <Route

@@ -621,6 +621,10 @@ def open_imported_file(
     prior_qualification: str = "",
     entry_level_no: int = FIRST_LEVEL,
     entry_decision_reference: str = "",
+    docs_status: str = Enrollment.Docs.COMPLETE,
+    docs_note: str = "",
+    action: str = IMPORT,
+    origin: str = "من بيانات بدء التشغيل",
 ) -> Enrollment:
     """Open the file of a student the college already had, as its records stood at start-up.
 
@@ -749,6 +753,8 @@ def open_imported_file(
         tuition_annual_base=tuition_annual_base,
         entry_discount=entry_discount,
         tuition_annual_net=tuition_annual_base - entry_discount,
+        docs_status=docs_status,
+        docs_note=docs_note,
         created_by=actor,
     )
     TermRegistration.objects.bulk_create(
@@ -765,10 +771,9 @@ def open_imported_file(
     )
     record(
         actor=actor,
-        action=IMPORT,
+        action=action,
         summary=(
-            f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}» "
-            "من بيانات بدء التشغيل"
+            f"فتح ملف الطالب {student.name_ar} ({student.system_no}) في «{program.name}» {origin}"
         ),
         target=student,
         data={
@@ -786,6 +791,108 @@ def open_imported_file(
         },
     )
     return enrollment
+
+
+OLD = "students.student.open_old"
+
+
+@transaction.atomic
+def open_old_file(
+    *,
+    actor: User,
+    program_id: int,
+    admission_year_id: int,
+    name_ar: str,
+    name_en: str,
+    birth_date: date,
+    nationality: str,
+    id_document_kind: str,
+    id_document_no: str,
+    phone: str,
+    guardian_name: str,
+    guardian_phone: str,
+    prior_certificate_type_id: int,
+    prior_certificate_date: date,
+    tuition_annual: Decimal,
+    registrations: list[tuple[int, int]],
+    study_start_year_id: int | None = None,
+    university_no: str = "",
+    email: str = "",
+    guardian_address: str = "",
+    guardian_occupation: str = "",
+    admission_path: str = Enrollment.Path.REGULAR,
+    prior_qualification: str = "",
+    entry_level_no: int = FIRST_LEVEL,
+    entry_decision_reference: str = "",
+    docs_complete: bool = True,
+    docs_note: str = "",
+) -> Student:
+    """Open the file of a student who studied at the college before the system, one at a time.
+
+    The registrar's form beside the start-up template (2026-12-10): an old student is a
+    new student with a history. Each term studied in a past year is written as a
+    historical registration, which raises no charge, so the years away cost nothing; the
+    next registration follows the latest of them. The terms are of closed years only: a
+    term of an open year is registered from the file, with what it makes due, and what
+    the student paid for it before the system is recorded there for finance to approve.
+    The tuition is the one the registrar types, as at admission, and any discount stays
+    a document of its own.
+    """
+    _check_tuition(tuition_annual)
+    if not registrations:
+        raise InvalidInput(
+            "PAST_TERMS_REQUIRED",
+            "اكتب الفصول التي درسها الطالب قبل النظام. من لم يدرس بعدُ يُقبل طالباً جديداً.",
+        )
+    open_years = dict(
+        Term.objects.filter(
+            pk__in=[term for term, _ in registrations], year__status=AcademicYear.Status.OPEN
+        ).values_list("pk", "year__start_year")
+    )
+    if open_years:
+        raise InvalidInput(
+            "TERM_YEAR_OPEN",
+            "الفصول السابقة من أعوام مغلقة. فصل العام المفتوح يُقيَّد من ملف الطالب برسومه.",
+            term_ids=sorted(open_years),
+        )
+    docs_status, docs_note = _docs(complete=docs_complete, note=docs_note)
+    enrollment = open_imported_file(
+        actor=actor,
+        program_id=program_id,
+        admission_year_id=admission_year_id,
+        study_start_year_id=study_start_year_id or admission_year_id,
+        identity={
+            "name_ar": name_ar,
+            "name_en": name_en,
+            "birth_date": birth_date,
+            "nationality": nationality,
+            "id_document_kind": id_document_kind,
+            "id_document_no": id_document_no,
+            "university_no": university_no,
+        },
+        contact={
+            "phone": phone,
+            "email": email,
+            "guardian_name": guardian_name,
+            "guardian_phone": guardian_phone,
+            "guardian_address": guardian_address,
+            "guardian_occupation": guardian_occupation,
+        },
+        prior_certificate_type_id=prior_certificate_type_id,
+        prior_certificate_date=prior_certificate_date,
+        tuition_annual_base=tuition_annual,
+        entry_discount=Decimal("0"),
+        registrations=registrations,
+        admission_path=admission_path,
+        prior_qualification=prior_qualification,
+        entry_level_no=entry_level_no,
+        entry_decision_reference=entry_decision_reference,
+        docs_status=docs_status,
+        docs_note=docs_note,
+        action=OLD,
+        origin="طالباً قديماً بفصوله السابقة",
+    )
+    return enrollment.student
 
 
 def _programs_within(scope: set[int] | None) -> QuerySet[Program]:

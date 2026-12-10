@@ -351,8 +351,10 @@ export function StudentPage() {
     corrected,
     suspended,
     tuitionCorrected,
+    openedOld,
   } = useArrival<
     | "admitted"
+    | "openedOld"
     | "saved"
     | "registered"
     | "requested"
@@ -394,6 +396,7 @@ export function StudentPage() {
         </p>
       </div>
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
+      {openedOld && <Alert tone="success">{t("old.done")}</Alert>}
       {saved && <Alert tone="success">{t("common.saved")}</Alert>}
       {registered && <Alert tone="success">{t("register.done")}</Alert>}
       {requested && <Alert tone="success">{t("decisions.requested")}</Alert>}
