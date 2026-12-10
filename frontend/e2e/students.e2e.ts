@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { nav, openMore, PEOPLE, signIn, signOut, text, violations } from "./support/app";
+import { nav, openMore, PEOPLE, signIn, signOut, text, violations, visit } from "./support/app";
 import { admit, fillAdmission } from "./support/students";
 import type { Applicant } from "./support/students";
 
@@ -167,15 +167,21 @@ test("a file is seen by its department and by finance, and by no other departmen
   await expect(page.getByText(who.nameAr)).toHaveCount(0);
   await signOut(page);
 
-  // The finance manager reads every department's files and changes none.
+  // The finance manager reads every department's files and changes none. Finance's own
+  // places come first in its bar (F-082), so the students may be under «more».
   await signIn(page, PEOPLE.finance);
-  await nav(page).getByRole("link", { name: text["nav.students"] }).click();
+  await visit(page, "nav.students");
   await expect(page.getByRole("link", { name: text["students.new"] })).toHaveCount(0);
   await page.getByRole("searchbox", { name: text["students.search"] }).fill("مجاهد");
   await page.getByRole("button", { name: text["common.search"] }).click();
   await page.getByRole("link", { name: new RegExp(who.nameAr) }).click();
   await expect(page).toHaveURL(address);
   await expect(page.getByRole("heading", { level: 1, name: who.nameAr })).toBeVisible();
+  // Who the student is, not their identity or guardian, which stay with the registry (F-081).
+  await expect(page.getByText(who.nameEn)).toBeVisible();
+  await expect(page.getByText(text["student.identityWithheld"])).toBeVisible();
+  await expect(page.getByText(who.idNo)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: text["student.contact"] })).toHaveCount(0);
   await page.goto("/students/new");
   await expect(page.getByRole("heading", { name: text["home.roles"] })).toBeVisible();
 });

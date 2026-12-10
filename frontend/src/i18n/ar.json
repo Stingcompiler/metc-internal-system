@@ -437,6 +437,7 @@
   "student.systemNo": "رقم النظام",
   "student.universityNo": "الرقم الجامعي",
   "student.identity": "البيانات الشخصية",
+  "student.identityWithheld": "رقم الهوية والميلاد والجنسية والهاتف وولي الأمر والشهادة السابقة يطّلع عليها التسجيل وحده.",
   "student.nameAr": "الاسم بالعربية",
   "student.nameEn": "الاسم بالإنجليزية",
   "student.birthDate": "تاريخ الميلاد",

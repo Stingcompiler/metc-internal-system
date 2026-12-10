@@ -367,7 +367,7 @@ export function App() {
         <Route
           path="/special-cases"
           element={
-            <Require anyOf={["students.read"]}>
+            <Require anyOf={["students.write"]}>
               <SpecialCasesPage />
             </Require>
           }

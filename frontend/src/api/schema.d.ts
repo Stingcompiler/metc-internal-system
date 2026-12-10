@@ -7392,22 +7392,22 @@ export interface components {
              * تاريخ الميلاد
              * Format: date
              */
-            birth_date: string;
+            birth_date?: string;
             /** الجنسية */
-            nationality: string;
+            nationality?: string;
             /** نوع إثبات الهوية */
-            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            id_document_kind?: components["schemas"]["IdDocumentKindEnum"];
             readonly id_document_kind_label: string;
             /** رقم إثبات الهوية */
-            id_document_no: string;
+            id_document_no?: string;
             /** الهاتف */
-            phone: string;
+            phone?: string;
             /** البريد الإلكتروني */
             email?: string;
             /** اسم ولي الأمر */
-            guardian_name: string;
+            guardian_name?: string;
             /** هاتف ولي الأمر */
-            guardian_phone: string;
+            guardian_phone?: string;
             /** عنوان ولي الأمر */
             guardian_address?: string;
             /** مهنة ولي الأمر */
@@ -7417,8 +7417,10 @@ export interface components {
              * تاريخ الشهادة السابقة
              * Format: date
              */
-            prior_certificate_date: string;
+            prior_certificate_date?: string;
             readonly enrollments: components["schemas"]["Enrollment"][];
+            /** @description Whether the reader writes this file; if not, the identity fields are left out. */
+            readonly identity_shown: boolean;
             /**
              * وقت فتح الملف
              * Format: date-time

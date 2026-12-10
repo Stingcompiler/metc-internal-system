@@ -59,6 +59,37 @@ describe("a bar with more pages than places", () => {
     expect(more).not.toHaveClass("hidden");
   });
 
+  it("puts finance's daily work in the bar for whoever collects or keeps the cash box", async () => {
+    // F-082: the finance manager's bar held the registry's pages and left the cash box
+    // and the receipts two presses away.
+    serverFor([
+      "students.read",
+      "payments.collect",
+      "treasury.read",
+      "treasury.keep",
+      "expenses.spend",
+      "reports.budget",
+      "imports.read",
+      "audit.finance",
+      "accounts.browse",
+      "grants.request",
+    ]);
+    renderApp("/");
+
+    const nav = await bar();
+    await within(nav).findByRole("button", { name: t("nav.more") });
+    const names = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(names.slice(0, 5)).toEqual(
+      (["nav.home", "nav.permits", "nav.receipts", "nav.treasury", "nav.expenses"] as const).map(t),
+    );
+    for (const kept of ["nav.home", "nav.permits", "nav.receipts", "nav.treasury"] as const) {
+      expect(within(nav).getByRole("link", { name: t(kept) })).not.toHaveClass("hidden");
+    }
+    expect(within(nav).getByRole("link", { name: t("nav.students") })).toHaveClass("hidden");
+  });
+
   it("opens the rest from «more» and closes once one is chosen", async () => {
     serverFor(CHIEF);
     const user = userEvent.setup();

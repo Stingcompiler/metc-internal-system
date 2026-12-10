@@ -19037,24 +19037,22 @@ components:
           items:
             $ref: '#/components/schemas/Enrollment'
           readOnly: true
+        identity_shown:
+          type: boolean
+          readOnly: true
+          description: Whether the reader writes this file; if not, the identity fields
+            are left out.
         created_at:
           type: string
           format: date-time
           title: وقت فتح الملف
       required:
-      - birth_date
       - enrollments
-      - guardian_name
-      - guardian_phone
       - id
-      - id_document_kind
       - id_document_kind_label
-      - id_document_no
+      - identity_shown
       - name_ar
       - name_en
-      - nationality
-      - phone
-      - prior_certificate_date
       - prior_certificate_type
       - system_no
     StudentBrief:

@@ -82,6 +82,7 @@ export const STUDENT = {
   prior_certificate_type: SUDANESE,
   prior_certificate_date: "2025-07-01",
   enrollments: [ENROLLMENT],
+  identity_shown: true,
   created_at: "2026-09-02T08:00:00Z",
 };
 export const BRIEF = {
