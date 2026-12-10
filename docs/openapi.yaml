@@ -9797,6 +9797,12 @@ components:
         docs_note:
           type: string
           maxLength: 200
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته.
+            إن لم تُرسل أُخذت من تعرفة البرنامج للدفعة.
       required:
       - admission_year_id
       - birth_date

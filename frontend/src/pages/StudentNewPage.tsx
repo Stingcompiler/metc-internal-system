@@ -13,7 +13,7 @@ import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import { useCertificateTypes } from "../api/students";
 import type { Student } from "../api/students";
-import { formatCount, formatDateTime } from "../design/format";
+import { formatCount, formatDateTime, parseAmount } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
@@ -21,7 +21,8 @@ import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { CheckField } from "../ui/CheckField";
 import { Field } from "../ui/Field";
-import { currencyName, Money } from "../ui/Money";
+import { currencyName } from "../ui/Money";
+import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
 import { TextAreaField } from "../ui/TextAreaField";
 import { ContactFields, IdentityFields } from "./studentFields";
@@ -56,6 +57,7 @@ const BLANK = {
   guardian_address: "",
   guardian_occupation: "",
   docs_note: "",
+  tuition_annual: "",
 };
 type Typed = typeof BLANK;
 type Name = keyof Typed;
@@ -145,6 +147,8 @@ function AdmitForm({
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   // Whether the registrar has typed anything since the form opened, and where it is kept.
   const [touched, setTouched] = useState(false);
+  // Whether the registrar typed the tuition. Until then it follows the program's tariff.
+  const [tuitionTyped, setTuitionTyped] = useState(Boolean(restored?.values.typed.tuition_annual));
   const [kept, setKept] = useState<Draft<Kept> | null | "lost">(restored);
 
   // Once the student is admitted the draft is gone for good: nothing typed before the
@@ -203,11 +207,17 @@ function AdmitForm({
   const certificate = certificates.data?.find(
     (kind) => String(kind.id) === typed.prior_certificate_type_id,
   );
-  // The tuition this admission will fix: the program's price for this cohort in this currency.
-  const priced = Boolean(typed.program_id && yearId && certificate && tariffs.data);
+  // The program's price for this cohort in this currency: only where the typed tuition starts
+  // (2026-12-10: the registrar prices each student by hand).
   const tariff = tariffs.data?.find(
     (row) => String(row.cohort_year.id) === yearId && row.currency === certificate?.currency,
   );
+  const tariffAmount = tariff?.annual_amount ?? "";
+  useEffect(() => {
+    if (!tuitionTyped) {
+      setTyped((before) => ({ ...before, tuition_annual: tariffAmount }));
+    }
+  }, [tariffAmount, tuitionTyped]);
   const byDecision = typed.admission_path !== "regular";
 
   const admit = useMutation({
@@ -219,6 +229,7 @@ function AdmitForm({
           program_id: Number(typed.program_id),
           admission_year_id: Number(yearId),
           prior_certificate_type_id: Number(typed.prior_certificate_type_id),
+          tuition_annual: parseAmount(typed.tuition_annual),
           // A new admission starts at the first level and carries no decision.
           entry_level_no: byDecision ? Number(typed.entry_level_no) : 1,
           prior_qualification: byDecision ? typed.prior_qualification : "",
@@ -254,6 +265,10 @@ function AdmitForm({
     if (!departmentId) found.department = t("field.required");
     if (!yearId) found.admission_year_id = t("field.required");
     if (!docsComplete && !typed.docs_note.trim()) found.docs_note = t("field.required");
+    const tuition = parseAmount(typed.tuition_annual);
+    if (!typed.tuition_annual.trim()) found.tuition_annual = t("field.required");
+    else if (tuition === null) found.tuition_annual = t("money.invalid");
+    else if (Number(tuition) <= 0) found.tuition_annual = t("admit.tuitionPositive");
     setProblems(found);
     if (Object.keys(found).length === 0) {
       admit.mutate();
@@ -379,15 +394,20 @@ function AdmitForm({
             type="date"
             {...text("prior_certificate_date")}
           />
-          {priced &&
-            (tariff ? (
-              <Alert tone="info">
-                {t("admit.tuitionFixed")}:{" "}
-                <Money amount={tariff.annual_amount} currency={tariff.currency} />
-              </Alert>
-            ) : (
-              <Alert tone="warning">{t("admit.noTariff")}</Alert>
-            ))}
+          {certificate && (
+            <MoneyField
+              id="admit-tuition"
+              label={t("admit.tuition")}
+              hint={t(tariff ? "admit.tuitionFromTariff" : "admit.tuitionNoTariff")}
+              currency={certificate.currency}
+              value={typed.tuition_annual}
+              onChange={(event) => {
+                setTuitionTyped(true);
+                set("tuition_annual", event.target.value);
+              }}
+              error={fieldError("tuition_annual")}
+            />
+          )}
           <SelectField id="admit-path" label={t("enrollment.path")} {...text("admission_path")}>
             {PATHS.map((path) => (
               <option key={path.value} value={path.value}>

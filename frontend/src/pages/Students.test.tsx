@@ -688,6 +688,7 @@ describe("admitting a student", () => {
     id_document_kind: "national_id",
     id_document_no: "A1234567",
     university_no: "",
+    tuition_annual: "600000.00",
     phone: "0912345678",
     email: "",
     guardian_name: "أحمد علي",
@@ -975,22 +976,38 @@ describe("admitting a student", () => {
     expect(await screen.findByText(t("admit.noOpenYear"))).toBeInTheDocument();
   });
 
-  it("shows the tuition the admission will fix, in the certificate's currency", async () => {
+  it("starts the tuition from the program's tariff in the certificate's currency, and follows it", async () => {
     desk();
     const user = userEvent.setup();
     renderApp("/students/new");
 
     await fill(user);
-    expect(await screen.findByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent(
-      "600,000 ج.س",
-    );
+    const tuition = await screen.findByRole("textbox", { name: `${t("admit.tuition")} ${t("currency.SDG")}` });
+    expect(tuition).toHaveValue("600000.00");
+    expect(tuition).toHaveAccessibleDescription(t("admit.tuitionFromTariff"));
 
     await user.selectOptions(screen.getByLabelText(t("student.certificateType")), String(FOREIGN.id));
-    expect(screen.getByText(new RegExp(t("admit.tuitionFixed")))).toHaveTextContent("600.50 دولار");
-    expect(screen.queryByText(t("admit.noTariff"))).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: `${t("admit.tuition")} ${t("currency.USD")}` })).toHaveValue("600.50");
   });
 
-  it("warns before sending when the program has no tariff for this cohort and currency", async () => {
+  it("sends the tuition the registrar types instead of the tariff, and keeps it when the choices change", async () => {
+    const server = desk();
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    const tuition = await screen.findByRole("textbox", { name: new RegExp(t("admit.tuition")) });
+    await user.clear(tuition);
+    await user.type(tuition, "٤٥٠٬٠٠٠٫٥");
+    await user.selectOptions(screen.getByLabelText(t("student.certificateType")), String(FOREIGN.id));
+    await user.selectOptions(screen.getByLabelText(t("student.certificateType")), "1");
+    await user.click(screen.getByRole("button", { name: t("admit.submit") }));
+
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    expect(server.callsTo("POST", "/students/")[0]?.body).toEqual({ ...SENT, tuition_annual: "450000.50" });
+  });
+
+  it("asks for the tuition when the program has no tariff for this cohort and currency", async () => {
     const server = desk();
     server.on("GET", "/college/programs/7/tariffs/", () =>
       json([{ ...TARIFFS[0], cohort_year: { ...COHORT, id: 4 } }, TARIFFS[1]]),
@@ -999,9 +1016,16 @@ describe("admitting a student", () => {
     renderApp("/students/new");
 
     await fill(user);
+    const tuition = await screen.findByRole("textbox", { name: new RegExp(t("admit.tuition")) });
+    expect(tuition).toHaveValue("");
+    expect(tuition).toHaveAccessibleDescription(t("admit.tuitionNoTariff"));
+    await user.click(screen.getByRole("button", { name: t("admit.submit") }));
+    expect(tuition).toHaveAccessibleDescription(`${t("field.required")} ${t("admit.tuitionNoTariff")}`);
 
-    expect(await screen.findByText(t("admit.noTariff"))).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(t("admit.tuitionFixed")))).not.toBeInTheDocument();
+    await user.type(tuition, "0");
+    await user.click(screen.getByRole("button", { name: t("admit.submit") }));
+    expect(screen.getByText(t("admit.tuitionPositive"))).toBeVisible();
+    expect(server.callsTo("POST", "/students/")).toEqual([]);
   });
 
   it("names every missing field and sends nothing", async () => {

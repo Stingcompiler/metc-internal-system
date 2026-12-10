@@ -491,7 +491,7 @@
   "spendCredit.confirm": "خصم وتسديد",
   "spendCredit.done": "سُدِّد الفصل من رصيد الطالب.",
   "admit.title": "قبول طالب جديد",
-  "admit.intro": "يُنشأ ملف الطالب والتحاقه معاً، وتُثبَّت عملته ورسومه من نوع شهادته ودفعته.",
+  "admit.intro": "يُنشأ ملف الطالب والتحاقه معاً. عملته من نوع شهادته، ورسومه الدراسية يكتبها المسجل.",
   "admit.chooseProgram": "اختر البرنامج",
   "admit.chooseDepartmentFirst": "اختر القسم أولاً",
   "admit.chooseYear": "اختر العام",
@@ -499,8 +499,6 @@
   "admit.certificateHint": "يحدد عملة الرسوم، ولا يتغير بعد القبول إلا بتصحيح موثّق.",
   "admit.chooseCertificate": "اختر نوع الشهادة",
   "admit.chooseIdKind": "اختر النوع",
-  "admit.tuitionFixed": "تُثبَّت للطالب الرسوم الدراسية السنوية",
-  "admit.noTariff": "لم تُحدَّد تعرفة هذا البرنامج لهذه الدفعة بعد. يحددها كبير المسجلين قبل قبول الطلاب.",
   "admit.student": "بيانات الطالب",
   "admit.docsNote": "ما الناقص من المستندات؟",
   "admit.submit": "قبول الطالب وتثبيت رسومه",
@@ -1913,5 +1911,9 @@
   "department.inactive": "موقوف",
   "programNew.noDepartments": "لا يوجد قسم نشط بعد، والبرنامج يتبع قسماً.",
   "programNew.addDepartment": "أضف قسماً",
-  "programNew.manageDepartments": "إدارة الأقسام"
+  "programNew.manageDepartments": "إدارة الأقسام",
+  "admit.tuition": "الرسوم الدراسية السنوية",
+  "admit.tuitionFromTariff": "من تعرفة البرنامج لهذه الدفعة. غيّرها إن كانت رسوم الطالب غيرها، وتُقسم على الفصلين.",
+  "admit.tuitionNoTariff": "لا تعرفة لهذا البرنامج لهذه الدفعة: اكتب رسوم الطالب، وتُقسم على الفصلين.",
+  "admit.tuitionPositive": "الرسوم الدراسية السنوية أكبر من صفر."
 }

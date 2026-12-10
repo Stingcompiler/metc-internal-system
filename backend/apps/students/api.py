@@ -256,6 +256,11 @@ class AdmitSerializer(IdentitySerializer, ContactSerializer):
     )
     docs_complete = serializers.BooleanField(default=True)
     docs_note = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    tuition_annual = MoneyField(
+        required=False,
+        help_text="الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته. "
+        "إن لم تُرسل أُخذت من تعرفة البرنامج للدفعة.",
+    )
 
 
 class CorrectionSerializer(IdentitySerializer):

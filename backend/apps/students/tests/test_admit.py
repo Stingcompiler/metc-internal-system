@@ -424,7 +424,7 @@ def test_an_admission_with_a_missing_or_impossible_value_is_refused(
 
 
 @pytest.mark.django_db
-def test_admission_needs_an_open_year_an_active_program_a_tariff_and_a_known_certificate(
+def test_admission_needs_an_open_year_an_active_program_a_tuition_and_a_known_certificate(
     registrar: User, chief: User, program: Program, year: AcademicYear, it_department: Department
 ) -> None:
     unpriced = Program.objects.create(
@@ -439,7 +439,6 @@ def test_admission_needs_an_open_year_an_active_program_a_tariff_and_a_known_cer
     )
     closed = AcademicYear.objects.create(start_year=2020, opened_by=chief, **as_closed(chief))
     refusals: dict[str, Callable[[], Student]] = {
-        "TARIFF_NOT_SET": lambda: admit(registrar, unpriced, year),
         "PROGRAM_INACTIVE": lambda: admit(registrar, idle, year),
         "YEAR_CLOSED": lambda: admit(registrar, program, closed),
         "YEAR_NOT_FOUND": lambda: admit(registrar, program, year, admission_year_id=999999),
@@ -453,6 +452,10 @@ def test_admission_needs_an_open_year_an_active_program_a_tariff_and_a_known_cer
         with pytest.raises(InvalidState) as refusal:
             attempt()
         assert refusal.value.code == code
+    # With no tariff to start from, the registrar types the tuition (2026-12-10).
+    with pytest.raises(InvalidInput) as untyped:
+        admit(registrar, unpriced, year)
+    assert untyped.value.code == "TUITION_REQUIRED"
 
     assert nothing_written()
 

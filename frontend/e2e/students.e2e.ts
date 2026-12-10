@@ -28,8 +28,11 @@ test("a registrar admits a student, and the file shows the currency and tuition 
   expect(await violations(page)).toEqual([]);
 
   await fillAdmission(page, who);
-  // The tuition is shown before anything is saved, in the currency of the certificate.
-  await expect(page.getByText(text["admit.tuitionFixed"])).toContainText("600 دولار");
+  // The tuition starts from the program's tariff, in the currency of the certificate; the
+  // registrar may type another (2026-12-10).
+  await expect(
+    page.getByRole("textbox", { name: `${text["admit.tuition"]} ${text["currency.USD"]}` }),
+  ).toHaveValue("600.00");
   expect(await violations(page)).toEqual([]);
   await page.getByRole("button", { name: text["admit.submit"] }).click();
 
