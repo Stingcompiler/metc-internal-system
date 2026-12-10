@@ -19310,6 +19310,12 @@ components:
           type: string
           description: مرجع قرار التحويل.
           maxLength: 80
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: الرسوم الدراسية السنوية في البرنامج الجديد يكتبها المسجل بعملة
+            الطالب. إن لم تُرسل أُخذت من تعرفة البرنامج لدفعته.
         attempt_key:
           type: string
           description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا

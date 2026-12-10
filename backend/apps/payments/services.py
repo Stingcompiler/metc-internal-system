@@ -1022,6 +1022,7 @@ def transfer_program(
     reason: str,
     reference: str,
     attempt_key: str,
+    tuition_annual: Decimal | None = None,
 ) -> Enrollment:
     """Move a student to another program from a term they are registered in.
 
@@ -1056,6 +1057,8 @@ def transfer_program(
             "term_id": term_id,
             "reason": reason,
             "reference": reference,
+            # Named only when typed, so a request sent before the field keeps its fingerprint.
+            **({"tuition_annual": str(tuition_annual)} if tuition_annual is not None else {}),
         },
     )
     if attempt.replayed:
@@ -1123,6 +1126,7 @@ def transfer_program(
         registration=registration,
         reason=reason,
         reference=reference,
+        tuition_annual=tuition_annual,
     )
     old_shares = _year_shares(enrollment, term)
     moves: list[PaidMove] = []
@@ -1172,6 +1176,8 @@ def transfer_program(
             "decision_id": decision.pk,
             "reference": reference,
             "currency": moved.currency_id,
+            "tuition_annual": str(moved.tuition_annual_base),
+            "tuition_typed": tuition_annual is not None,
             "moved": [{"charge_id": m.charge_id, "amount": str(m.amount)} for m in moves],
             "relieved": [{"charge_id": r.charge_id, "amount": str(r.amount)} for r in reliefs],
             "credit_spent": [{"charge_id": e.charge_id, "amount": str(-e.amount)} for e in spent],

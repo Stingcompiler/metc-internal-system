@@ -645,9 +645,12 @@ describe("transferring to another program", () => {
     expect(screen.getByText(t("transfer.money"))).toBeVisible();
 
     await user.selectOptions(program, "نظم المعلومات · إدارة الأعمال");
-    // The new program's price for the student's cohort, in their currency.
-    const price = await screen.findByText(t("transfer.tariff"));
-    expect(price.parentElement).toHaveTextContent("600,000 ج.س");
+    // The tuition starts from the new program's price for the student's cohort, in their currency.
+    const tuition = await screen.findByRole("textbox", {
+      name: `${t("transfer.tuition")} ${t("currency.SDG")}`,
+    });
+    await waitFor(() => expect(tuition).toHaveValue("600000.00"));
+    expect(tuition).toHaveAccessibleDescription(t("transfer.tuitionFromTariff"));
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
     expect(await screen.findByText(t("field.required"))).toBeVisible();
@@ -664,6 +667,7 @@ describe("transferring to another program", () => {
       term_id: 12,
       reason: "رغبة الطالب",
       reference: "قرار تحويل 7",
+      tuition_annual: "600000.00",
     });
     expect(sent?.attempt_key).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
 
@@ -683,7 +687,7 @@ describe("transferring to another program", () => {
     expect(credit.parentElement).toHaveTextContent("50,000 ج.س");
   });
 
-  it("transfers to no program without a price for the student's cohort and currency", async () => {
+  it("asks for the tuition when the new program has no price for the student's cohort and currency", async () => {
     const server = transferDesk({ tariffs: [TARIFFS[1]] });
     const user = userEvent.setup();
     renderApp("/students/3/enrollments/9/transfer");
@@ -692,15 +696,47 @@ describe("transferring to another program", () => {
       await screen.findByLabelText(t("transfer.program")),
       "نظم المعلومات · إدارة الأعمال",
     );
-    expect(await screen.findByText(t("transfer.noTariff"))).toBeVisible();
+    const tuition = await screen.findByRole("textbox", { name: new RegExp(t("transfer.tuition")) });
+    expect(tuition).toHaveValue("");
+    expect(tuition).toHaveAccessibleDescription(t("transfer.tuitionNoTariff"));
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
     await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
-
-    // Said once beside the choice and once on it, and nothing is sent.
-    expect(screen.getAllByText(t("transfer.noTariff"))).toHaveLength(2);
+    expect(tuition).toHaveAccessibleDescription(`${t("field.required")} ${t("transfer.tuitionNoTariff")}`);
     expect(posts(server, TRANSFERS)).toEqual([]);
-    expect(screen.queryByText(t("transfer.tariff"))).toBeNull();
+
+    await user.type(tuition, "٤٥٠٬٠٠٠");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    await waitFor(() => expect(posts(server, TRANSFERS)).toHaveLength(1));
+    expect(posts(server, TRANSFERS)[0]).toMatchObject({ program_id: 10, tuition_annual: "450000.00" });
+  });
+
+  it("sends the tuition the registrar types instead of the new program's price", async () => {
+    const server = transferDesk();
+    const user = userEvent.setup();
+    renderApp("/students/3/enrollments/9/transfer");
+
+    await user.selectOptions(
+      await screen.findByLabelText(t("transfer.program")),
+      "نظم المعلومات · إدارة الأعمال",
+    );
+    const tuition = await screen.findByRole("textbox", { name: new RegExp(t("transfer.tuition")) });
+    await waitFor(() => expect(tuition).toHaveValue("600000.00"));
+    await user.clear(tuition);
+    await user.type(tuition, "0");
+    await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
+    await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+    expect(screen.getByText(t("admit.tuitionPositive"))).toBeVisible();
+    expect(posts(server, TRANSFERS)).toEqual([]);
+
+    await user.clear(tuition);
+    await user.type(tuition, "550000");
+    await user.click(screen.getByRole("button", { name: t("transfer.submit") }));
+
+    await waitFor(() => expect(posts(server, TRANSFERS)).toHaveLength(1));
+    expect(posts(server, TRANSFERS)[0]).toMatchObject({ tuition_annual: "550000.00" });
   });
 
   it("transfers no one who is in no term", async () => {
@@ -730,7 +766,11 @@ describe("transferring to another program", () => {
       await screen.findByLabelText(t("transfer.program")),
       "نظم المعلومات · إدارة الأعمال",
     );
-    await screen.findByText(t("transfer.tariff"));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: new RegExp(t("transfer.tuition")) })).toHaveValue(
+        "600000.00",
+      ),
+    );
     await user.type(screen.getByLabelText(t("decisions.reason")), "رغبة الطالب");
     await user.type(screen.getByLabelText(t("decisions.reference")), "قرار 7");
     await user.click(screen.getByRole("button", { name: t("transfer.submit") }));

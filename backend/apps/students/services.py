@@ -1887,16 +1887,20 @@ def open_transfer(
     registration: TermRegistration,
     reason: str,
     reference: str,
+    tuition_annual: Decimal | None = None,
 ) -> tuple[Enrollment, StatusDecision]:
     """End an enrollment as transferred, and enroll the student in another program.
 
     The new enrollment keeps the student's cohort, study start and currency,
-    takes the new program's tariff for that cohort, and enters at the level the
-    student studies in the term. Called by the transfer command, inside its
+    takes the annual tuition the registrar types for the new program (the new
+    program's tariff for that cohort when none is sent, 2026-12-10), and enters
+    at the level the student studies in the term. Called by the transfer command, inside its
     transaction, with the year and the old enrollment locked; the command
     registers the new enrollment in the term and moves the money.
     """
     scope = policy.student_files_scope(actor, write=True)
+    if tuition_annual is not None:
+        _check_tuition(tuition_annual)
     try:
         program = _programs_within(scope).select_related("department").get(pk=program_id)
     except Program.DoesNotExist:
@@ -1915,14 +1919,16 @@ def open_transfer(
     tariff = ProgramTariff.objects.filter(
         program=program, cohort_year_id=enrollment.admission_year_id, currency=enrollment.currency
     ).first()
-    if tariff is None:
-        raise InvalidState(
-            "TARIFF_NOT_SET",
-            f"لم تُحدَّد تعرفة «{program.name}» لدفعة {enrollment.admission_year.name} "
-            f"بعملة الطالب ({enrollment.currency_id}). يحددها كبير المسجلين أولاً.",
-            program_id=program.pk,
-            cohort_year_id=enrollment.admission_year_id,
-        )
+    if tuition_annual is None:
+        if tariff is None:
+            raise InvalidInput(
+                "TUITION_REQUIRED",
+                f"اكتب الرسوم الدراسية السنوية للطالب في «{program.name}»: لا تعرفة له "
+                f"لدفعة {enrollment.admission_year.name} بعملة الطالب تُؤخذ منها.",
+                program_id=program.pk,
+                cohort_year_id=enrollment.admission_year_id,
+            )
+        tuition_annual = tariff.annual_amount
     held = Enrollment.objects.filter(
         student_id=enrollment.student_id,
         program=program,
@@ -1954,8 +1960,8 @@ def open_transfer(
         entry_level_no=registration.level_no,
         entry_decision_reference=reference,
         currency_id=enrollment.currency_id,
-        tuition_annual_base=tariff.annual_amount,
-        tuition_annual_net=tariff.annual_amount,
+        tuition_annual_base=tuition_annual,
+        tuition_annual_net=tuition_annual,
         docs_status=enrollment.docs_status,
         docs_note=enrollment.docs_note,
         transferred_from=enrollment,

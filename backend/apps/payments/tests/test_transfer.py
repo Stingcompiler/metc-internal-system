@@ -422,7 +422,7 @@ def test_what_a_transfer_refuses_leaves_everything_as_it_was(
         return refusal(lambda: transfer(registrar, registered, program, term, **changes))
 
     assert code(program=registered.program) == "SAME_PROGRAM"
-    assert code(program=unpriced) == "TARIFF_NOT_SET"
+    assert code(program=unpriced) == "TUITION_REQUIRED"
     assert code(program=inactive) == "PROGRAM_INACTIVE"
     assert code(term=second_term) == "NOT_REGISTERED_IN_TERM"
     assert code(reason=" ") == "REASON_REQUIRED"
