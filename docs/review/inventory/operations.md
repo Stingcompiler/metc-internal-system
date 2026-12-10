@@ -233,11 +233,11 @@
 |---|---|---|---|---|---|---|
 | متأخرات الطلاب اليوم حسب الرسم، لكل عملة، بفلتر وضع الطالب | `GET /api/v1/reports/arrears/` | `report-arrears` | `accountant`، `finance_manager` |  |  | ✓ |
 | الطلاب خلف رقم في تقرير المتأخرات | `GET /api/v1/reports/arrears/students/` | `report-arrears-students` | `accountant`، `finance_manager` |  |  | ✓ |
-| طلبات التجميد والانسحاب بانتظار السداد، الأطول انتظاراً أولاً، بإذن كل منها | `GET /api/v1/reports/awaiting-payment/` | `report-awaiting-payment` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| طلبات التجميد والانسحاب بانتظار السداد، الأطول انتظاراً أولاً، بإذن كل منها | `GET /api/v1/reports/awaiting-payment/` | `report-awaiting-payment` | `chief_registrar`، `registrar` |  |  | ✓ |
 | الموازنة الشهرية: الإيرادات حسب الرسم والمنصرفات حسب النوع، لكل عملة وبالجنيه | `GET /api/v1/reports/budget/` | `report-budget` | `finance_manager` |  |  |  |
 | سندات الصرف خلف رقم من منصرفات الشهر | `GET /api/v1/reports/budget/vouchers/` | `report-budget-vouchers` | `finance_manager` |  |  |  |
 | جرد الخزينة يوماً يوماً بكل عملة: الفتح والحركة والمتوقع والإقفال وفروقها | `GET /api/v1/reports/cash-counts/` | `report-cash-counts` | `accountant`، `finance_manager`، `treasury_operator` |  |  | ✓ |
-| قرارات الشؤون العلمية حسب نوع الشهادة والقسم، وكل إعادة بسببها وتاريخها | `GET /api/v1/reports/certificate-decisions/` | `report-certificate-decisions` | `academic_affairs`، `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| قرارات الشؤون العلمية حسب نوع الشهادة والقسم، وكل إعادة بسببها وتاريخها | `GET /api/v1/reports/certificate-decisions/` | `report-certificate-decisions` | `academic_affairs`، `chief_registrar`، `registrar` |  |  | ✓ |
 | متابعة الشهادات: عدد الطلبات في كل حالة، ومن تنتظره، ومنذ متى أقدمها | `GET /api/v1/reports/certificates/` | `report-certificates` | `academic_affairs`، `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 | خلو الطرف ورسوم الشهادات: مراجعات المستحقات بنتيجتها، والرسوم بمرحلتها، لكل عملة | `GET /api/v1/reports/clearance/` | `report-clearance` | `accountant`، `finance_manager` |  |  | ✓ |
 | طلبات الشهادات خلف رقم من رسومها في تقرير خلو الطرف | `GET /api/v1/reports/clearance/fees/` | `report-clearance-fees` | `accountant`، `finance_manager` |  |  | ✓ |
@@ -249,20 +249,20 @@
 | الطلاب خلف رقم في تقرير الأرصدة الدائنة | `GET /api/v1/reports/credits/students/` | `report-credits-students` | `accountant`، `finance_manager` |  |  | ✓ |
 | تفويضات التخفيض وما استُخدم من كل منها: عدد التخفيضات ومجموعها بكل عملة وأعلى نسبة | `GET /api/v1/reports/discount-delegations/` | `report-discount-delegations` | كل من دخل |  |  |  |
 | التخفيضات الممنوحة بتفويض واحد: الطالب والفصل والنسبة والمبلغ والسبب | `GET /api/v1/reports/discount-delegations/{id}/discounts/` | `report-discount-delegation-discounts` | كل من دخل | ✓ |  |  |
-| خريجو العام حسب البرنامج، ومن ما زال عليه دين منهم | `GET /api/v1/reports/graduates/` | `report-graduates` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| الخريجون خلف رقم في تقرير الخريجين، بما بقي على كلٍّ اليوم | `GET /api/v1/reports/graduates/list/` | `report-graduates-list` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| خريجو العام حسب البرنامج، ومن ما زال عليه دين منهم | `GET /api/v1/reports/graduates/` | `report-graduates` | `chief_registrar`، `registrar` |  |  | ✓ |
+| الخريجون خلف رقم في تقرير الخريجين، بما بقي على كلٍّ اليوم | `GET /api/v1/reports/graduates/list/` | `report-graduates-list` | `chief_registrar`، `registrar` |  |  | ✓ |
 | الأقساط والدفعات المقدمة: الأذونات الحية لنصيبي الفصل بموعد آخر يومها، وما دُفع قبل القيد | `GET /api/v1/reports/instalments/` | `report-instalments` | `accountant`، `finance_manager` |  |  | ✓ |
 | الطلاب خلف رقم في الدفعات المقدمة | `GET /api/v1/reports/instalments/advance/` | `report-instalments-advance` | `accountant`، `finance_manager` |  |  | ✓ |
 | الأذونات خلف رقم في تقرير الأقساط | `GET /api/v1/reports/instalments/permits/` | `report-instalments-permits` | `accountant`، `finance_manager` |  |  | ✓ |
-| الترحيل والإعادة والمعلّقون في عام: من رُحِّل ومن يعيد ومن ينتظر المراجعة ومن عُلِّق | `GET /api/v1/reports/moves/` | `report-moves` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| الملفات بانتظار مستند القبول، الأقدم قبولاً أولاً، بالمستند الناقص | `GET /api/v1/reports/pending-documents/` | `report-pending-documents` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| أذونات العام لكل برنامج بحالتها اليوم، ومن استبعدتهم الإصدارات الجماعية وأسبابهم | `GET /api/v1/reports/permits/` | `report-permits` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| من استبعدهم الإصدار الجماعي لسبب واحد، مع ملاحظة الاستبعاد | `GET /api/v1/reports/permits/excluded/` | `report-permits-excluded` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| الأذونات خلف رقم من تقرير الأذونات، الأحدث أولاً | `GET /api/v1/reports/permits/list/` | `report-permits-list` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| التجميد والانسحاب بأسبابه والعودة، المعتمدة في أيام، لكل برنامج | `GET /api/v1/reports/status-changes/` | `report-status-changes` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| قرارات التجميد والانسحاب التي يتكوّن منها رقم، بالسبب والمرجع | `GET /api/v1/reports/status-changes/decisions/` | `report-status-change-decisions` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| أعداد الطلاب في فصل حسب القسم والبرنامج والمستوى والفصل الدراسي، وموقف تسجيل كلٍّ | `GET /api/v1/reports/students/` | `report-students` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
-| القيود التي يتكوّن منها رقم من تقارير التسجيل، بالاسم | `GET /api/v1/reports/students/registrations/` | `report-student-registrations` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| الترحيل والإعادة والمعلّقون في عام: من رُحِّل ومن يعيد ومن ينتظر المراجعة ومن عُلِّق | `GET /api/v1/reports/moves/` | `report-moves` | `chief_registrar`، `registrar` |  |  | ✓ |
+| الملفات بانتظار مستند القبول، الأقدم قبولاً أولاً، بالمستند الناقص | `GET /api/v1/reports/pending-documents/` | `report-pending-documents` | `chief_registrar`، `registrar` |  |  | ✓ |
+| أذونات العام لكل برنامج بحالتها اليوم، ومن استبعدتهم الإصدارات الجماعية وأسبابهم | `GET /api/v1/reports/permits/` | `report-permits` | `chief_registrar`، `registrar` |  |  | ✓ |
+| من استبعدهم الإصدار الجماعي لسبب واحد، مع ملاحظة الاستبعاد | `GET /api/v1/reports/permits/excluded/` | `report-permits-excluded` | `chief_registrar`، `registrar` |  |  | ✓ |
+| الأذونات خلف رقم من تقرير الأذونات، الأحدث أولاً | `GET /api/v1/reports/permits/list/` | `report-permits-list` | `chief_registrar`، `registrar` |  |  | ✓ |
+| التجميد والانسحاب بأسبابه والعودة، المعتمدة في أيام، لكل برنامج | `GET /api/v1/reports/status-changes/` | `report-status-changes` | `chief_registrar`، `registrar` |  |  | ✓ |
+| قرارات التجميد والانسحاب التي يتكوّن منها رقم، بالسبب والمرجع | `GET /api/v1/reports/status-changes/decisions/` | `report-status-change-decisions` | `chief_registrar`، `registrar` |  |  | ✓ |
+| أعداد الطلاب في فصل حسب القسم والبرنامج والمستوى والفصل الدراسي، وموقف تسجيل كلٍّ | `GET /api/v1/reports/students/` | `report-students` | `chief_registrar`، `registrar` |  |  | ✓ |
+| القيود التي يتكوّن منها رقم من تقارير التسجيل، بالاسم | `GET /api/v1/reports/students/registrations/` | `report-student-registrations` | `chief_registrar`، `registrar` |  |  | ✓ |
 | المطابقة والتحويلات: ما انتقل بين الخزينة والبنوك، ومطابقة كل حساب بكشف البنك | `GET /api/v1/reports/transfers/` | `report-transfers` | `accountant`، `finance_manager`، `treasury_operator` |  |  | ✓ |
 | المستندات خلف رقم في تقرير المطابقة والتحويلات | `GET /api/v1/reports/transfers/list/` | `report-transfers-list` | `accountant`، `finance_manager`، `treasury_operator` |  |  | ✓ |
 | إيصالات الطوارئ غير المخصَّصة: رصيد قيد المراجعة وقيد التعريف، بعمر كلٍّ ومن رحّله | `GET /api/v1/reports/unsettled-receipts/` | `report-unsettled-receipts` | `accountant`، `finance_manager` |  |  | ✓ |
