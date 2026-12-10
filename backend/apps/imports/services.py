@@ -878,7 +878,8 @@ def differences(actor: User, batch_id: int) -> Differences:
     Students by department, and owed, paid and credit by currency, from the
     students the batch brings that no earlier batch posted. Each bank line
     beside the opening balance of its account in the system, and the cash
-    beside the first opening count of the cash box.
+    beside the first opening count of the cash box: those to the finance manager
+    alone, who approves the balances (F-079).
     """
     batch = batches_for(actor).filter(pk=batch_id).first()
     if batch is None:
@@ -942,8 +943,9 @@ def differences(actor: User, batch_id: int) -> Differences:
         for currency in currencies
         for field, label in MONEY_LABELS
     ]
-    lines += _bank_lines([row for row in rows if row.sheet == BANKS])
-    lines += _cash_lines([row for row in rows if row.sheet == CASH])
+    if policy.has_role(actor, Role.FINANCE_MANAGER):
+        lines += _bank_lines([row for row in rows if row.sheet == BANKS])
+        lines += _cash_lines([row for row in rows if row.sheet == CASH])
     return Differences(basis=basis, lines=lines)
 
 

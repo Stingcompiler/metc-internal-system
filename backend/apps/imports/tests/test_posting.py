@@ -437,6 +437,20 @@ def test_the_differences_set_the_file_beside_the_trial_and_then_the_posting(
     assert all(line.difference == 0 for line in after.lines if line.group in {"students", "money"})
 
 
+def test_the_banks_and_cash_are_shown_to_the_finance_manager_alone(
+    chief: User, finance_manager: User, system: Program
+) -> None:
+    """F-079: the balances are the finance manager's to approve, and so to read; the
+    chief registrar reads the students and what they owe."""
+    batch = tried(chief, good())
+
+    def groups(actor: User) -> set[str]:
+        return {line.group for line in services.differences(actor, batch.pk).lines}
+
+    assert groups(finance_manager) == {"students", "money", "banks", "cash"}
+    assert groups(chief) == {"students", "money"}
+
+
 def test_the_banks_and_cash_are_set_beside_their_opening_in_the_system(
     chief: User, finance_manager: User, system: Program
 ) -> None:
@@ -463,7 +477,8 @@ def test_the_banks_and_cash_are_set_beside_their_opening_in_the_system(
         difference="120000.50",
         explanation="أول جرد للخزينة",
     )
-    lines = by_label(services.differences(chief, uploaded(chief).pk))
+    batch = uploaded(chief)
+    lines = by_label(services.differences(finance_manager, batch.pk))
     assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (
         Decimal("900000.00"),
         Decimal("850000.00"),
@@ -493,7 +508,7 @@ def test_an_account_in_another_currency_is_not_the_one_the_file_names(
 ) -> None:
     khartoum(finance_manager, currency="USD")
 
-    lines = by_label(services.differences(chief, uploaded(chief).pk))
+    lines = by_label(services.differences(finance_manager, uploaded(chief).pk))
 
     # 850,000 dollars are not the 900,000 pounds of the file's line: nothing is set beside it.
     assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (Decimal("900000.00"), None)
@@ -528,7 +543,7 @@ def test_the_bank_is_set_beside_what_it_held_on_its_opening_day_whatever_moved_s
     )
     assert bank_balance(account) == Decimal("550000.00")
 
-    lines = by_label(services.differences(chief, uploaded(chief).pk))
+    lines = by_label(services.differences(finance_manager, uploaded(chief).pk))
 
     assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (
         Decimal("900000.00"),
@@ -537,12 +552,12 @@ def test_the_bank_is_set_beside_what_it_held_on_its_opening_day_whatever_moved_s
 
 
 def test_the_cash_is_set_beside_the_first_count_of_the_box_not_a_later_one(
-    chief: User, system: Program
+    chief: User, finance_manager: User, system: Program
 ) -> None:
     past_day(chief, 3, {"SDG": "120000.50"})
     past_day(chief, 1, {"SDG": "99.00"})
 
-    lines = by_label(services.differences(chief, uploaded(chief).pk))
+    lines = by_label(services.differences(finance_manager, uploaded(chief).pk))
 
     assert lines[("cash", "الخزينة", "SDG")] == (Decimal("120000.50"), Decimal("120000.50"))
 
