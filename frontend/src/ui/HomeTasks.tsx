@@ -8,6 +8,7 @@ import {
   ReceiptText,
   School,
   Search,
+  Stamp,
   UserCog,
   UserPlus,
   Vault,
@@ -55,6 +56,12 @@ const TASKS: Task[] = [
     label: "task.approveSpending",
     icon: ClipboardCheck,
     needs: ["expenses.approve", "expenses.spend"],
+  },
+  {
+    to: "/receipts/prior",
+    label: "task.priorPayments",
+    icon: Stamp,
+    needs: ["payments.prior"],
   },
   {
     to: "/certificates",

@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
+import { PriorPaymentsOnFile } from "./PriorPaymentPages";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { StatementView } from "../ui/StatementView";
@@ -236,6 +237,8 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         />
       )}
 
+      <PriorPaymentsOnFile studentId={studentId} enrollment={enrollment} writes={writes} />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
         {/* A permit is issued for an active student or a graduate whose admission papers are complete. */}
@@ -352,9 +355,11 @@ export function StudentPage() {
     suspended,
     tuitionCorrected,
     openedOld,
+    priorRecorded,
   } = useArrival<
     | "admitted"
     | "openedOld"
+    | "priorRecorded"
     | "saved"
     | "registered"
     | "requested"
@@ -397,6 +402,7 @@ export function StudentPage() {
       </div>
       {admitted && <Alert tone="success">{t("student.admitted")}</Alert>}
       {openedOld && <Alert tone="success">{t("old.done")}</Alert>}
+      {priorRecorded && <Alert tone="success">{t("prior.recorded")}</Alert>}
       {saved && <Alert tone="success">{t("common.saved")}</Alert>}
       {registered && <Alert tone="success">{t("register.done")}</Alert>}
       {requested && <Alert tone="success">{t("decisions.requested")}</Alert>}

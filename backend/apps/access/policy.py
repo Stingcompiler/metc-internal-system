@@ -662,6 +662,7 @@ def permissions_for(user: User) -> list[str]:
     if has_role(user, Role.FINANCE_MANAGER):
         granted.append("expenses.types")
         granted.append("expenses.approve")
+        granted.append("payments.prior")
         granted.append("reports.budget")
         granted.append("imports.read")
         granted.append("imports.balances")

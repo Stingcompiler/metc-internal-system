@@ -6,6 +6,7 @@ import { usePagedList } from "../api/paging";
 import type { Receipt } from "../api/receipts";
 import { formatCount, formatDate } from "../design/format";
 import { t } from "../i18n";
+import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { Latin } from "../ui/Facts";
@@ -14,6 +15,7 @@ import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 
 export function ReceiptsPage() {
+  const { can } = usePermissions();
   const [typed, setTyped] = useState("");
   const [sought, setSought] = useState("");
   const filters: Record<string, string> = sought ? { q: sought } : {};
@@ -32,6 +34,11 @@ export function ReceiptsPage() {
       <Link to="/receipts/paper" className="text-base text-link">
         {t("receipts.paper")}
       </Link>
+      {can("payments.prior") && (
+        <Link to="/receipts/prior" className="text-base text-link">
+          {t("prior.listTitle")}
+        </Link>
+      )}
       <div className="grid gap-1">
         <form role="search" onSubmit={search} className="flex flex-wrap items-end gap-2">
           <Field
