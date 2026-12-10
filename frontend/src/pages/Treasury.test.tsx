@@ -178,6 +178,16 @@ describe("opening the box", () => {
     const pounds = await screen.findByRole("group", { name: "ج.س" });
     expect(pounds).toHaveTextContent(`${t("cash.expected")}: 351,500 ج.س`);
     expect(screen.getByRole("group", { name: "دولار" })).toHaveTextContent(`${t("cash.expected")}: 20 دولار`);
+    // Its papers enter it only until this opening, so the keeper is told before counting.
+    expect(screen.getByText(t("cash.papersFirst"))).toBeVisible();
+  });
+
+  it("says nothing of papers when the last session was counted and closed", async () => {
+    box();
+    renderApp("/treasury/open");
+
+    await screen.findByRole("group", { name: "ج.س" });
+    expect(screen.queryByText(t("cash.papersFirst"))).toBeNull();
   });
 
   it("expects nothing in a box never closed before", async () => {

@@ -27,8 +27,9 @@ from apps.permits import services as permits
 from apps.permits.models import Permit
 from apps.permits.tests.conftest import issue
 from apps.students.models import Enrollment
+from apps.treasury import services as treasury
 from apps.treasury.models import CashSession, MoneyMovement
-from apps.treasury.tests.conftest import open_today, opened_ago, past_day
+from apps.treasury.tests.conftest import counts, open_today, opened_ago, past_day, stand_in
 
 KEY = "paper-attempt-key-0001"
 OTHER_KEY = "paper-attempt-key-0002"
@@ -507,21 +508,214 @@ def test_a_paper_taken_past_midnight_enters_the_box_opened_the_day_before(
     assert (row.session, row.business_date) == (held, today)
 
 
+# A box that closed on its own was never counted: it takes its papers until the box opens again.
+
+
+def left_open(keeper: User) -> CashSession:
+    """A box opened with nothing in it and left open past its 24 hours."""
+    return opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=24, minutes=1)
+
+
+def dollars(session: CashSession) -> Decimal:
+    return treasury.cash_on_hand(CashSession.objects.get(pk=session.pk), "USD")
+
+
 @pytest.mark.django_db
-def test_a_box_that_closed_on_its_own_takes_no_paper_of_its_day(
+def test_a_box_that_closed_on_its_own_takes_the_papers_of_its_days(
     keeper: User, accountant: User
 ) -> None:
-    ran_out = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, hours=24, minutes=1)
+    ran_out = left_open(keeper)
+
+    first = post(accountant, business_date=ran_out.business_date, written_name="منى")
+    # The day after it opened is its day too, up to the hour it closed.
+    second = post(
+        accountant,
+        OTHER_KEY,
+        paper_number="B-0002",
+        business_date=ran_out.business_date + timedelta(days=1),
+        amount=Decimal("20.00"),
+        written_name="خالد",
+    )
+
+    ran_out.refresh_from_db()
+    # Posting found it past its hours and wrote it closed, by no one, then took the papers.
+    assert (ran_out.status, ran_out.closed_automatically, ran_out.closed_by) == (
+        "closed",
+        True,
+        None,
+    )
+    assert (first.session, second.session) == (ran_out, ran_out)
+    rows = MoneyMovement.objects.filter(session=ran_out).order_by("id")
+    assert [(row.document_id, row.business_date, row.amount) for row in rows] == [
+        (first.pk, ran_out.business_date, Decimal("350.00")),
+        (second.pk, ran_out.business_date + timedelta(days=1), Decimal("20.00")),
+    ]
+    assert dollars(ran_out) == Decimal("370.00")
+    # Counted once: the next opening expects the box with its papers in it.
+    opened = treasury.open_session(actor=keeper, counts=counts("0.00", "370.00"))
+    [usd] = [row for row in opened.counts.all() if row.currency_id == "USD"]
+    assert (usd.expected, usd.difference) == (Decimal("370.00"), Decimal("0.00"))
+
+
+@pytest.mark.django_db
+def test_a_paper_collects_its_permit_in_the_box_that_closed_on_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+    keeper: User,
+    accountant: User,
+    registrar: User,
+    registered: Enrollment,
+    first_term: Term,
+) -> None:
+    permit = issued_days_ago(monkeypatch, registrar, registered, first_term, 3)
+    ran_out = left_open(keeper)
+
+    posted = post(accountant, business_date=ran_out.business_date, written_permit=permit.number)
+
+    assert (posted.outcome, posted.session) == ("allocated", ran_out)
+    receipt = posted.receipt
+    assert receipt is not None
+    assert (receipt.source, receipt.session, receipt.business_date) == (
+        "emergency",
+        ran_out,
+        ran_out.business_date,
+    )
+    [row] = MoneyMovement.objects.filter(session=ran_out)
+    assert (row.document_type, row.document_id) == ("payments.receipt", receipt.pk)
+    permit.refresh_from_db()
+    assert permit.status == Permit.Status.COLLECTED
+    assert dollars(ran_out) == Decimal("350.00")
+
+
+@pytest.mark.django_db
+def test_once_the_box_opens_again_the_one_that_closed_on_its_own_takes_no_more_papers(
+    keeper: User, accountant: User
+) -> None:
+    ran_out = left_open(keeper)
+    post(accountant, business_date=ran_out.business_date, written_name="منى")
+    again = treasury.open_session(actor=keeper, counts=counts("0.00", "350.00"))
 
     error = refused(
         InvalidState,
-        lambda: post(accountant, business_date=ran_out.business_date, written_name="منى"),
+        lambda: post(
+            accountant,
+            OTHER_KEY,
+            paper_number="B-0002",
+            business_date=ran_out.business_date,
+            written_name="خالد",
+        ),
     )
 
+    # That opening counted the box without this paper. A paper of today enters the new box.
     assert error.code == "SESSION_CLOSED_ON_DAY"
-    assert error.state["session_id"] == ran_out.pk
+    assert error.state == {
+        "day": ran_out.business_date.isoformat(),
+        "session_id": ran_out.pk,
+        "closed_automatically": True,
+    }
+    assert EmergencyReceipt.objects.count() == 1
+    assert dollars(ran_out) == Decimal("350.00")
+    assert not MoneyMovement.objects.filter(session=again).exists()
+
+
+@pytest.mark.django_db
+def test_a_box_that_closed_on_its_own_takes_no_paper_of_a_day_it_did_not_hold(
+    keeper: User, accountant: User
+) -> None:
+    # Left open three days: it held the day it opened and the one after, and no other.
+    ran_out = opened_ago(keeper, {"SDG": "0.00", "USD": "0.00"}, days=3)
+
+    for day in (
+        ran_out.business_date - timedelta(days=1),
+        ran_out.business_date + timedelta(days=2),
+    ):
+        error = refused(
+            InvalidState, lambda day=day: post(accountant, business_date=day, written_name="منى")
+        )
+        assert error.code == "NO_SESSION_ON_DAY", day
     assert not EmergencyReceipt.objects.exists()
     assert not MoneyMovement.objects.exists()
+
+
+@pytest.mark.django_db
+def test_the_database_lets_only_paper_cash_into_a_box_that_closed_on_its_own(
+    keeper: User, accountant: User
+) -> None:
+    ran_out = left_open(keeper)
+    treasury.close_run_out()
+    ran_out.refresh_from_db()
+
+    # A paper's own cash comes in, and nothing goes out.
+    assert not db_refuses(lambda: its_cash(accountant, held(accountant, ran_out)))
+
+    def another(direction: str) -> MoneyMovement:
+        late = held(accountant, ran_out, paper_number="B-0100")
+        return MoneyMovement.objects.create(
+            document_type="payments.emergencyreceipt",
+            document_id=late.pk,
+            account_kind="cash",
+            session=ran_out,
+            currency_id="USD",
+            direction=direction,
+            amount=Decimal("10.00"),
+            business_date=ran_out.business_date,
+            created_by=accountant,
+        )
+
+    with pytest.raises(IntegrityError, match="is closed"), transaction.atomic():
+        another("out")
+    # Not the cash of another kind of document.
+    stand_in("treasury.cashsession")
+    assert db_refuses(
+        lambda: MoneyMovement.objects.create(
+            document_type="treasury.cashsession",
+            document_id=ran_out.pk,
+            account_kind="cash",
+            session=ran_out,
+            currency_id="USD",
+            direction="in",
+            amount=Decimal("10.00"),
+            business_date=ran_out.business_date,
+            created_by=accountant,
+        )
+    )
+    # Nor a paper's, once the box has been opened again.
+    treasury.open_session(actor=keeper, counts=counts("0.00", "10.00"))
+    with pytest.raises(IntegrityError, match="opened again"), transaction.atomic():
+        another("in")
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_a_receipt_of_the_counter_out_of_a_closed_box(
+    monkeypatch: pytest.MonkeyPatch,
+    keeper: User,
+    accountant: User,
+    registrar: User,
+    registered: Enrollment,
+    first_term: Term,
+) -> None:
+    permit = issued_days_ago(monkeypatch, registrar, registered, first_term, 3)
+    ran_out = left_open(keeper)
+    treasury.close_run_out()
+
+    def written(source: str) -> Receipt:
+        return Receipt.objects.create(
+            number=900,
+            permit=permit,
+            enrollment=registered,
+            currency_id=permit.currency_id,
+            total=permit.total,
+            business_date=ran_out.business_date,
+            session=ran_out,
+            received_by=accountant,
+            source=source,
+        )
+
+    with pytest.raises(IntegrityError, match="written at the counter"), transaction.atomic():
+        written("direct")
+    # The paper's receipt is not stopped by this rule; what it must say is checked elsewhere.
+    sid = transaction.savepoint()
+    written("emergency")
+    transaction.savepoint_rollback(sid)
 
 
 @pytest.mark.django_db
@@ -551,7 +745,11 @@ def test_a_day_whose_box_was_closed_takes_no_paper(keeper: User, accountant: Use
     )
 
     assert error.code == "SESSION_CLOSED_ON_DAY"
-    assert error.state == {"day": closed.business_date.isoformat(), "session_id": closed.pk}
+    assert error.state == {
+        "day": closed.business_date.isoformat(),
+        "session_id": closed.pk,
+        "closed_automatically": False,
+    }
     assert not MoneyMovement.objects.exists()
 
 

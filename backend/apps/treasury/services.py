@@ -171,10 +171,14 @@ def _last_closing() -> dict[str, Decimal]:
     """What the box was left with: the last closing count, or what the ledger says.
 
     A session closed on its own was never counted, so the next opening is
-    counted against what its ledger expected.
+    counted against what its ledger expected. That session still takes the paper
+    receipts of its days until the box opens again, so it is locked here: an
+    opening waits for a paper being posted, and a paper posted after finds the
+    box opened.
     """
     last = (
-        CashSession.objects.filter(status=CashSession.Status.CLOSED)
+        CashSession.objects.select_for_update()
+        .filter(status=CashSession.Status.CLOSED)
         .order_by("-opened_at", "-id")
         .first()
     )
@@ -445,20 +449,23 @@ def lock_open_session() -> CashSession:
 
 
 def lock_session_on(day: date) -> CashSession:
-    """The session that held the box on a day, still open, locked until the transaction ends.
+    """The session that held the box on a day and still takes its paper receipts, locked.
 
-    For cash taken on paper while the system was out of reach: the box that
-    took it stays open until its paper receipts are posted, then it is counted
-    and closed. A session covers the day it opened and, within its hours, the
-    one after.
+    For cash taken on paper while the system was out of reach. The open box
+    takes the papers of its days: the day it opened and, within its hours, the
+    one after. A box that closed on its own was never counted, so it takes them
+    too, until the box is opened again: that opening counts what the ledger
+    says, papers included. A box counted and closed by someone takes none.
     """
-    session = CashSession.objects.select_for_update().filter(status=CashSession.Status.OPEN).first()
+    # A session past its hours is written closed first, so there is one answer below.
+    close_run_out()
+    last = CashSession.objects.select_for_update().order_by("-opened_at", "-id").first()
     if (
-        session is not None
-        and not _ran_out(session)
-        and session.business_date <= day <= timezone.localdate()
+        last is not None
+        and (last.is_open or last.closed_automatically)
+        and last.business_date <= day <= min(timezone.localdate(), last.closes_on)
     ):
-        return session
+        return last
     earlier = CashSession.objects.filter(business_date__in=[day, day - timedelta(days=1)]).order_by(
         "-opened_at", "-id"
     )
@@ -477,11 +484,22 @@ def lock_session_on(day: date) -> CashSession:
             f"لم تُفتح الخزينة يوم {day.isoformat()}، فلا يُرحَّل إليه نقد.",
             day=day.isoformat(),
         )
+    if held.closed_automatically:
+        # It took its papers until the box opened again, and that opening counted without them.
+        message = (
+            f"الخزينة التي كانت مفتوحة يوم {day.isoformat()} أُقفلت تلقائياً، ثم فُتحت الخزينة "
+            "من جديد قبل ترحيل إيصالاته الورقية."
+        )
+    else:
+        message = (
+            f"أُقفلت الخزينة التي كانت مفتوحة يوم {day.isoformat()} قبل ترحيل إيصالاته الورقية."
+        )
     raise InvalidState(
         "SESSION_CLOSED_ON_DAY",
-        f"أُقفلت الخزينة التي كانت مفتوحة يوم {day.isoformat()} قبل ترحيل إيصالاته الورقية.",
+        message,
         day=day.isoformat(),
         session_id=held.pk,
+        closed_automatically=held.closed_automatically,
     )
 
 
@@ -506,7 +524,11 @@ def take_cash(
 
     It carries the day it is written, or the day of the paper it was taken on.
     """
-    if not session.is_open:
+    # Cash taken on paper comes into the box that closed on its own; nothing else does.
+    late = (
+        session.closed_automatically and on is not None and direction == MoneyMovement.Direction.IN
+    )
+    if not session.is_open and not late:
         raise InvalidState(
             "NO_OPEN_SESSION",
             "جلسة الخزينة مقفلة، فلا يدخلها نقد ولا يخرج منها. افتح الخزينة أولاً.",
