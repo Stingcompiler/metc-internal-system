@@ -707,6 +707,7 @@ MACHINES: list[tuple[str, str, str, str]] = [
     ("CertificateRequest", "status", "certificate", "طلب الشهادة"),
     ("ImportBatch", "status", "import", "دفعة الاستيراد"),
     ("RoleGrantRequest", "status", "grant", "طلب التكليف"),
+    ("PriorPayment", "status", "priorPayment", "السداد السابق للنظام"),
 ]
 
 

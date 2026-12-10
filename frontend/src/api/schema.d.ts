@@ -1492,6 +1492,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/prior-payments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What students paid before the system, in the files the caller reads, the latest first. */
+        get: operations["prior_payments_list"];
+        put?: never;
+        /** @description يسجّل المسجل ما سدده الطالب على ورق قبل النظام، لمستحقات أنشأها النظام. لا يُسدَّد به شيء حتى يعتمده المدير المالي. */
+        post: operations["prior_payments_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/prior-payments/{id}/approval/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يعتمد المدير المالي السداد: يدخل مبلغه رصيداً افتتاحياً بمرجعه ويُخصم لبنود التسجيل والدراسة. لا يدخل خزينة ولا بنكاً ولا إيراد يوم. */
+        post: operations["prior_payments_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/prior-payments/{id}/rejection/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prior_payments_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/receipts/": {
         parameters: {
             query?: never;
@@ -3168,6 +3219,9 @@ export interface components {
              *     * `finance` - finance
              */
             part: components["schemas"]["PartEnum"];
+            attempt_key: string;
+        };
+        ApprovePrior: {
             attempt_key: string;
         };
         Arrears: {
@@ -6338,6 +6392,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Permit"][];
         };
+        PaginatedPriorPaymentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["PriorPayment"][];
+        };
         PaginatedProgramList: {
             /** @example 123 */
             count: number;
@@ -6744,6 +6813,46 @@ export interface components {
             /** @description هل يُفتح قفل هذه الجلسة بالرمز: جهاز موثوق لم تُلغَ الثقة به. */
             this_device_trusted: boolean;
         };
+        PriorPayment: {
+            readonly id: number;
+            readonly enrollment_id: number;
+            readonly student: components["schemas"]["PermitStudent"];
+            readonly program: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            /**
+             * مرجع السداد
+             * @description رقم الإيصال الورقي أو السجل الذي يثبت السداد.
+             */
+            readonly reference: string;
+            /** الحالة */
+            readonly status: components["schemas"]["PriorPaymentStatusEnum"];
+            readonly status_label: string;
+            readonly recorded_by: string;
+            /**
+             * وقت التسجيل
+             * Format: date-time
+             */
+            readonly recorded_at: string;
+            readonly decided_by: string | null;
+            /**
+             * وقت القرار
+             * Format: date-time
+             */
+            readonly decided_at: string | null;
+            /** سبب الرفض */
+            readonly decision_note: string;
+            /** @description المتبقي الآن على الطالب من رسوم التسجيل والدراسة، لسداد ينتظر القرار. فارغ لما قُرِّر. */
+            readonly due_now: string | null;
+        };
+        /**
+         * @description * `awaiting` - بانتظار اعتماد المدير المالي
+         *     * `approved` - معتمد
+         *     * `rejected` - مرفوض
+         * @enum {string}
+         */
+        PriorPaymentStatusEnum: "awaiting" | "approved" | "rejected";
         Program: {
             readonly id: number;
             readonly department: components["schemas"]["ProgramDepartment"];
@@ -6998,6 +7107,18 @@ export interface components {
              */
             readonly created_at: string;
         };
+        RecordPrior: {
+            enrollment_id: number;
+            /**
+             * Format: decimal
+             * @description ما سدده الطالب قبل النظام، بعملة التحاقه.
+             */
+            amount: string;
+            /** @description رقم الإيصال الورقي أو السجل الذي يثبت السداد. */
+            reference: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُسجَّل مرتين. */
+            attempt_key: string;
+        };
         RecoveryCodes: {
             /** @description تُعرض مرة واحدة. كل رمز يصلح مرة واحدة. */
             recovery_codes: string[];
@@ -7117,6 +7238,9 @@ export interface components {
         RegistrationKindEnum: "regular" | "repeat" | "historical";
         Reject: {
             note: string;
+        };
+        RejectPrior: {
+            reason: string;
         };
         Replace: {
             reason: string;
@@ -13412,6 +13536,234 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    prior_payments_list: {
+        parameters: {
+            query?: {
+                /** @description سدادات التحاق واحد */
+                enrollment?: number;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                status?: "approved" | "awaiting" | "rejected";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPriorPaymentList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    prior_payments_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPrior"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorPayment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    prior_payments_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovePrior"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorPayment"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    prior_payments_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectPrior"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorPayment"];
                 };
             };
             400: {

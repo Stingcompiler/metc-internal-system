@@ -768,6 +768,35 @@ RULES: tuple[Rule, ...] = (
         COLLECTS,
         reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
     ),
+    # What a student paid on paper before the system, for charges the system raised.
+    Rule(
+        "prior-payments",
+        "GET",
+        "قائمة ما سُجِّل من سداد قبل النظام وحالته",
+        READS_STUDENT_FILES,
+        reach="طلاب أقسامه",
+    ),
+    Rule(
+        "prior-payments",
+        "POST",
+        "تسجيل ما سدده الطالب قبل النظام بمرجعه، بانتظار اعتماد المدير المالي",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه؛ لا يزيد على المتبقي من رسوم التسجيل والدراسة",
+    ),
+    Rule(
+        "prior-payment-approval",
+        "POST",
+        "اعتماد سداد قبل النظام: يُسدَّد به المستحق بلا قبض في خزينة ولا إيراد",
+        FINANCE_MANAGER_ONLY,
+        reach="ما سجّله غيره",
+    ),
+    Rule(
+        "prior-payment-rejection",
+        "POST",
+        "رفض سداد قبل النظام بسبب",
+        FINANCE_MANAGER_ONLY,
+        reach="ما سجّله غيره",
+    ),
     # The start-up import.
     Rule("import-template", "GET", "تنزيل قالب بيانات بدء التشغيل", IMPORTS),
     Rule("import-batches", "GET", "دفعات الاستيراد المرفوعة، الأحدث أولاً", IMPORTS),

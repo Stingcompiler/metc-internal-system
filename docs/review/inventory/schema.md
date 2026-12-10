@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 68 | 8 |
-| قيود التحقق | 204 | 4 |
-| قيود وفهارس التفرد | 82 | 6 |
+| الجداول | 69 | 8 |
+| قيود التحقق | 208 | 4 |
+| قيود وفهارس التفرد | 84 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 184 | 6 |
-| المحفِّزات | 111 | 0 |
+| المفاتيح الأجنبية | 189 | 6 |
+| المحفِّزات | 112 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -30,6 +30,7 @@
 | `payments_emergencyreceipt` | ✓ | ✓ | ✓ |
 | `payments_paidmove` | ✓ | ✓ | ✓ |
 | `payments_paidmoveline` | ✓ | ✓ | ✓ |
+| `payments_priorpayment` | ✓ | ✓ | — |
 | `payments_receipt` | ✓ | ✓ | ✓ |
 | `payments_receiptchange` | ✓ | ✓ | ✓ |
 | `payments_receiptpart` | ✓ | ✓ | ✓ |
@@ -420,6 +421,7 @@
 | `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 2 |
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
+| `payments_priorpayment` | 4 | 2 | 0 | 5 | 1 |
 | `payments_receipt` | 4 | 3 | 0 | 6 | 4 |
 | `payments_receiptchange` | 2 | 1 | 0 | 3 | 3 |
 | `payments_receiptpart` | 3 | 2 | 0 | 4 | 3 |
@@ -461,6 +463,16 @@
 - `payments_move_line_one_source`: `CHECK ((((allocation_id IS NOT NULL) AND (applied_id IS NULL)) OR ((allocation_id IS NULL) AND (applied_id IS NOT NULL))))`
 - محفِّز `payments_move_line_adds_up`: AFTER INSERT، ينفّذ `payments_move_adds_up()`
 - محفِّز `payments_move_line_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+
+### `payments_priorpayment`
+
+- `payments_prior_amount_positive`: `CHECK ((amount > (0)::numeric))`
+- `payments_prior_decided_by_another`: `CHECK ((NOT ((decided_by_id = recorded_by_id) AND (decided_by_id IS NOT NULL))))`
+- `payments_prior_names_its_paper`: `CHECK ((NOT ((reference)::text = ''::text)))`
+- `payments_prior_status_holds`: `CHECK ((((decided_at IS NULL) AND (decided_by_id IS NULL) AND ((decision_note)::text = ''::text) AND (opening_id IS NULL) AND ((status)::text = 'awaiting'::text)) OR ((decided_at IS NOT NULL) AND (decided_by_id IS NOT NULL) AND ((decision_note)::text = ''::text) AND (opening_id IS NOT NULL) AND ((status)::text = 'approved'::text)) OR ((decided_at IS NOT NULL) AND (decided_by_id IS NOT NULL) AND (opening_id IS NULL) AND ((status)::text = 'rejected'::text) AND (NOT ((decision_note)::text = ''::text)))))`
+- `payments_priorpayment_opening_id_key`: `UNIQUE (opening_id)`
+- `payments_prior_one_standing`: فهرس تفرد على `btree (enrollment_id)` حيث `((status)::text = ANY ((ARRAY['awaiting'::character varying, 'approved'::character varying])::text[]))`
+- محفِّز `payments_prior_payment_is_decided_once`: BEFORE UPDATE/DELETE، ينفّذ `payments_prior_payment_is_decided_once()`
 
 ### `payments_receipt`
 

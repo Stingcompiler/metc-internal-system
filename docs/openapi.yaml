@@ -4928,6 +4928,219 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/prior-payments/:
+    get:
+      operationId: prior_payments_list
+      description: What students paid before the system, in the files the caller reads,
+        the latest first.
+      parameters:
+      - in: query
+        name: enrollment
+        schema:
+          type: integer
+        description: سدادات التحاق واحد
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - awaiting
+          - rejected
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPriorPaymentList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: prior_payments_record
+      description: يسجّل المسجل ما سدده الطالب على ورق قبل النظام، لمستحقات أنشأها
+        النظام. لا يُسدَّد به شيء حتى يعتمده المدير المالي.
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordPrior'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorPayment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/prior-payments/{id}/approval/:
+    post:
+      operationId: prior_payments_approve
+      description: 'يعتمد المدير المالي السداد: يدخل مبلغه رصيداً افتتاحياً بمرجعه
+        ويُخصم لبنود التسجيل والدراسة. لا يدخل خزينة ولا بنكاً ولا إيراد يوم.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovePrior'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorPayment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/prior-payments/{id}/rejection/:
+    post:
+      operationId: prior_payments_reject
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectPrior'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorPayment'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/receipts/:
     get:
       operationId: receipts_list
@@ -10041,6 +10254,14 @@ components:
       required:
       - attempt_key
       - part
+    ApprovePrior:
+      type: object
+      properties:
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
     Arrears:
       type: object
       properties:
@@ -16757,6 +16978,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Permit'
+    PaginatedPriorPaymentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriorPayment'
     PaginatedProgramList:
       type: object
       required:
@@ -17611,6 +17855,97 @@ components:
       - is_set
       - length
       - this_device_trusted
+    PriorPayment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        enrollment_id:
+          type: integer
+          readOnly: true
+        student:
+          allOf:
+          - $ref: '#/components/schemas/PermitStudent'
+          readOnly: true
+        program:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+          title: مرجع السداد
+          description: رقم الإيصال الورقي أو السجل الذي يثبت السداد.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PriorPaymentStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        recorded_by:
+          type: string
+          readOnly: true
+        recorded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت التسجيل
+        decided_by:
+          type: string
+          readOnly: true
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت القرار
+        decision_note:
+          type: string
+          readOnly: true
+          title: سبب الرفض
+        due_now:
+          type: string
+          nullable: true
+          readOnly: true
+          description: المتبقي الآن على الطالب من رسوم التسجيل والدراسة، لسداد ينتظر
+            القرار. فارغ لما قُرِّر.
+      required:
+      - amount
+      - currency
+      - decided_at
+      - decided_by
+      - decision_note
+      - due_now
+      - enrollment_id
+      - id
+      - program
+      - recorded_at
+      - recorded_by
+      - reference
+      - status
+      - status_label
+      - student
+    PriorPaymentStatusEnum:
+      enum:
+      - awaiting
+      - approved
+      - rejected
+      type: string
+      description: |-
+        * `awaiting` - بانتظار اعتماد المدير المالي
+        * `approved` - معتمد
+        * `rejected` - مرفوض
     Program:
       type: object
       properties:
@@ -18203,6 +18538,31 @@ components:
       - ledger_balance
       - reference
       - statement_date
+    RecordPrior:
+      type: object
+      properties:
+        enrollment_id:
+          type: integer
+          minimum: 1
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: ما سدده الطالب قبل النظام، بعملة التحاقه.
+        reference:
+          type: string
+          description: رقم الإيصال الورقي أو السجل الذي يثبت السداد.
+          maxLength: 120
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُسجَّل مرتين.
+          maxLength: 80
+      required:
+      - amount
+      - attempt_key
+      - enrollment_id
+      - reference
     RecoveryCodes:
       type: object
       properties:
@@ -18448,6 +18808,14 @@ components:
           maxLength: 300
       required:
       - note
+    RejectPrior:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+      required:
+      - reason
     Replace:
       type: object
       properties:

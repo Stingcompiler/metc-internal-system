@@ -321,6 +321,21 @@ api_v1 = [
         payments_api.EmergencyReceiptDetailView.as_view(),
         name="emergency-receipt",
     ),
+    path(
+        "payments/prior-payments/",
+        payments_api.PriorPaymentListCreateView.as_view(),
+        name="prior-payments",
+    ),
+    path(
+        "payments/prior-payments/<int:pk>/approval/",
+        payments_api.PriorPaymentApprovalView.as_view(),
+        name="prior-payment-approval",
+    ),
+    path(
+        "payments/prior-payments/<int:pk>/rejection/",
+        payments_api.PriorPaymentRejectionView.as_view(),
+        name="prior-payment-rejection",
+    ),
     path("imports/template/", imports_api.ImportTemplateView.as_view(), name="import-template"),
     path("imports/", imports_api.ImportBatchListView.as_view(), name="import-batches"),
     path("imports/<int:pk>/", imports_api.ImportBatchDetailView.as_view(), name="import-batch"),

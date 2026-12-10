@@ -448,12 +448,15 @@ REGISTRY_ACTIONS: tuple[str, ...] = (
     "imports.",
     "payments.transfer",
     "payments.academic_suspension",
+    "payments.prior.record",
     # The chief registrar delegates the power to discount; the grant is also an access event.
     "access.discount_delegat",
 )
 FINANCE_ACTIONS: tuple[str, ...] = (
     "payments.collect",
     "payments.emergency.",
+    "payments.prior.approve",
+    "payments.prior.reject",
     "treasury.",
     "expenses.",
     "certificates.request.review_dues",

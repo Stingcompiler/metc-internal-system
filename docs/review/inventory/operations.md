@@ -8,10 +8,10 @@
 
 | | العدد |
 |---|---|
-| العمليات | 204 |
-| المسارات | 173 |
-| عمليات تكتب (غير `GET`) | 102 |
-| عمليات تحمل معرّفاً في المسار | 87 |
+| العمليات | 208 |
+| المسارات | 176 |
+| عمليات تكتب (غير `GET`) | 105 |
+| عمليات تحمل معرّفاً في المسار | 89 |
 | منها يستدعيها دور بنطاق قسم | 41 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
@@ -32,7 +32,7 @@
 | `health` | 1 |
 | `identity` | 9 |
 | `imports` | 8 |
-| `payments` | 9 |
+| `payments` | 13 |
 | `permits` | 13 |
 | `reports` | 35 |
 | `students` | 21 |
@@ -203,6 +203,10 @@
 | ترحيل إيصال ورقي: نقده في خزينة يومه مرة واحدة، ثم يُحصِّل إذنه أو يصير رصيداً أو يُحتجز | `POST /api/v1/payments/emergency-receipts/` | `emergency-receipts` | `accountant`، `finance_manager` |  | ✓ | ✓ |
 | قراءة إيصال ورقي مرحَّل وما انتهى إليه | `GET /api/v1/payments/emergency-receipts/{id}/` | `emergency-receipt` | `accountant`، `finance_manager` | ✓ |  | ✓ |
 | ما يساويه الإذن بعملة أخرى بالسعر المعتمد النافذ، قبل القبض بها | `GET /api/v1/payments/permits/{id}/quote/` | `permit-quote` | `accountant`، `finance_manager` | ✓ |  | ✓ |
+| قائمة ما سُجِّل من سداد قبل النظام وحالته | `GET /api/v1/payments/prior-payments/` | `prior-payments` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| تسجيل ما سدده الطالب قبل النظام بمرجعه، بانتظار اعتماد المدير المالي | `POST /api/v1/payments/prior-payments/` | `prior-payments` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
+| اعتماد سداد قبل النظام: يُسدَّد به المستحق بلا قبض في خزينة ولا إيراد | `POST /api/v1/payments/prior-payments/{id}/approval/` | `prior-payment-approval` | `finance_manager` | ✓ | ✓ |  |
+| رفض سداد قبل النظام بسبب | `POST /api/v1/payments/prior-payments/{id}/rejection/` | `prior-payment-rejection` | `finance_manager` | ✓ | ✓ |  |
 | قائمة الإيصالات والبحث فيها | `GET /api/v1/payments/receipts/` | `receipts` | `accountant`، `finance_manager` |  |  | ✓ |
 | تحصيل إذن كاملاً نقداً أو بتحويل، بعملته أو بالأخرى بسعرها، وترحيل إيصاله | `POST /api/v1/payments/receipts/` | `receipts` | `accountant`، `finance_manager` |  | ✓ | ✓ |
 | قراءة إيصال، مع ما بقي على الطالب | `GET /api/v1/payments/receipts/{id}/` | `receipt` | `accountant`، `finance_manager` | ✓ |  | ✓ |

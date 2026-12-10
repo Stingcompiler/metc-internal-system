@@ -1257,7 +1257,8 @@ def open_balance(
 
     Called by the import's posting command, inside its transaction, with the
     enrollment the same command opened: that command holds the permission and
-    the audit of the batch.
+    the audit of the batch. `bring_prior_payment` calls it too, for an amount
+    paid before the system on charges the system raised.
     """
     reference = " ".join(reference.split())
     if not reference:
@@ -1342,6 +1343,60 @@ def open_balance(
         if paid > 0:
             # Marks the term's payments too; a term nothing was paid on stays unregistered.
             apply_credit(actor=actor, enrollment=enrollment, charges=[charge], limit=paid)
+    return opening
+
+
+def _prior_charges(enrollment: Enrollment, *, lock: bool) -> list[Charge]:
+    """The registration and tuition charges an enrollment still owes, as they are collected."""
+    rows = Charge.objects.select_related("term__year").filter(
+        enrollment=enrollment, fee_type__in=_ORDER
+    )
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    return sorted(
+        (charge for charge in rows if charge.remaining > 0),
+        key=lambda c: (c.term.year.start_year, c.term.half, _ORDER.index(c.fee_type), c.pk),
+    )
+
+
+def prior_due(enrollment: Enrollment) -> Decimal:
+    """What a payment made before the system may cover: what is left of registration and tuition."""
+    return sum((charge.remaining for charge in _prior_charges(enrollment, lock=False)), ZERO)
+
+
+def has_opening_balance(enrollment: Enrollment) -> bool:
+    return OpeningBalance.objects.filter(enrollment=enrollment).exists()
+
+
+def bring_prior_payment(
+    *, actor: User, enrollment: Enrollment, reference: str, amount: Decimal
+) -> OpeningBalance:
+    """Bring in what a student paid before the system, onto the charges the system raised.
+
+    The amount comes in as the credit of an opening balance that carries the
+    paper's reference, and goes out at once to the registration and tuition
+    charges still owed, earliest first. No more than they owe is taken, so none
+    of it is left as credit. Nothing enters a box or an account: it is no receipt.
+
+    Called by the command that approves the prior payment, inside its transaction,
+    with the enrollment locked; the charges are locked here. That command holds
+    the permission, the attempt key and the audit.
+    """
+    charges = _prior_charges(enrollment, lock=True)
+    due = sum((charge.remaining for charge in charges), ZERO)
+    if amount > due:
+        raise InvalidState(
+            "PRIOR_OVER_DUE",
+            f"المبلغ {amount} {enrollment.currency_id} أكثر من المتبقي على الطالب من رسوم "
+            f"التسجيل والدراسة ({due}).",
+            due=str(due),
+            amount=str(amount),
+            currency=enrollment.currency_id,
+        )
+    opening = open_balance(
+        actor=actor, enrollment=enrollment, reference=reference, lines=[], credit=amount
+    )
+    apply_credit(actor=actor, enrollment=enrollment, charges=charges, limit=amount)
     return opening
 
 

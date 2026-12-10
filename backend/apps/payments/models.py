@@ -15,7 +15,7 @@ from typing import ClassVar
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.college.models import CHARGING_CURRENCIES
@@ -503,3 +503,120 @@ class EmergencyReceipt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.paper_number} · {self.amount} {self.currency_id}"
+
+
+class PriorPayment(models.Model):
+    """What a student paid on paper before the system, for charges the system raised.
+
+    The registrar records the amount with the paper's reference, and the finance
+    manager decides it. Approved, it comes in as the credit of an opening balance
+    that carries the reference, and goes out at once onto the registration and
+    tuition charges the student owes, in the order they are collected. It is no
+    receipt: nothing enters a box or a bank account, and it is not revenue of a
+    day in the system. One stands per enrollment; a rejected one leaves room for
+    another. Never removed, and never changed once decided (migration 0015).
+    """
+
+    class Status(models.TextChoices):
+        AWAITING = "awaiting", "بانتظار اعتماد المدير المالي"
+        APPROVED = "approved", "معتمد"
+        REJECTED = "rejected", "مرفوض"
+
+    enrollment = models.ForeignKey(
+        "students.Enrollment",
+        verbose_name="الالتحاق",
+        on_delete=models.PROTECT,
+        related_name="prior_payments",
+    )
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    reference = models.CharField(
+        "مرجع السداد", max_length=120, help_text="رقم الإيصال الورقي أو السجل الذي يثبت السداد."
+    )
+    status = models.CharField(
+        "الحالة", max_length=10, choices=Status.choices, default=Status.AWAITING
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="سجّله",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    recorded_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="قرّره",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField("وقت القرار", null=True, blank=True)
+    decision_note = models.CharField("سبب الرفض", max_length=300, blank=True)
+    opening = models.OneToOneField(
+        "fees.OpeningBalance",
+        verbose_name="الرصيد الافتتاحي",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="prior_payment",
+        help_text="المستند الذي أدخل المبلغ رصيداً عند الاعتماد.",
+    )
+
+    class Meta:
+        verbose_name = "سداد قبل النظام"
+        verbose_name_plural = "سدادات قبل النظام"
+        ordering: ClassVar = ["-recorded_at", "-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="payments_prior_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(reference=""), name="payments_prior_names_its_paper"
+            ),
+            # Awaiting: nothing decided. Approved: by someone, with the document that
+            # brought the money in. Rejected: by someone, for a reason, and no document.
+            models.CheckConstraint(
+                condition=Q(
+                    status="awaiting",
+                    decided_by__isnull=True,
+                    decided_at__isnull=True,
+                    opening__isnull=True,
+                    decision_note="",
+                )
+                | Q(
+                    status="approved",
+                    decided_by__isnull=False,
+                    decided_at__isnull=False,
+                    opening__isnull=False,
+                    decision_note="",
+                )
+                | Q(
+                    status="rejected",
+                    decided_by__isnull=False,
+                    decided_at__isnull=False,
+                    opening__isnull=True,
+                )
+                & ~Q(decision_note=""),
+                name="payments_prior_status_holds",
+            ),
+            # Whoever recorded it does not decide it.
+            models.CheckConstraint(
+                condition=~Q(decided_by=F("recorded_by")),
+                name="payments_prior_decided_by_another",
+            ),
+            models.UniqueConstraint(
+                fields=["enrollment"],
+                condition=Q(status__in=["awaiting", "approved"]),
+                name="payments_prior_one_standing",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.amount} {self.currency_id}"

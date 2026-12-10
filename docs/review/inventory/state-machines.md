@@ -9,8 +9,8 @@
 
 | | العدد |
 |---|---|
-| حقول الحالة | 14 |
-| الحالات | 60 |
+| حقول الحالة | 15 |
+| الحالات | 63 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
 | مفاتيح في الدليل بلا حقل حالة | 14 |
@@ -66,7 +66,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `issued` | صادر | `payments._not_collectable_on`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._issue_in_batch`، `permits._refuse_open_permit`، `permits._year_close`، `permits.batch_preview`، `permits.cancel_permit`، `permits.cancel_request`، `permits.in_state`، `permits.issue_exam_permit`، `permits.issue_permit`، `permits.issue_settlement_permit`، `permits.mark_collected`، `permits.replace_permit`، `reports._live_share_permits`، `reports.awaiting_payment` | ✓ |
+| `issued` | صادر | `payments._not_collectable_on`، `payments._refuse_held_permit`، `payments.suspend_after_promotion`، `payments.transfer_program`، `permits._issue_in_batch`، `permits._refuse_open_permit`، `permits._year_close`، `permits.batch_preview`، `permits.cancel_permit`، `permits.cancel_request`، `permits.in_state`، `permits.issue_exam_permit`، `permits.issue_permit`، `permits.issue_settlement_permit`، `permits.mark_collected`، `permits.replace_permit`، `reports._live_share_permits`، `reports.awaiting_payment` | ✓ |
 | `collected` | محصَّل | `payments._not_collectable_on`، `payments._refuse_closed`، `permits.mark_collected` | ✓ |
 | `cancelled` | ملغى | `payments._not_collectable_on`، `payments._refuse_closed`، `permits.cancel_permit`، `permits.cancel_request` | ✓ |
 | `replaced` | مستبدل | `payments._not_collectable_on`، `payments._refuse_closed`، `permits.replace_permit` | ✓ |
@@ -149,6 +149,14 @@
 | `approved` | معتمد | `access._approve_grant` | ✓ |
 | `rejected` | مرفوض | `access.reject_grant` | ✓ |
 | `cancelled` | ملغى | `access.cancel_grant`، `access.grant_directly` | ✓ |
+
+## السداد السابق للنظام: `payments.PriorPayment.status`
+
+| الحالة | الاسم | أين تُذكر | في دليل الحالات |
+|---|---|---|---|
+| `awaiting` | بانتظار اعتماد المدير المالي | `payments._awaiting_prior`، `payments._refuse_no_room`، `payments/api.py:PriorPaymentSerializer` | ✓ |
+| `approved` | معتمد | `payments._refuse_no_room`، `payments.approve_prior_payment` | ✓ |
+| `rejected` | مرفوض | `payments.reject_prior_payment` | ✓ |
 
 ## في دليل الحالات ولا حقل حالة يقابلها
 

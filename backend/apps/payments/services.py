@@ -32,6 +32,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.access import policy
+from apps.access.models import Role
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
@@ -39,13 +40,14 @@ from apps.college.models import AcademicYear, FeeType, Term
 from apps.fees import services as fees
 from apps.fees.models import Charge, ChargeRelief, CreditEntry
 from apps.identity.models import User
-from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments.models import (
     Allocation,
     EmergencyReceipt,
     PaidMove,
     PaidMoveLine,
+    PriorPayment,
     Receipt,
     ReceiptChange,
     ReceiptPart,
@@ -1328,6 +1330,244 @@ def suspend_after_promotion(
 
 
 # What a receipt is on the statement of a bank account it brought money into.
+
+
+# What a student paid on paper before the system, for charges the system raised.
+
+RECORD_PRIOR = "payments.prior.record"
+APPROVE_PRIOR = "payments.prior.approve"
+REJECT_PRIOR = "payments.prior.reject"
+PRIOR_REFERENCE_LENGTH = 120
+PRIOR_NOTE_LENGTH = 300
+
+
+def prior_payments_for(user: User) -> QuerySet[PriorPayment]:
+    """Prior payments of the enrollments whose files the user reads."""
+    return PriorPayment.objects.filter(
+        enrollment__in=students.enrollments_for(user)
+    ).select_related("enrollment__student", "enrollment__program", "recorded_by", "decided_by")
+
+
+def _prior_facts(prior: PriorPayment) -> dict[str, str | int]:
+    return {
+        "enrollment_id": prior.enrollment_id,
+        "amount": str(prior.amount),
+        "currency": prior.currency_id,
+        "reference": prior.reference,
+    }
+
+
+def _refuse_no_room(enrollment: Enrollment) -> None:
+    """One document brings in what was paid before the system, once per enrollment."""
+    standing = PriorPayment.objects.filter(
+        enrollment=enrollment,
+        status__in=[PriorPayment.Status.AWAITING, PriorPayment.Status.APPROVED],
+    ).first()
+    if standing is not None:
+        raise Conflict(
+            "PRIOR_PAYMENT_STANDING",
+            f"للطالب سداد قبل النظام {standing.get_status_display()} بمرجع {standing.reference}."
+            " يُسجَّل غيره بعد رفضه فقط.",
+            prior_payment_id=standing.pk,
+            status=standing.status,
+        )
+    if fees.has_opening_balance(enrollment):
+        raise Conflict(
+            "OPENING_EXISTS",
+            "للطالب رصيد افتتاحي من بيانات بدء التشغيل، وفيه ما سدده قبل النظام.",
+        )
+
+
+def _refuse_held_permit(enrollment: Enrollment) -> None:
+    held = Permit.objects.filter(enrollment=enrollment, status=Permit.Status.ISSUED).first()
+    if held is not None:
+        raise Conflict(
+            "PERMIT_OPEN",
+            f"للطالب إذن قائم رقم {held.number} على ما عليه. يُلغى بسببه أو يُحصَّل قبل السداد "
+            "السابق للنظام.",
+            permit_id=held.pk,
+            number=held.number,
+        )
+
+
+def _prior_amount(enrollment: Enrollment, amount: Decimal) -> None:
+    if not amount.is_finite() or amount <= 0 or amount != amount.quantize(_CENT):
+        raise InvalidInput("AMOUNT_INVALID", "المبلغ أكبر من صفر وبخانتين عشريتين على الأكثر.")
+    due = fees.prior_due(enrollment)
+    if due <= 0:
+        raise InvalidState(
+            "NOTHING_DUE",
+            "لا متبقٍّ على الطالب من رسوم التسجيل والدراسة. قيِّده في فصله أولاً لتُنشأ مستحقاته.",
+        )
+    if amount > due:
+        raise InvalidInput(
+            "PRIOR_OVER_DUE",
+            f"المبلغ أكثر من المتبقي على الطالب من رسوم التسجيل والدراسة ({due} "
+            f"{enrollment.currency_id}).",
+            due=str(due),
+            currency=enrollment.currency_id,
+        )
+
+
+@transaction.atomic
+def record_prior_payment(
+    *, actor: User, enrollment_id: int, amount: Decimal, reference: str, attempt_key: str
+) -> PriorPayment:
+    """Record what a student paid on paper before the system, for the finance manager to decide.
+
+    Nothing is paid by it yet: the charges stay owed until it is approved. It
+    covers registration and tuition already raised, and no more than they owe.
+    """
+    writable = students.enrollments_to_write(actor)
+    reference = " ".join(reference.split())
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع السداد كما على الورقة.")
+    if len(reference) > PRIOR_REFERENCE_LENGTH:
+        raise InvalidInput(
+            "REFERENCE_TOO_LONG", f"مرجع السداد {PRIOR_REFERENCE_LENGTH} حرفاً على الأكثر."
+        )
+    attempt = attempts.claim(
+        actor=actor,
+        command=RECORD_PRIOR,
+        key=attempt_key,
+        payload={"enrollment_id": enrollment_id, "amount": str(amount), "reference": reference},
+    )
+    if attempt.replayed:
+        recorded: PriorPayment = attempt.result()
+        # The role is read again now: an answer is not kept for someone who left the department.
+        if not writable.filter(pk=recorded.enrollment_id).exists():
+            raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+        return recorded
+    try:
+        enrollment = (
+            writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
+        )
+    except Enrollment.DoesNotExist:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.") from None
+    _refuse_no_room(enrollment)
+    _prior_amount(enrollment, amount)
+    prior = PriorPayment.objects.create(
+        enrollment=enrollment,
+        currency_id=enrollment.currency_id,
+        amount=amount,
+        reference=reference,
+        recorded_by=actor,
+    )
+    record(
+        actor=actor,
+        action=RECORD_PRIOR,
+        summary=(
+            f"سجّل سداداً قبل النظام للطالب {enrollment.student.name_ar}: {amount} "
+            f"{enrollment.currency_id} بمرجع {reference}، بانتظار اعتماد المدير المالي"
+        ),
+        target=prior,
+        data=_prior_facts(prior),
+    )
+    attempt.complete(prior)
+    return prior
+
+
+def _require_prior_decider(actor: User) -> None:
+    if not policy.has_role(actor, Role.FINANCE_MANAGER):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "اعتماد السداد السابق للنظام أو رفضه للمدير المالي.",
+            required_roles=[Role.FINANCE_MANAGER.value],
+        )
+
+
+def _awaiting_prior(actor: User, prior_id: int) -> PriorPayment:
+    prior = (
+        PriorPayment.objects.select_for_update(of=("self",))
+        .select_related("enrollment__student")
+        .filter(pk=prior_id)
+        .first()
+    )
+    if prior is None:
+        raise InvalidState("PRIOR_PAYMENT_NOT_FOUND", "السداد السابق للنظام غير موجود.")
+    if prior.status != PriorPayment.Status.AWAITING:
+        raise InvalidState(
+            "PRIOR_PAYMENT_DECIDED",
+            f"هذا السداد {prior.get_status_display()} من قبل، فلا يُقرَّر ثانية.",
+            status=prior.status,
+        )
+    if prior.recorded_by_id == actor.pk:
+        raise NotAllowed("OWN_RECORD", "لا يقرّر السداد من سجّله. يسجّله مسجل ويقرّره المدير المالي.")
+    return prior
+
+
+@transaction.atomic
+def approve_prior_payment(*, actor: User, prior_id: int, attempt_key: str) -> PriorPayment:
+    """Approve a prior payment: its amount pays the charges, and nothing enters a box.
+
+    The amount comes in as an opening balance's credit under the paper's
+    reference and goes onto the registration and tuition the student owes.
+    Refused while a permit stands on them, and when they now owe less than it.
+    Locks: the prior payment, the enrollment, then its charges.
+    """
+    _require_prior_decider(actor)
+    attempt = attempts.claim(
+        actor=actor, command=APPROVE_PRIOR, key=attempt_key, payload={"prior_id": prior_id}
+    )
+    if attempt.replayed:
+        approved: PriorPayment = attempt.result()
+        return approved
+    prior = _awaiting_prior(actor, prior_id)
+    enrollment = Enrollment.objects.select_for_update(of=("self",)).get(pk=prior.enrollment_id)
+    _refuse_held_permit(enrollment)
+    if fees.has_opening_balance(enrollment):
+        raise Conflict(
+            "OPENING_EXISTS",
+            "للطالب رصيد افتتاحي من بيانات بدء التشغيل، وفيه ما سدده قبل النظام.",
+        )
+    opening = fees.bring_prior_payment(
+        actor=actor, enrollment=enrollment, reference=prior.reference, amount=prior.amount
+    )
+    prior.status = PriorPayment.Status.APPROVED
+    prior.decided_by = actor
+    prior.decided_at = timezone.now()
+    prior.opening = opening
+    prior.save()
+    record(
+        actor=actor,
+        action=APPROVE_PRIOR,
+        summary=(
+            f"اعتمد السداد السابق للنظام للطالب {prior.enrollment.student.name_ar}: "
+            f"{prior.amount} {prior.currency_id} بمرجع {prior.reference}، بلا قبض في الخزينة"
+        ),
+        target=prior,
+        data={**_prior_facts(prior), "opening_id": opening.pk},
+    )
+    attempt.complete(prior)
+    return prior
+
+
+@transaction.atomic
+def reject_prior_payment(*, actor: User, prior_id: int, reason: str) -> PriorPayment:
+    """Reject a prior payment for a reason. Nothing is paid, and another may be recorded."""
+    _require_prior_decider(actor)
+    reason = " ".join(reason.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب الرفض.")
+    if len(reason) > PRIOR_NOTE_LENGTH:
+        raise InvalidInput("REASON_TOO_LONG", f"سبب الرفض {PRIOR_NOTE_LENGTH} حرفاً على الأكثر.")
+    prior = _awaiting_prior(actor, prior_id)
+    prior.status = PriorPayment.Status.REJECTED
+    prior.decided_by = actor
+    prior.decided_at = timezone.now()
+    prior.decision_note = reason
+    prior.save()
+    record(
+        actor=actor,
+        action=REJECT_PRIOR,
+        summary=(
+            f"رفض السداد السابق للنظام للطالب {prior.enrollment.student.name_ar} "
+            f"بمرجع {prior.reference}: {reason}"
+        ),
+        target=prior,
+        data={**_prior_facts(prior), "reason": reason},
+    )
+    return prior
 
 
 def receipts_on_statement(account: BankAccount, ids: list[int]) -> dict[int, treasury.Described]:
