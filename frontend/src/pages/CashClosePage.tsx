@@ -8,7 +8,6 @@ import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { CountGrid } from "../ui/CountGrid";
-import { Latin } from "../ui/Facts";
 import type { CashCount } from "../ui/CountGrid";
 
 export function CashClosePage() {
@@ -38,7 +37,7 @@ export function CashClosePage() {
     body = (
       <>
         <p className="m-0 text-muted">
-          {t("cash.closeIntro")} <Latin>{formatDateTime(session.data.opened_at)}</Latin>.
+          {t("cash.closeIntro")} {formatDateTime(session.data.opened_at)}.
         </p>
         <CountGrid
           rows={session.data.figures.map((row) => ({

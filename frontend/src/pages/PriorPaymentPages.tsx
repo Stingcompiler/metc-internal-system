@@ -129,7 +129,7 @@ export function PriorPaymentNewPage() {
 function Recorded({ prior }: { prior: PriorPayment }) {
   return (
     <span className="text-sm text-muted">
-      {t("prior.recordedBy")}: {prior.recorded_by} · <Latin>{formatDateTime(prior.recorded_at)}</Latin>
+      {t("prior.recordedBy")}: {prior.recorded_by} · {formatDateTime(prior.recorded_at)}
     </span>
   );
 }
@@ -172,7 +172,7 @@ export function PriorPaymentsOnFile({
               {prior.decided_by && prior.decided_at && (
                 <span className="text-sm text-muted">
                   {t("prior.decidedBy")}: {prior.decided_by} ·{" "}
-                  <Latin>{formatDateTime(prior.decided_at)}</Latin>
+                  {formatDateTime(prior.decided_at)}
                 </span>
               )}
               {prior.status === "approved" && <span className="text-sm">{t("prior.notRevenue")}</span>}

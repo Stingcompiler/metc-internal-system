@@ -7,7 +7,6 @@ import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { CheckField } from "../ui/CheckField";
-import { Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { Money, currencyName } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -141,7 +140,7 @@ export function CashCountsReport() {
                   <tr key={`${row.session}-${row.currency}`}>
                     <th scope="row" className={`${CELL} font-normal`}>
                       <Link to={`/treasury/sessions/${row.session}`} className="text-link">
-                        <Latin>{formatDateTime(row.opened_at)}</Latin>
+                        {formatDateTime(row.opened_at)}
                       </Link>
                       <span className="block text-sm text-muted">{currencyName(row.currency)}</span>
                       {row.closed_automatically && (

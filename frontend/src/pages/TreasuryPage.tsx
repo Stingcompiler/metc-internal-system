@@ -9,7 +9,6 @@ import { t } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
-import { Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -53,11 +52,11 @@ function Today() {
       {session ? (
         <>
           <p className="m-0">
-            {t("cash.openSince")} <Latin>{formatDateTime(session.opened_at)}</Latin> ·{" "}
+            {t("cash.openSince")} {formatDateTime(session.opened_at)} ·{" "}
             {session.opened_by}
           </p>
           <p className="m-0 text-sm text-muted">
-            {t("cash.closesAt")} <Latin>{formatDateTime(session.closes_at)}</Latin>
+            {t("cash.closesAt")} {formatDateTime(session.closes_at)}
           </p>
           <NowHeld session={session} />
           <div className="flex flex-wrap gap-3">
@@ -126,7 +125,7 @@ export function TreasuryPage() {
               className="flex flex-wrap items-center justify-between gap-2 card [--card-p:0.75rem] text-ink no-underline"
             >
               <span className="font-semibold">
-                <Latin>{formatDateTime(session.opened_at)}</Latin>
+                {formatDateTime(session.opened_at)}
               </span>
               <span className="text-sm text-muted">{session.opened_by}</span>
               <span className="flex flex-wrap items-center gap-2">

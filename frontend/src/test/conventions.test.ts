@@ -50,6 +50,16 @@ describe("source conventions", () => {
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
   });
 
+  it("leaves a date or a time out of the left-to-right wrapper", () => {
+    // A date is written in Arabic order, with the marks that keep it so and an Arabic
+    // morning or evening. Inside <Latin> its parts are laid out left to right and the
+    // day lands at the far end of the time.
+    const offenders = files
+      .filter(({ text }) => /<Latin>\s*\{\s*format(DateTime|Date|Month)\(/.test(text))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
   it("draws every card with the card utility, not by hand", () => {
     // One look for every card: a box drawn from its own border and background drifts
     // from the rest the next time the card changes.
