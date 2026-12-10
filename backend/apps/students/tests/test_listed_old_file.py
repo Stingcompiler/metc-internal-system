@@ -157,6 +157,31 @@ def test_a_study_that_begins_in_an_open_year_is_a_new_students(
 
 
 @pytest.mark.django_db
+def test_a_past_year_still_open_refuses_the_file_though_later_years_are_closed(
+    registrar: User,
+    chief: User,
+    program: Program,
+    year: AcademicYear,
+    past: dict[int, AcademicYear],
+) -> None:
+    # Opened by the chief registrar and not closed yet: its terms are no history to write,
+    # and a history that began a year late would put every student a level behind.
+    unclosed = AcademicYear.objects.create(start_year=2023, opened_by=chief)
+    for half in Term.Half:
+        Term.objects.create(year=unclosed, half=half)
+
+    error = refused(
+        registrar,
+        **listed(program, past, admission_year_id=unclosed.pk, study_start_year_id=unclosed.pk),
+    )
+
+    assert isinstance(error, InvalidState)
+    assert error.code == "STUDY_START_YEAR_NOT_CLOSED"
+    assert not Student.objects.exists()
+    assert not TermRegistration.objects.exists()
+
+
+@pytest.mark.django_db
 def test_a_year_the_system_does_not_hold_between_the_closed_ones_refuses_the_file(
     registrar: User, chief: User, program: Program, year: AcademicYear
 ) -> None:

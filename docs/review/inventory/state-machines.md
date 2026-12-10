@@ -33,7 +33,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs`، `students.open_imported_file`، `students.open_listed_file` | — |
+| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs`، `students.open_imported_file`، `students.open_listed_file`، `students.open_listed_old_file` | — |
 | `pending` | بانتظار مستند القبول | `reports.pending_documents`، `students._docs` | — |
 
 ## القرار الأكاديمي للقيد: `students.TermRegistration.academic_decision`
@@ -41,7 +41,7 @@
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
 | `pending_review` | بانتظار المراجعة الأكاديمية | `fees.promote_between_years`، `permits._year_close`، `reports.moves` | ✓ |
-| `approved` | معتمد | `fees.promote_between_years`، `students.correct_registration`، `students.open_imported_file`، `students.open_registration` | ✓ |
+| `approved` | معتمد | `fees.promote_between_years`، `students._open_file_with_history`، `students.correct_registration`، `students.open_registration` | ✓ |
 | `repeat` | معيد | `fees.promote_between_years`، `reports.moves`، `students.correct_registration` | ✓ |
 | `suspended_academic` | معلَّق أكاديمياً | `fees._arrivals`، `reports.moves`، `students.cancel_registration`، `students.suspend_academically` | ✓ |
 | `cancelled` | أُلغي بالتعليق الأكاديمي | `students.cancel_registration`، `students.correct_registration`، `students.decide_suspension_after_move`، `students.open_registration` | ✓ |
@@ -100,7 +100,7 @@
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
 | `open` | مفتوح | `permits.issue_settlement_permit`، `students.open_old_file` | ✓ |
-| `closed` | مغلق | `college.mark_closed` | ✓ |
+| `closed` | مغلق | `college.mark_closed`، `students.past_terms_since` | ✓ |
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`
 

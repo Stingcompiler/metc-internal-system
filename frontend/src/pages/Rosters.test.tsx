@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { renderApp, serveList, serverFor } from "../test/app";
 import { apiError, json } from "../test/server";
 import type { FakeServer } from "../test/server";
-import { BA, FOREIGN, IT, PROGRAM, SUDANESE, TARIFFS, YEAR } from "../test/students";
+import { BA, CLOSED, FOREIGN, IT, PROGRAM, SUDANESE, TARIFFS, YEAR } from "../test/students";
 
 const REGISTRAR = ["students.read", "students.write"];
 const FINANCE = ["students.read"];
@@ -16,9 +16,12 @@ const ROSTER = {
   file_name: "قائمة علوم الحاسوب.xlsx",
   status: "ready",
   status_label: "جاهزة للترحيل",
+  kind: "new",
+  kind_label: "طلاب جدد",
   program_name: "علوم الحاسوب",
   department_code: "IT",
   admission_year_name: "2026-2027",
+  study_start_year_name: null,
   term_label: "الفصل الأول",
   certificate_name: "شهادة سودانية",
   currency: "SDG",
@@ -41,6 +44,16 @@ const ON_FILE = {
   refusal: null,
 };
 const READY = { ...ROSTER, summary: SUMMARY, flagged: [] };
+/** Two years the college closed before the system, the later of them the shared one. */
+const CLOSED_2024 = { ...CLOSED, id: 3, start_year: 2024, name: "2024-2025" };
+const OLD_READY = {
+  ...READY,
+  kind: "old",
+  kind_label: "طلاب قدامى",
+  admission_year_name: "2024-2025",
+  study_start_year_name: "2025-2026",
+  term_label: null,
+};
 const PROBLEMS = {
   ...ROSTER,
   status: "problems",
@@ -77,11 +90,15 @@ const POSTED = {
   ],
 };
 
-function serving(permissions: string[] = REGISTRAR, departments: unknown[] = [IT]): FakeServer {
+function serving(
+  permissions: string[] = REGISTRAR,
+  departments: unknown[] = [IT],
+  years: unknown[] = [YEAR, CLOSED, CLOSED_2024],
+): FakeServer {
   const server = serverFor(permissions);
   server.on("GET", "/rosters/", () => json([ROSTER]));
   server.on("GET", "/college/departments/", () => json(departments));
-  server.on("GET", "/college/years/", () => json([YEAR]));
+  server.on("GET", "/college/years/", () => json(years));
   server.on("GET", "/students/certificate-types/", () => json([SUDANESE, FOREIGN]));
   serveList(server, "/college/programs/", [PROGRAM], "department=1");
   serveList(server, "/college/programs/", [], "department=2");
@@ -169,6 +186,85 @@ describe("the lists of students", () => {
     expect(form.get("admission_year_id")).toBe(String(YEAR.id));
     expect(form.get("prior_certificate_type_id")).toBe("1");
     expect(form.get("tuition_annual")).toBe("450000.00");
+    // A list of new students unless said otherwise, and it names no year of study.
+    expect(form.get("kind")).toBe("new");
+    expect(form.has("study_start_year_id")).toBe(false);
+  });
+
+  it("offers a new list the open year alone, and asks it for no year of study", async () => {
+    serving();
+    renderApp("/rosters");
+
+    const year = await screen.findByLabelText(t("enrollment.admissionYear"));
+    await waitFor(() => expect(year).toHaveValue(String(YEAR.id)));
+    expect(within(year).queryByRole("option", { name: CLOSED.name })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(t("rosters.kind"))).toHaveValue("new");
+    expect(screen.queryByLabelText(t("rosters.studyStart"))).not.toBeInTheDocument();
+  });
+
+  it("offers a list of old students the closed years, and the study begins in the year of admission until chosen", async () => {
+    serving();
+    const user = userEvent.setup();
+    renderApp("/rosters");
+
+    await user.selectOptions(await screen.findByLabelText(t("rosters.kind")), "old");
+
+    expect(screen.getByText(t("rosters.kindHint.old"))).toBeInTheDocument();
+    const year = screen.getByLabelText(t("enrollment.admissionYear"));
+    // Nothing is chosen for the registrar among the past years.
+    expect(year).toHaveValue("");
+    expect(within(year).queryByRole("option", { name: YEAR.name })).not.toBeInTheDocument();
+    await user.selectOptions(year, String(CLOSED_2024.id));
+    const start = screen.getByLabelText(t("rosters.studyStart"));
+    expect(start).toHaveValue(String(CLOSED_2024.id));
+    expect(within(start).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      t("admit.chooseYear"),
+      CLOSED.name,
+      CLOSED_2024.name,
+    ]);
+
+    // A study cannot begin before the admission: the earlier year is not offered.
+    await user.selectOptions(year, String(CLOSED.id));
+    expect(start).toHaveValue(String(CLOSED.id));
+    expect(within(start).queryByRole("option", { name: CLOSED_2024.name })).not.toBeInTheDocument();
+  });
+
+  it("sends a list of old students with its kind and the year their study began", async () => {
+    const server = serving();
+    server.on("POST", "/rosters/", () => json(OLD_READY, 201));
+    const user = userEvent.setup();
+    renderApp("/rosters");
+
+    await user.selectOptions(await screen.findByLabelText(t("rosters.kind")), "old");
+    await user.selectOptions(
+      screen.getByLabelText(t("enrollment.admissionYear")),
+      String(CLOSED_2024.id),
+    );
+    await user.selectOptions(screen.getByLabelText(t("rosters.studyStart")), String(CLOSED.id));
+    await choose(user);
+    await user.type(await screen.findByLabelText(t("rosters.tuition")), "450000");
+    await user.upload(screen.getByLabelText(t("rosters.file")), new File(["xlsx"], "قدامى.xlsx"));
+    await user.click(screen.getByRole("button", { name: t("rosters.send") }));
+
+    expect(await screen.findByText(t("rosters.uploadedReady"))).toBeInTheDocument();
+    const [sent] = server.callsTo("POST", "/rosters/");
+    const form = sent!.body as FormData;
+    expect(form.get("kind")).toBe("old");
+    expect(form.get("admission_year_id")).toBe(String(CLOSED_2024.id));
+    expect(form.get("study_start_year_id")).toBe(String(CLOSED.id));
+    expect(form.get("tuition_annual")).toBe("450000.00");
+  });
+
+  it("says an old list needs closed years when the system holds none", async () => {
+    const server = serving(REGISTRAR, [IT], [YEAR]);
+    const user = userEvent.setup();
+    renderApp("/rosters");
+
+    await user.selectOptions(await screen.findByLabelText(t("rosters.kind")), "old");
+
+    expect(await screen.findByText(t("rosters.noClosedYears"))).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: t("rosters.send") }));
+    expect(server.callsTo("POST", "/rosters/")).toHaveLength(0);
   });
 
   it("asks for the file and every choice before sending", async () => {
@@ -228,6 +324,8 @@ describe("one list", () => {
     const about = await screen.findByRole("region", { name: new RegExp(`^${t("rosters.about")}`) });
     expect(about).toHaveTextContent("علوم الحاسوب");
     expect(about).toHaveTextContent("الفصل الأول 2026-2027");
+    expect(within(about).getByText(t("rosters.kind")).parentElement).toHaveTextContent("طلاب جدد");
+    expect(within(about).queryByText(t("rosters.studyStart"))).not.toBeInTheDocument();
     expect(about).toHaveTextContent("450,000");
     const counts = screen.getByRole("region", { name: t("rosters.counts") });
     expect(within(counts).getByText(t("rosters.count.left")).parentElement).toHaveTextContent("2");
@@ -257,6 +355,35 @@ describe("one list", () => {
     expect(await screen.findByText(t("rosters.postedHint"))).toBeInTheDocument();
     expect(server.callsTo("POST", "/rosters/5/post/")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: t("rosters.post") })).not.toBeInTheDocument();
+  });
+
+  it("shows a list of old students with the year their study began and no term, and says nobody is registered", async () => {
+    const server = serving();
+    let current: object = OLD_READY;
+    server.on("GET", "/rosters/5/", () => json(current));
+    server.on("POST", "/rosters/5/post/", () => {
+      current = { ...OLD_READY, ...POSTED, kind: "old", kind_label: "طلاب قدامى", flagged: [] };
+      return json(current);
+    });
+    const user = userEvent.setup();
+    renderApp("/rosters/5");
+
+    const about = await screen.findByRole("region", { name: new RegExp(`^${t("rosters.about")}`) });
+    expect(within(about).getByText(t("rosters.kind")).parentElement).toHaveTextContent("طلاب قدامى");
+    expect(within(about).getByText(t("rosters.studyStart")).parentElement).toHaveTextContent(
+      "2025-2026",
+    );
+    expect(within(about).queryByText(t("rosters.term"))).not.toBeInTheDocument();
+    expect(screen.getByText(t("rosters.readyHint.old"))).toBeInTheDocument();
+    expect(screen.queryByText(t("rosters.readyHint"))).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: t("rosters.post") }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(t("rosters.postConfirm.old"));
+    await user.click(within(dialog).getByRole("button", { name: t("rosters.post") }));
+
+    expect(await screen.findByText(t("rosters.postedHint.old"))).toBeInTheDocument();
+    expect(screen.queryByText(t("rosters.postedHint"))).not.toBeInTheDocument();
   });
 
   it("shows a posted list with who was left as they were and who was refused", async () => {
