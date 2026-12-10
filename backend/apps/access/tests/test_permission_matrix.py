@@ -51,7 +51,14 @@ from apps.imports import services as import_services
 from apps.imports import template as import_template
 from apps.imports.models import ImportBatch
 from apps.payments import services as payment_services
-from apps.payments.models import Allocation, EmergencyReceipt, PaidMove, Receipt, ReceiptPart
+from apps.payments.models import (
+    Allocation,
+    EmergencyReceipt,
+    PaidMove,
+    PriorPayment,
+    Receipt,
+    ReceiptPart,
+)
 from apps.payments.tests.paying import pay
 from apps.permits import services as permit_services
 from apps.permits.models import Permit, PermitBatch, PermitLine
@@ -282,6 +289,20 @@ class World:
             reason=PaidMove.Reason.TRANSFER,
         )
         return new
+
+    def prior_payment(self) -> PriorPayment:
+        """A payment before the system awaiting its decision, recorded by someone else."""
+        enrollment, _charge = self.owing()
+        prior, _ = PriorPayment.objects.get_or_create(
+            enrollment=enrollment,
+            defaults={
+                "currency_id": enrollment.currency_id,
+                "amount": "20.00",
+                "reference": "إيصال ورقي اصطناعي 7",
+                "recorded_by": self.preparer,
+            },
+        )
+        return prior
 
     def permit(self, department: Department | None = None) -> Permit:
         """An issued permit for what that enrollment owes."""
@@ -1427,6 +1448,27 @@ CALLS: dict[tuple[str, str], Call] = {
     ("receipt", "GET"): lambda w, a, c, _: c.get(_url("receipt", pk=w.receipt().pk)),
     ("receipts", "POST"): _collect,
     ("emergency-receipts", "GET"): lambda w, a, c, _: c.get(_url("emergency-receipts")),
+    ("prior-payments", "GET"): lambda w, a, c, _: c.get(_url("prior-payments")),
+    ("prior-payments", "POST"): lambda w, a, c, _: c.post(
+        _url("prior-payments"),
+        {
+            "enrollment_id": w.owing()[0].pk,
+            "amount": "20.00",
+            "reference": "إيصال ورقي اصطناعي 7",
+            "attempt_key": "matrix-prior-record-0001",
+        },
+        format="json",
+    ),
+    ("prior-payment-approval", "POST"): lambda w, a, c, _: c.post(
+        _url("prior-payment-approval", pk=w.prior_payment().pk),
+        {"attempt_key": "matrix-prior-approve-0001"},
+        format="json",
+    ),
+    ("prior-payment-rejection", "POST"): lambda w, a, c, _: c.post(
+        _url("prior-payment-rejection", pk=w.prior_payment().pk),
+        {"reason": "لا أصل للإيصال"},
+        format="json",
+    ),
     ("emergency-receipt", "GET"): lambda w, a, c, _: c.get(
         _url("emergency-receipt", pk=w.emergency().pk)
     ),

@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.fees import services as fees
 from apps.fees.api import StatementTermSerializer
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
@@ -20,6 +21,7 @@ from apps.payments import services
 from apps.payments.models import (
     Allocation,
     EmergencyReceipt,
+    PriorPayment,
     Receipt,
     ReceiptChange,
     ReceiptPart,
@@ -446,6 +448,152 @@ class EmergencyReceiptDetailView(generics.RetrieveAPIView[EmergencyReceipt]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class PriorPaymentSerializer(serializers.ModelSerializer[PriorPayment]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student = PermitStudentSerializer(source="enrollment.student", read_only=True)
+    program = serializers.CharField(source="enrollment.program.name", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    recorded_by = serializers.CharField(source="recorded_by.full_name", read_only=True)
+    decided_by = serializers.CharField(
+        source="decided_by.full_name", read_only=True, allow_null=True
+    )
+    due_now = serializers.SerializerMethodField(
+        help_text="المتبقي الآن على الطالب من رسوم التسجيل والدراسة، لسداد ينتظر القرار. "
+        "فارغ لما قُرِّر."
+    )
+
+    class Meta:
+        model = PriorPayment
+        fields = (
+            "id",
+            "enrollment_id",
+            "student",
+            "program",
+            "currency",
+            "amount",
+            "reference",
+            "status",
+            "status_label",
+            "recorded_by",
+            "recorded_at",
+            "decided_by",
+            "decided_at",
+            "decision_note",
+            "due_now",
+        )
+        read_only_fields = fields
+
+    def get_due_now(self, prior: PriorPayment) -> str | None:
+        if prior.status != PriorPayment.Status.AWAITING:
+            return None
+        return str(fees.prior_due(prior.enrollment))
+
+
+class RecordPriorSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(min_value=1)
+    amount = MoneyField(help_text="ما سدده الطالب قبل النظام، بعملة التحاقه.")
+    reference = serializers.CharField(
+        max_length=services.PRIOR_REFERENCE_LENGTH,
+        help_text="رقم الإيصال الورقي أو السجل الذي يثبت السداد.",
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُسجَّل مرتين.",
+    )
+
+
+class ApprovePriorSerializer(serializers.Serializer[Any]):
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class RejectPriorSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=services.PRIOR_NOTE_LENGTH)
+
+
+def _prior(request: Request, pk: int) -> dict[str, Any]:
+    found = services.prior_payments_for(current_user(request)).get(pk=pk)
+    return dict(PriorPaymentSerializer(found).data)
+
+
+class PriorPaymentListCreateView(generics.ListAPIView[PriorPayment]):
+    """What students paid before the system, in the files the caller reads, the latest first."""
+
+    serializer_class = PriorPaymentSerializer
+
+    def get_queryset(self) -> QuerySet[PriorPayment]:
+        recorded = services.prior_payments_for(current_user(self.request))
+        params = self.request.query_params
+        if params.get("status"):
+            recorded = recorded.filter(status=params["status"])
+        if params.get("enrollment", "").isdecimal():
+            recorded = recorded.filter(enrollment_id=int(params["enrollment"]))
+        return recorded.order_by("-recorded_at", "-id")
+
+    @extend_schema(
+        operation_id="prior_payments_list",
+        parameters=[
+            OpenApiParameter("status", str, enum=["awaiting", "approved", "rejected"]),
+            OpenApiParameter("enrollment", int, description="سدادات التحاق واحد"),
+        ],
+        responses={200: PriorPaymentSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        operation_id="prior_payments_record",
+        request=RecordPriorSerializer,
+        responses={201: PriorPaymentSerializer, **ERRORS},
+        description=(
+            "يسجّل المسجل ما سدده الطالب على ورق قبل النظام، لمستحقات أنشأها النظام. "
+            "لا يُسدَّد به شيء حتى يعتمده المدير المالي."
+        ),
+    )
+    def post(self, request: Request) -> Response:
+        serializer = RecordPriorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        prior = services.record_prior_payment(
+            actor=current_user(request), **serializer.validated_data
+        )
+        return Response(_prior(request, prior.pk), status=status.HTTP_201_CREATED)
+
+
+class PriorPaymentApprovalView(APIView):
+    @extend_schema(
+        operation_id="prior_payments_approve",
+        request=ApprovePriorSerializer,
+        responses={200: PriorPaymentSerializer, **ERRORS},
+        description=(
+            "يعتمد المدير المالي السداد: يدخل مبلغه رصيداً افتتاحياً بمرجعه ويُخصم لبنود "
+            "التسجيل والدراسة. لا يدخل خزينة ولا بنكاً ولا إيراد يوم."
+        ),
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = ApprovePriorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        prior = services.approve_prior_payment(
+            actor=current_user(request), prior_id=pk, **serializer.validated_data
+        )
+        return Response(_prior(request, prior.pk))
+
+
+class PriorPaymentRejectionView(APIView):
+    @extend_schema(
+        operation_id="prior_payments_reject",
+        request=RejectPriorSerializer,
+        responses={200: PriorPaymentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = RejectPriorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        prior = services.reject_prior_payment(
+            actor=current_user(request), prior_id=pk, **serializer.validated_data
+        )
+        return Response(_prior(request, prior.pk))
 
 
 class TransferSerializer(serializers.Serializer[Any]):
