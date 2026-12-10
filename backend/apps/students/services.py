@@ -27,7 +27,7 @@ from apps.audit.numbering import next_number
 from apps.audit.services import record
 from apps.college.models import AcademicYear, Program, ProgramTariff, Term
 from apps.identity.models import User
-from apps.kernel.errors import Conflict, InvalidInput, InvalidState
+from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.money import MONEY_PLACES
 from apps.students.models import (
     FIRST_LEVEL,
@@ -97,6 +97,18 @@ def enrollments_for(user: User) -> QuerySet[Enrollment]:
 def enrollments_to_write(user: User) -> QuerySet[Enrollment]:
     """Enrollments the user may act on. A command locks its enrollment through this."""
     return _within(policy.student_files_scope(user, write=True))
+
+
+def writes_file_of(user: User, student: Student) -> bool:
+    """Whether the user writes this student's file: the registry, in its departments.
+
+    A reader who does not is shown the file without its identity and contacts (F-081).
+    """
+    try:
+        writable = enrollments_to_write(user)
+    except NotAllowed:
+        return False
+    return writable.filter(student=student).exists()
 
 
 def students_for(user: User) -> QuerySet[Student]:

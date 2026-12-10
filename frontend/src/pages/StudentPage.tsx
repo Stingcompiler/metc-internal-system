@@ -405,62 +405,86 @@ export function StudentPage() {
       {suspended && <Alert tone="success">{t("registrationCorrection.suspendedDone")}</Alert>}
       {tuitionCorrected && <Alert tone="success">{t("tuitionCorrection.done")}</Alert>}
 
-      <section aria-labelledby="student-identity" className={CARD}>
-        <h2 id="student-identity" className={HEADING}>
-          {t("student.identity")}
-        </h2>
-        <Facts>
-          <Fact label={t("student.nameEn")}>
-            <Latin>{student.name_en}</Latin>
-          </Fact>
-          <Fact label={t("student.universityNo")}>
-            <Kept value={student.university_no} latin />
-          </Fact>
-          <Fact label={t("student.birthDate")}>{formatDate(student.birth_date)}</Fact>
-          <Fact label={t("student.nationality")}>{student.nationality}</Fact>
-          <Fact label={student.id_document_kind_label}>
-            <Latin>{student.id_document_no}</Latin>
-          </Fact>
-          <Fact label={t("student.certificateType")}>{student.prior_certificate_type.name}</Fact>
-          <Fact label={t("student.certificateDate")}>
-            {formatDate(student.prior_certificate_date)}
-          </Fact>
-        </Facts>
-        {writes && (
-          <ButtonLink to={`/students/${student.id}/correction`}>
-            {t("student.correct")}
-          </ButtonLink>
-        )}
-      </section>
+      {student.identity_shown ? (
+        <>
+        <section aria-labelledby="student-identity" className={CARD}>
+          <h2 id="student-identity" className={HEADING}>
+            {t("student.identity")}
+          </h2>
+          <Facts>
+            <Fact label={t("student.nameEn")}>
+              <Latin>{student.name_en}</Latin>
+            </Fact>
+            <Fact label={t("student.universityNo")}>
+              <Kept value={student.university_no} latin />
+            </Fact>
+            <Fact label={t("student.birthDate")}>{formatDate(student.birth_date ?? "")}</Fact>
+            <Fact label={t("student.nationality")}>{student.nationality}</Fact>
+            <Fact label={student.id_document_kind_label}>
+              <Latin>{student.id_document_no}</Latin>
+            </Fact>
+            <Fact label={t("student.certificateType")}>{student.prior_certificate_type?.name}</Fact>
+            <Fact label={t("student.certificateDate")}>
+              {formatDate(student.prior_certificate_date ?? "")}
+            </Fact>
+          </Facts>
+          {writes && (
+            <ButtonLink to={`/students/${student.id}/correction`}>
+              {t("student.correct")}
+            </ButtonLink>
+          )}
+        </section>
 
-      <section aria-labelledby="student-contact" className={CARD}>
-        <h2 id="student-contact" className={HEADING}>
-          {t("student.contact")}
-        </h2>
-        <Facts>
-          <Fact label={t("student.phone")}>
-            <Latin>{student.phone}</Latin>
-          </Fact>
-          <Fact label={t("student.email")}>
-            <Kept value={student.email} latin />
-          </Fact>
-          <Fact label={t("student.guardianName")}>{student.guardian_name}</Fact>
-          <Fact label={t("student.guardianPhone")}>
-            <Latin>{student.guardian_phone}</Latin>
-          </Fact>
-          <Fact label={t("student.guardianAddress")}>
-            <Kept value={student.guardian_address} />
-          </Fact>
-          <Fact label={t("student.guardianOccupation")}>
-            <Kept value={student.guardian_occupation} />
-          </Fact>
-        </Facts>
-        {writes && (
-          <ButtonLink to={`/students/${student.id}/contact`}>
-            {t("student.editContact")}
-          </ButtonLink>
-        )}
-      </section>
+        <section aria-labelledby="student-contact" className={CARD}>
+          <h2 id="student-contact" className={HEADING}>
+            {t("student.contact")}
+          </h2>
+          <Facts>
+            <Fact label={t("student.phone")}>
+              <Latin>{student.phone}</Latin>
+            </Fact>
+            <Fact label={t("student.email")}>
+              <Kept value={student.email} latin />
+            </Fact>
+            <Fact label={t("student.guardianName")}>{student.guardian_name}</Fact>
+            <Fact label={t("student.guardianPhone")}>
+              <Latin>{student.guardian_phone}</Latin>
+            </Fact>
+            <Fact label={t("student.guardianAddress")}>
+              <Kept value={student.guardian_address} />
+            </Fact>
+            <Fact label={t("student.guardianOccupation")}>
+              <Kept value={student.guardian_occupation} />
+            </Fact>
+          </Facts>
+          {writes && (
+            <ButtonLink to={`/students/${student.id}/contact`}>
+              {t("student.editContact")}
+            </ButtonLink>
+          )}
+        </section>
+        </>
+      ) : (
+        // Finance reads the file to collect on it: who the student is, not their identity,
+        // birth, nationality or guardian, which stay with the registry (F-081).
+        <section aria-labelledby="student-identity" className={CARD}>
+          <h2 id="student-identity" className={HEADING}>
+            {t("student.identity")}
+          </h2>
+          <Facts>
+            <Fact label={t("student.nameEn")}>
+              <Latin>{student.name_en}</Latin>
+            </Fact>
+            <Fact label={t("student.universityNo")}>
+              <Kept value={student.university_no} latin />
+            </Fact>
+            <Fact label={t("student.email")}>
+              <Kept value={student.email} latin />
+            </Fact>
+          </Facts>
+          <p className="m-0 text-base text-muted">{t("student.identityWithheld")}</p>
+        </section>
+      )}
 
       {student.enrollments.map((enrollment) => (
         <EnrollmentCard

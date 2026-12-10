@@ -57,7 +57,7 @@ const NAV: NavItem[] = [
   { to: "/treasury", label: "nav.treasury", icon: Vault, anyOf: ["treasury.read"] },
   { to: "/receipts", label: "nav.receipts", icon: Receipt, anyOf: ["payments.collect"] },
   { to: "/expenses", label: "nav.expenses", icon: HandCoins, anyOf: ["expenses.spend"] },
-  { to: "/special-cases", label: "nav.special", icon: UserX, anyOf: ["students.read"] },
+  { to: "/special-cases", label: "nav.special", icon: UserX, anyOf: ["students.write"] },
   {
     to: "/reports",
     label: "nav.reports",
@@ -85,6 +85,19 @@ const NAV: NavItem[] = [
 
 /** A phone's bottom bar holds this many places and no more. */
 const BAR_PLACES = 5;
+
+// Finance's daily work: a permit is collected from «permits», then the receipts and the
+// cash box. For whoever collects or keeps the box and writes no student file, these come
+// first, so the phone's bar is theirs and not the registry's (F-082).
+const FINANCE_FIRST = ["/", "/permits", "/receipts", "/treasury", "/expenses"];
+
+function financeFirst(items: NavItem[]): NavItem[] {
+  const rank = (item: NavItem) => {
+    const at = FINANCE_FIRST.indexOf(item.to);
+    return at === -1 ? FINANCE_FIRST.length : at;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
 
 // A place is an icon over its name on a phone's bar and on a tablet's rail, and a row
 // with the icon first in a wide screen's list.
@@ -149,8 +162,10 @@ export function AppShell() {
   const known = !me.isPending;
   // A privileged role without a second factor can do nothing else, so nothing else is shown.
   const mustSetUp = Boolean(me.data?.mfa_required && !me.data.mfa_enabled);
-  const items =
+  const allowed =
     !known || mustSetUp ? [] : NAV.filter((item) => !item.anyOf || item.anyOf.some(can));
+  const inFinance = (can("payments.collect") || can("treasury.keep")) && !can("students.write");
+  const items = inFinance ? financeFirst(allowed) : allowed;
   const crowded = items.length > BAR_PLACES;
   const kept = crowded ? items.slice(0, BAR_PLACES - 1) : items;
   const rest = crowded ? items.slice(BAR_PLACES - 1) : [];

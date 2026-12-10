@@ -4,7 +4,7 @@ Views translate a request into one command and its result into JSON. They hold
 no rules: the role is checked in the command, the scope in the queryset.
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 from django.db.models import Prefetch, QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
@@ -222,12 +222,46 @@ class StudentBriefSerializer(serializers.ModelSerializer[Student]):
         fields = ("id", "system_no", "university_no", "name_ar", "name_en", "enrollments")
 
 
+# What a reader who does not write the file is not shown: the identity document, birth
+# and nationality, how to reach the student and their guardian, and the certificate.
+# Finance reads a file to collect on it and to send a receipt by mail (plan section 4),
+# which the name, the two numbers, the email and the enrollments serve (F-081).
+WITHHELD: tuple[str, ...] = (
+    "birth_date",
+    "nationality",
+    "id_document_kind",
+    "id_document_kind_label",
+    "id_document_no",
+    "phone",
+    "guardian_name",
+    "guardian_phone",
+    "guardian_address",
+    "guardian_occupation",
+    "prior_certificate_type",
+    "prior_certificate_date",
+)
+
+
 class StudentSerializer(serializers.ModelSerializer[Student]):
     id_document_kind_label = serializers.CharField(
-        source="get_id_document_kind_display", read_only=True
+        source="get_id_document_kind_display", read_only=True, required=False
     )
-    prior_certificate_type = CertificateTypeSerializer(read_only=True)
+    prior_certificate_type = CertificateTypeSerializer(read_only=True, required=False)
     enrollments = EnrollmentSerializer(many=True, read_only=True)
+    identity_shown = serializers.SerializerMethodField(
+        help_text="Whether the reader writes this file; if not, the identity fields are left out."
+    )
+
+    def get_identity_shown(self, student: Student) -> bool:
+        request = self.context.get("request")
+        return request is None or services.writes_file_of(current_user(request), student)
+
+    def to_representation(self, instance: Student) -> dict[str, Any]:
+        data = dict(super().to_representation(instance))
+        if not data["identity_shown"]:
+            for name in WITHHELD:
+                data.pop(name, None)
+        return data
 
     class Meta:
         model = Student
@@ -251,8 +285,10 @@ class StudentSerializer(serializers.ModelSerializer[Student]):
             "prior_certificate_type",
             "prior_certificate_date",
             "enrollments",
+            "identity_shown",
             "created_at",
         )
+        extra_kwargs: ClassVar = {name: {"required": False} for name in WITHHELD}
 
 
 class ContactSerializer(serializers.Serializer[Any]):
@@ -335,7 +371,7 @@ def student_file(request: Request, student_id: int) -> dict[str, Any]:
     """The whole file as the caller may see it: only enrollments inside their departments."""
     user = current_user(request)
     student = services.students_for(user).prefetch_related(_enrollments(user)).get(pk=student_id)
-    return dict(StudentSerializer(student).data)
+    return dict(StudentSerializer(student, context={"request": request}).data)
 
 
 class CertificateTypeListView(generics.ListAPIView[PriorCertificateType]):

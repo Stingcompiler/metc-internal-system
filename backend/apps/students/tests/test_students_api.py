@@ -116,6 +116,57 @@ def test_the_list_holds_the_callers_departments_and_a_file_outside_them_is_not_f
     assert numbers(client_for(chief).get(STUDENTS)) == ["BA-00001", "IT-00001"]
 
 
+IDENTITY = {
+    "birth_date",
+    "nationality",
+    "id_document_kind",
+    "id_document_kind_label",
+    "id_document_no",
+    "phone",
+    "guardian_name",
+    "guardian_phone",
+    "guardian_address",
+    "guardian_occupation",
+    "prior_certificate_type",
+    "prior_certificate_date",
+}
+
+
+@pytest.mark.django_db
+def test_finance_reads_who_the_student_is_but_not_their_identity_or_guardian(
+    client_for: ClientFor,
+    registrar: User,
+    accountant: User,
+    make_user: MakeUser,
+    assign: Assign,
+    chief: User,
+    program: Program,
+    ba_program: Program,
+    year: AcademicYear,
+) -> None:
+    """F-081: finance reads a file to collect on it, so it is shown the name, both numbers,
+    the email for the receipt and the enrollments; the registry is shown all of it."""
+    student = enroll_directly(program, year, chief).student
+    url = f"{STUDENTS}{student.pk}/"
+    finance_manager, ba_registrar = make_user("المدير المالي"), make_user("مسجل إدارة الأعمال")
+    assign(finance_manager, Role.FINANCE_MANAGER)
+    # A registrar of another department who also collects in this one is finance here.
+    assign(ba_registrar, Role.REGISTRAR, department=ba_program.department)
+    assign(ba_registrar, Role.ACCOUNTANT, department=program.department)
+
+    for writer in (registrar, chief):
+        file = client_for(writer).get(url).json()
+        assert file.keys() >= IDENTITY
+        assert file["identity_shown"] is True
+
+    for reader in (accountant, finance_manager, ba_registrar):
+        file = client_for(reader).get(url).json()
+        assert not IDENTITY & file.keys(), reader
+        assert file["identity_shown"] is False
+        assert {"name_ar", "name_en", "system_no", "university_no", "email"} <= file.keys()
+        assert file["enrollments"][0]["program"]["department"]["code"] == "IT"
+
+
 @pytest.mark.django_db
 def test_a_caller_outside_registry_and_finance_is_refused_not_shown_an_empty_list(
     client_for: ClientFor, make_user: MakeUser, assign: Assign, program: Program, year: AcademicYear

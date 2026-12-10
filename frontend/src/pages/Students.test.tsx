@@ -94,6 +94,20 @@ describe("who reaches the student files", () => {
     expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
   });
 
+  it("keeps the special cases for the registry: finance is neither offered them nor let in", async () => {
+    // F-081: the page sends its reader to the file to act, and finance has nothing to do there.
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    const { unmount } = renderApp("/students");
+
+    expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("nav.special") })).not.toBeInTheDocument();
+    unmount();
+
+    renderApp("/special-cases");
+    expect(await screen.findByRole("heading", { name: t("home.roles") })).toBeInTheDocument();
+  });
+
   it("offers admission to a registrar", async () => {
     const server = serverFor(REGISTRAR);
     serveList(server, "/students/", []);
@@ -153,7 +167,7 @@ describe("students list", () => {
   });
 
   it("gathers the frozen, the withdrawn and the other special cases on a page of their own", async () => {
-    const server = serverFor(FINANCE);
+    const server = serverFor(REGISTRAR);
     const frozen = {
       ...BRIEF,
       id: 4,
@@ -489,6 +503,26 @@ describe("student file", () => {
     // The word about a fresh admission belongs to the moment after it, not to every visit.
     expect(screen.queryByText(t("student.admitted"))).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: t("common.back") })).toHaveAttribute("href", "/students");
+  });
+
+  it("shows finance who the student is and where to send a receipt, not their identity or guardian", async () => {
+    const withheld = new Set(["birth_date", "nationality", "id_document_kind", "id_document_kind_label",
+      "id_document_no", "phone", "guardian_name", "guardian_phone", "guardian_address",
+      "guardian_occupation", "prior_certificate_type", "prior_certificate_date"]);
+    const brief = Object.fromEntries(Object.entries(STUDENT).filter(([key]) => !withheld.has(key)));
+    file({ ...brief, email: "mona@example.com", identity_shown: false });
+    renderApp("/students/3");
+
+    const identity = await screen.findByRole("region", { name: t("student.identity") });
+    expect(fact(identity, t("student.nameEn"))).toHaveTextContent("Mona Ahmed Ali");
+    expect(fact(identity, t("student.email"))).toHaveTextContent("mona@example.com");
+    expect(identity).toHaveTextContent(t("student.identityWithheld"));
+    expect(screen.queryByText(t("student.birthDate"))).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("student.contact") })).not.toBeInTheDocument();
+    expect(screen.queryByText(t("student.guardianName"))).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: `${t("enrollment.title")}: علوم الحاسوب` }),
+    ).toBeInTheDocument();
   });
 
   it("shows what the admission fixed: program, cohort, path and tuition in its currency", async () => {
