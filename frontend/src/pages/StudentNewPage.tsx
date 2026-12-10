@@ -213,6 +213,10 @@ function AdmitForm({
     (row) => String(row.cohort_year.id) === yearId && row.currency === certificate?.currency,
   );
   const tariffAmount = tariff?.annual_amount ?? "";
+  // Left empty while the tariff has not answered, the tuition is not sent and the server
+  // takes the tariff, or names the tuition as missing if there is none.
+  const awaitingTariff = !tuitionTyped && typed.program_id !== "" && tariffs.data === undefined;
+  const tuitionBlank = !typed.tuition_annual.trim();
   useEffect(() => {
     if (!tuitionTyped) {
       setTyped((before) => ({ ...before, tuition_annual: tariffAmount }));
@@ -229,7 +233,7 @@ function AdmitForm({
           program_id: Number(typed.program_id),
           admission_year_id: Number(yearId),
           prior_certificate_type_id: Number(typed.prior_certificate_type_id),
-          tuition_annual: parseAmount(typed.tuition_annual),
+          tuition_annual: tuitionBlank ? undefined : parseAmount(typed.tuition_annual),
           // A new admission starts at the first level and carries no decision.
           entry_level_no: byDecision ? Number(typed.entry_level_no) : 1,
           prior_qualification: byDecision ? typed.prior_qualification : "",
@@ -266,7 +270,9 @@ function AdmitForm({
     if (!yearId) found.admission_year_id = t("field.required");
     if (!docsComplete && !typed.docs_note.trim()) found.docs_note = t("field.required");
     const tuition = parseAmount(typed.tuition_annual);
-    if (!typed.tuition_annual.trim()) found.tuition_annual = t("field.required");
+    if (tuitionBlank) {
+      if (!awaitingTariff) found.tuition_annual = t("field.required");
+    }
     else if (tuition === null) found.tuition_annual = t("money.invalid");
     else if (Number(tuition) <= 0) found.tuition_annual = t("admit.tuitionPositive");
     setProblems(found);

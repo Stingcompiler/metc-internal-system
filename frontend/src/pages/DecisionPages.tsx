@@ -671,7 +671,12 @@ function TransferForm({
     const found: TransferProblems = {};
     if (!programId) found.program = t("field.required");
     const typed = parseAmount(tuition);
-    if (!tuition.trim()) found.tuition = t("field.required");
+    // Sent before the new program's tariff answers, an empty tuition is left to the server,
+    // which takes the tariff or names the tuition as missing.
+    const awaitingTariff = !tuitionTyped && programId !== "" && tariffs.data === undefined;
+    if (!tuition.trim()) {
+      if (!awaitingTariff) found.tuition = t("field.required");
+    }
     else if (typed === null) found.tuition = t("money.invalid");
     else if (Number(typed) <= 0) found.tuition = t("admit.tuitionPositive");
     if (!termId) found.term = t("field.required");
@@ -685,7 +690,7 @@ function TransferForm({
         term_id: Number(termId),
         reason,
         reference,
-        tuition_annual: typed,
+        tuition_annual: tuition.trim() ? typed : undefined,
         attempt_key: attemptKey,
       });
     }

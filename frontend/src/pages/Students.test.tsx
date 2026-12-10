@@ -1009,6 +1009,24 @@ describe("admitting a student", () => {
     expect(server.callsTo("POST", "/students/")[0]?.body).toEqual({ ...SENT, tuition_annual: "450000.50" });
   });
 
+  it("sends the admission when the tariff has not answered yet, for the server to take it", async () => {
+    // Sent before the tariff arrived, an empty tuition was refused as missing while the
+    // field filled in beside the error (found by the end-to-end run).
+    const server = desk();
+    server.on("GET", "/college/programs/7/tariffs/", () => new Promise<Response>(() => undefined));
+    const user = userEvent.setup();
+    renderApp("/students/new");
+
+    await fill(user);
+    await submit(user);
+
+    await waitFor(() => expect(server.callsTo("POST", "/students/")).toHaveLength(1));
+    const sent = server.callsTo("POST", "/students/")[0]?.body as Record<string, unknown>;
+    expect(sent).not.toHaveProperty("tuition_annual");
+    expect(sent).toEqual(Object.fromEntries(Object.entries(SENT).filter(([key]) => key !== "tuition_annual")));
+    expect(screen.queryByText(t("field.required"))).toBeNull();
+  });
+
   it("asks for the tuition when the program has no tariff for this cohort and currency", async () => {
     const server = desk();
     server.on("GET", "/college/programs/7/tariffs/", () =>
