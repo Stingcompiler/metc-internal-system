@@ -155,12 +155,12 @@ def academic_decisions(
     since: date | None = None,
     until: date | None = None,
 ) -> Decisions:
-    """Academic affairs' decisions on the requests the user reads, by kind and department.
+    """Academic affairs' decisions on the requests the user reports on, by kind and department.
 
     Each count is of requests, so it matches the list it opens: a request returned twice
     is one returned request. Every return is listed with its reason and day, the latest first.
     """
-    requests = certificates.requests_for(user).order_by().values("pk")
+    requests = certificates.decisions_read_by(user).order_by().values("pk")
     steps = certificates.academic_steps(since=since, until=until).filter(request__in=requests)
     if kind_id is not None:
         steps = steps.filter(request__kind_id=kind_id)
@@ -355,13 +355,20 @@ def discounts_under(user: User, delegation_id: int) -> list[DiscountUsed] | None
 Payment = TermRegistration.Payment
 
 
+def _registry_files(user: User) -> QuerySet[Enrollment]:
+    """Enrollments the registry reports count: of the departments the user's registry role
+    covers. Refused at once to finance and to everyone outside the registry office (F-080).
+    """
+    return students.enrollments_within(policy.registry_reports_scope(user))
+
+
 def _registrations_read_by(user: User) -> QuerySet[TermRegistration]:
-    """Terms studied in the departments whose student files the user reads.
+    """Terms studied in the departments the user's registry role covers.
 
     A registration a suspension cancelled stays on record and is no term studied.
     """
     return TermRegistration.objects.studied().filter(
-        enrollment__in=students.enrollments_for(user).values("pk")
+        enrollment__in=_registry_files(user).values("pk")
     )
 
 
@@ -634,11 +641,11 @@ def _changes_read_by(
     program_id: int | None = None,
 ) -> QuerySet[StatusDecision]:
     """Freezes, withdrawals and the way back from each, approved on a day within the given
-    ones, in the departments whose student files the user reads. A request still awaiting
+    ones, in the departments the user's registry role covers. A request still awaiting
     its payment, or cancelled, changed nothing and is not counted.
     """
     changes = StatusDecision.objects.filter(
-        enrollment__in=students.enrollments_for(user).values("pk"),
+        enrollment__in=_registry_files(user).values("pk"),
         state=StatusDecision.State.APPROVED,
         kind__in=[Change.FREEZE, Change.UNFREEZE, Change.WITHDRAWAL, Change.RETURN],
     )
@@ -737,7 +744,7 @@ def awaiting_payment(
     replacement takes over. A request changes nothing until its permit is collected.
     """
     decisions = StatusDecision.objects.filter(
-        enrollment__in=students.enrollments_for(user).values("pk"),
+        enrollment__in=_registry_files(user).values("pk"),
         state=StatusDecision.State.AWAITING_PAYMENT,
     )
     if department_id is not None:
@@ -798,10 +805,8 @@ def _permits_read_by(
     program_id: int | None = None,
     kind: str | None = None,
 ) -> QuerySet[Permit]:
-    """The year's permits of the students whose files the user reads."""
-    found = Permit.objects.filter(
-        enrollment__in=students.enrollments_for(user).values("pk"), year=year
-    )
+    """The year's permits of the students in the user's registry departments."""
+    found = Permit.objects.filter(enrollment__in=_registry_files(user).values("pk"), year=year)
     if department_id is not None:
         found = found.filter(enrollment__program__department_id=department_id)
     if program_id is not None:
@@ -876,7 +881,7 @@ def permits_behind(
     No year studied yet in the user's departments is no permit to list.
     """
     if year is None:
-        students.enrollments_for(user)  # still refused to whoever reads no student file
+        _registry_files(user)  # still refused to whoever is not of the registry
         return Permit.objects.none()
     found = _permits_read_by(
         user, year, department_id=department_id, program_id=program_id, kind=kind
@@ -916,11 +921,11 @@ class ExclusionCount:
 def _exclusions_read_by(
     user: User, year: AcademicYear, *, department_id: int | None
 ) -> QuerySet[PermitBatchRow]:
-    """The registrations the year's batches left out, of students whose files the user reads."""
+    """The registrations the year's batches left out, in the user's registry departments."""
     found = PermitBatchRow.objects.filter(
         outcome=PermitBatchRow.Outcome.EXCLUDED,
         batch__year=year,
-        registration__enrollment__in=students.enrollments_for(user).values("pk"),
+        registration__enrollment__in=_registry_files(user).values("pk"),
     )
     if department_id is not None:
         found = found.filter(registration__enrollment__program__department_id=department_id)
@@ -957,7 +962,7 @@ def excluded_behind(
 ) -> QuerySet[PermitBatchRow]:
     """The registrations behind one reason, by semester, department and student number."""
     if year is None:
-        students.enrollments_for(user)  # still refused to whoever reads no student file
+        _registry_files(user)  # still refused to whoever is not of the registry
         return PermitBatchRow.objects.none()
     found = _exclusions_read_by(user, year, department_id=department_id)
     if reason is not None:
@@ -981,10 +986,12 @@ def pending_documents(user: User, *, department_id: int | None = None) -> QueryS
     Whatever the student's state since: a withdrawn student's file still lacks the paper.
     No permit is issued to an enrollment while it waits (`DOCS_PENDING`).
     """
-    found = students.enrollments_for(user).filter(docs_status=Enrollment.Docs.PENDING)
+    found = _registry_files(user).filter(docs_status=Enrollment.Docs.PENDING)
     if department_id is not None:
         found = found.filter(program__department_id=department_id)
-    return found.select_related("student").order_by("created_at", "id")
+    return found.select_related("student", "program__department", "admission_year").order_by(
+        "created_at", "id"
+    )
 
 
 # The graduates: who a year's graduations closed, and who of them still owes.
@@ -1013,14 +1020,14 @@ def _graduations_read_by(
     department_id: int | None,
     program_id: int | None = None,
 ) -> QuerySet[StatusDecision]:
-    """The graduations documented in the year's terms, in the departments whose student
-    files the user reads, each carrying `owed`: what its enrollment still owes now."""
+    """The graduations documented in the year's terms, in the departments the user's
+    registry role covers, each carrying `owed`: what its enrollment still owes now."""
     found = StatusDecision.objects.filter(
-        enrollment__in=students.enrollments_for(user).values("pk"),
+        enrollment__in=_registry_files(user).values("pk"),
         kind=Change.GRADUATION,
         state=StatusDecision.State.APPROVED,
     )
-    # No year studied yet is nothing graduated, still refused to whoever reads no file.
+    # No year studied yet is nothing graduated, still refused to whoever is not of the registry.
     found = found.none() if year is None else found.filter(term__year=year)
     if department_id is not None:
         found = found.filter(enrollment__program__department_id=department_id)

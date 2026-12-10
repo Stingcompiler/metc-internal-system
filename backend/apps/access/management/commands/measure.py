@@ -61,7 +61,7 @@ class Command(BaseCommand):
             ("تقرير الطلاب", chief, f"/api/v1/reports/students/?term={term.pk}"),
             ("تقرير المتأخرات", finance, "/api/v1/reports/arrears/"),
             ("تقرير التحصيل", finance, "/api/v1/reports/collection/"),
-            ("تقرير الأذونات", finance, "/api/v1/reports/permits/"),
+            ("تقرير الأذونات", chief, "/api/v1/reports/permits/"),
             ("الأذونات بانتظار السداد", chief, "/api/v1/reports/awaiting-payment/"),
             ("تقرير الأرصدة", finance, "/api/v1/reports/credits/"),
         ]

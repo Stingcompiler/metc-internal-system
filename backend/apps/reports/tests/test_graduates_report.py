@@ -206,6 +206,7 @@ def test_over_http(
     # Anything but "1" lists them all.
     assert client_for(registrar).get(LIST, {"owing": "yes"}).json()["count"] == 2
 
-    assert client_for(accountant).get(REPORT).json()["graduates"] == 2
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(REPORT).status_code == 403
     assert client_for(academic).get(REPORT).status_code == 403
     assert client_for(academic).get(LIST).status_code == 403

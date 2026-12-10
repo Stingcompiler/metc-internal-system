@@ -315,8 +315,8 @@ def test_over_http_with_the_term_and_the_registrations_a_page_at_a_time(
     assert client.get(BEHIND, {"term": str(first_term.pk), "payment": "paid"}).json()["count"] == 4
     assert client.get(BEHIND).json()["count"] == 1
 
-    # Finance reads the same, within its departments; academic affairs does not.
-    assert client_for(accountant).get(REPORT, {"term": first_term.pk}).json()["students"] == 4
+    # The registry's report: finance does not read it (plan §7, F-080), nor academic affairs.
+    assert client_for(accountant).get(REPORT, {"term": first_term.pk}).status_code == 403
     assert client_for(academic).get(REPORT).status_code == 403
     assert client_for(academic).get(BEHIND).status_code == 403
 

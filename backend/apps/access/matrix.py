@@ -82,6 +82,12 @@ IMPORTS: frozenset[str] = frozenset({Role.CHIEF_REGISTRAR.value, Role.FINANCE_MA
 REVIEWS_ELIGIBILITY: frozenset[str] = frozenset({Role.ACADEMIC_AFFAIRS.value})
 READS_CERTIFICATES: frozenset[str] = READS_STUDENT_FILES | REVIEWS_ELIGIBILITY
 
+# Reports (plan §7): the registry's reports are the registry office's, and academic affairs'
+# decisions are reported to academic affairs and the registry. Finance reads student files
+# to collect, not to report on the registry's work (F-080).
+REPORTS_REGISTRY: frozenset[str] = WRITES_STUDENT_FILES
+REPORTS_DECISIONS: frozenset[str] = REPORTS_REGISTRY | REVIEWS_ELIGIBILITY
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -814,91 +820,91 @@ RULES: tuple[Rule, ...] = (
         "report-certificate-decisions",
         "GET",
         "قرارات الشؤون العلمية حسب نوع الشهادة والقسم، وكل إعادة بسببها وتاريخها",
-        READS_CERTIFICATES,
+        REPORTS_DECISIONS,
         reach="قرارات ما يقرؤه من الطلبات فقط: طلبات أقسامه، والشؤون العلمية ما أُحيل إليها",
     ),
     Rule(
         "report-students",
         "GET",
         "أعداد الطلاب في فصل حسب القسم والبرنامج والمستوى والفصل الدراسي، وموقف تسجيل كلٍّ",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="طلاب أقسامه فقط، والطالب مرة واحدة في المجموع وإن تعدد التحاقه",
     ),
     Rule(
         "report-student-registrations",
         "GET",
         "القيود التي يتكوّن منها رقم من تقارير التسجيل، بالاسم",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="قيود طلاب أقسامه فقط",
     ),
     Rule(
         "report-moves",
         "GET",
         "الترحيل والإعادة والمعلّقون في عام: من رُحِّل ومن يعيد ومن ينتظر المراجعة ومن عُلِّق",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="قيود طلاب أقسامه فقط",
     ),
     Rule(
         "report-status-changes",
         "GET",
         "التجميد والانسحاب بأسبابه والعودة، المعتمدة في أيام، لكل برنامج",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="قرارات طلاب أقسامه فقط",
     ),
     Rule(
         "report-status-change-decisions",
         "GET",
         "قرارات التجميد والانسحاب التي يتكوّن منها رقم، بالسبب والمرجع",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="قرارات طلاب أقسامه فقط",
     ),
     Rule(
         "report-awaiting-payment",
         "GET",
         "طلبات التجميد والانسحاب بانتظار السداد، الأطول انتظاراً أولاً، بإذن كل منها",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="طلبات طلاب أقسامه فقط",
     ),
     Rule(
         "report-permits",
         "GET",
         "أذونات العام لكل برنامج بحالتها اليوم، ومن استبعدتهم الإصدارات الجماعية وأسبابهم",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="أذونات طلاب أقسامه فقط",
     ),
     Rule(
         "report-permits-list",
         "GET",
         "الأذونات خلف رقم من تقرير الأذونات، الأحدث أولاً",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="أذونات طلاب أقسامه فقط",
     ),
     Rule(
         "report-permits-excluded",
         "GET",
         "من استبعدهم الإصدار الجماعي لسبب واحد، مع ملاحظة الاستبعاد",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="قيود طلاب أقسامه فقط",
     ),
     Rule(
         "report-pending-documents",
         "GET",
         "الملفات بانتظار مستند القبول، الأقدم قبولاً أولاً، بالمستند الناقص",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="ملفات طلاب أقسامه فقط",
     ),
     Rule(
         "report-graduates",
         "GET",
         "خريجو العام حسب البرنامج، ومن ما زال عليه دين منهم",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="ملفات طلاب أقسامه فقط",
     ),
     Rule(
         "report-graduates-list",
         "GET",
         "الخريجون خلف رقم في تقرير الخريجين، بما بقي على كلٍّ اليوم",
-        READS_STUDENT_FILES,
+        REPORTS_REGISTRY,
         reach="ملفات طلاب أقسامه فقط",
     ),
     Rule(

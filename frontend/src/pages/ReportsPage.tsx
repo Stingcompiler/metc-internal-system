@@ -663,18 +663,20 @@ export function ReportsPage() {
   const collects = can("payments.collect");
   const readsTreasury = can("treasury.read");
   const readsBudget = can("reports.budget");
+  // The registry's reports are its own (plan §7): finance reads student files to collect.
+  const readsRegistry = can("reports.registry");
   const readsCertificates = readsStudents || decides;
 
   // In the order of the page. The list at the top is made of the same rows, so a report
   // cannot be on the page and missing from it.
   const reports: ReadonlyArray<{ show: boolean; id: string; title: MessageKey; report: ReactNode }> = [
-    { show: readsStudents, id: "report-students", title: "reports.students", report: <StudentCountsReport /> },
-    { show: readsStudents, id: "report-moves", title: "reports.moves", report: <MovesReport /> },
-    { show: readsStudents, id: "report-status-changes", title: "reports.statusChanges", report: <StatusChangesReport /> },
-    { show: readsStudents, id: "report-awaiting", title: "reports.awaiting", report: <AwaitingPaymentReport /> },
-    { show: readsStudents, id: "report-permits", title: "reports.permits", report: <PermitsReport /> },
-    { show: readsStudents, id: "report-pending-documents", title: "reports.pendingDocuments", report: <PendingDocumentsReport /> },
-    { show: readsStudents, id: "report-graduates", title: "reports.graduates", report: <GraduatesReport /> },
+    { show: readsRegistry, id: "report-students", title: "reports.students", report: <StudentCountsReport /> },
+    { show: readsRegistry, id: "report-moves", title: "reports.moves", report: <MovesReport /> },
+    { show: readsRegistry, id: "report-status-changes", title: "reports.statusChanges", report: <StatusChangesReport /> },
+    { show: readsRegistry, id: "report-awaiting", title: "reports.awaiting", report: <AwaitingPaymentReport /> },
+    { show: readsRegistry, id: "report-permits", title: "reports.permits", report: <PermitsReport /> },
+    { show: readsRegistry, id: "report-pending-documents", title: "reports.pendingDocuments", report: <PendingDocumentsReport /> },
+    { show: readsRegistry, id: "report-graduates", title: "reports.graduates", report: <GraduatesReport /> },
     { show: collects, id: "report-collection", title: "reports.collection", report: <CollectionReport /> },
     { show: collects, id: "report-comparison", title: "reports.comparison", report: <CollectionComparison /> },
     { show: readsTreasury, id: "report-cash-counts", title: "reports.cashCounts", report: <CashCountsReport /> },
@@ -686,7 +688,7 @@ export function ReportsPage() {
     { show: collects, id: "report-clearance", title: "reports.clearance", report: <ClearanceReport /> },
     { show: readsBudget, id: "report-budget", title: "reports.budget", report: <BudgetReport /> },
     { show: readsCertificates, id: "report-certificates", title: "reports.certificates", report: <CertificateTrackingReport /> },
-    { show: readsCertificates, id: "report-decisions", title: "reports.decisions", report: <AcademicDecisionsReport /> },
+    { show: readsRegistry || decides, id: "report-decisions", title: "reports.decisions", report: <AcademicDecisionsReport /> },
     { show: seesDelegations, id: "report-delegations", title: "reports.delegations", report: <DelegationsReport /> },
   ];
   const shown = reports.filter((row) => row.show);

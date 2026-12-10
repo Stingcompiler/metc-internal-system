@@ -281,7 +281,8 @@ def test_over_http(
     assert row["term"]["year_name"] == year.name
     assert client_for(registrar).get(EXCLUDED).json()["count"] == 5
 
-    assert client_for(accountant).get(REPORT).json()["excluded"] == 5
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(REPORT).status_code == 403
     assert client_for(academic).get(REPORT).status_code == 403
     assert client_for(academic).get(LIST).status_code == 403
     assert client_for(academic).get(EXCLUDED).status_code == 403

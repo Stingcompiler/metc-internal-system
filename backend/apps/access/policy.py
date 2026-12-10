@@ -495,6 +495,43 @@ def office_of(action: str) -> list[str]:
     return logs
 
 
+def reads_registry_reports(user: User) -> bool:
+    return any(has_role(user, role) for role in REGISTRY_OFFICE)
+
+
+def registry_reports_scope(user: User) -> set[int] | None:
+    """Departments whose registry reports the user reads, or None for every department.
+
+    The plan (§7) gives the registry office its reports: student counts, moves, freezes
+    and withdrawals, awaiting payment, permits, pending documents and graduates. Finance
+    reads student files to collect, not to report on the registry's work (F-080).
+    """
+    rows = list(
+        RoleAssignment.objects.active()
+        .filter(user=user, role__in=REGISTRY_OFFICE)
+        .values_list("department_id", flat=True)
+    )
+    if not rows:
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "تقارير التسجيل لمكتب التسجيل، كلٌّ ضمن أقسامه.",
+            required_roles=list(REGISTRY_OFFICE),
+        )
+    if any(department_id is None for department_id in rows):
+        return None
+    return {department_id for department_id in rows if department_id is not None}
+
+
+def require_decisions_reader(user: User) -> None:
+    """Academic affairs' decisions are reported to academic affairs and the registry (§7)."""
+    if not (can_review_eligibility(user) or reads_registry_reports(user)):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "تقرير قرارات الشؤون العلمية للشؤون العلمية ومكتب التسجيل.",
+            required_roles=[*REVIEWS_ELIGIBILITY, *REGISTRY_OFFICE],
+        )
+
+
 def can_read_registry_audit(user: User) -> bool:
     return has_role(user, Role.CHIEF_REGISTRAR)
 
@@ -605,6 +642,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("students.read")
     if can_write_student_files(user):
         granted.append("students.write")
+    if reads_registry_reports(user):
+        granted.append("reports.registry")
     if can_read_treasury(user):
         granted.append("treasury.read")
     if can_keep_treasury(user):

@@ -139,5 +139,6 @@ def test_over_http(
     chief_client = client_for(chief)
     assert chief_client.get(LIST).json()["count"] == 3
     assert chief_client.get(LIST, {"department": str(business_department.pk)}).json()["count"] == 1
-    assert client_for(accountant).get(LIST).json()["count"] == 2
+    # The registry's report, not finance's (plan §7, F-080).
+    assert client_for(accountant).get(LIST).status_code == 403
     assert client_for(academic).get(LIST).status_code == 403
