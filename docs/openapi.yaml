@@ -7716,6 +7716,223 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/rosters/:
+    get:
+      operationId: rosters_list
+      tags:
+      - rosters
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Roster'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: rosters_upload
+      description: 'يقرأ قائمة طلاب جدد ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في
+        ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم
+        تُرفض بسببها.'
+      tags:
+      - rosters
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RosterUpload'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RosterDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/rosters/{id}/:
+    get:
+      operationId: rosters_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - rosters
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RosterDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/rosters/{id}/post/:
+    post:
+      operationId: rosters_post
+      description: 'يرحّل القائمة السليمة: ملف ناقص لكل طالب وقيده في الفصل الأول.
+        يعمل حتى دقيقة تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد
+        الطلب فيكمل، ولا يُرحَّل سطر مرتين.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - rosters
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RosterDetail'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/rosters/template/:
+    get:
+      operationId: rosters_template
+      description: قائمة فارغة بعموديها، بورقة إرشادات.
+      tags:
+      - rosters
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/:
     get:
       operationId: students_list
@@ -19141,6 +19358,308 @@ components:
         * `academic_affairs` - الشؤون العلمية
         * `dean` - العميد
         * `reviewer` - مراجع
+    Roster:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+          title: اسم الملف
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RosterStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        admission_year_name:
+          type: string
+          readOnly: true
+        term_label:
+          type: string
+          readOnly: true
+        certificate_name:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        uploaded_by:
+          type: string
+          readOnly: true
+        uploaded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الرفع
+        posted_by:
+          type: string
+          readOnly: true
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال الترحيل
+      required:
+      - admission_year_name
+      - certificate_name
+      - currency
+      - department_code
+      - file_name
+      - id
+      - posted_at
+      - posted_by
+      - program_name
+      - status
+      - status_label
+      - term_label
+      - tuition_annual
+      - uploaded_at
+      - uploaded_by
+    RosterDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        file_name:
+          type: string
+          readOnly: true
+          title: اسم الملف
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RosterStatusEnum'
+          readOnly: true
+          title: الحالة
+        status_label:
+          type: string
+          readOnly: true
+        program_name:
+          type: string
+          readOnly: true
+        department_code:
+          type: string
+          readOnly: true
+        admission_year_name:
+          type: string
+          readOnly: true
+        term_label:
+          type: string
+          readOnly: true
+        certificate_name:
+          type: string
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        uploaded_by:
+          type: string
+          readOnly: true
+        uploaded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الرفع
+        posted_by:
+          type: string
+          readOnly: true
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: وقت اكتمال الترحيل
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/RosterSummary'
+          readOnly: true
+        flagged:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterRow'
+          readOnly: true
+      required:
+      - admission_year_name
+      - certificate_name
+      - currency
+      - department_code
+      - file_name
+      - flagged
+      - id
+      - posted_at
+      - posted_by
+      - program_name
+      - status
+      - status_label
+      - summary
+      - term_label
+      - tuition_annual
+      - uploaded_at
+      - uploaded_by
+    RosterFinding:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+      - code
+      - message
+    RosterRow:
+      type: object
+      properties:
+        row_no:
+          type: integer
+          readOnly: true
+          title: رقم السطر
+          description: كما في الملف.
+        name_ar:
+          type: string
+          readOnly: true
+          title: الاسم
+        university_no:
+          type: string
+          readOnly: true
+          title: الرقم الجامعي
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterFinding'
+          readOnly: true
+        outcome:
+          readOnly: true
+          description: |-
+            فارغ ما لم يبلغ الترحيل السطر.
+
+            * `opened` - فُتح ملفه
+            * `on_file` - له ملف من قبل
+            * `refused` - رُفض
+          oneOf:
+          - $ref: '#/components/schemas/RosterRowOutcomeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        outcome_label:
+          type: string
+          readOnly: true
+        student_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        system_no:
+          type: string
+          readOnly: true
+          nullable: true
+        refusal:
+          allOf:
+          - $ref: '#/components/schemas/RosterFinding'
+          nullable: true
+          readOnly: true
+      required:
+      - name_ar
+      - outcome
+      - outcome_label
+      - problems
+      - refusal
+      - row_no
+      - student_id
+      - system_no
+      - university_no
+    RosterRowOutcomeEnum:
+      enum:
+      - opened
+      - on_file
+      - refused
+      type: string
+      description: |-
+        * `opened` - فُتح ملفه
+        * `on_file` - له ملف من قبل
+        * `refused` - رُفض
+    RosterStatusEnum:
+      enum:
+      - problems
+      - ready
+      - posted
+      type: string
+      description: |-
+        * `problems` - فيها أخطاء
+        * `ready` - جاهزة للترحيل
+        * `posted` - رُحِّلت
+    RosterSummary:
+      type: object
+      properties:
+        rows:
+          type: integer
+        with_problems:
+          type: integer
+        on_file:
+          type: integer
+          description: 'قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك
+            كما هو.'
+        opened:
+          type: integer
+        refused:
+          type: integer
+        left:
+          type: integer
+          description: السطور السليمة التي لم يبلغها الترحيل بعد.
+      required:
+      - left
+      - on_file
+      - opened
+      - refused
+      - rows
+      - with_problems
+    RosterUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+          description: 'القائمة، xlsx: عمود للاسم وعمود للرقم الجامعي.'
+        program_id:
+          type: integer
+          minimum: 1
+        admission_year_id:
+          type: integer
+          minimum: 1
+        prior_certificate_type_id:
+          type: integer
+          minimum: 1
+          description: لكل طلاب القائمة، وبه عملة رسومهم.
+        tuition_annual:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          description: الرسوم الدراسية السنوية لكل طالب في القائمة.
+      required:
+      - admission_year_id
+      - file
+      - prior_certificate_type_id
+      - program_id
+      - tuition_annual
     RunningBatch:
       type: object
       properties:

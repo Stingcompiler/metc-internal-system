@@ -83,6 +83,12 @@ class RosterFindingSerializer(serializers.Serializer[dict[str, str]]):
 
 class RosterRowSerializer(serializers.ModelSerializer[RosterRow]):
     problems = RosterFindingSerializer(many=True, read_only=True)
+    outcome = serializers.ChoiceField(
+        choices=RosterRow.Outcome.choices,
+        allow_blank=True,
+        read_only=True,
+        help_text="فارغ ما لم يبلغ الترحيل السطر.",
+    )
     outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
     student_id = serializers.IntegerField(read_only=True, allow_null=True)
     system_no = serializers.CharField(

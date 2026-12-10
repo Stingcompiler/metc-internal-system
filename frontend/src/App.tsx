@@ -62,6 +62,7 @@ import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
+import { RosterPage, RostersPage } from "./pages/RosterPages";
 import { ChangesBehindPage } from "./pages/StatusChangesReport";
 import { CollectedBehindPage } from "./pages/CollectionReport";
 import { CreditsBehindPage } from "./pages/CreditsReport";
@@ -582,6 +583,16 @@ export function App() {
           <Route path="/college/programs" element={<ProgramsPage />} />
           <Route path="/college/programs/new" element={<ProgramNewPage />} />
           <Route path="/college/programs/:id" element={<ProgramDetailPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["students.write"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/rosters" element={<RostersPage />} />
+          <Route path="/rosters/:id" element={<RosterPage />} />
         </Route>
         <Route
           element={

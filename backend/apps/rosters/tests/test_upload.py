@@ -288,3 +288,26 @@ def test_the_same_file_uploaded_again_is_another_list_and_still_opens_nothing(
 
 def test_the_blank_list_reads_back_as_an_empty_list() -> None:
     assert reading.read(reading.template()) == []
+
+
+@pytest.mark.django_db
+def test_the_sample_list_is_read_as_the_college_would_send_one(
+    registrar: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,
+    tmp_path: Any,
+) -> None:
+    from django.core.management import call_command
+
+    out = tmp_path / "list.xlsx"
+    call_command("roster_sample", out=str(out), prefix="T1", students=3, broken=True)
+
+    roster = upload(registrar, program, year, out.read_bytes())
+
+    assert [(row.row_no, row.university_no) for row in roster.rows.all()] == [
+        (4, "T1-001"),
+        (5, "T1-002"),
+        (6, "T1-003"),
+    ]
+    assert problems(roster) == {5: ["NAME_REQUIRED"]}

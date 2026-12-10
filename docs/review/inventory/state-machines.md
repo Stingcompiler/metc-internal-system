@@ -9,8 +9,8 @@
 
 | | العدد |
 |---|---|
-| حقول الحالة | 15 |
-| الحالات | 63 |
+| حقول الحالة | 17 |
+| الحالات | 69 |
 | حالات لا يذكرها شيء خارج تعريفها | 2 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
 | مفاتيح في الدليل بلا حقل حالة | 15 |
@@ -140,6 +140,22 @@
 | `tried` | ينتظر الاعتماد | `imports._close_trial`، `imports.approve` | ✓ |
 | `approved` | معتمد للترحيل | `imports._post_some`، `imports.approve`، `imports.post_batch` | ✓ |
 | `posted` | رُحِّل | `imports._close_posting`، `imports.differences`، `imports.post_batch` | ✓ |
+
+## قائمة الطلاب: `rosters.Roster.status`
+
+| الحالة | الاسم | أين تُذكر | في دليل الحالات |
+|---|---|---|---|
+| `problems` | فيها أخطاء | `rosters.upload` | ✓ |
+| `ready` | جاهزة للترحيل | `rosters._post_some`، `rosters.post_roster`، `rosters.upload` | ✓ |
+| `posted` | رُحِّلت | `rosters._close`، `rosters.post_roster`، `rosters.summary` | ✓ |
+
+## سطر قائمة الطلاب: `rosters.RosterRow.outcome`
+
+| الحالة | الاسم | أين تُذكر | في دليل الحالات |
+|---|---|---|---|
+| `opened` | فُتح ملفه | `rosters._post_some`، `rosters.flagged`، `rosters.summary` | ✓ |
+| `on_file` | له ملف من قبل | `rosters._post_some`، `rosters.summary` | ✓ |
+| `refused` | رُفض | `rosters._post_some`، `rosters.summary` | ✓ |
 
 ## طلب التكليف: `access.RoleGrantRequest.status`
 

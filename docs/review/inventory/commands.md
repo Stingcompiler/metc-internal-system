@@ -14,12 +14,12 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 134 |
-| منها تكتب في جدول مالي | 57 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 99 |
-| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 18 |
+| الأوامر (دوال عامة تكتب) | 137 |
+| منها تكتب في جدول مالي | 60 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 101 |
+| أوامر مالية يناديها الخارج بلا مفتاح محاولة | 20 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 14 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -38,6 +38,8 @@
 - `permits.cancel_request` يكتب في Charge، ChargeRelief
 - `permits.run_batch` يكتب في CreditEntry، Permit، PermitBatch، PermitBatchRow، PermitLine
 - `reports.cash_counts` يكتب في CashSession
+- `rosters.post_roster` يكتب في Charge
+- `rosters.upload` يكتب في Charge
 - `treasury.close_run_out` يكتب في CashSession
 - `treasury.close_session` يكتب في CashCount، CashSession
 - `treasury.open_session` يكتب في CashCount، CashSession
@@ -55,7 +57,7 @@
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`، `reports.cash_counts`، `treasury.sessions_for`
+`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`، `reports.cash_counts`، `rosters.post_roster`، `treasury.sessions_for`
 
 ## `access` الصلاحيات
 
@@ -127,6 +129,7 @@
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
 | `add_credit` |  |  |  |  |  | **CreditEntry** |
+| `admit_listed_student` | ✓ |  | AcademicYear، ؟ | ✓ |  | AuditEvent، **Charge**، Enrollment، Student، TermRegistration |
 | `admit_student` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، **Charge**، Enrollment، Student، TermRegistration |
 | `apply_credit` |  |  |  |  |  | **CreditEntry**، TermRegistration، ؟ `charge.save` |
 | `bring_prior_payment` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save` |
@@ -201,6 +204,13 @@
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
 | `cash_counts` |  |  | CashSession | ✓ | ✓ | AuditEvent، **CashSession** |
+
+## `rosters` قوائم الطلاب
+
+| الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
+|---|---|---|---|---|---|---|
+| `post_roster` |  |  | AcademicYear، Roster، ؟، استشاري | ✓ | ✓ | AuditEvent، **Charge**، Enrollment، Roster، RosterRow، Student، TermRegistration، SQL مباشر |
+| `upload` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، **Charge**، Enrollment، Roster، RosterRow، Student، TermRegistration |
 
 ## `students` الطلاب
 

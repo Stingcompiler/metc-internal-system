@@ -2389,6 +2389,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rosters/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rosters_list"];
+        put?: never;
+        /** @description يقرأ قائمة طلاب جدد ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم تُرفض بسببها. */
+        post: operations["rosters_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rosters_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/{id}/post/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يرحّل القائمة السليمة: ملف ناقص لكل طالب وقيده في الفصل الأول. يعمل حتى دقيقة تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد الطلب فيكمل، ولا يُرحَّل سطر مرتين. */
+        post: operations["rosters_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rosters/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description قائمة فارغة بعموديها، بورقة إرشادات. */
+        get: operations["rosters_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/": {
         parameters: {
             query?: never;
@@ -7380,6 +7447,132 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "system_admin" | "role_approver" | "chief_registrar" | "registrar" | "finance_manager" | "accountant" | "treasury_operator" | "academic_affairs" | "dean" | "reviewer";
+        Roster: {
+            readonly id: number;
+            /** اسم الملف */
+            readonly file_name: string;
+            /** الحالة */
+            readonly status: components["schemas"]["RosterStatusEnum"];
+            readonly status_label: string;
+            readonly program_name: string;
+            readonly department_code: string;
+            readonly admission_year_name: string;
+            readonly term_label: string;
+            readonly certificate_name: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly tuition_annual: string;
+            readonly uploaded_by: string;
+            /**
+             * وقت الرفع
+             * Format: date-time
+             */
+            readonly uploaded_at: string;
+            readonly posted_by: string | null;
+            /**
+             * وقت اكتمال الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+        };
+        RosterDetail: {
+            readonly id: number;
+            /** اسم الملف */
+            readonly file_name: string;
+            /** الحالة */
+            readonly status: components["schemas"]["RosterStatusEnum"];
+            readonly status_label: string;
+            readonly program_name: string;
+            readonly department_code: string;
+            readonly admission_year_name: string;
+            readonly term_label: string;
+            readonly certificate_name: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly tuition_annual: string;
+            readonly uploaded_by: string;
+            /**
+             * وقت الرفع
+             * Format: date-time
+             */
+            readonly uploaded_at: string;
+            readonly posted_by: string | null;
+            /**
+             * وقت اكتمال الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            readonly summary: components["schemas"]["RosterSummary"];
+            readonly flagged: components["schemas"]["RosterRow"][];
+        };
+        RosterFinding: {
+            code: string;
+            message: string;
+        };
+        RosterRow: {
+            /**
+             * رقم السطر
+             * @description كما في الملف.
+             */
+            readonly row_no: number;
+            /** الاسم */
+            readonly name_ar: string;
+            /** الرقم الجامعي */
+            readonly university_no: string;
+            readonly problems: components["schemas"]["RosterFinding"][];
+            /**
+             * @description فارغ ما لم يبلغ الترحيل السطر.
+             *
+             *     * `opened` - فُتح ملفه
+             *     * `on_file` - له ملف من قبل
+             *     * `refused` - رُفض
+             */
+            readonly outcome: components["schemas"]["RosterRowOutcomeEnum"] | components["schemas"]["BlankEnum"];
+            readonly outcome_label: string;
+            readonly student_id: number | null;
+            readonly system_no: string | null;
+            readonly refusal: components["schemas"]["RosterFinding"] | null;
+        };
+        /**
+         * @description * `opened` - فُتح ملفه
+         *     * `on_file` - له ملف من قبل
+         *     * `refused` - رُفض
+         * @enum {string}
+         */
+        RosterRowOutcomeEnum: "opened" | "on_file" | "refused";
+        /**
+         * @description * `problems` - فيها أخطاء
+         *     * `ready` - جاهزة للترحيل
+         *     * `posted` - رُحِّلت
+         * @enum {string}
+         */
+        RosterStatusEnum: "problems" | "ready" | "posted";
+        RosterSummary: {
+            rows: number;
+            with_problems: number;
+            /** @description قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك كما هو. */
+            on_file: number;
+            opened: number;
+            refused: number;
+            /** @description السطور السليمة التي لم يبلغها الترحيل بعد. */
+            left: number;
+        };
+        RosterUpload: {
+            /**
+             * Format: uri
+             * @description القائمة، xlsx: عمود للاسم وعمود للرقم الجامعي.
+             */
+            file: string;
+            program_id: number;
+            admission_year_id: number;
+            /** @description لكل طلاب القائمة، وبه عملة رسومهم. */
+            prior_certificate_type_id: number;
+            /**
+             * Format: decimal
+             * @description الرسوم الدراسية السنوية لكل طالب في القائمة.
+             */
+            tuition_annual: string;
+        };
         RunningBatch: {
             readonly id: number;
             /** الفصل الدراسي */
@@ -16158,6 +16351,269 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Roster"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RosterUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RosterDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
