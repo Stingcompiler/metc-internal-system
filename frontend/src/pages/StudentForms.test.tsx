@@ -11,6 +11,7 @@ import {
   ENROLLMENT,
   EXAMINEE,
   EXAMINEE_ENDED,
+  LISTED,
   NEXT,
   NOTHING_OWED,
   STATEMENT,
@@ -340,6 +341,168 @@ describe("a documented correction", () => {
       "href",
       "/students/4",
     );
+  });
+});
+
+describe("a file opened from a list", () => {
+  const SENT = {
+    name_ar: "منى أحمد علي",
+    name_en: "Mona Ahmed Ali",
+    birth_date: "2007-03-15",
+    nationality: "سودانية",
+    id_document_kind: "national_id",
+    id_document_no: "A1234567",
+    university_no: "U-2026-0041",
+    phone: "0912345678",
+    email: "",
+    guardian_name: "أحمد علي",
+    guardian_phone: "0912000000",
+    guardian_address: "",
+    guardian_occupation: "",
+    prior_certificate_date: "2025-07-01",
+  };
+
+  async function fill(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText(t("student.nameEn")), SENT.name_en);
+    await user.type(screen.getByLabelText(t("student.birthDate")), SENT.birth_date);
+    await user.type(screen.getByLabelText(t("student.nationality")), SENT.nationality);
+    await user.selectOptions(screen.getByLabelText(t("student.idKind")), SENT.id_document_kind);
+    await user.type(screen.getByLabelText(t("student.idNo")), SENT.id_document_no);
+    await user.type(screen.getByLabelText(t("student.certificateDate")), SENT.prior_certificate_date);
+    await user.type(screen.getByLabelText(t("student.phone")), SENT.phone);
+    await user.type(screen.getByLabelText(t("student.guardianName")), SENT.guardian_name);
+    await user.type(screen.getByLabelText(t("student.guardianPhone")), SENT.guardian_phone);
+  }
+
+  it("says the file is incomplete and offers its writer the one form that completes it", async () => {
+    desk(REGISTRAR, LISTED);
+    renderApp("/students/3");
+
+    expect(await screen.findByText(t("incomplete.notice"))).toBeInTheDocument();
+    expect(screen.getByText(t("student.incomplete"))).toHaveAttribute("data-tone", "warning");
+    expect(screen.getByRole("link", { name: t("incomplete.complete") })).toHaveAttribute(
+      "href",
+      "/students/3/completion",
+    );
+    // What the list gave is shown; what is missing is not drawn as empty dates and numbers.
+    const identity = screen.getByRole("region", { name: t("student.identity") });
+    expect(within(identity).getByText("U-2026-0041")).toBeInTheDocument();
+    expect(within(identity).getByText("شهادة سودانية")).toBeInTheDocument();
+    expect(within(identity).queryByText(t("student.birthDate"))).not.toBeInTheDocument();
+    // Corrections and contact edits wait for the completion.
+    expect(screen.queryByRole("link", { name: t("student.correct") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("student.editContact") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("student.contact") })).not.toBeInTheDocument();
+    // The student is registered as any other.
+    const enrollment = screen.getByRole("region", { name: /علوم الحاسوب/ });
+    expect(within(enrollment).getByRole("link", { name: t("enrollment.register") })).toBeInTheDocument();
+  });
+
+  it("tells a reader who completes it, and offers them no form", async () => {
+    desk(FINANCE, { ...LISTED, identity_shown: false });
+    renderApp("/students/3");
+
+    expect(await screen.findByText(t("incomplete.noticeReader"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("incomplete.complete") })).not.toBeInTheDocument();
+  });
+
+  it("says nothing of the kind on a complete file", async () => {
+    desk();
+    renderApp("/students/3");
+
+    await screen.findByRole("region", { name: t("student.identity") });
+    expect(screen.queryByText(t("student.incomplete"))).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t("incomplete.complete") })).not.toBeInTheDocument();
+  });
+
+  it("opens the form with the name and the number the list gave, and nothing chosen for the rest", async () => {
+    desk(REGISTRAR, LISTED);
+    renderApp("/students/3/completion");
+
+    expect(await screen.findByLabelText(t("student.nameAr"))).toHaveValue("منى أحمد علي");
+    expect(screen.getByLabelText(t("student.universityNo"))).toHaveValue("U-2026-0041");
+    expect(screen.getByLabelText(t("student.nameEn"))).toHaveValue("");
+    expect(screen.getByLabelText(t("student.idKind"))).toHaveValue("");
+    expect(screen.getByLabelText(t("student.certificateDate"))).toHaveValue("");
+    expect(screen.getByText(t("completion.intro"))).toBeInTheDocument();
+  });
+
+  it("is not sent with a part of the admission form left empty", async () => {
+    const server = desk(REGISTRAR, LISTED);
+    const user = userEvent.setup();
+    renderApp("/students/3/completion");
+
+    await user.clear(await screen.findByLabelText(t("student.universityNo")));
+    await user.click(screen.getByRole("button", { name: t("completion.submit") }));
+
+    for (const label of [
+      "student.nameEn",
+      "student.birthDate",
+      "student.nationality",
+      "student.idKind",
+      "student.idNo",
+      "student.universityNo",
+      "student.certificateDate",
+      "student.phone",
+      "student.guardianName",
+      "student.guardianPhone",
+    ] as const) {
+      expect(screen.getByLabelText(t(label))).toHaveAttribute("aria-invalid", "true");
+    }
+    expect(screen.getByLabelText(t("student.email"))).not.toHaveAttribute("aria-invalid");
+    expect(server.callsTo("POST", "/students/3/completion/")).toHaveLength(0);
+  });
+
+  it("sends the whole form once and returns to a file that is complete", async () => {
+    const server = desk(REGISTRAR, LISTED);
+    accept(server, "/students/3/completion/", "/students/3/", {
+      ...STUDENT,
+      university_no: "U-2026-0041",
+    });
+    const user = userEvent.setup();
+    renderApp("/students/3/completion");
+
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: t("completion.submit") }));
+
+    expect(await screen.findByText(t("common.saved"))).toBeInTheDocument();
+    expect(screen.queryByText(t("student.incomplete"))).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: t("student.correct") })).toBeInTheDocument();
+    expect(server.callsTo("POST", "/students/3/completion/")[0]?.body).toEqual(SENT);
+  });
+
+  it("leads to the other file when the identity document belongs to it", async () => {
+    const server = desk(REGISTRAR, LISTED);
+    server.on("POST", "/students/3/completion/", () =>
+      json(
+        {
+          code: "STUDENT_EXISTS",
+          message: "رقم إثبات الهوية مسجَّل للطالب خالد عمر (IT-00002).",
+          field_errors: {},
+          current_state: { student_id: 4, system_no: "IT-00002" },
+        },
+        409,
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp("/students/3/completion");
+
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: t("completion.submit") }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("خالد عمر");
+    expect(screen.getByRole("link", { name: t("admit.openExisting") })).toHaveAttribute(
+      "href",
+      "/students/4",
+    );
+  });
+
+  it("offers no form for a file that is already complete", async () => {
+    desk();
+    renderApp("/students/3/completion");
+
+    expect(await screen.findByText(t("completion.already"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("completion.submit") })).not.toBeInTheDocument();
   });
 });
 

@@ -7884,6 +7884,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/students/{id}/completion/:
+    post:
+      operationId: students_complete
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Completion'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Student'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/students/{id}/contact/:
     post:
       operationId: students_update_contact
@@ -13225,6 +13281,68 @@ components:
       - currency
       - receipts
       - year
+    Completion:
+      type: object
+      description: All the admission form asks about the student, for a file opened
+        from a list.
+      properties:
+        name_ar:
+          type: string
+          maxLength: 150
+        name_en:
+          type: string
+          maxLength: 150
+        birth_date:
+          type: string
+          format: date
+        nationality:
+          type: string
+          maxLength: 60
+        id_document_kind:
+          $ref: '#/components/schemas/IdDocumentKindEnum'
+        id_document_no:
+          type: string
+          maxLength: 40
+        university_no:
+          type: string
+          maxLength: 30
+        phone:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        guardian_name:
+          type: string
+          maxLength: 150
+        guardian_phone:
+          type: string
+          maxLength: 20
+        guardian_address:
+          type: string
+          maxLength: 200
+        guardian_occupation:
+          type: string
+          maxLength: 100
+        prior_certificate_date:
+          type: string
+          format: date
+      required:
+      - birth_date
+      - guardian_name
+      - guardian_phone
+      - id_document_kind
+      - id_document_no
+      - name_ar
+      - name_en
+      - nationality
+      - phone
+      - prior_certificate_date
+      - university_no
     Contact:
       type: object
       properties:
@@ -19582,15 +19700,17 @@ components:
         birth_date:
           type: string
           format: date
+          nullable: true
           title: تاريخ الميلاد
         nationality:
           type: string
           title: الجنسية
           maxLength: 60
         id_document_kind:
-          allOf:
-          - $ref: '#/components/schemas/IdDocumentKindEnum'
           title: نوع إثبات الهوية
+          oneOf:
+          - $ref: '#/components/schemas/IdDocumentKindEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         id_document_kind_label:
           type: string
           readOnly: true
@@ -19633,7 +19753,14 @@ components:
         prior_certificate_date:
           type: string
           format: date
+          nullable: true
           title: تاريخ الشهادة السابقة
+        incomplete:
+          type: boolean
+          readOnly: true
+          title: بيانات ناقصة
+          description: ملف فُتح من قائمة باسم الطالب ورقمه الجامعي فقط. يكمله المسجل
+            بأمر واحد عند حضور الطالب، ولا يعود ناقصاً بعدها.
         enrollments:
           type: array
           items:
@@ -19653,6 +19780,7 @@ components:
       - id
       - id_document_kind_label
       - identity_shown
+      - incomplete
       - name_ar
       - name_en
       - prior_certificate_type
@@ -19681,6 +19809,12 @@ components:
           type: string
           title: الاسم بالإنجليزية
           maxLength: 150
+        incomplete:
+          type: boolean
+          readOnly: true
+          title: بيانات ناقصة
+          description: ملف فُتح من قائمة باسم الطالب ورقمه الجامعي فقط. يكمله المسجل
+            بأمر واحد عند حضور الطالب، ولا يعود ناقصاً بعدها.
         enrollments:
           type: array
           items:
@@ -19689,6 +19823,7 @@ components:
       required:
       - enrollments
       - id
+      - incomplete
       - name_ar
       - name_en
       - system_no

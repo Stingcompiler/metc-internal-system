@@ -228,6 +228,9 @@ class StudentBriefSerializer(serializers.ModelSerializer[Student]):
             "incomplete",
             "enrollments",
         )
+        read_only_fields = ("incomplete",)
+        # Always in the answer, and empty on a file opened from a list.
+        extra_kwargs: ClassVar = {"name_en": {"required": True, "allow_blank": True}}
 
 
 # What a reader who does not write the file is not shown: the identity document, birth
@@ -297,7 +300,11 @@ class StudentSerializer(serializers.ModelSerializer[Student]):
             "identity_shown",
             "created_at",
         )
-        extra_kwargs: ClassVar = {name: {"required": False} for name in WITHHELD}
+        extra_kwargs: ClassVar = {
+            **{name: {"required": False} for name in WITHHELD},
+            "incomplete": {"read_only": True},
+            "name_en": {"required": True, "allow_blank": True},
+        }
 
 
 class ContactSerializer(serializers.Serializer[Any]):

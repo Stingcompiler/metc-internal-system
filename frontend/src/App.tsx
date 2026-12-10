@@ -76,6 +76,7 @@ import { StudentRegistrationsPage } from "./pages/StudentCountsReport";
 import { SecurityPage } from "./pages/SecurityPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { StudentContactPage } from "./pages/StudentContactPage";
+import { StudentCompletionPage } from "./pages/StudentCompletionPage";
 import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
 import { PriorPaymentNewPage, PriorPaymentsPage } from "./pages/PriorPaymentPages";
 import { TuitionCorrectionPage } from "./pages/TuitionCorrectionPage";
@@ -392,6 +393,7 @@ export function App() {
           <Route path="/students/old/new" element={<OldStudentPage />} />
           <Route path="/students/:id/contact" element={<StudentContactPage />} />
           <Route path="/students/:id/correction" element={<StudentCorrectionPage />} />
+          <Route path="/students/:id/completion" element={<StudentCompletionPage />} />
           <Route
             path="/students/:id/enrollments/:enrollmentId/docs"
             element={<EnrollmentDocsPage />}

@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 132 |
+| الأوامر (دوال عامة تكتب) | 134 |
 | منها تكتب في جدول مالي | 57 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 98 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 99 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 18 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
@@ -210,6 +210,7 @@
 | `approve_decision` |  |  | StatusDecision |  |  | Enrollment، StatusDecision |
 | `cancel_decision` |  |  |  |  |  | StatusDecision |
 | `cancel_registration` |  |  |  |  |  | RegistrationCorrection، TermRegistration |
+| `complete_file` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، ؟ `student.save` |
 | `correct_registration` | ✓ |  | AcademicYear، Enrollment | ✓ | ✓ | AuditEvent، RegistrationCorrection، ؟ `registration.save` |
 | `correct_student` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، ؟ `student.save` |
 | `correct_tuition` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، TuitionCorrection |
@@ -220,6 +221,7 @@
 | `graduate` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، Enrollment، StatusDecision |
 | `mark_external_examinee` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، ExternalExaminee |
 | `open_imported_file` | ✓ |  |  | ✓ |  | AuditEvent، Enrollment، Student، TermRegistration |
+| `open_listed_file` | ✓ |  | AcademicYear | ✓ |  | AuditEvent، Enrollment، Student |
 | `open_old_file` | ✓ |  |  | ✓ |  | AuditEvent، Enrollment، Student، TermRegistration |
 | `open_registration` | ✓ |  | AcademicYear، ؟ | ✓ |  | AuditEvent، TermRegistration |
 | `open_transfer` |  |  |  |  |  | Enrollment، StatusDecision |

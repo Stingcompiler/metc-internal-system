@@ -230,6 +230,7 @@ describe("students list", () => {
     expect(first).toHaveTextContent("علوم الحاسوب · 2026-2027");
     // A complete, active enrollment carries no badge.
     expect(within(first!).queryByText(t("admission.docsPending"))).not.toBeInTheDocument();
+    expect(within(first!).queryByText(t("student.incomplete"))).not.toBeInTheDocument();
     expect(within(first!).queryByText(t("enrollment.frozen"))).not.toBeInTheDocument();
 
     expect(within(second!).getByText(t("admission.docsPending"))).toHaveAttribute(
@@ -291,6 +292,40 @@ describe("students list", () => {
     expect(within(rows[3]!).getByText(t("enrollment.frozen"))).toBeInTheDocument();
     expect(rows[3]).toHaveTextContent(t("students.col.notYet"));
     expect(rows[3]).toHaveTextContent("700");
+  });
+
+  it("marks a file opened from a list beside its name, in the list and in the table", async () => {
+    const listed = { ...BRIEF, id: 4, system_no: "IT-00002", name_ar: "خالد عمر", name_en: "", incomplete: true };
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF, listed]);
+    const first = renderApp("/students");
+
+    const list = await screen.findByRole("list", { name: t("students.list") });
+    const items = await within(list).findAllByRole("listitem");
+    expect(within(items[0]!).queryByText(t("student.incomplete"))).not.toBeInTheDocument();
+    expect(within(items[1]!).getByText(t("student.incomplete"))).toHaveAttribute(
+      "data-tone",
+      "warning",
+    );
+    first.unmount();
+
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    renderApp("/students");
+
+    const table = await screen.findByRole("table", { name: t("students.list") });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[1]!).queryByText(t("student.incomplete"))).not.toBeInTheDocument();
+    expect(within(rows[2]!).getByText(t("student.incomplete"))).toBeInTheDocument();
+    expect(within(rows[2]!).getByRole("link", { name: "خالد عمر" })).toHaveAttribute(
+      "href",
+      "/students/4",
+    );
   });
 
   it("shows a financial suspension as a danger", async () => {

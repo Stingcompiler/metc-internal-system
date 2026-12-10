@@ -2434,6 +2434,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/{id}/completion/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/{id}/contact/": {
         parameters: {
             query?: never;
@@ -4536,6 +4552,25 @@ export interface components {
             receipts: number;
             /** Format: decimal */
             amount: string;
+        };
+        /** @description All the admission form asks about the student, for a file opened from a list. */
+        Completion: {
+            name_ar: string;
+            name_en: string;
+            /** Format: date */
+            birth_date: string;
+            nationality: string;
+            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            id_document_no: string;
+            university_no: string;
+            phone: string;
+            email?: string;
+            guardian_name: string;
+            guardian_phone: string;
+            guardian_address?: string;
+            guardian_occupation?: string;
+            /** Format: date */
+            prior_certificate_date: string;
         };
         Contact: {
             phone: string;
@@ -7612,11 +7647,11 @@ export interface components {
              * تاريخ الميلاد
              * Format: date
              */
-            birth_date?: string;
+            birth_date?: string | null;
             /** الجنسية */
             nationality?: string;
             /** نوع إثبات الهوية */
-            id_document_kind?: components["schemas"]["IdDocumentKindEnum"];
+            id_document_kind?: components["schemas"]["IdDocumentKindEnum"] | components["schemas"]["BlankEnum"];
             readonly id_document_kind_label: string;
             /** رقم إثبات الهوية */
             id_document_no?: string;
@@ -7637,7 +7672,12 @@ export interface components {
              * تاريخ الشهادة السابقة
              * Format: date
              */
-            prior_certificate_date?: string;
+            prior_certificate_date?: string | null;
+            /**
+             * بيانات ناقصة
+             * @description ملف فُتح من قائمة باسم الطالب ورقمه الجامعي فقط. يكمله المسجل بأمر واحد عند حضور الطالب، ولا يعود ناقصاً بعدها.
+             */
+            readonly incomplete: boolean;
             readonly enrollments: components["schemas"]["Enrollment"][];
             /** @description Whether the reader writes this file; if not, the identity fields are left out. */
             readonly identity_shown: boolean;
@@ -7663,6 +7703,11 @@ export interface components {
             name_ar: string;
             /** الاسم بالإنجليزية */
             name_en: string;
+            /**
+             * بيانات ناقصة
+             * @description ملف فُتح من قائمة باسم الطالب ورقمه الجامعي فقط. يكمله المسجل بأمر واحد عند حضور الطالب، ولا يعود ناقصاً بعدها.
+             */
+            readonly incomplete: boolean;
             readonly enrollments: components["schemas"]["EnrollmentBrief"][];
         };
         StudentCounts: {
@@ -16257,6 +16302,71 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Completion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,7 +23,10 @@ function Row({ student, owed }: { student: StudentBrief; owed: Map<number, Owed>
       className="grid gap-1 card [--card-p:0.75rem] text-ink no-underline"
     >
       <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="font-semibold">{student.name_ar}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+          {student.name_ar}
+          {student.incomplete && <StatusBadge status="student.incomplete" />}
+        </span>
         <Latin>{student.system_no}</Latin>
       </span>
       {student.enrollments.map((enrollment) => {
@@ -111,6 +114,11 @@ function Table({ students, owed }: { students: StudentBrief[]; owed: Map<number,
                   <Link to={`/students/${student.id}`} className="no-underline hover:underline">
                     {student.name_ar}
                   </Link>
+                  {student.incomplete && (
+                    <span className="mt-1 block font-normal">
+                      <StatusBadge status="student.incomplete" />
+                    </span>
+                  )}
                 </th>
               </>
             );
