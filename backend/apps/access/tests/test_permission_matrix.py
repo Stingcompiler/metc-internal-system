@@ -1033,6 +1033,38 @@ def _admit(world: World, actor: User | None, client: APIClient, _: str) -> Any:
     return client.post(_url("students"), payload, format="json")
 
 
+def _open_old(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    past, _made = AcademicYear.objects.get_or_create(
+        start_year=2024,
+        defaults={
+            "opened_by": world.preparer,
+            "status": AcademicYear.Status.CLOSED,
+            "close_reference": "محضر إقفال 2024",
+            "closed_by": world.preparer,
+            "closed_at": timezone.now(),
+        },
+    )
+    term, _made = Term.objects.get_or_create(year=past, half=Term.Half.FIRST)
+    payload = {
+        "program_id": world.priced_program().pk,
+        "admission_year_id": past.pk,
+        "name_ar": "خالد عمر الأمين",
+        "name_en": "Khalid Omar Alamin",
+        "birth_date": "2005-01-20",
+        "nationality": "سوداني",
+        "id_document_kind": "passport",
+        "id_document_no": "P1122334",
+        "phone": "0912345678",
+        "guardian_name": "عمر الأمين",
+        "guardian_phone": "0123456789",
+        "prior_certificate_type_id": PriorCertificateType.objects.get(code="sudanese").pk,
+        "prior_certificate_date": "2024-06-30",
+        "tuition_annual": "500000.00",
+        "registrations": [{"term_id": term.pk, "semester_no": 1}],
+    }
+    return client.post(_url("student-old"), payload, format="json")
+
+
 def _correct(world: World, actor: User | None, client: APIClient, _: str) -> Any:
     student = world.enrollment().student
     payload = {
@@ -1210,6 +1242,7 @@ CALLS: dict[tuple[str, str], Call] = {
     ("certificate-types", "GET"): lambda w, a, c, _: c.get(_url("certificate-types")),
     ("students", "GET"): lambda w, a, c, _: c.get(_url("students")),
     ("students", "POST"): _admit,
+    ("student-old", "POST"): _open_old,
     ("student", "GET"): lambda w, a, c, _: c.get(_url("student", pk=w.enrollment().student_id)),
     ("student-contact", "POST"): lambda w, a, c, _: c.post(
         _url("student-contact", pk=w.enrollment().student_id),

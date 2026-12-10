@@ -429,6 +429,13 @@ RULES: tuple[Rule, ...] = (
         reach="برامج أقسامه فقط",
     ),
     Rule(
+        "student-old",
+        "POST",
+        "فتح ملف طالب قديم بفصوله التي درسها قبل النظام، مغلقة بلا رسوم",
+        WRITES_STUDENT_FILES,
+        reach="برامج أقسامه فقط",
+    ),
+    Rule(
         "student-contact",
         "POST",
         "تعديل بيانات الاتصال بالطالب وولي أمره",

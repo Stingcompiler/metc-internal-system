@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 121 |
+| الأوامر (دوال عامة تكتب) | 122 |
 | منها تكتب في جدول مالي | 48 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 90 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 91 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 13 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 11 |
@@ -203,6 +203,7 @@
 | `graduate` | ✓ |  | ؟ | ✓ | ✓ | AuditEvent، Enrollment، StatusDecision |
 | `mark_external_examinee` | ✓ |  | AcademicYear، ؟ | ✓ | ✓ | AuditEvent، ExternalExaminee |
 | `open_imported_file` | ✓ |  |  | ✓ |  | AuditEvent، Enrollment، Student، TermRegistration |
+| `open_old_file` | ✓ |  |  | ✓ | ✓ | AuditEvent، Enrollment، Student، TermRegistration |
 | `open_registration` | ✓ |  | AcademicYear، ؟ | ✓ |  | AuditEvent، TermRegistration |
 | `open_transfer` |  |  |  |  |  | Enrollment، StatusDecision |
 | `record_promotion` |  |  |  |  |  | PromotionDecision |

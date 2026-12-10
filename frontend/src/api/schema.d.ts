@@ -2631,6 +2631,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/old/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["students_open_old"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/registrations/{id}/correct/": {
         parameters: {
             query?: never;
@@ -5808,6 +5824,46 @@ export interface components {
          * @enum {string}
          */
         OfficeEnum: "registry" | "finance" | "academic";
+        /** @description An old student's file: an admission with the terms studied before the system. */
+        OldStudent: {
+            name_ar: string;
+            name_en: string;
+            /** Format: date */
+            birth_date: string;
+            nationality: string;
+            id_document_kind: components["schemas"]["IdDocumentKindEnum"];
+            id_document_no: string;
+            university_no?: string;
+            phone: string;
+            email?: string;
+            guardian_name: string;
+            guardian_phone: string;
+            guardian_address?: string;
+            guardian_occupation?: string;
+            program_id: number;
+            admission_year_id: number;
+            prior_certificate_type_id: number;
+            /** Format: date */
+            prior_certificate_date: string;
+            /** @default regular */
+            admission_path: components["schemas"]["AdmissionPathEnum"];
+            prior_qualification?: string;
+            /** @default 1 */
+            entry_level_no: number;
+            entry_decision_reference?: string;
+            /** @default true */
+            docs_complete: boolean;
+            docs_note?: string;
+            /**
+             * Format: decimal
+             * @description الرسوم الدراسية السنوية التي يحددها المسجل للطالب بعملة شهادته.
+             */
+            tuition_annual: string;
+            /** @description العام الذي بدأ فيه الدراسة. إن لم يُرسل فهو عام القبول. */
+            study_start_year_id?: number | null;
+            /** @description الفصول التي درسها قبل النظام، من أعوام مغلقة. تُسجَّل مغلقة بلا رسوم. */
+            registrations: components["schemas"]["PastTerm"][];
+        };
         OpenBankAccount: {
             bank_name: string;
             account_name: string;
@@ -6424,6 +6480,10 @@ export interface components {
         PartEnum: "registry" | "finance";
         PasswordOnly: {
             password: string;
+        };
+        PastTerm: {
+            term_id: number;
+            semester_no: number;
         };
         PatchedCertificateChange: {
             name_ar?: string;
@@ -16727,6 +16787,69 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_open_old: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OldStudent"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

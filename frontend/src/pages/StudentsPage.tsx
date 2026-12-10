@@ -47,11 +47,14 @@ export function StudentsPage() {
           {t("students.title")}
         </h1>
         {can("students.write") && (
-          <ButtonLink
-            to="/students/new" variant="primary"
-          >
-            {t("students.new")}
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink to="/students/old/new" variant="secondary">
+              {t("old.link")}
+            </ButtonLink>
+            <ButtonLink to="/students/new" variant="primary">
+              {t("students.new")}
+            </ButtonLink>
+          </div>
         )}
       </div>
 

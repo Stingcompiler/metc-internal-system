@@ -33,7 +33,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs` | — |
+| `complete` | مستندات القبول مكتملة | `permits._check_enrollment`، `students._docs`، `students.open_imported_file` | — |
 | `pending` | بانتظار مستند القبول | `reports.pending_documents`، `students._docs` | — |
 
 ## القرار الأكاديمي للقيد: `students.TermRegistration.academic_decision`
@@ -99,7 +99,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `open` | مفتوح | `permits.issue_settlement_permit` | ✓ |
+| `open` | مفتوح | `permits.issue_settlement_permit`، `students.open_old_file` | ✓ |
 | `closed` | مغلق | `college.mark_closed` | ✓ |
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`

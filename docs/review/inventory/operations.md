@@ -8,9 +8,9 @@
 
 | | العدد |
 |---|---|
-| العمليات | 203 |
-| المسارات | 172 |
-| عمليات تكتب (غير `GET`) | 101 |
+| العمليات | 204 |
+| المسارات | 173 |
+| عمليات تكتب (غير `GET`) | 102 |
 | عمليات تحمل معرّفاً في المسار | 87 |
 | منها يستدعيها دور بنطاق قسم | 41 |
 | عمليات بلا سطر في المصفوفة | 1 |
@@ -35,7 +35,7 @@
 | `payments` | 9 |
 | `permits` | 13 |
 | `reports` | 35 |
-| `students` | 20 |
+| `students` | 21 |
 | `treasury` | 20 |
 
 
@@ -287,6 +287,7 @@
 | رفع الإيقاف المالي عن الطالب على ملفه بمرجع | `POST /api/v1/students/enrollments/{id}/unsuspend/` | `enrollment-unsuspend` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | طلب انسحاب بإذن رسمه، أو توثيق الوفاة والانقطاع بمرجع | `POST /api/v1/students/enrollments/{id}/withdrawal/` | `enrollment-withdrawal` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | إنهاء صفة الممتحن من الخارج قبل إقفال عامها، بسبب | `POST /api/v1/students/external-examinees/{id}/end/` | `external-examinee-end` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
+| فتح ملف طالب قديم بفصوله التي درسها قبل النظام، مغلقة بلا رسوم | `POST /api/v1/students/old/` | `student-old` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
 | تصحيح أحدث قيد للطالب باعتماد ترحيله أو إعادة المستوى، بسبب ومرجع كشف | `POST /api/v1/students/registrations/{id}/correct/` | `registration-correct` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | قراءة ملف طالب | `GET /api/v1/students/{id}/` | `student` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` | ✓ |  | ✓ |
 | تعديل بيانات الاتصال بالطالب وولي أمره | `POST /api/v1/students/{id}/contact/` | `student-contact` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |

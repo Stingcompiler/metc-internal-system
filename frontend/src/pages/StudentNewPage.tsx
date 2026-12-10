@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { api, ApiError } from "../api/client";
-import { ADMISSION_DRAFT, draftKey, dropDraft, keepDraft, readDraft } from "../api/drafts";
+import { ADMISSION_DRAFT, draftKey, dropDraft, keepDraft, OLD_STUDENT_DRAFT, readDraft } from "../api/drafts";
 import type { Draft } from "../api/drafts";
 import type { Schemas } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
@@ -88,24 +88,49 @@ type Kept = {
   department: string;
   year: string;
   docsComplete: boolean;
+  /** An old student's form only: the year study began, and each past term's semester. */
+  studyStart?: string;
+  past?: Past;
 };
+/** The terms studied before the system: a term's id to the semester studied in it. */
+type Past = Record<string, string>;
 
-function keptOf(typed: Typed, department: string, year: string, docsComplete: boolean): Kept {
+function keptOf(
+  typed: Typed,
+  department: string,
+  year: string,
+  docsComplete: boolean,
+  studyStart: string,
+  past: Past,
+): Kept {
   const rest: Partial<Typed> = { ...typed };
   delete rest.id_document_no;
-  return { typed: rest as Kept["typed"], department, year, docsComplete };
+  return { typed: rest as Kept["typed"], department, year, docsComplete, studyStart, past };
+}
+
+/** The semesters a term can hold: the odd ones in a year's first half, the even in its second. */
+function semestersOf(half: number, last: number): number[] {
+  const all = [];
+  for (let semester = half; semester <= last; semester += 2) all.push(semester);
+  return all;
 }
 
 const FIELDSET = "m-0 grid gap-4 card";
 const LEGEND = "px-1 text-lg font-semibold text-heading";
 
+/** The same form for a student who studied before the system: with the terms already studied. */
+export function OldStudentPage() {
+  return <StudentNewPage old />;
+}
+
 /** Opens the admission form on this account's draft, if the device keeps one. */
-export function StudentNewPage() {
+export function StudentNewPage({ old = false }: { old?: boolean }) {
   const me = useAccount();
   const queryClient = useQueryClient();
+  const scope = old ? OLD_STUDENT_DRAFT : ADMISSION_DRAFT;
   const draft = useQuery({
-    queryKey: draftKey(ADMISSION_DRAFT, me.id),
-    queryFn: () => readDraft<Kept>(ADMISSION_DRAFT, me.id),
+    queryKey: draftKey(scope, me.id),
+    queryFn: () => readDraft<Kept>(scope, me.id),
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -118,10 +143,12 @@ export function StudentNewPage() {
   return (
     <AdmitForm
       key={round}
+      old={old}
+      scope={scope}
       restored={round === 0 ? (draft.data ?? null) : null}
       onStartOver={async () => {
-        await dropDraft(ADMISSION_DRAFT);
-        queryClient.setQueryData(draftKey(ADMISSION_DRAFT, me.id), null);
+        await dropDraft(scope);
+        queryClient.setQueryData(draftKey(scope, me.id), null);
         setRound((before) => before + 1);
       }}
     />
@@ -129,9 +156,13 @@ export function StudentNewPage() {
 }
 
 function AdmitForm({
+  old,
+  scope,
   restored,
   onStartOver,
 }: {
+  old: boolean;
+  scope: string;
   restored: Draft<Kept> | null;
   onStartOver: () => Promise<void>;
 }) {
@@ -144,6 +175,8 @@ function AdmitForm({
   const [chosenDepartment, setChosenDepartment] = useState(restored?.values.department ?? "");
   const [chosenYear, setChosenYear] = useState(restored?.values.year ?? "");
   const [docsComplete, setDocsComplete] = useState(restored?.values.docsComplete ?? true);
+  const [studyStart, setStudyStart] = useState(restored?.values.studyStart ?? "");
+  const [past, setPast] = useState<Past>(restored?.values.past ?? {});
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   // Whether the registrar has typed anything since the form opened, and where it is kept.
   const [touched, setTouched] = useState(false);
@@ -160,15 +193,15 @@ function AdmitForm({
     if (!touched) {
       return undefined;
     }
-    const values = keptOf(typed, chosenDepartment, chosenYear, docsComplete);
+    const values = keptOf(typed, chosenDepartment, chosenYear, docsComplete, studyStart, past);
     const timer = window.setTimeout(() => {
       if (admitted.current) {
         return;
       }
-      void keepDraft(ADMISSION_DRAFT, me.id, values).then((saved) => setKept(saved ?? "lost"));
+      void keepDraft(scope, me.id, values).then((saved) => setKept(saved ?? "lost"));
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [touched, typed, chosenDepartment, chosenYear, docsComplete, me.id]);
+  }, [touched, typed, chosenDepartment, chosenYear, docsComplete, studyStart, past, scope, me.id]);
 
   // Where the device keeps nothing, leaving the page loses what was typed: the browser asks.
   useEffect(() => {
@@ -191,7 +224,26 @@ function AdmitForm({
   const onlyDepartment = departments.data?.length === 1 ? departments.data[0] : undefined;
   const departmentId = chosenDepartment || (onlyDepartment ? String(onlyDepartment.id) : "");
   const openYears = years.data?.filter((year) => year.status === "open") ?? [];
-  const yearId = chosenYear || (openYears.length === 1 ? String(openYears[0]?.id) : "");
+  // A new student enters an open year. An old one was admitted in any year, the latest first.
+  const cohorts = old
+    ? [...(years.data ?? [])].sort((a, b) => b.start_year - a.start_year)
+    : openYears;
+  const yearId = chosenYear || (!old && openYears.length === 1 ? String(openYears[0]?.id) : "");
+  // The terms an old student may have studied: those of closed years, from the year study
+  // began. A term of an open year is registered from the file, with what it makes due.
+  const startedIn = years.data?.find((year) => String(year.id) === (studyStart || yearId));
+  const pastYears = old
+    ? (years.data ?? [])
+        .filter(
+          (year) =>
+            year.status === "closed" && (!startedIn || year.start_year >= startedIn.start_year),
+        )
+        .sort((a, b) => a.start_year - b.start_year)
+    : [];
+  const pastTerms = pastYears.flatMap((year) =>
+    [...year.terms].sort((a, b) => a.half - b.half).map((term) => ({ ...term, year })),
+  );
+  const studied = pastTerms.filter((term) => past[String(term.id)] !== undefined);
 
   const programs = useQuery({
     queryKey: ["programs", "of-department", departmentId],
@@ -223,13 +275,46 @@ function AdmitForm({
     }
   }, [tariffAmount, tuitionTyped]);
   const byDecision = typed.admission_path !== "regular";
+  const lastSemester =
+    programs.data?.results.find((program) => String(program.id) === typed.program_id)
+      ?.last_semester_no ?? 10;
+
+  /** Ticks a past term as studied, in the semester after the last one ticked before it. */
+  function toggleTerm(id: number, half: number) {
+    setTouched(true);
+    setPast((before) => {
+      const key = String(id);
+      if (before[key] !== undefined) {
+        const rest = { ...before };
+        delete rest[key];
+        return rest;
+      }
+      const at = pastTerms.findIndex((term) => term.id === id);
+      const earlier = pastTerms
+        .slice(0, at)
+        .map((term) => Number(before[String(term.id)]))
+        .filter((semester) => !Number.isNaN(semester));
+      const next = earlier.length ? Math.max(...earlier) + 1 : half;
+      const fits = semestersOf(half, lastSemester);
+      return { ...before, [key]: String(fits.includes(next) ? next : (fits[0] ?? half)) };
+    });
+  }
 
   const admit = useMutation({
     mutationFn: () =>
-      api<Student>("/students/", {
+      api<Student>(old ? "/students/old/" : "/students/", {
         method: "POST",
         body: {
           ...typed,
+          ...(old
+            ? {
+                study_start_year_id: studyStart ? Number(studyStart) : null,
+                registrations: studied.map((term) => ({
+                  term_id: term.id,
+                  semester_no: Number(past[String(term.id)]),
+                })),
+              }
+            : {}),
           program_id: Number(typed.program_id),
           admission_year_id: Number(yearId),
           prior_certificate_type_id: Number(typed.prior_certificate_type_id),
@@ -245,10 +330,13 @@ function AdmitForm({
     onSuccess: async (student) => {
       // Admitted, the draft has done its work. A refusal keeps it, to be corrected and sent.
       admitted.current = true;
-      await dropDraft(ADMISSION_DRAFT);
-      queryClient.setQueryData(draftKey(ADMISSION_DRAFT, me.id), null);
+      await dropDraft(scope);
+      queryClient.setQueryData(draftKey(scope, me.id), null);
       await queryClient.invalidateQueries({ queryKey: ["students"] });
-      await navigate(`/students/${student.id}`, { replace: true, state: { admitted: true } });
+      await navigate(`/students/${student.id}`, {
+        replace: true,
+        state: old ? { openedOld: true } : { admitted: true },
+      });
     },
   });
   const failure = admit.error instanceof ApiError ? admit.error : null;
@@ -271,10 +359,12 @@ function AdmitForm({
     if (!docsComplete && !typed.docs_note.trim()) found.docs_note = t("field.required");
     const tuition = parseAmount(typed.tuition_annual);
     if (tuitionBlank) {
-      if (!awaitingTariff) found.tuition_annual = t("field.required");
+      // An old student's tuition is always typed: the server takes no tariff in its place.
+      if (old || !awaitingTariff) found.tuition_annual = t("field.required");
     }
     else if (tuition === null) found.tuition_annual = t("money.invalid");
     else if (Number(tuition) <= 0) found.tuition_annual = t("admit.tuitionPositive");
+    if (old && studied.length === 0) found.registrations = t("old.termsRequired");
     setProblems(found);
     if (Object.keys(found).length === 0) {
       admit.mutate();
@@ -290,8 +380,10 @@ function AdmitForm({
 
   return (
     <>
-      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("admit.title")}</h1>
-      <p className="m-0 text-base text-muted">{t("admit.intro")}</p>
+      <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
+        {t(old ? "old.title" : "admit.title")}
+      </h1>
+      <p className="m-0 text-base text-muted">{t(old ? "old.intro" : "admit.intro")}</p>
       {restored && (
         <Alert tone="info">
           {t("draft.restored")} {restored.number} · {t("draft.savedAt")}{" "}
@@ -311,7 +403,9 @@ function AdmitForm({
           </p>
         )
       )}
-      {years.data && openYears.length === 0 && <Alert tone="warning">{t("admit.noOpenYear")}</Alert>}
+      {!old && years.data && openYears.length === 0 && (
+        <Alert tone="warning">{t("admit.noOpenYear")}</Alert>
+      )}
       {Object.keys(problems).length > 0 && <Alert tone="danger">{t("form.fix")}</Alert>}
       {isGeneral(failure) && (
         <Alert tone="danger">
@@ -357,7 +451,8 @@ function AdmitForm({
               {t(departmentId ? "admit.chooseProgram" : "admit.chooseDepartmentFirst")}
             </option>
             {programs.data?.results
-              .filter((program) => program.is_active)
+              // A program the college stopped still has the students who studied in it.
+              .filter((program) => old || program.is_active)
               .map((program) => (
                 <option key={program.id} value={program.id}>
                   {program.name} ({program.degree_label})
@@ -375,12 +470,32 @@ function AdmitForm({
             error={fieldError("admission_year_id")}
           >
             <option value="">{t("admit.chooseYear")}</option>
-            {openYears.map((year) => (
+            {cohorts.map((year) => (
               <option key={year.id} value={year.id}>
                 {year.name}
               </option>
             ))}
           </SelectField>
+          {old && (
+            <SelectField
+              id="admit-study-start"
+              label={t("old.studyStart")}
+              hint={t("old.studyStartHint")}
+              value={studyStart}
+              onChange={(event) => {
+                setTouched(true);
+                setStudyStart(event.target.value);
+              }}
+              error={fieldError("study_start_year_id")}
+            >
+              <option value="">{t("old.sameAsAdmission")}</option>
+              {cohorts.map((year) => (
+                <option key={year.id} value={year.id}>
+                  {year.name}
+                </option>
+              ))}
+            </SelectField>
+          )}
           <SelectField
             id="admit-certificate"
             label={t("student.certificateType")}
@@ -450,6 +565,50 @@ function AdmitForm({
           )}
         </fieldset>
 
+        {old && (
+          <fieldset className={FIELDSET} aria-describedby="old-terms-hint">
+            <legend className={LEGEND}>{t("old.terms")}</legend>
+            <p id="old-terms-hint" data-field="full" className="m-0 text-base text-muted">
+              {t("old.termsHint")}
+            </p>
+            {years.data && pastTerms.length === 0 && (
+              <Alert tone="warning">{t("old.noClosedYear")}</Alert>
+            )}
+            {pastTerms.map((term) => {
+              const semester = past[String(term.id)];
+              const name = `${term.year.name} · ${term.half_label}`;
+              return (
+                <div key={term.id} data-field="full" className="grid gap-2 tablet:grid-cols-2">
+                  <CheckField
+                    id={`old-term-${term.id}`}
+                    label={name}
+                    checked={semester !== undefined}
+                    onChange={() => toggleTerm(term.id, term.half)}
+                  />
+                  {semester !== undefined && (
+                    <SelectField
+                      id={`old-semester-${term.id}`}
+                      label={`${t("old.semester")}: ${name}`}
+                      value={semester}
+                      onChange={(event) => {
+                        setTouched(true);
+                        setPast((before) => ({ ...before, [String(term.id)]: event.target.value }));
+                      }}
+                    >
+                      {semestersOf(term.half, lastSemester).map((no) => (
+                        <option key={no} value={no}>
+                          {formatCount(no)}
+                        </option>
+                      ))}
+                    </SelectField>
+                  )}
+                </div>
+              );
+            })}
+            {problems.registrations && <Alert tone="danger">{problems.registrations}</Alert>}
+          </fieldset>
+        )}
+
         <fieldset className={FIELDSET}>
           <legend className={LEGEND}>{t("admit.student")}</legend>
           <IdentityFields bind={text} />
@@ -477,7 +636,7 @@ function AdmitForm({
         </fieldset>
 
         <Button type="submit" busy={admit.isPending}>
-          {t("admit.submit")}
+          {t(old ? "old.submit" : "admit.submit")}
         </Button>
       </form>
       <Link to="/students" className="text-base text-link">
