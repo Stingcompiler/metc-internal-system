@@ -9,10 +9,10 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 71 | 8 |
-| قيود التحقق | 217 | 4 |
+| قيود التحقق | 218 | 4 |
 | قيود وفهارس التفرد | 84 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 198 | 6 |
+| المفاتيح الأجنبية | 199 | 6 |
 | المحفِّزات | 113 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
@@ -562,11 +562,12 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `rosters_roster` | 4 | 0 | 0 | 7 | 0 |
+| `rosters_roster` | 5 | 0 | 0 | 8 | 0 |
 | `rosters_rosterrow` | 4 | 1 | 0 | 2 | 0 |
 
 ### `rosters_roster`
 
+- `rosters_roster_kind_with_its_year`: `CHECK (((((kind)::text = 'new'::text) AND (study_start_year_id IS NULL) AND (term_id IS NOT NULL)) OR (((kind)::text = 'old'::text) AND (study_start_year_id IS NOT NULL) AND (term_id IS NULL))))`
 - `rosters_roster_posted_by_someone`: `CHECK ((((posted_at IS NOT NULL) AND (posted_by_id IS NOT NULL) AND ((status)::text = 'posted'::text)) OR ((NOT ((status)::text = 'posted'::text)) AND (posted_at IS NULL) AND (posted_by_id IS NULL))))`
 - `rosters_roster_sha256_is_hex`: `CHECK (((file_sha256)::text ~ '^[0-9a-f]{64}$'::text))`
 - `rosters_roster_status_known`: `CHECK (((status)::text = ANY ((ARRAY['problems'::character varying, 'ready'::character varying, 'posted'::character varying])::text[])))`

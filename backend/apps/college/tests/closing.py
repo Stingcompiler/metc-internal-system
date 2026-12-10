@@ -8,7 +8,7 @@ from typing import Any
 
 from django.utils import timezone
 
-from apps.college.models import AcademicYear
+from apps.college.models import AcademicYear, Term
 from apps.identity.models import User
 
 REFERENCE = "محضر إقفال تجريبي"
@@ -28,3 +28,11 @@ def close_directly(year_id: int) -> None:
     """Mark an open year closed, as closed by whoever opened it."""
     year = AcademicYear.objects.get(pk=year_id)
     AcademicYear.objects.filter(pk=year_id).update(**as_closed(year.opened_by))
+
+
+def closed_year(by: User, start_year: int) -> AcademicYear:
+    """A year the college closed before the system, with its two terms."""
+    year = AcademicYear.objects.create(start_year=start_year, opened_by=by, **as_closed(by))
+    for half in Term.Half:
+        Term.objects.create(year=year, half=half)
+    return year

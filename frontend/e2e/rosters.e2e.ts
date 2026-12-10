@@ -5,6 +5,10 @@
  * what it makes due; the registrar completes one file from its own form; and the same list
  * again opens nothing.
  *
+ * A list of old students (2026-12-11) names the year their study began: its files open with
+ * the terms of the closed years since behind them and nothing due, registered in no term, and
+ * the registrar registers a student from the file in the semester that follows.
+ *
  * The files are synthetic, written by `manage.py roster_sample`, with numbers of this run alone.
  */
 import { execFileSync } from "node:child_process";
@@ -16,19 +20,22 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PEOPLE, signIn, text, violations, visit } from "./support/app";
+import { addPastYear } from "./support/years";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const PREFIX = `L${Date.now() % 1_000_000}`;
+const OLD = `O${Date.now() % 1_000_000}`;
 const PROGRAM = "علوم الحاسوب";
 const folder = mkdtempSync(join(tmpdir(), "metc-roster-"));
 
 /** A list of three students, written by the backend's own command. */
 function sample(name: string, ...flags: string[]): string {
   const out = join(folder, name);
+  const prefix = name.startsWith("old") ? OLD : PREFIX;
   execFileSync(
     "uv",
-    ["run", "python", "manage.py", "roster_sample", "--out", out, "--prefix", PREFIX, ...flags],
+    ["run", "python", "manage.py", "roster_sample", "--out", out, "--prefix", prefix, ...flags],
     { cwd: "../backend", env: { ...process.env, DJANGO_DEBUG: "1" } },
   );
   return out;
@@ -177,4 +184,72 @@ test("the same list again finds every student on file and opens nothing", async 
   await flagged.getByRole("row").nth(1).getByRole("link").click();
   await expect(page.getByRole("heading", { name: `آمنة الطيب عثمان ${PREFIX}` })).toBeVisible();
   await expect(page.getByText(text["student.incomplete"])).toHaveCount(0);
+});
+
+test("a list of old students opens their files with the terms behind them, registered in none", async ({
+  page,
+}) => {
+  // The year their study began: the chief registrar holds it in the system, closed.
+  await addPastYear(page, "2025");
+  await signIn(page, PEOPLE.registrarIt);
+  await visit(page, "nav.rosters");
+
+  const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
+  await label("rosters.kind").selectOption({ label: text["rosters.kind.old"] });
+  await label("enrollment.program").selectOption({ label: `${PROGRAM} (بكالوريوس)` });
+  // An old student was admitted in a closed year: the open one is not offered.
+  await expect(
+    label("enrollment.admissionYear").getByRole("option", { name: "2026-2027" }),
+  ).toHaveCount(0);
+  await label("enrollment.admissionYear").selectOption({ label: "2025-2026" });
+  await expect(label("rosters.studyStart").locator("option:checked")).toHaveText("2025-2026");
+  await label("student.certificateType").selectOption({ label: "شهادة سودانية (ج.س)" });
+  await label("rosters.tuition").fill("500000");
+  await label("rosters.file").setInputFiles(sample("old.xlsx"));
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: text["rosters.send"] }).click();
+
+  await expect(page.getByText(text["rosters.uploadedReady"])).toBeVisible();
+  const about = page.getByRole("region", { name: new RegExp(`^${text["rosters.about"]}`) });
+  await expect(about).toContainText(text["rosters.kind.old"]);
+  await expect(about.getByText(text["rosters.studyStart"]).locator("xpath=..")).toContainText(
+    "2025-2026",
+  );
+  await expect(page.getByText(text["rosters.readyHint.old"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  await page.getByRole("button", { name: text["rosters.post"] }).click();
+  await page.getByRole("dialog").getByRole("button", { name: text["rosters.post"] }).click();
+  await expect(page.getByText(text["rosters.postedHint.old"])).toBeVisible();
+  await expect(count(page, "rosters.count.opened")).toContainText("3");
+  expect(await violations(page)).toEqual([]);
+
+  // The file is incomplete, with the two terms of the closed year and nothing due for them.
+  await page.getByRole("link", { name: text["rosters.openStudents"] }).click();
+  await search(page, `${OLD}-001`);
+  const name = `آمنة الطيب عثمان ${OLD}`;
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByText(text["incomplete.notice"])).toBeVisible();
+  const enrollment = page.getByRole("region", { name: `${text["enrollment.title"]}: ${PROGRAM}` });
+  for (const term of ["الفصل الأول 2025-2026", "الفصل الثاني 2025-2026"]) {
+    await expect(enrollment.getByRole("region", { name: term })).toBeVisible();
+  }
+  await expect(enrollment.getByRole("region", { name: "الفصل الأول 2026-2027" })).toHaveCount(0);
+  await expect(enrollment.getByText("رسوم الدراسة")).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+
+  // Registered later, from the file: the third semester follows the two behind the student,
+  // and raises the tuition typed for the list.
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page
+    .getByLabel(text["register.term"], { exact: true })
+    .selectOption({ label: "الفصل الأول 2026-2027" });
+  await expect(page.getByLabel(text["register.semester"], { exact: true })).toHaveValue("3");
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  const term = enrollment.getByRole("region", { name: "الفصل الأول 2026-2027" });
+  await expect(term.getByRole("listitem").filter({ hasText: "رسوم الدراسة" })).toContainText(
+    "250,000 ج.س",
+  );
 });

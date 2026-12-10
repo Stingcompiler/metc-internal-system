@@ -567,6 +567,33 @@ def _open_new_file(
 
 
 @transaction.atomic
+def _listed_identity(*, name_ar: str, name_en: str, university_no: str) -> dict[str, Any]:
+    """Who a line of a list says the student is: a name and a university number, no more."""
+    number = _number(university_no)
+    if not number:
+        raise InvalidInput(
+            "UNIVERSITY_NO_REQUIRED", "اكتب الرقم الجامعي: به يُعرف ملف الطالب قبل إكماله."
+        )
+    name_ar = _required(name_ar, code="NAME_REQUIRED", message="اكتب اسم الطالب بالعربية.")
+    name_en = tidy(name_en)
+    for text, limit, label in (
+        (name_ar, 150, "الاسم بالعربية"),
+        (name_en, 150, "الاسم بالإنجليزية"),
+        (number, 30, "الرقم الجامعي"),
+    ):
+        if len(text) > limit:
+            raise InvalidInput("TEXT_TOO_LONG", f"{label} أطول من {limit} حرفاً.", limit=limit)
+    return {
+        "name_ar": name_ar,
+        "name_en": name_en,
+        "birth_date": None,
+        "nationality": "",
+        "id_document_kind": "",
+        "id_document_no": "",
+        "university_no": number,
+    }
+
+
 def open_listed_file(
     *,
     actor: User,
@@ -593,34 +620,13 @@ def open_listed_file(
     missing. The registrar completes the file with `complete_file`.
     """
     scope = policy.student_files_scope(actor, write=True)
-    number = _number(university_no)
-    if not number:
-        raise InvalidInput(
-            "UNIVERSITY_NO_REQUIRED", "اكتب الرقم الجامعي: به يُعرف ملف الطالب قبل إكماله."
-        )
-    name_ar = _required(name_ar, code="NAME_REQUIRED", message="اكتب اسم الطالب بالعربية.")
-    name_en = tidy(name_en)
-    for text, limit, label in (
-        (name_ar, 150, "الاسم بالعربية"),
-        (name_en, 150, "الاسم بالإنجليزية"),
-        (number, 30, "الرقم الجامعي"),
-    ):
-        if len(text) > limit:
-            raise InvalidInput("TEXT_TOO_LONG", f"{label} أطول من {limit} حرفاً.", limit=limit)
+    identity = _listed_identity(name_ar=name_ar, name_en=name_en, university_no=university_no)
     if tuition_annual is not None:
         _check_tuition(tuition_annual)
     return _open_new_file(
         actor=actor,
         scope=scope,
-        identity={
-            "name_ar": name_ar,
-            "name_en": name_en,
-            "birth_date": None,
-            "nationality": "",
-            "id_document_kind": "",
-            "id_document_no": "",
-            "university_no": number,
-        },
+        identity=identity,
         contact=dict.fromkeys(CONTACT_FIELDS, ""),
         prior_certificate_type_id=prior_certificate_type_id,
         prior_certificate_date=None,
@@ -885,6 +891,61 @@ def open_imported_file(
             "CERTIFICATE_DATE_OUT_OF_RANGE",
             "تاريخ الشهادة السابقة يكون بعد الميلاد ولا يتجاوز اليوم.",
         )
+    return _open_file_with_history(
+        actor=actor,
+        scope=scope,
+        program_id=program_id,
+        admission_year_id=admission_year_id,
+        study_start_year_id=study_start_year_id,
+        identity=identity,
+        contact=contact,
+        prior_certificate_type_id=prior_certificate_type_id,
+        prior_certificate_date=prior_certificate_date,
+        tuition_annual_base=tuition_annual_base,
+        entry_discount=entry_discount,
+        registrations=registrations,
+        admission_path=admission_path,
+        prior_qualification=prior_qualification,
+        entry_level_no=entry_level_no,
+        entry_decision_reference=entry_decision_reference,
+        docs_status=docs_status,
+        docs_note=docs_note,
+        action=action,
+        origin=origin,
+        incomplete=False,
+    )
+
+
+def _open_file_with_history(
+    *,
+    actor: User,
+    scope: set[int] | None,
+    program_id: int,
+    admission_year_id: int,
+    study_start_year_id: int,
+    identity: dict[str, Any],
+    contact: dict[str, str],
+    prior_certificate_type_id: int,
+    prior_certificate_date: date | None,
+    tuition_annual_base: Decimal,
+    entry_discount: Decimal,
+    registrations: list[tuple[int, int]],
+    admission_path: str,
+    prior_qualification: str,
+    entry_level_no: int,
+    entry_decision_reference: str,
+    docs_status: str,
+    docs_note: str,
+    action: str,
+    origin: str,
+    incomplete: bool,
+) -> Enrollment:
+    """Write the file, the enrollment and the terms studied, once who the student is was checked.
+
+    Shared by the records the college had at start-up and the old student's
+    form, which know all of the student, and by a list of old students, which
+    opens the file incomplete.
+    """
     if admission_path not in Enrollment.Path.values:
         raise InvalidInput("UNKNOWN_ADMISSION_PATH", "مسار الالتحاق غير معروف.")
     prior_qualification = tidy(prior_qualification)
@@ -971,6 +1032,7 @@ def open_imported_file(
                 name_search=_name_search(identity),
                 prior_certificate_type=certificate,
                 prior_certificate_date=prior_certificate_date,
+                incomplete=incomplete,
                 created_by=actor,
                 **identity,
                 **contact,
@@ -1026,6 +1088,7 @@ def open_imported_file(
                 {"year": term.year.name, "half": term.half, "semester_no": semester}
                 for term, semester in studied
             ],
+            **({"incomplete": True} if incomplete else {}),
         },
     )
     return enrollment
@@ -1129,6 +1192,115 @@ def open_old_file(
         docs_note=docs_note,
         action=OLD,
         origin="طالباً قديماً بفصوله السابقة",
+    )
+    return enrollment.student
+
+
+LISTED_OLD = "students.student.open_listed_old"
+
+
+def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
+    """The terms of a student who studied without a break since a year, each with its semester.
+
+    Every term of the closed years from the year the study began, in order: the
+    first is the first semester, the next the second, and so on. A list of old
+    students holds a name and a number, so this is all that says where each of
+    them stands (an assumption of 2026-12-11: whoever repeated a level or froze
+    a term is entered alone, by the old student's form). The closed years must
+    follow one another: a year the system does not hold would leave a gap in
+    every student's history.
+    """
+    years = list(
+        AcademicYear.objects.filter(
+            status=AcademicYear.Status.CLOSED, start_year__gte=study_start_year.start_year
+        ).order_by("start_year")
+    )
+    if not years or years[0].pk != study_start_year.pk:
+        raise InvalidState(
+            "STUDY_START_YEAR_NOT_CLOSED",
+            f"العام {study_start_year.name} ليس مغلقاً، فلا فصول سابقة تُكتب منه. "
+            "من يبدأ دراسته في عام مفتوح يُرفع في قائمة الطلاب الجدد.",
+            status=study_start_year.status,
+        )
+    held = {year.start_year for year in years}
+    missing = [
+        start for start in range(years[0].start_year, years[-1].start_year + 1) if start not in held
+    ]
+    if missing:
+        names = "، ".join(f"{start}-{start + 1}" for start in missing)
+        raise InvalidState(
+            "PAST_YEARS_MISSING",
+            f"بين الأعوام المغلقة منذ {study_start_year.name} عام ليس في النظام أو ليس مغلقاً: "
+            f"{names}. يفتحه كبير المسجلين ثم يقفله قبل رفع القائمة.",
+            start_years=missing,
+        )
+    terms = Term.objects.filter(year__in=years).select_related("year")
+    ordered = sorted(terms, key=lambda term: (term.year.start_year, term.half))
+    return [(term, index + 1) for index, term in enumerate(ordered)]
+
+
+@transaction.atomic
+def open_listed_old_file(
+    *,
+    actor: User,
+    program_id: int,
+    admission_year_id: int,
+    study_start_year_id: int,
+    name_ar: str,
+    university_no: str,
+    prior_certificate_type_id: int,
+    tuition_annual: Decimal,
+    name_en: str = "",
+) -> Student:
+    """Open an old student's file from a line of a list: a name and a university number.
+
+    As a new student's listed file, it is opened incomplete, with the kind of
+    certificate and the annual tuition chosen once for the list. What makes the
+    student an old one is the year their study began, chosen for the list too:
+    every term of the closed years since is written as a historical
+    registration with nothing due, as the old student's form writes them. The
+    student is not registered in the present term here (the developer's answer
+    of 2026-12-11): the registrar registers them from the file, in the semester
+    after the last of these.
+    """
+    scope = policy.student_files_scope(actor, write=True)
+    identity = _listed_identity(name_ar=name_ar, name_en=name_en, university_no=university_no)
+    _check_tuition(tuition_annual)
+    study_start_year = AcademicYear.objects.filter(pk=study_start_year_id).first()
+    if study_start_year is None:
+        raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.")
+    past = past_terms_since(study_start_year)
+    program = _programs_within(scope).filter(pk=program_id).first()
+    if program is not None and len(past) > program.last_semester_no:
+        raise InvalidState(
+            "STUDY_LONGER_THAN_PROGRAM",
+            f"منذ العام {study_start_year.name} مضى {len(past)} فصلاً، وفصول «{program.name}» "
+            f"{program.last_semester_no}. من تأخر عن دفعته يُدخل باستمارة الطالب القديم.",
+            past_terms=len(past),
+            last_semester_no=program.last_semester_no,
+        )
+    enrollment = _open_file_with_history(
+        actor=actor,
+        scope=scope,
+        program_id=program_id,
+        admission_year_id=admission_year_id,
+        study_start_year_id=study_start_year.pk,
+        identity=identity,
+        contact=dict.fromkeys(CONTACT_FIELDS, ""),
+        prior_certificate_type_id=prior_certificate_type_id,
+        prior_certificate_date=None,
+        tuition_annual_base=tuition_annual,
+        entry_discount=Decimal("0"),
+        registrations=[(term.pk, semester) for term, semester in past],
+        admission_path=Enrollment.Path.REGULAR,
+        prior_qualification="",
+        entry_level_no=FIRST_LEVEL,
+        entry_decision_reference="",
+        docs_status=Enrollment.Docs.COMPLETE,
+        docs_note="",
+        action=LISTED_OLD,
+        origin="طالباً قديماً من قائمة، ببيانات ناقصة",
+        incomplete=True,
     )
     return enrollment.student
 

@@ -2398,7 +2398,7 @@ export interface paths {
         };
         get: operations["rosters_list"];
         put?: never;
-        /** @description يقرأ قائمة طلاب جدد ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم تُرفض بسببها. */
+        /** @description يقرأ قائمة طلاب جدد أو قدامى ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم تُرفض بسببها. */
         post: operations["rosters_upload"];
         delete?: never;
         options?: never;
@@ -2431,7 +2431,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description يرحّل القائمة السليمة: ملف ناقص لكل طالب وقيده في الفصل الأول. يعمل حتى دقيقة تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد الطلب فيكمل، ولا يُرحَّل سطر مرتين. */
+        /** @description يرحّل القائمة السليمة: ملف ناقص لكل طالب، وقيد الطالب الجديد في الفصل الأول. الطالب القديم يُفتح ملفه بفصوله السابقة ويُقيَّد لاحقاً من ملفه. يعمل حتى دقيقة تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد الطلب فيكمل، ولا يُرحَّل سطر مرتين. */
         post: operations["rosters_post"];
         delete?: never;
         options?: never;
@@ -7454,10 +7454,16 @@ export interface components {
             /** الحالة */
             readonly status: components["schemas"]["RosterStatusEnum"];
             readonly status_label: string;
+            /** نوع القائمة */
+            readonly kind: components["schemas"]["RosterKindEnum"];
+            readonly kind_label: string;
             readonly program_name: string;
             readonly department_code: string;
             readonly admission_year_name: string;
-            readonly term_label: string;
+            /** @description لقائمة الطلاب القدامى وحدها. */
+            readonly study_start_year_name: string | null;
+            /** @description لقائمة الطلاب الجدد وحدها: الفصل الذي يُقيَّدون فيه عند الترحيل. */
+            readonly term_label: string | null;
             readonly certificate_name: string;
             readonly currency: string;
             /** Format: decimal */
@@ -7482,10 +7488,16 @@ export interface components {
             /** الحالة */
             readonly status: components["schemas"]["RosterStatusEnum"];
             readonly status_label: string;
+            /** نوع القائمة */
+            readonly kind: components["schemas"]["RosterKindEnum"];
+            readonly kind_label: string;
             readonly program_name: string;
             readonly department_code: string;
             readonly admission_year_name: string;
-            readonly term_label: string;
+            /** @description لقائمة الطلاب القدامى وحدها. */
+            readonly study_start_year_name: string | null;
+            /** @description لقائمة الطلاب الجدد وحدها: الفصل الذي يُقيَّدون فيه عند الترحيل. */
+            readonly term_label: string | null;
             readonly certificate_name: string;
             readonly currency: string;
             /** Format: decimal */
@@ -7509,6 +7521,12 @@ export interface components {
             code: string;
             message: string;
         };
+        /**
+         * @description * `new` - طلاب جدد
+         *     * `old` - طلاب قدامى
+         * @enum {string}
+         */
+        RosterKindEnum: "new" | "old";
         RosterRow: {
             /**
              * رقم السطر
@@ -7563,6 +7581,16 @@ export interface components {
              * @description القائمة، xlsx: عمود للاسم وعمود للرقم الجامعي.
              */
             file: string;
+            /**
+             * @description طلاب جدد يُقيَّدون عند الترحيل، أو طلاب قدامى يُقيَّدون لاحقاً من ملفاتهم.
+             *
+             *     * `new` - طلاب جدد
+             *     * `old` - طلاب قدامى
+             * @default new
+             */
+            kind: components["schemas"]["RosterKindEnum"];
+            /** @description لقائمة الطلاب القدامى: تُكتب فصول الأعوام المغلقة منذه فصولاً سابقة. */
+            study_start_year_id?: number | null;
             program_id: number;
             admission_year_id: number;
             /** @description لكل طلاب القائمة، وبه عملة رسومهم. */

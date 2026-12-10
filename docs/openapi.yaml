@@ -7758,9 +7758,9 @@ paths:
           description: ''
     post:
       operationId: rosters_upload
-      description: 'يقرأ قائمة طلاب جدد ويفحص كل سطر ويحفظها بما وُجد. لا يكتب في
-        ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام أو الرسوم
-        تُرفض بسببها.'
+      description: 'يقرأ قائمة طلاب جدد أو قدامى ويفحص كل سطر ويحفظها بما وُجد. لا
+        يكتب في ملف طالب: يجرّب طالباً واحداً ويتراجع عنه، فالقائمة التي يرفضها العام
+        أو الرسوم تُرفض بسببها.'
       tags:
       - rosters
       requestBody:
@@ -7849,7 +7849,8 @@ paths:
   /api/v1/rosters/{id}/post/:
     post:
       operationId: rosters_post
-      description: 'يرحّل القائمة السليمة: ملف ناقص لكل طالب وقيده في الفصل الأول.
+      description: 'يرحّل القائمة السليمة: ملف ناقص لكل طالب، وقيد الطالب الجديد في
+        الفصل الأول. الطالب القديم يُفتح ملفه بفصوله السابقة ويُقيَّد لاحقاً من ملفه.
         يعمل حتى دقيقة تقريباً ثم يرد، والقائمة «جاهزة للترحيل» ما بقي سطر: يُعاد
         الطلب فيكمل، ولا يُرحَّل سطر مرتين.'
       parameters:
@@ -19376,6 +19377,14 @@ components:
         status_label:
           type: string
           readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RosterKindEnum'
+          readOnly: true
+          title: نوع القائمة
+        kind_label:
+          type: string
+          readOnly: true
         program_name:
           type: string
           readOnly: true
@@ -19385,9 +19394,16 @@ components:
         admission_year_name:
           type: string
           readOnly: true
+        study_start_year_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: لقائمة الطلاب القدامى وحدها.
         term_label:
           type: string
           readOnly: true
+          nullable: true
+          description: 'لقائمة الطلاب الجدد وحدها: الفصل الذي يُقيَّدون فيه عند الترحيل.'
         certificate_name:
           type: string
           readOnly: true
@@ -19424,11 +19440,14 @@ components:
       - department_code
       - file_name
       - id
+      - kind
+      - kind_label
       - posted_at
       - posted_by
       - program_name
       - status
       - status_label
+      - study_start_year_name
       - term_label
       - tuition_annual
       - uploaded_at
@@ -19451,6 +19470,14 @@ components:
         status_label:
           type: string
           readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RosterKindEnum'
+          readOnly: true
+          title: نوع القائمة
+        kind_label:
+          type: string
+          readOnly: true
         program_name:
           type: string
           readOnly: true
@@ -19460,9 +19487,16 @@ components:
         admission_year_name:
           type: string
           readOnly: true
+        study_start_year_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: لقائمة الطلاب القدامى وحدها.
         term_label:
           type: string
           readOnly: true
+          nullable: true
+          description: 'لقائمة الطلاب الجدد وحدها: الفصل الذي يُقيَّدون فيه عند الترحيل.'
         certificate_name:
           type: string
           readOnly: true
@@ -19509,11 +19543,14 @@ components:
       - file_name
       - flagged
       - id
+      - kind
+      - kind_label
       - posted_at
       - posted_by
       - program_name
       - status
       - status_label
+      - study_start_year_name
       - summary
       - term_label
       - tuition_annual
@@ -19529,6 +19566,14 @@ components:
       required:
       - code
       - message
+    RosterKindEnum:
+      enum:
+      - new
+      - old
+      type: string
+      description: |-
+        * `new` - طلاب جدد
+        * `old` - طلاب قدامى
     RosterRow:
       type: object
       properties:
@@ -19639,6 +19684,21 @@ components:
           type: string
           format: uri
           description: 'القائمة، xlsx: عمود للاسم وعمود للرقم الجامعي.'
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RosterKindEnum'
+          default: new
+          description: |-
+            طلاب جدد يُقيَّدون عند الترحيل، أو طلاب قدامى يُقيَّدون لاحقاً من ملفاتهم.
+
+            * `new` - طلاب جدد
+            * `old` - طلاب قدامى
+        study_start_year_id:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 'لقائمة الطلاب القدامى: تُكتب فصول الأعوام المغلقة منذه فصولاً
+            سابقة.'
         program_id:
           type: integer
           minimum: 1

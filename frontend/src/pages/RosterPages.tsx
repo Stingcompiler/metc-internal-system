@@ -58,7 +58,13 @@ function TemplateDownload() {
   );
 }
 
-type Name = "program_id" | "admission_year_id" | "prior_certificate_type_id" | "tuition_annual";
+type Kind = RosterDetail["kind"];
+type Name =
+  | "program_id"
+  | "admission_year_id"
+  | "study_start_year_id"
+  | "prior_certificate_type_id"
+  | "tuition_annual";
 type Problems = Partial<Record<Name | "file", string>>;
 
 /** The college's file, with what is the same for every student in it. */
@@ -67,9 +73,12 @@ function UploadForm() {
   const queryClient = useQueryClient();
   const me = useAccount();
   const [file, setFile] = useState<File | null>(null);
+  const [kind, setKind] = useState<Kind>("new");
   const [chosenDepartment, setChosenDepartment] = useState("");
   const [programId, setProgramId] = useState("");
   const [chosenYear, setChosenYear] = useState("");
+  // Until it is chosen, the study of an old student began in the year they were admitted.
+  const [chosenStart, setChosenStart] = useState("");
   const [certificateId, setCertificateId] = useState("");
   const [tuition, setTuition] = useState("");
   // Whether the tuition was typed. Until then it follows the program's tariff.
@@ -85,8 +94,15 @@ function UploadForm() {
   // A registrar of one department, or a college with one open year, has nothing to choose.
   const onlyDepartment = departments.data?.length === 1 ? departments.data[0] : undefined;
   const departmentId = chosenDepartment || (onlyDepartment ? String(onlyDepartment.id) : "");
-  const openYears = years.data?.filter((year) => year.status === "open") ?? [];
-  const yearId = chosenYear || (openYears.length === 1 ? String(openYears[0]?.id) : "");
+  // New students are admitted into an open year. Old ones were admitted in a closed one,
+  // and the terms behind them are those of the closed years since their study began.
+  const old = kind === "old";
+  const cohorts = years.data?.filter((year) => (year.status === "closed") === old) ?? [];
+  const yearId =
+    chosenYear || (!old && cohorts.length === 1 ? String(cohorts[0]?.id) : "");
+  const admission = cohorts.find((year) => String(year.id) === yearId);
+  const starts = admission ? cohorts.filter((year) => year.start_year >= admission.start_year) : [];
+  const startId = chosenStart || yearId;
   const programs = useQuery({
     queryKey: ["programs", "of-department", departmentId],
     queryFn: () =>
@@ -127,6 +143,7 @@ function UploadForm() {
     if (!file) found.file = t("rosters.fileRequired");
     if (!programId) found.program_id = t("field.required");
     if (!yearId) found.admission_year_id = t("field.required");
+    if (old && !startId) found.study_start_year_id = t("field.required");
     if (!certificateId) found.prior_certificate_type_id = t("field.required");
     if (!tuition.trim()) found.tuition_annual = t("field.required");
     else if (amount === null || Number(amount) <= 0) found.tuition_annual = t("money.invalid");
@@ -134,8 +151,10 @@ function UploadForm() {
     if (!file || amount === null || Object.keys(found).length > 0) return;
     const form = new FormData();
     form.append("file", file);
+    form.append("kind", kind);
     form.append("program_id", programId);
     form.append("admission_year_id", yearId);
+    if (old) form.append("study_start_year_id", startId);
     form.append("prior_certificate_type_id", certificateId);
     form.append("tuition_annual", amount);
     upload.mutate(form);
@@ -148,6 +167,23 @@ function UploadForm() {
       </h2>
       <p className="m-0 text-base text-muted">{t("rosters.uploadHint")}</p>
       {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
+      <SelectField
+        id="rosters-kind"
+        label={t("rosters.kind")}
+        hint={t(old ? "rosters.kindHint.old" : "rosters.kindHint.new")}
+        value={kind}
+        onChange={(event) => {
+          setKind(event.target.value === "old" ? "old" : "new");
+          setChosenYear("");
+          setChosenStart("");
+        }}
+      >
+        <option value="new">{t("rosters.kind.new")}</option>
+        <option value="old">{t("rosters.kind.old")}</option>
+      </SelectField>
+      {old && years.data && cohorts.length === 0 && (
+        <Alert tone="warning">{t("rosters.noClosedYears")}</Alert>
+      )}
       {/* Asked only once the departments say there is a choice, so no field moves. */}
       {!departments.isPending && !onlyDepartment && (
         <SelectField
@@ -188,18 +224,38 @@ function UploadForm() {
       <SelectField
         id="rosters-year"
         label={t("enrollment.admissionYear")}
-        hint={t("rosters.yearHint")}
+        hint={t(old ? "rosters.yearHint.old" : "rosters.yearHint")}
         value={yearId}
-        onChange={(event) => setChosenYear(event.target.value)}
+        onChange={(event) => {
+          setChosenYear(event.target.value);
+          setChosenStart("");
+        }}
         error={fieldError("admission_year_id")}
       >
         <option value="">{t("admit.chooseYear")}</option>
-        {openYears.map((year) => (
+        {cohorts.map((year) => (
           <option key={year.id} value={year.id}>
             {year.name}
           </option>
         ))}
       </SelectField>
+      {old && (
+        <SelectField
+          id="rosters-study-start"
+          label={t("rosters.studyStart")}
+          hint={t("rosters.studyStartHint")}
+          value={startId}
+          onChange={(event) => setChosenStart(event.target.value)}
+          error={fieldError("study_start_year_id")}
+        >
+          <option value="">{t("admit.chooseYear")}</option>
+          {starts.map((year) => (
+            <option key={year.id} value={year.id}>
+              {year.name}
+            </option>
+          ))}
+        </SelectField>
+      )}
       <SelectField
         id="rosters-certificate"
         label={t("student.certificateType")}
@@ -275,7 +331,8 @@ export function RostersPage() {
                   <StatusBadge status={ROSTER_STATE[roster.status]} />
                 </span>
                 <span className="text-sm text-muted">
-                  {roster.program_name} · {roster.admission_year_name} · {roster.uploaded_by} ·{" "}
+                  {roster.kind_label} · {roster.program_name} · {roster.admission_year_name} ·{" "}
+                  {roster.uploaded_by} ·{" "}
                   {formatDateTime(roster.uploaded_at)}
                 </span>
               </li>
@@ -315,9 +372,12 @@ function Posting({ roster }: { roster: RosterDetail }) {
   const posting = usePosting(roster.id);
   const [confirming, setConfirming] = useState(false);
   const { summary } = roster;
+  const old = roster.kind === "old";
   return (
     <div className="grid gap-2">
-      <p className="m-0 text-base text-muted">{t("rosters.readyHint")}</p>
+      <p className="m-0 text-base text-muted">
+        {t(old ? "rosters.readyHint.old" : "rosters.readyHint")}
+      </p>
       <div>
         <Button busy={posting.isPending} onClick={() => setConfirming(true)}>
           {t("rosters.post")}
@@ -333,7 +393,7 @@ function Posting({ roster }: { roster: RosterDetail }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t("rosters.post")}
-        description={t("rosters.postConfirm")}
+        description={t(old ? "rosters.postConfirm.old" : "rosters.postConfirm")}
         confirmLabel={t("rosters.post")}
         onConfirm={() => {
           setConfirming(false);
@@ -432,13 +492,19 @@ function RosterBody({ roster, uploadedNow }: { roster: RosterDetail; uploadedNow
           <StatusBadge status={ROSTER_STATE[roster.status]} />
         </h2>
         <Facts>
+          <Fact label={t("rosters.kind")}>{roster.kind_label}</Fact>
           <Fact label={t("enrollment.program")}>
             {roster.program_name} (<Latin>{roster.department_code}</Latin>)
           </Fact>
           <Fact label={t("enrollment.admissionYear")}>{roster.admission_year_name}</Fact>
-          <Fact label={t("rosters.term")}>
-            {roster.term_label} {roster.admission_year_name}
-          </Fact>
+          {roster.term_label !== null && (
+            <Fact label={t("rosters.term")}>
+              {roster.term_label} {roster.admission_year_name}
+            </Fact>
+          )}
+          {roster.study_start_year_name !== null && (
+            <Fact label={t("rosters.studyStart")}>{roster.study_start_year_name}</Fact>
+          )}
           <Fact label={t("student.certificateType")}>{roster.certificate_name}</Fact>
           <Fact label={t("rosters.tuition")}>
             <Money amount={roster.tuition_annual} currency={roster.currency} />
@@ -479,7 +545,7 @@ function RosterBody({ roster, uploadedNow }: { roster: RosterDetail; uploadedNow
       {roster.status === "ready" && <Posting roster={roster} />}
       {roster.status === "posted" && (
         <Alert tone="success">
-          {t("rosters.postedHint")}{" "}
+          {t(roster.kind === "old" ? "rosters.postedHint.old" : "rosters.postedHint")}{" "}
           <Link to="/students" className="font-semibold text-success-text">
             {t("rosters.openStudents")}
           </Link>

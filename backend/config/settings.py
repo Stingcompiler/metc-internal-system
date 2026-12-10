@@ -193,6 +193,7 @@ SPECTACULAR_SETTINGS = {
         "MovedKindEnum": "apps.reports.services.MOVED_KINDS",
         "ImportBatchStatusEnum": "apps.imports.models.ImportBatch.Status",
         "RosterStatusEnum": "apps.rosters.models.Roster.Status",
+        "RosterKindEnum": "apps.rosters.models.Roster.Kind",
         "RosterRowOutcomeEnum": "apps.rosters.models.RosterRow.Outcome",
     },
 }

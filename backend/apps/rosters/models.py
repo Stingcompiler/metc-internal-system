@@ -3,7 +3,9 @@
 The college's lists hold a name and a university number, no more. A roster is
 one upload of such a list for one program and one admission year, with what is
 chosen once for all its students: the kind of prior certificate, which decides
-the currency, and the annual tuition. Its rows are kept as read, each with what
+the currency, and the annual tuition. A list is of new students, registered
+when it is posted, or of old ones, who studied since a year chosen for the list
+and are registered later from their files (2026-12-11). Its rows are kept as read, each with what
 the checks found and, once posted, what became of it.
 """
 
@@ -18,19 +20,29 @@ from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 
 
 class Roster(models.Model):
-    """One uploaded list of new students, and whether it was posted.
+    """One uploaded list of students, new or old, and whether it was posted.
 
     A list with a line in error goes no further: the file is corrected and
     uploaded again as a new roster. A clean one is posted by whoever may open
-    the program's files: each line opens an incomplete file and registers the
-    student in the first term of the admission year.
+    the program's files. Each line of a list of new students opens an
+    incomplete file and registers the student in the first term of the
+    admission year. Each line of a list of old students opens an incomplete
+    file with the terms studied since the year the study began, and registers
+    the student in none: the registrar does, from the file.
     """
+
+    class Kind(models.TextChoices):
+        NEW = "new", "طلاب جدد"
+        OLD = "old", "طلاب قدامى"
 
     class Status(models.TextChoices):
         PROBLEMS = "problems", "فيها أخطاء"
         READY = "ready", "جاهزة للترحيل"
         POSTED = "posted", "رُحِّلت"
 
+    kind = models.CharField(
+        "نوع القائمة", max_length=3, choices=Kind.choices, default=Kind.NEW, db_default=Kind.NEW
+    )
     program = models.ForeignKey(
         "college.Program", verbose_name="البرنامج", on_delete=models.PROTECT, related_name="+"
     )
@@ -45,7 +57,18 @@ class Roster(models.Model):
         verbose_name="فصل القيد",
         on_delete=models.PROTECT,
         related_name="+",
-        help_text="الفصل الأول من عام القبول: يُقيَّد فيه كل طالب عند الترحيل.",
+        null=True,
+        blank=True,
+        help_text="لقائمة الطلاب الجدد: الفصل الأول من عام القبول، يُقيَّد فيه كل طالب عند الترحيل.",
+    )
+    study_start_year = models.ForeignKey(
+        "college.AcademicYear",
+        verbose_name="سنة بدء الدراسة",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        help_text="لقائمة الطلاب القدامى: تُكتب فصول الأعوام المغلقة منذه فصولاً سابقة.",
     )
     prior_certificate_type = models.ForeignKey(
         "students.PriorCertificateType",
@@ -91,6 +114,11 @@ class Roster(models.Model):
             models.CheckConstraint(
                 condition=Q(status__in=["problems", "ready", "posted"]),
                 name="rosters_roster_status_known",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="new", term__isnull=False, study_start_year__isnull=True)
+                | Q(kind="old", term__isnull=True, study_start_year__isnull=False),
+                name="rosters_roster_kind_with_its_year",
             ),
             models.CheckConstraint(
                 condition=Q(file_sha256__regex=r"^[0-9a-f]{64}$"),
