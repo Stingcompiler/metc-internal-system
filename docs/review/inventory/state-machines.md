@@ -99,7 +99,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `open` | مفتوح | `permits.issue_settlement_permit`، `students.open_old_file` | ✓ |
+| `open` | مفتوح | `permits.issue_settlement_permit`، `students.open_old_file`، `students.past_terms_since` | ✓ |
 | `closed` | مغلق | `college.mark_closed`، `students.past_terms_since` | ✓ |
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`

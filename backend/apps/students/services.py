@@ -1207,8 +1207,9 @@ def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
     students holds a name and a number, so this is all that says where each of
     them stands (an assumption of 2026-12-11: whoever repeated a level or froze
     a term is entered alone, by the old student's form). The closed years must
-    follow one another: a year the system does not hold would leave a gap in
-    every student's history.
+    follow one another up to the year before the earliest open one: a year the
+    system does not hold would leave a gap in every student's history, and the
+    next registration would follow a semester the student left years ago.
     """
     years = list(
         AcademicYear.objects.filter(
@@ -1223,14 +1224,22 @@ def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
             status=study_start_year.status,
         )
     held = {year.start_year for year in years}
-    missing = [
-        start for start in range(years[0].start_year, years[-1].start_year + 1) if start not in held
-    ]
+    # The history ends where the present begins: at the year before the earliest open one.
+    earliest_open = (
+        AcademicYear.objects.filter(
+            status=AcademicYear.Status.OPEN, start_year__gt=study_start_year.start_year
+        )
+        .order_by("start_year")
+        .values_list("start_year", flat=True)
+        .first()
+    )
+    last = max(years[-1].start_year, (earliest_open or 0) - 1)
+    missing = [start for start in range(years[0].start_year, last + 1) if start not in held]
     if missing:
         names = "، ".join(f"{start}-{start + 1}" for start in missing)
         raise InvalidState(
             "PAST_YEARS_MISSING",
-            f"بين الأعوام المغلقة منذ {study_start_year.name} عام ليس في النظام أو ليس مغلقاً: "
+            f"منذ {study_start_year.name} وحتى العام المفتوح عام ليس في النظام أو ليس مغلقاً: "
             f"{names}. يفتحه كبير المسجلين ثم يقفله قبل رفع القائمة.",
             start_years=missing,
         )
