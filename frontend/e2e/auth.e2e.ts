@@ -82,8 +82,12 @@ test("a renewal whose response is lost does not end the session", async ({ page 
   );
   await page.reload();
   // No answer is not a refusal: the account was signed in here, so the app says the server
-  // is out of reach rather than asking for a password (plan §11, 11.1).
-  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
+  // is out of reach rather than asking for a password (plan §11, 11.1). Its screen was not
+  // locked, so it reads on from what this device read (developer's decision of 2026-12-11).
+  await expect(
+    page.getByRole("status").filter({ hasText: text["connection.offline"] }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await expect(page.getByRole("heading", { name: text["login.title"] })).toHaveCount(0);
   const still = await page.context().cookies();
   expect(still.find((cookie) => cookie.name === "metc_refresh")?.value).toBe(
