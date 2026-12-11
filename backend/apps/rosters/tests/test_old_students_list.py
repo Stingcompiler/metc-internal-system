@@ -240,6 +240,21 @@ def test_a_missing_past_year_refuses_the_list_even_when_every_student_has_a_file
 
 
 @pytest.mark.django_db
+def test_past_years_missing_before_the_open_year_refuse_the_list_whole(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    # As on the college's server on 2026-12-11: one closed year, then nothing until the open one.
+    held = closed_year(chief, 2023)
+
+    error = refused(registrar, program, held, kind=Roster.Kind.OLD, study_start_year_id=held.pk)
+
+    assert (type(error), error.code) == (InvalidState, "PAST_YEARS_MISSING")
+    assert error.state["start_years"] == [2024, 2025]
+    assert not Roster.objects.exists()
+    assert not Student.objects.exists()
+
+
+@pytest.mark.django_db
 def test_a_study_that_begins_before_the_admission_refuses_the_list(
     registrar: User, program: Program, year: AcademicYear, past: dict[int, AcademicYear]
 ) -> None:

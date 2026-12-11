@@ -196,6 +196,42 @@ def test_a_year_the_system_does_not_hold_between_the_closed_ones_refuses_the_fil
 
 
 @pytest.mark.django_db
+def test_years_the_system_does_not_hold_before_the_open_year_refuse_the_file(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    # Found on the college's server on 2026-12-11: one closed year long before the open
+    # one. The years between were never studied in the system, so a history of that one
+    # year would put every student years behind where they stand.
+    held = {2023: closed_year(chief, 2023)}
+
+    error = refused(registrar, **listed(program, held))
+
+    assert isinstance(error, InvalidState)
+    assert (error.code, error.state["start_years"]) == ("PAST_YEARS_MISSING", [2024, 2025])
+    assert "2024-2025" in error.message
+    assert "2025-2026" in error.message
+    assert not Student.objects.exists()
+    assert not TermRegistration.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_second_open_year_after_the_first_asks_for_no_more_past_years(
+    registrar: User,
+    chief: User,
+    program: Program,
+    year: AcademicYear,
+    past: dict[int, AcademicYear],
+) -> None:
+    # The college opens next year before closing this one: the history still ends
+    # at the year before the earliest open one.
+    AcademicYear.objects.create(start_year=2027, opened_by=chief)
+
+    student = services.open_listed_old_file(actor=registrar, **listed(program, past))
+
+    assert TermRegistration.objects.filter(enrollment__student=student).count() == 4
+
+
+@pytest.mark.django_db
 def test_more_terms_since_the_study_began_than_the_program_has_is_refused(
     registrar: User,
     chief: User,
