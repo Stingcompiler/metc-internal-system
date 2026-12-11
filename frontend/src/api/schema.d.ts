@@ -1023,6 +1023,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expenses/requests/{id}/decision/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The dean's decision on the version in front of them (the dean's account, an add-on). */
+        post: operations["expense_requests_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expenses/requests/{id}/pay/": {
         parameters: {
             query?: never;
@@ -4752,6 +4769,49 @@ export interface components {
         Deactivate: {
             reason: string;
         };
+        /** @description The dean's decision on one version, and what the dean was shown. */
+        DeanDecision: {
+            readonly id: number;
+            /** رقم القرار */
+            readonly number: number;
+            readonly reference: string;
+            /** نسخة الطلب */
+            readonly version: number;
+            /** القرار */
+            readonly decision: components["schemas"]["DecisionEnum"];
+            readonly decision_label: string;
+            /** السبب */
+            readonly reason: string;
+            /** المستفيد */
+            readonly payee: string;
+            /** البيان */
+            readonly purpose: string;
+            /**
+             * تاريخ المصروف
+             * Format: date
+             */
+            readonly expense_date: string;
+            readonly currency: string;
+            /** Format: decimal */
+            readonly amount: string;
+            readonly decided_by: string;
+            /**
+             * قُرّر في
+             * Format: date-time
+             */
+            readonly decided_at: string;
+        };
+        DeanDecisionBody: {
+            /** @description نسخة الطلب المعروضة على العميد. */
+            version: number;
+            decision: components["schemas"]["DecisionEnum"];
+            /**
+             * @description سبب الإعادة أو الرفض. لا سبب للتصديق.
+             * @default
+             */
+            reason: string;
+            attempt_key: string;
+        };
         DecisionCount: {
             kind: number;
             kind_name: string;
@@ -4764,6 +4824,13 @@ export interface components {
             /** @description طلبات قُرّر عدم أهليتها. */
             ineligible: number;
         };
+        /**
+         * @description * `approved` - صدّق
+         *     * `returned` - أعاد للتعديل
+         *     * `rejected` - رفض
+         * @enum {string}
+         */
+        DecisionEnum: "approved" | "returned" | "rejected";
         /**
          * @description * `freeze` - تجميد
          *     * `unfreeze` - فك التجميد
@@ -5369,6 +5436,7 @@ export interface components {
             readonly created_at: string;
             readonly voucher_id: number | null;
             readonly voucher_number: number | null;
+            readonly decisions: components["schemas"]["DeanDecision"][];
         };
         ExpenseRequestBody: {
             /** @description نوع المصروف، من الأنواع قيد الاستعمال. */
@@ -12183,6 +12251,79 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ExpenseCancel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    expense_requests_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeanDecisionBody"];
             };
         };
         responses: {

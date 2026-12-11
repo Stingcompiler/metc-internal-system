@@ -575,6 +575,11 @@ api_v1 = [
         name="expense-request-approval",
     ),
     path(
+        "expenses/requests/<int:pk>/decision/",
+        expenses_api.ExpenseRequestDecisionView.as_view(),
+        name="expense-request-decision",
+    ),
+    path(
         "expenses/requests/<int:pk>/cancel/",
         expenses_api.ExpenseRequestCancelView.as_view(),
         name="expense-request-cancel",

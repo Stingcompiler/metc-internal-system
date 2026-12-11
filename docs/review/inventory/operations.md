@@ -8,10 +8,10 @@
 
 | | العدد |
 |---|---|
-| العمليات | 214 |
-| المسارات | 181 |
-| عمليات تكتب (غير `GET`) | 108 |
-| عمليات تحمل معرّفاً في المسار | 92 |
+| العمليات | 215 |
+| المسارات | 182 |
+| عمليات تكتب (غير `GET`) | 109 |
+| عمليات تحمل معرّفاً في المسار | 93 |
 | منها يستدعيها دور بنطاق قسم | 44 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
@@ -27,7 +27,7 @@
 | `auth` | 16 |
 | `certificates` | 13 |
 | `college` | 26 |
-| `expenses` | 12 |
+| `expenses` | 13 |
 | `fees` | 5 |
 | `health` | 1 |
 | `identity` | 9 |
@@ -140,12 +140,13 @@
 
 | الفعل | العملية | اسم المسار | من يستدعيه | معرّف | يكتب | نطاق قسم |
 |---|---|---|---|---|---|---|
-| طلبات الصرف، الأحدث أولاً | `GET /api/v1/expenses/requests/` | `expense-requests` | `finance_manager`، `treasury_operator` |  |  |  |
+| طلبات الصرف، الأحدث أولاً، بقرارات العميد عليها | `GET /api/v1/expenses/requests/` | `expense-requests` | `finance_manager`، `treasury_operator` |  |  |  |
 | إعداد طلب صرف بانتظار التصديق الورقي | `POST /api/v1/expenses/requests/` | `expense-requests` | `finance_manager`، `treasury_operator` |  | ✓ |  |
-| قراءة طلب صرف | `GET /api/v1/expenses/requests/{id}/` | `expense-request` | `finance_manager`، `treasury_operator` | ✓ |  |  |
+| قراءة طلب صرف بقرارات العميد عليه | `GET /api/v1/expenses/requests/{id}/` | `expense-request` | `finance_manager`، `treasury_operator` | ✓ |  |  |
 | تعديل طلب صرف لم يُدفع، بنسخة جديدة يبطل بها تصديقه | `PATCH /api/v1/expenses/requests/{id}/` | `expense-request` | `finance_manager`، `treasury_operator` | ✓ | ✓ |  |
 | تسجيل التصديق الورقي بمرجعه وتاريخه لنسخة الطلب | `POST /api/v1/expenses/requests/{id}/approval/` | `expense-request-approval` | `finance_manager` | ✓ | ✓ |  |
 | إلغاء طلب صرف لم يُدفع، بسببه | `POST /api/v1/expenses/requests/{id}/cancel/` | `expense-request-cancel` | `finance_manager` | ✓ | ✓ |  |
+| قرار العميد على نسخة الطلب: تصديق أو إعادة للتعديل أو رفض | `POST /api/v1/expenses/requests/{id}/decision/` | `expense-request-decision` | — | ✓ | ✓ |  |
 | صرف طلب مصدَّق نقداً من خزينة اليوم بسند صرف | `POST /api/v1/expenses/requests/{id}/pay/` | `expense-request-pay` | `finance_manager`، `treasury_operator` | ✓ | ✓ |  |
 | أنواع المصروفات، ما يُستعمل منها أولاً | `GET /api/v1/expenses/types/` | `expense-types` | `finance_manager`، `treasury_operator` |  |  |  |
 | إضافة نوع مصروف | `POST /api/v1/expenses/types/` | `expense-types` | `finance_manager` |  | ✓ |  |
