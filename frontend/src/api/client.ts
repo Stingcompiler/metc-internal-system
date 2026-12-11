@@ -9,7 +9,7 @@
 import { t } from "../i18n";
 import type { components } from "./schema";
 import { isKept, keepAnswer, keptAnswer } from "./kept";
-import { isGatewayFailure, isReachable, markOutOfReach, markReached } from "./reach";
+import { isGatewayFailure, isReachable, markOutOfReach, markReached, sentNow } from "./reach";
 
 export type Schemas = components["schemas"];
 export type Session = Schemas["Session"];
@@ -94,6 +94,7 @@ async function refuseLocked(response: Response): Promise<never> {
 
 async function send(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
+  const sent = sentNow();
   try {
     response = await fetch(`${BASE}${path}`, { credentials: "same-origin", ...init });
   } catch {
@@ -104,7 +105,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   if (isGatewayFailure(response.status)) {
     markOutOfReach();
   } else {
-    markReached();
+    // An answer that was on its way when the device lost its network does not bring it back.
+    markReached(sent);
   }
   return response;
 }

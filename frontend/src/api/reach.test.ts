@@ -81,6 +81,49 @@ describe("whether the server answers", () => {
     expect(isReachable()).toBe(false);
   });
 
+  it("does not take an answer to a request sent before the device lost its network for the server's return", async () => {
+    // Seen in the browser: a read on its way when the line went was answered a moment after,
+    // and the app said the server was there until the next request failed.
+    const server = fakeServer();
+    let answer: (response: Response) => void = () => undefined;
+    server.on("GET", "/accounts/", () => new Promise<Response>((resolve) => (answer = resolve)));
+    const asked = api("/accounts/");
+    await vi.advanceTimersByTimeAsync(0);
+
+    window.dispatchEvent(new Event("offline"));
+    answer(json([]));
+    await asked;
+
+    expect(isReachable()).toBe(false);
+  });
+
+  it("takes an answer to a request sent after the device lost its network as the server's return", async () => {
+    // A device may say it has no network while it has one: an answer then is still an answer.
+    const server = fakeServer();
+    server.on("GET", "/accounts/", () => json([]));
+    window.dispatchEvent(new Event("offline"));
+    expect(isReachable()).toBe(false);
+
+    await api("/accounts/");
+
+    expect(isReachable()).toBe(true);
+  });
+
+  it("does not take the health check's answer for the server's return when the device lost its network while it was asked", async () => {
+    const server = fakeServer();
+    let answer: (response: Response) => void = () => undefined;
+    server.on("GET", "/health/", () => new Promise<Response>((resolve) => (answer = resolve)));
+    markOutOfReach();
+    const asked = ask();
+    await vi.advanceTimersByTimeAsync(0);
+
+    window.dispatchEvent(new Event("offline"));
+    answer(json({ status: "ok" }));
+    await asked;
+
+    expect(isReachable()).toBe(false);
+  });
+
   it("asks the server when the device says its network is back, and believes only the server", async () => {
     const server = fakeServer();
     server.on("GET", "/health/", noAnswer);
