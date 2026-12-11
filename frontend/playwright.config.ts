@@ -53,6 +53,9 @@ export default defineConfig({
         DATABASE_URL,
         // Every test signs in from the same address.
         DJANGO_LOGIN_RATE: "10000/min",
+        // The dean's account is an add-on, off in production until the college contracts it.
+        // On here, so its path is tried in the browser; the paper approval stands beside it.
+        FEATURE_DEAN_APPROVAL: "1",
       },
     },
     {
