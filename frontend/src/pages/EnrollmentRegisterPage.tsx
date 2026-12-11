@@ -1,16 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import { api, ApiError } from "../api/client";
+import { api, ApiError, outOfReach } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
+import { draftKey, draftsKey, dropDraft, keepDraft, readDraft, registrationDraft } from "../api/drafts";
+import type { Draft, RegistrationValues } from "../api/drafts";
 import { examineeYears, statementKey, useStatement } from "../api/students";
 import type { Enrollment, Statement, Student } from "../api/students";
-import { formatCount } from "../design/format";
+import { formatCount, formatDateTime } from "../design/format";
 import { t } from "../i18n";
+import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { useOnline } from "../ui/ConnectionNotice";
 import { SelectField } from "../ui/SelectField";
 import { StudentFormPage } from "./StudentFormPage";
 
@@ -18,15 +22,23 @@ interface RegisterFormProps {
   student: Student;
   enrollment: Enrollment;
   statement: Statement;
+  /** What this account prepared for the enrollment on this device, if anything. */
+  restored: Draft<RegistrationValues> | null;
 }
 
-function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
+function RegisterForm({ student, enrollment, statement, restored }: RegisterFormProps) {
+  const me = useAccount();
+  const online = useOnline();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const years = useYears();
-  const [termId, setTermId] = useState("");
-  const [chosenSemester, setChosenSemester] = useState("");
+  const scope = registrationDraft(enrollment.id);
+  const [chosenTerm, setChosenTerm] = useState(restored?.values.termId ?? "");
+  const [chosenSemester, setChosenSemester] = useState(restored?.values.semester ?? "");
   const [problems, setProblems] = useState<{ term?: string; semester?: string }>({});
+  // The draft on the device, "lost" where the device keeps none, and whether it was kept now.
+  const [kept, setKept] = useState<Draft<RegistrationValues> | null | "lost">(restored);
+  const [keptNow, setKeptNow] = useState(false);
 
   const registered = statement.terms.filter((entry) => entry.registration !== null);
   const taken = new Set(registered.map((entry) => entry.term.id));
@@ -46,7 +58,15 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
     )
     .filter((term) => !taken.has(term.id))
     .sort((one, other) => one.startYear - other.startYear || one.half - other.half);
-  const term = terms.find((candidate) => String(candidate.id) === termId);
+  // A term chosen in a draft may be gone by the time the server is back: registered in from
+  // another device, or its year closed. It is then not chosen here either.
+  const term = terms.find((candidate) => String(candidate.id) === chosenTerm);
+  const termId = term ? chosenTerm : "";
+  const draft = kept === "lost" ? null : kept;
+  const outdated =
+    draft !== null &&
+    years.data !== undefined &&
+    !terms.some((candidate) => String(candidate.id) === draft.values.termId);
 
   // Odd semesters are taught in the first term of the year, even ones in the second.
   const last = enrollment.program.last_semester_no;
@@ -61,6 +81,32 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
   const expected = term ? (latest > 0 ? latest + 1 : entry * 2 - (term.half === 1 ? 1 : 0)) : 0;
   const semester = chosenSemester || (semesters.includes(expected) ? String(expected) : "");
 
+  function forgetDraft() {
+    queryClient.setQueryData(draftKey(scope, me.id), null);
+    void queryClient.invalidateQueries({ queryKey: draftsKey(me.id) });
+    setKept(null);
+    setKeptNow(false);
+  }
+
+  // The choices as they stand, kept on this device for the employee to send later. Nothing
+  // is registered and nothing is charged by keeping them.
+  async function keep() {
+    if (!term) {
+      return;
+    }
+    const saved = await keepDraft<RegistrationValues>(scope, me.id, {
+      student: { id: student.id, name: student.name_ar, number: student.system_no },
+      enrollmentId: enrollment.id,
+      termId,
+      termLabel: `${term.half_label} ${term.yearName}`,
+      semester,
+    });
+    queryClient.setQueryData(draftKey(scope, me.id), saved);
+    void queryClient.invalidateQueries({ queryKey: draftsKey(me.id) });
+    setKept(saved ?? "lost");
+    setKeptNow(saved !== null);
+  }
+
   const register = useMutation({
     mutationFn: () =>
       api<Statement>(`/students/enrollments/${enrollment.id}/registrations/`, {
@@ -68,11 +114,23 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
         body: { term_id: Number(termId), semester_no: Number(semester) },
       }),
     onSuccess: async (after) => {
+      // Registered, the draft has done its work. A refusal keeps it, to be corrected and sent.
+      await dropDraft(scope);
+      forgetDraft();
       queryClient.setQueryData(statementKey(enrollment.id), after);
       await navigate(`/students/${student.id}`, { replace: true, state: { registered: true } });
     },
+    // The server did not answer: the choices are kept rather than lost. Whether it took the
+    // registration is not known, and the statement read on its return says.
+    onError: (error) => {
+      if (outOfReach(error)) {
+        void keep();
+      }
+    },
   });
-  const failure = register.error instanceof ApiError ? register.error : null;
+  const unanswered = outOfReach(register.error);
+  const failure =
+    register.error instanceof ApiError && !unanswered ? register.error : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -80,9 +138,21 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
     if (!termId) found.term = t("field.required");
     if (!semester) found.semester = t("field.required");
     setProblems(found);
-    if (Object.keys(found).length === 0) {
-      register.mutate();
+    if (Object.keys(found).length > 0) {
+      return;
     }
+    if (online) {
+      register.mutate();
+    } else {
+      void keep();
+    }
+  }
+
+  async function discard() {
+    await dropDraft(scope);
+    forgetDraft();
+    setChosenTerm("");
+    setChosenSemester("");
   }
 
   if (years.isPending) {
@@ -98,6 +168,27 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
   return (
     <>
       {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
+      {kept === "lost" && <Alert tone="warning">{t("register.draftNotKept")}</Alert>}
+      {!online && kept !== "lost" && !keptNow && (
+        <Alert tone="warning">{t("register.offline")}</Alert>
+      )}
+      {draft && (
+        <div className="grid justify-items-start gap-2">
+          <Alert tone={outdated ? "warning" : keptNow ? "success" : "info"}>
+            {outdated
+              ? t("register.draftOutdated")
+              : `${t(keptNow ? "register.draftKept" : "register.draftRestored")} ${t(
+                  online ? "register.draftSendNow" : "register.draftSendLater",
+                )}`}{" "}
+            {t("register.draftNumber")} {draft.number} · {draft.values.termLabel} ·{" "}
+            {t("draft.savedAt")} {formatDateTime(draft.savedAt)} · {t("draft.until")}{" "}
+            {formatDateTime(draft.expiresAt)}.
+          </Alert>
+          <Button variant="secondary" onClick={() => void discard()}>
+            {t("register.draftDiscard")}
+          </Button>
+        </div>
+      )}
       <form
         onSubmit={submit}
         noValidate
@@ -109,8 +200,9 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
           label={t("register.term")}
           value={termId}
           onChange={(event) => {
-            setTermId(event.target.value);
+            setChosenTerm(event.target.value);
             setChosenSemester("");
+            setKeptNow(false);
           }}
           error={problems.term || failure?.fieldErrors.term_id?.[0]}
         >
@@ -126,7 +218,10 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
           label={t("register.semester")}
           hint={t("register.semesterHint")}
           value={semester}
-          onChange={(event) => setChosenSemester(event.target.value)}
+          onChange={(event) => {
+            setChosenSemester(event.target.value);
+            setKeptNow(false);
+          }}
           error={problems.semester || failure?.fieldErrors.semester_no?.[0]}
         >
           <option value="">{t(term ? "register.chooseSemester" : "register.chooseTermFirst")}</option>
@@ -138,7 +233,7 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
           ))}
         </SelectField>
         <Button type="submit" busy={register.isPending}>
-          {t("register.submit")}
+          {t(online ? "register.submit" : "register.keepDraft")}
         </Button>
       </form>
     </>
@@ -146,14 +241,29 @@ function RegisterForm({ student, enrollment, statement }: RegisterFormProps) {
 }
 
 function Loaded({ student, enrollment }: { student: Student; enrollment: Enrollment }) {
+  const me = useAccount();
   const statement = useStatement(enrollment.id);
-  if (statement.isPending) {
+  const scope = registrationDraft(enrollment.id);
+  const draft = useQuery({
+    queryKey: draftKey(scope, me.id),
+    queryFn: () => readDraft<RegistrationValues>(scope, me.id),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  if (statement.isPending || draft.isPending) {
     return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (statement.error) {
     return <Alert tone="danger">{statement.error.message}</Alert>;
   }
-  return <RegisterForm student={student} enrollment={enrollment} statement={statement.data} />;
+  return (
+    <RegisterForm
+      student={student}
+      enrollment={enrollment}
+      statement={statement.data}
+      restored={draft.data ?? null}
+    />
+  );
 }
 
 export function EnrollmentRegisterPage() {
