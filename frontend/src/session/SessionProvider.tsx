@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { dropAllPending } from "../api/attempts";
 import { dropAllDrafts } from "../api/drafts";
+import { dropKept, keepAccount, keptAccount } from "../api/kept";
 import {
   ApiError,
   api,
@@ -15,7 +16,7 @@ import {
   setSessionLostHandler,
 } from "../api/client";
 import type { LockState, Schemas, Session } from "../api/client";
-import { isReachable, onReachChange } from "../api/reach";
+import { isReachable, lastAnswerAt, onReachChange } from "../api/reach";
 import {
   applyTheme,
   isThemePreference,
@@ -23,6 +24,15 @@ import {
   storePreference,
   systemPrefersDark,
 } from "../design/theme";
+import {
+  dropLastSync,
+  keepLastSync,
+  lastActivity,
+  lockOwed,
+  oweLock,
+  settleLock,
+  storedLastSync,
+} from "./device";
 
 type Account = Schemas["Account"];
 
@@ -39,28 +49,19 @@ export type SessionState =
     }
   /** Opened on a locked session: nothing of the work was on this page to keep. */
   | { status: "locked"; lock: LockState }
-  /** Signed in on this device, but the server is out of reach: the session waits for it. */
-  | { status: "offline"; lastSync: number };
+  /**
+   * Signed in on this device, but the server is out of reach and nothing may be shown:
+   * the device kept no account, or the screen is locked and only the server opens it.
+   */
+  | { status: "offline"; lastSync: number; locked: boolean };
 
 /** The tabs of one browser tell each other when the session locks, opens or ends. */
 type TabMessage = { type: "locked" } | { type: "unlocked" } | { type: "signed-out" };
 const TABS = "metc.session";
 
-/**
- * When this device last read anything from the server, kept while an account is signed in
- * on it. A time alone: no answer of the server is kept (plan §11), but an app opened again
- * without a connection can still say since when it has not heard from the server.
- */
-const LAST_SYNC = "metc.lastSync";
-
 /** The server did not refuse the session: it did not answer, or what came back was not its answer. */
 function notRefused(error: unknown): boolean {
   return !(error instanceof ApiError) || outOfReach(error);
-}
-
-function storedLastSync(): number | null {
-  const value = Number(localStorage.getItem(LAST_SYNC));
-  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 interface SessionContextValue {
@@ -97,6 +98,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const open = useCallback((opened: Session) => {
     setAccessToken(opened.access);
     adoptTheme(opened.user);
+    // The server opened the session: whatever lock the device owed it is behind us.
+    settleLock();
+    // Whose pages this device may show when the server is out of reach (`api/kept.ts`).
+    void keepAccount(opened.user, opened.idle_lock_minutes);
     setSession({
       status: "signed-in",
       user: opened.user,
@@ -121,9 +126,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const close = useCallback(() => {
     setAccessToken(null);
     queryClient.clear();
-    localStorage.removeItem(LAST_SYNC);
+    dropLastSync();
+    settleLock();
+    // Whoever was signed in is not any more: nothing of theirs stays to be read here.
+    void dropKept();
     setSession({ status: "signed-out" });
   }, [queryClient]);
+
+  /** A lock the server was never told of is given to it before anything else is asked. */
+  const deliverLock = useCallback(async () => {
+    if (!lockOwed()) {
+      return;
+    }
+    await api<void>("/auth/lock/", { method: "POST", auth: false, sameSite: true });
+    settleLock();
+  }, []);
 
   /**
    * Brings back the session the refresh cookie holds. The server refusing it ends the
@@ -132,6 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const resume = useCallback(
     async (isCancelled: () => boolean = () => false) => {
       try {
+        await deliverLock();
         const renewed = await renewSession();
         if (!isCancelled()) {
           open(renewed);
@@ -145,15 +163,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (lock) {
           markLocked(lock);
         } else if (notRefused(error) && lastSync !== null) {
-          setSession({ status: "offline", lastSync });
+          // Out of reach. The account kept on the device reads on from its copies, unless
+          // the screen is locked or was left idle past the college's minutes: the server
+          // alone opens a lock, so then nothing is shown until it answers.
+          const kept = lockOwed() ? null : await keptAccount<Account>();
+          if (isCancelled()) {
+            return;
+          }
+          const idle = kept ? Date.now() - lastActivity() >= kept.idleLockMinutes * 60_000 : true;
+          if (kept && !idle) {
+            adoptTheme(kept.user);
+            setSession({
+              status: "signed-in",
+              user: kept.user,
+              idleLockMinutes: kept.idleLockMinutes,
+              locked: null,
+            });
+          } else {
+            setSession({ status: "offline", lastSync, locked: lockOwed() || kept !== null });
+          }
         } else {
           // The server answered and refused: whoever was signed in here is not any more.
-          localStorage.removeItem(LAST_SYNC);
-          setSession({ status: "signed-out" });
+          close();
         }
       }
     },
-    [open, markLocked],
+    [open, markLocked, deliverLock, close],
   );
 
   useEffect(() => {
@@ -191,7 +226,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await api<void>("/auth/lock/", { method: "POST", auth: false, sameSite: true });
     } catch {
-      // Out of reach: the screen still locks here, and the token is dropped with it.
+      // Out of reach: the screen still locks here, and the token is dropped with it. The
+      // server is told as soon as it answers, before the session is asked for again.
+      oweLock();
     }
     setAccessToken(null);
     try {
@@ -241,21 +278,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [session.status, resume]);
 
-  // Signed in, the time of the newest answer is kept, for an app opened again offline.
+  // Signed in, the time the server last answered is kept, for an app opened again offline.
+  // The pages' reads are what moves it: one answered from the device's copy does not.
   useEffect(() => {
     if (session.status !== "signed-in") {
       return;
     }
-    const cache = queryClient.getQueryCache();
-    const keep = () => {
-      const newest = cache.getAll().reduce((latest, query) => Math.max(latest, query.state.dataUpdatedAt), 0);
-      if (newest > (storedLastSync() ?? 0)) {
-        localStorage.setItem(LAST_SYNC, String(newest));
-      }
-    };
+    const keep = () => keepLastSync(lastAnswerAt());
     keep();
-    return cache.subscribe(keep);
+    return queryClient.getQueryCache().subscribe(keep);
   }, [session.status, queryClient]);
+
+  // Locked while out of reach, the screen shows the password alone, since the server
+  // could not say how it opens. When it answers, it is given the lock and asked.
+  const lockedHere =
+    session.status === "locked" || (session.status === "signed-in" && session.locked !== null);
+  useEffect(() => {
+    if (!lockedHere) {
+      return;
+    }
+    return onReachChange(() => {
+      if (!isReachable()) {
+        return;
+      }
+      void (async () => {
+        try {
+          await deliverLock();
+          open(await renewSession());
+        } catch (error) {
+          const lock = lockStateOf(error);
+          if (lock) {
+            markLocked(lock);
+          }
+        }
+      })();
+    });
+  }, [lockedHere, deliverLock, open, markLocked]);
 
   const signIn = useCallback(
     async (email: string, password: string, otp?: string, trustDevice = false) => {
@@ -276,8 +334,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // The server could not be reached. The refresh cookie expires on its own;
       // what matters here is that this device stops acting as signed in.
     }
-    // Nor does it keep the account's unanswered commands or drafts for whoever comes next.
-    await Promise.all([dropAllPending(), dropAllDrafts()]);
+    // Nor does it keep the account's unanswered commands, drafts or read pages for whoever
+    // comes next.
+    await Promise.all([dropAllPending(), dropAllDrafts(), dropKept()]);
     close();
     tell({ type: "signed-out" });
   }, [close, tell]);

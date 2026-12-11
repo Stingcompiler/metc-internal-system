@@ -7,6 +7,7 @@ import { afterEach, vi } from "vitest";
 
 import { dropAllPending } from "../api/attempts";
 import { dropAllDrafts } from "../api/drafts";
+import { dropKept, forgetOwner } from "../api/kept";
 import { setAccessToken, setSessionLostHandler } from "../api/client";
 import { listenToDevice, resetReach } from "../api/reach";
 
@@ -24,7 +25,8 @@ afterEach(async () => {
   resetReach();
   onlineManager.setOnline(true);
   stopListening = listenToDevice();
-  await Promise.all([dropAllPending(), dropAllDrafts()]);
+  await Promise.all([dropAllPending(), dropAllDrafts(), dropKept()]);
+  forgetOwner();
   vi.unstubAllGlobals();
   setAccessToken(null);
   setSessionLostHandler(null);

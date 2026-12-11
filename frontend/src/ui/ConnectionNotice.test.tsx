@@ -1,8 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatDateTime } from "../design/format";
+import { api } from "../api/client";
+import { keepAccount, keepAnswer } from "../api/kept";
+import { createQueryClient } from "../api/queryClient";
 import { markOutOfReach } from "../api/reach";
 import { t } from "../i18n";
 import { fakeServer, noAnswer } from "../test/server";
@@ -32,6 +35,7 @@ describe("the connection notice", () => {
     fakeServer();
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -41,11 +45,12 @@ describe("the connection notice", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("says the connection is gone and when the shown data was last read, then goes when it is back", async () => {
-    const client = new QueryClient();
-    client.setQueryData(["older"], 1, { updatedAt: Date.parse("2026-12-06T06:00:00Z") });
-    client.setQueryData(["newest"], 2, { updatedAt: Date.parse("2026-12-06T07:30:00Z") });
-    shown(client);
+  it("says the connection is gone and when the server last answered, then goes when it is back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T07:30:00Z"));
+    await api("/accounts/").catch(() => undefined);
+    vi.setSystemTime(new Date("2026-12-06T09:00:00Z"));
+    shown();
 
     await goOnline(false);
 
@@ -54,9 +59,67 @@ describe("the connection notice", () => {
     expect(notice).toHaveTextContent(
       `${t("connection.lastSync")}: ${formatDateTime("2026-12-06T07:30:00Z")}`,
     );
+    expect(notice).not.toHaveTextContent(t("connection.fromDevice"));
+    expect(notice).not.toHaveTextContent(t("connection.waiting"));
 
     await goOnline(true);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says since when on a page opened again without a connection, from what the device remembers", async () => {
+    localStorage.setItem("metc.lastSync", String(Date.parse("2026-12-06T05:15:00Z")));
+    shown();
+
+    await goOnline(false);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `${t("connection.lastSync")}: ${formatDateTime("2026-12-06T05:15:00Z")}`,
+    );
+  });
+
+  it("says how old the oldest copy on show is, when pages are answered from the device", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await keepAccount({ id: 7 }, 10);
+    await keepAnswer("/students/3/", { id: 3 }, Date.parse("2026-12-06T04:00:00Z"));
+    await keepAnswer("/students/4/", { id: 4 }, Date.parse("2026-12-06T06:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-06T09:00:00Z"));
+    shown();
+    await goOnline(false);
+    expect(screen.getByRole("status")).not.toHaveTextContent(t("connection.fromDevice"));
+
+    await act(async () => {
+      await api("/students/4/");
+      await api("/students/3/");
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `${t("connection.fromDevice")}: ${formatDateTime("2026-12-06T04:00:00Z")}`,
+    );
+  });
+
+  it("says that what the device never read has to wait", async () => {
+    const client = createQueryClient();
+    function Page() {
+      useQuery({ queryKey: ["students", 9], queryFn: () => api("/students/9/") });
+      return null;
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <ConnectionNotice />
+        <Page />
+      </QueryClientProvider>,
+    );
+    // The first read is answered (no such student in this test) before the line goes.
+    await waitFor(() => expect(client.getQueryState(["students", 9])?.status).toBe("error"));
+    expect(screen.queryByRole("status")).toBeNull();
+
+    fakeServer().on("GET", "/health/", noAnswer);
+    await goOnline(false);
+    act(() => void client.invalidateQueries());
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(t("connection.waiting")),
+    );
   });
 
   it("says nothing was read yet when the device was never in sync", async () => {

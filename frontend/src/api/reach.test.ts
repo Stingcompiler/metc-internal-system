@@ -36,10 +36,11 @@ describe("whether the server answers", () => {
 
   it.each([400, 403, 404, 500])("takes the server's own %i as an answer", async (status) => {
     const server = fakeServer();
-    server.on("GET", "/students/", () => apiError(status, "REFUSED", "the server said no"));
+    // A read the device does not keep: it always asks the server (`kept.ts`).
+    server.on("GET", "/accounts/", () => apiError(status, "REFUSED", "the server said no"));
     markOutOfReach();
 
-    await expect(api("/students/")).rejects.toMatchObject({ status });
+    await expect(api("/accounts/")).rejects.toMatchObject({ status });
 
     expect(isReachable()).toBe(true);
   });

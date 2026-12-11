@@ -21,6 +21,9 @@ export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
+        // A read is tried once even out of reach: the client answers it from the device's
+        // copy when it has one (`kept.ts`). Without one it waits, as below.
+        networkMode: "offlineFirst",
         retry: (_failures, error) => outOfReach(error),
         // No pause between the two: the failed request has already marked the server out
         // of reach, so the retry waits for it to answer rather than for a clock.

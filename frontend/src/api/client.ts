@@ -8,7 +8,8 @@
 
 import { t } from "../i18n";
 import type { components } from "./schema";
-import { isGatewayFailure, markOutOfReach, markReached } from "./reach";
+import { isKept, keepAnswer, keptAnswer } from "./kept";
+import { isGatewayFailure, isReachable, markOutOfReach, markReached } from "./reach";
 
 export type Schemas = components["schemas"];
 export type Session = Schemas["Session"];
@@ -176,18 +177,51 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     });
   };
 
-  let response = await attempt();
-  if (response.status === 401 && auth) {
-    await renewOrGiveUp(response);
+  // A read the device may keep: answered from its copy while the server is out of reach,
+  // without asking a network that is known not to answer.
+  const kept = method === "GET" && auth && isKept(path);
+  if (kept && !isReachable()) {
+    const copy = await keptAnswer(path);
+    if (copy) {
+      return copy.body as T;
+    }
+    throw new ApiError(0, { code: "NETWORK", message: t("error.network") });
+  }
+
+  let response: Response;
+  try {
     response = await attempt();
+    if (response.status === 401 && auth) {
+      await renewOrGiveUp(response);
+      response = await attempt();
+    }
+  } catch (error) {
+    // The request that finds the server gone is answered from the device like the next ones.
+    const copy = kept && outOfReach(error) ? await keptAnswer(path) : null;
+    if (copy) {
+      return copy.body as T;
+    }
+    throw error;
   }
   if (response.status === 423 && auth) {
     await refuseLocked(response);
   }
   if (!response.ok) {
-    throw await toError(response);
+    const refusal = await toError(response);
+    const copy = kept && outOfReach(refusal) ? await keptAnswer(path) : null;
+    if (copy) {
+      return copy.body as T;
+    }
+    throw refusal;
   }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const answer = (await response.json()) as T;
+  if (kept) {
+    void keepAnswer(path, answer);
+  }
+  return answer;
 }
 
 /** A file the server makes, such as a blank template, read with the session like any request. */
