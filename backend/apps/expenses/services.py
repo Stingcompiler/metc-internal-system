@@ -159,11 +159,21 @@ class NewRequest:
 
 
 def expense_requests_for(user: User) -> models.QuerySet[ExpenseRequest]:
-    """Every request, the latest first. Read by whoever prepares spending."""
-    policy.require_spending(user)
-    return ExpenseRequest.objects.select_related(
-        "type", "created_by", "approval_recorded_by", "cancelled_by", "voucher"
-    ).order_by("-number")
+    """Every request, the latest first, with the dean's decisions on it. Read by whoever
+    prepares spending, and by the dean while the dean's account is on."""
+    policy.require_reading_spending(user)
+    return (
+        ExpenseRequest.objects.select_related(
+            "type", "created_by", "approval_recorded_by", "cancelled_by", "voucher"
+        )
+        .prefetch_related(
+            models.Prefetch(
+                "decisions",
+                queryset=DeanDecision.objects.select_related("decided_by").order_by("-number"),
+            )
+        )
+        .order_by("-number")
+    )
 
 
 def _one_line(text: str) -> str:
@@ -553,14 +563,14 @@ def decide_as_dean(
     """The dean approves, returns for changes, or rejects the version of a request in front
     of them. The decision keeps what it was given on; an approval's number is the approval
     reference the request and its voucher carry. A rejection is final."""
+    if not policy.has_role(actor, Role.DEAN):
+        raise NotAllowed(
+            "ROLE_REQUIRED", "القرار على طلب الصرف للعميد.", required_roles=[Role.DEAN.value]
+        )
     if not policy.dean_approval_on():
         raise NotAllowed(
             "DEAN_APPROVAL_OFF",
             "تصديق العميد في النظام غير مفعَّل. يصدّق العميد ورقياً ويسجّل المدير المالي المرجع.",
-        )
-    if not policy.can_decide_as_dean(actor):
-        raise NotAllowed(
-            "ROLE_REQUIRED", "القرار على طلب الصرف للعميد.", required_roles=[Role.DEAN.value]
         )
     reason = _checked_decision(decision, reason)
     attempt = attempts.claim(
@@ -644,8 +654,8 @@ PAY = "expenses.request.pay"
 
 
 def expense_vouchers_for(user: User) -> models.QuerySet[ExpenseVoucher]:
-    """Every voucher, the latest first. Read by whoever prepares spending."""
-    policy.require_spending(user)
+    """Every voucher, the latest first. Read by whoever prepares spending, and by the dean."""
+    policy.require_reading_spending(user)
     return ExpenseVoucher.objects.select_related("request", "request__type", "paid_by").order_by(
         "-number"
     )

@@ -16,7 +16,7 @@
 |---|---|
 | الأوامر (دوال عامة تكتب) | 139 |
 | منها تكتب في جدول مالي | 61 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 101 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 102 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 20 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 14 |
@@ -120,7 +120,7 @@
 | `cancel_expense_request` | ✓ | ✓ | ExpenseRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
 | `change_expense_request` | ✓ | ✓ | ExpenseRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
 | `change_expense_type` | ✓ |  | ExpenseType | ✓ | ✓ | AuditEvent، **ExpenseType** |
-| `decide_as_dean` | ✓ | ✓ | ExpenseRequest | ✓ |  | AuditEvent، **DeanDecision**، ؟ `request.save` |
+| `decide_as_dean` | ✓ | ✓ | ExpenseRequest | ✓ | ✓ | AuditEvent، **DeanDecision**، ؟ `request.save` |
 | `pay_expense_request` | ✓ | ✓ | CashSession، ExpenseRequest | ✓ | ✓ | AuditEvent، **ExpenseVoucher**، **MoneyMovement**، ؟ `request.save` |
 | `record_paper_approval` | ✓ | ✓ | ExpenseRequest | ✓ | ✓ | AuditEvent، ؟ `request.save` |
 | `submit_expense_request` | ✓ | ✓ |  | ✓ | ✓ | AuditEvent، **ExpenseRequest** |

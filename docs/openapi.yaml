@@ -3426,6 +3426,70 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/expenses/requests/{id}/decision/:
+    post:
+      operationId: expense_requests_decide
+      description: The dean's decision on the version in front of them (the dean's
+        account, an add-on).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - expenses
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeanDecisionBody'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseRequest'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/expenses/requests/{id}/pay/:
     post:
       operationId: expense_requests_pay
@@ -13826,6 +13890,101 @@ components:
           maxLength: 300
       required:
       - reason
+    DeanDecision:
+      type: object
+      description: The dean's decision on one version, and what the dean was shown.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم القرار
+        reference:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+          title: نسخة الطلب
+        decision:
+          allOf:
+          - $ref: '#/components/schemas/DecisionEnum'
+          readOnly: true
+          title: القرار
+        decision_label:
+          type: string
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+          title: السبب
+        payee:
+          type: string
+          readOnly: true
+          title: المستفيد
+        purpose:
+          type: string
+          readOnly: true
+          title: البيان
+        expense_date:
+          type: string
+          format: date
+          readOnly: true
+          title: تاريخ المصروف
+        currency:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        decided_by:
+          type: string
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: قُرّر في
+      required:
+      - amount
+      - currency
+      - decided_at
+      - decided_by
+      - decision
+      - decision_label
+      - expense_date
+      - id
+      - number
+      - payee
+      - purpose
+      - reason
+      - reference
+      - version
+    DeanDecisionBody:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: نسخة الطلب المعروضة على العميد.
+        decision:
+          $ref: '#/components/schemas/DecisionEnum'
+        reason:
+          type: string
+          default: ''
+          description: سبب الإعادة أو الرفض. لا سبب للتصديق.
+          maxLength: 1000
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - decision
+      - version
     DecisionCount:
       type: object
       properties:
@@ -13854,6 +14013,16 @@ components:
       - ineligible
       - kind
       - kind_name
+    DecisionEnum:
+      enum:
+      - approved
+      - returned
+      - rejected
+      type: string
+      description: |-
+        * `approved` - صدّق
+        * `returned` - أعاد للتعديل
+        * `rejected` - رفض
     DecisionKindEnum:
       enum:
       - freeze
@@ -15114,6 +15283,11 @@ components:
           type: integer
           nullable: true
           readOnly: true
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeanDecision'
+          readOnly: true
       required:
       - amount
       - approval_date
@@ -15126,6 +15300,7 @@ components:
       - created_at
       - created_by
       - currency
+      - decisions
       - expense_date
       - id
       - number

@@ -61,6 +61,8 @@ FINANCE_MANAGER_ONLY: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value})
 
 # Spending: finance prepares and pays from the box; the finance manager keeps its kinds.
 SPENDS: frozenset[str] = KEEPS_TREASURY
+# The dean's account (an add-on, off in this table): the dean reads what is asked to be paid.
+DEAN_READS = "ويقرؤها العميد حين تُفعَّل إضافة حسابه (FEATURE_DEAN_APPROVAL)"
 
 # Collecting: the finance manager for the college, an accountant within own departments.
 COLLECTS: frozenset[str] = frozenset({Role.FINANCE_MANAGER.value, Role.ACCOUNTANT.value})
@@ -1243,9 +1245,9 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "expense-requests",
         "GET",
-        "طلبات الصرف، الأحدث أولاً",
+        "طلبات الصرف، الأحدث أولاً، بقرارات العميد عليها",
         SPENDS,
-        reach="مشتركة للكلية",
+        reach=f"مشتركة للكلية. {DEAN_READS}",
     ),
     Rule(
         "expense-requests",
@@ -1257,9 +1259,9 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "expense-request",
         "GET",
-        "قراءة طلب صرف",
+        "قراءة طلب صرف بقرارات العميد عليه",
         SPENDS,
-        reach="مشتركة للكلية",
+        reach=f"مشتركة للكلية. {DEAN_READS}",
     ),
     Rule(
         "expense-request",
@@ -1276,6 +1278,16 @@ RULES: tuple[Rule, ...] = (
         reach="طلب بانتظار التصديق",
     ),
     Rule(
+        "expense-request-decision",
+        "POST",
+        "قرار العميد على نسخة الطلب: تصديق أو إعادة للتعديل أو رفض",
+        frozenset(),
+        reach=(
+            "لا أحد حتى تُفعَّل إضافة حساب العميد (FEATURE_DEAN_APPROVAL). مفعّلاً: العميد ومن "
+            "يُمنح دوره لمدة، على طلب بانتظار التصديق لم يعدّه"
+        ),
+    ),
+    Rule(
         "expense-request-cancel",
         "POST",
         "إلغاء طلب صرف لم يُدفع، بسببه",
@@ -1289,8 +1301,8 @@ RULES: tuple[Rule, ...] = (
         SPENDS,
         reach="طلب مصدَّق، والمتاح في الخزينة بعملته يكفيه",
     ),
-    Rule("expense-vouchers", "GET", "سندات الصرف، الأحدث أولاً", SPENDS),
-    Rule("expense-voucher", "GET", "سند صرف واحد كما صُرف", SPENDS),
+    Rule("expense-vouchers", "GET", "سندات الصرف، الأحدث أولاً", SPENDS, reach=DEAN_READS),
+    Rule("expense-voucher", "GET", "سند صرف واحد كما صُرف", SPENDS, reach=DEAN_READS),
     # Moving a student to another program.
     Rule(
         "transfers",

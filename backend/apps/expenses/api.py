@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.expenses import services
-from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
+from apps.expenses.models import DeanDecision, ExpenseRequest, ExpenseType, ExpenseVoucher
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
 
@@ -87,6 +87,36 @@ class ExpenseTypeDetailView(APIView):
         return Response(ExpenseTypeSerializer(kind).data)
 
 
+class DeanDecisionSerializer(serializers.ModelSerializer[DeanDecision]):
+    """The dean's decision on one version, and what the dean was shown."""
+
+    reference = serializers.CharField(read_only=True)
+    decision_label = serializers.CharField(source="get_decision_display", read_only=True)
+    currency = serializers.CharField(source="currency_id", read_only=True)
+    amount = MoneyField(read_only=True)
+    decided_by = serializers.CharField(source="decided_by.full_name", read_only=True)
+
+    class Meta:
+        model = DeanDecision
+        fields = (
+            "id",
+            "number",
+            "reference",
+            "version",
+            "decision",
+            "decision_label",
+            "reason",
+            "payee",
+            "purpose",
+            "expense_date",
+            "currency",
+            "amount",
+            "decided_by",
+            "decided_at",
+        )
+        read_only_fields = fields
+
+
 class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
     type_name = serializers.CharField(source="type.name", read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
@@ -101,6 +131,7 @@ class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
     )
     voucher_id = serializers.SerializerMethodField()
     voucher_number = serializers.SerializerMethodField()
+    decisions = DeanDecisionSerializer(many=True, read_only=True)
 
     @staticmethod
     def _voucher(request: ExpenseRequest) -> ExpenseVoucher | None:
@@ -143,6 +174,7 @@ class ExpenseRequestSerializer(serializers.ModelSerializer[ExpenseRequest]):
             "created_at",
             "voucher_id",
             "voucher_number",
+            "decisions",
         )
         read_only_fields = fields
 
@@ -227,6 +259,19 @@ class ExpenseApprovalSerializer(serializers.Serializer[Any]):
     version = serializers.IntegerField(min_value=1, help_text="نسخة الطلب التي صُدِّقت.")
     reference = serializers.CharField(max_length=300, help_text="مرجع التصديق كما على الورقة.")
     approved_on = serializers.DateField(help_text="يوم التصديق على الورقة.")
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class DeanDecisionBodySerializer(serializers.Serializer[Any]):
+    version = serializers.IntegerField(min_value=1, help_text="نسخة الطلب المعروضة على العميد.")
+    decision = serializers.ChoiceField(choices=DeanDecision.Decision.choices)
+    reason = serializers.CharField(
+        max_length=1000,
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="سبب الإعادة أو الرفض. لا سبب للتصديق.",
+    )
     attempt_key = serializers.CharField(max_length=80)
 
 
@@ -343,6 +388,32 @@ class ExpenseRequestApprovalView(APIView):
             attempt_key=data["attempt_key"],
         )
         return _shown(actor, approved)
+
+
+class ExpenseRequestDecisionView(APIView):
+    """The dean's decision on the version in front of them (the dean's account, an add-on)."""
+
+    @extend_schema(
+        operation_id="expense_requests_decide",
+        request=DeanDecisionBodySerializer,
+        responses={200: ExpenseRequestSerializer, 404: ErrorSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        actor = current_user(request)
+        if not services.expense_requests_for(actor).filter(pk=pk).exists():
+            raise Http404
+        serializer = DeanDecisionBodySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        made = services.decide_as_dean(
+            actor=actor,
+            request_id=pk,
+            version=data["version"],
+            decision=data["decision"],
+            reason=data["reason"],
+            attempt_key=data["attempt_key"],
+        )
+        return _shown(actor, made.request)
 
 
 class ExpenseRequestCancelView(APIView):

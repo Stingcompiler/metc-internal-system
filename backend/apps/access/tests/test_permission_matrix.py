@@ -1780,6 +1780,11 @@ CALLS: dict[tuple[str, str], Call] = {
         },
         format="json",
     ),
+    ("expense-request-decision", "POST"): lambda w, a, c, _: c.post(
+        _url("expense-request-decision", pk=w.expense_request().pk),
+        {"version": 1, "decision": "approved", "attempt_key": "matrix-expense-decision-0001"},
+        format="json",
+    ),
     ("expense-request-cancel", "POST"): lambda w, a, c, _: c.post(
         _url("expense-request-cancel", pk=w.expense_request().pk),
         {"reason": "أُلغيت الصيانة", "attempt_key": "matrix-expense-cancel-0001"},

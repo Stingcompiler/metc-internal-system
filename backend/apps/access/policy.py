@@ -223,6 +223,24 @@ def can_spend(user: User) -> bool:
     return any(has_role(user, role) for role in SPENDERS)
 
 
+def can_read_spending(user: User) -> bool:
+    """Finance, and the dean while the dean's account is on: the requests and their vouchers."""
+    return can_spend(user) or can_decide_as_dean(user)
+
+
+def require_reading_spending(user: User) -> None:
+    if can_read_spending(user):
+        return
+    if dean_approval_on():
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "طلبات الصرف وسنداتها للمدير المالي ومن له صلاحية الخزينة، وللعميد.",
+            required_roles=[*SPENDERS, Role.DEAN.value],
+        )
+    # While the add-on is off the refusal names no one it does not reach.
+    require_spending(user)
+
+
 def require_spending(user: User, *, manage: bool = False) -> None:
     """Refuse whoever has no part in spending: to read and prepare it, or to keep its kinds."""
     if manage:
@@ -677,6 +695,8 @@ def permissions_for(user: User) -> list[str]:
         granted.append("payments.collect")
     if can_spend(user):
         granted.append("expenses.spend")
+    if can_decide_as_dean(user):
+        granted.append("expenses.decide")
     if has_role(user, Role.FINANCE_MANAGER):
         granted.append("expenses.types")
         granted.append("expenses.approve")
