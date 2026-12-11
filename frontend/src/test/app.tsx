@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import { App } from "../App";
+import { createQueryClient } from "../api/queryClient";
 import { SessionProvider } from "../session/SessionProvider";
 import { fakeServer, json } from "./server";
 import type { FakeServer } from "./server";
@@ -18,6 +19,19 @@ export function renderApp(route = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** The app as `main.tsx` builds it: its cache follows whether the server answers. */
+export function renderAppAsBuilt(route = "/") {
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={[route]}>
         <SessionProvider>
           <App />

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { PEOPLE, signIn, signOut, text, unlockWithPassword, violations } from "./support/app";
+import { nav, PEOPLE, signIn, signOut, text, unlockWithPassword, violations } from "./support/app";
+import { admit } from "./support/students";
 
 const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url), "utf8");
 /** The built service worker, as the preview server reads it from the disk at each request. */
@@ -168,6 +169,69 @@ test("a screen locked without a connection stays locked until the server answers
   await context.setOffline(false);
   await unlockWithPassword(page);
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
+  await signOut(page);
+});
+
+test("a registration prepared without a connection waits on the device, and the registrar sends it once the server answers", async ({
+  page,
+  context,
+}) => {
+  const who = {
+    nameAr: "سلمى الطيب عبد الله",
+    nameEn: "Salma Eltayeb Abdalla",
+    idNo: "P0100411",
+    certificate: "شهادة سودانية (ج.س)",
+  } as const;
+  const term = () => page.getByLabel(text["register.term"], { exact: true });
+  await signIn(page, PEOPLE.registrarIt);
+  await controlled(page);
+  await admit(page, who);
+  const file = page.url();
+  await page
+    .getByRole("region", { name: `${text["enrollment.title"]}: علوم الحاسوب` })
+    .getByRole("link", { name: text["enrollment.register"] })
+    .click();
+  await expect(term()).toBeVisible();
+
+  // The line goes with the form open: it keeps a draft, and says nothing is registered.
+  await context.setOffline(true);
+  await expect(page.getByText(text["register.offline"])).toBeVisible();
+  await expect(page.getByRole("button", { name: text["register.submit"] })).toHaveCount(0);
+  await term().selectOption({ label: "الفصل الأول 2026-2027" });
+  await page.getByRole("button", { name: text["register.keepDraft"] }).click();
+  await expect(page.getByText(text["register.draftKept"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  // The app is opened again, still without a connection: the draft is listed with the
+  // students, and leads back to its form with the choices it holds.
+  await page.reload();
+  await nav(page).getByRole("link", { name: text["nav.students"] }).click();
+  const drafts = page.getByRole("region", { name: text["drafts.title"] });
+  await expect(drafts).toContainText(who.nameAr);
+  expect(await violations(page)).toEqual([]);
+  await drafts.getByRole("link", { name: text["drafts.open"] }).click();
+  await expect(page.getByText(text["register.draftRestored"])).toBeVisible();
+  await expect(term()).toHaveValue(/\d+/);
+
+  // The server answers again. Nothing was sent meanwhile, and nothing is sent by itself:
+  // the file still has no term, until the registrar presses the button.
+  await context.setOffline(false);
+  const send = page.getByRole("button", { name: text["register.submit"] });
+  await expect(send).toBeVisible({ timeout: 25_000 });
+  const register = page.url();
+  await page.goto(file);
+  await expect(page.getByRole("heading", { level: 1, name: who.nameAr })).toBeVisible();
+  await expect(page.getByRole("region", { name: "الفصل الأول 2026-2027" })).toHaveCount(0);
+  await page.goto(register);
+  await expect(page.getByText(text["register.draftRestored"])).toBeVisible();
+  await send.click();
+
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  await expect(page.getByRole("region", { name: "الفصل الأول 2026-2027" })).toBeVisible();
+  // Sent, the draft is held no more.
+  await nav(page).getByRole("link", { name: text["nav.students"] }).click();
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  await expect(drafts).toHaveCount(0);
   await signOut(page);
 });
 

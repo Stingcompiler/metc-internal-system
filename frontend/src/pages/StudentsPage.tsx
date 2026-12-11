@@ -9,6 +9,7 @@ import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
+import { DraftsWaiting } from "./DraftsWaiting";
 import { Field } from "../ui/Field";
 import { Pager } from "../ui/Pager";
 import { NO_FILTER, StudentFilters, byOwed, filtersSet } from "./StudentFilters";
@@ -57,6 +58,8 @@ export function StudentsPage() {
           </div>
         )}
       </div>
+
+      {can("students.write") && <DraftsWaiting />}
 
       <div className="grid gap-1">
         <form role="search" onSubmit={search} className="flex flex-wrap items-end gap-2">

@@ -120,6 +120,31 @@ export function draftKey(scope: string, user: number) {
   return ["draft", scope, user] as const;
 }
 
+/** The drafts this account has on the device, for the list that leads back to each. */
+export function draftsKey(user: number) {
+  return ["drafts", user] as const;
+}
+
 export const ADMISSION_DRAFT = "admission";
 /** An old student's file, kept apart from a new admission's draft. */
 export const OLD_STUDENT_DRAFT = "old-student";
+
+const REGISTRATION_DRAFT = "registration:";
+/** A term's registration prepared for an enrollment: one draft for each enrollment. */
+export function registrationDraft(enrollmentId: number): string {
+  return `${REGISTRATION_DRAFT}${enrollmentId}`;
+}
+export function isRegistrationDraft(draft: Draft<unknown>): draft is Draft<RegistrationValues> {
+  return draft.scope.startsWith(REGISTRATION_DRAFT);
+}
+/**
+ * What a registration draft holds: the two choices, and enough of whose they are to list
+ * the draft and lead back to its form. Nothing is charged until the server takes it.
+ */
+export interface RegistrationValues {
+  student: { id: number; name: string; number: string };
+  enrollmentId: number;
+  termId: string;
+  termLabel: string;
+  semester: string;
+}
