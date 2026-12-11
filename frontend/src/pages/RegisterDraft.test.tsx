@@ -169,7 +169,7 @@ describe("a registration draft once the server answers", () => {
     expect(await screen.findByText(new RegExp(t("register.draftOutdated")))).toBeInTheDocument();
     expect(await termField()).toHaveValue("");
 
-    await user.click(screen.getByRole("button", { name: t("register.draftDiscard") }));
+    await user.click(screen.getByRole("button", { name: t("draft.discard") }));
 
     await waitFor(() =>
       expect(screen.queryByText(new RegExp(t("register.draftOutdated")))).not.toBeInTheDocument(),

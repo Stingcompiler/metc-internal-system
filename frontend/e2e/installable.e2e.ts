@@ -4,7 +4,10 @@
  * kept apart, for that account, and shown while the server is out of reach (developer's
  * decisions of 2026-12-11): a locked screen stays locked until the server answers.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
@@ -232,6 +235,59 @@ test("a registration prepared without a connection waits on the device, and the 
   await nav(page).getByRole("link", { name: text["nav.students"] }).click();
   await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
   await expect(drafts).toHaveCount(0);
+  await signOut(page);
+});
+
+test("a list of students prepared without a connection waits on the device with its file, and the registrar uploads it once the server answers", async ({
+  page,
+  context,
+}) => {
+  // A synthetic list of three students, written by the backend's own command.
+  const list = join(mkdtempSync(join(tmpdir(), "metc-offline-")), "offline-list.xlsx");
+  execFileSync(
+    "uv",
+    ["run", "python", "manage.py", "roster_sample", "--out", list, "--prefix", `F${Date.now() % 1_000_000}`],
+    { cwd: "../backend", env: { ...process.env, DJANGO_DEBUG: "1" } },
+  );
+  const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
+  await signIn(page, PEOPLE.registrarIt);
+  await controlled(page);
+  await page.goto("/rosters");
+  await label("enrollment.program").selectOption({ label: "علوم الحاسوب (بكالوريوس)" });
+  await label("enrollment.admissionYear").selectOption({ label: "2026-2027" });
+  await label("student.certificateType").selectOption({ label: "شهادة سودانية (ج.س)" });
+  await label("rosters.tuition").fill("500000");
+
+  // The line goes with the form open: the list is kept with its file, and nothing is uploaded.
+  await context.setOffline(true);
+  await expect(page.getByText(text["rosters.offline"])).toBeVisible();
+  await expect(page.getByRole("button", { name: text["rosters.send"] })).toHaveCount(0);
+  await label("rosters.file").setInputFiles(list);
+  await page.getByRole("button", { name: text["rosters.keepDraft"] }).click();
+  await expect(page.getByText(text["rosters.draftKept"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  // The app is opened again, still without a connection: the draft is back with its file.
+  await page.reload();
+  await expect(page.getByText(text["rosters.draftRestored"])).toBeVisible();
+  await expect(page.getByText(`${text["rosters.draftFile"]}:`)).toContainText("offline-list.xlsx");
+  await expect(label("rosters.tuition")).toHaveValue("500000");
+  expect(await violations(page)).toEqual([]);
+
+  // The server answers again: nothing is sent until the registrar presses the button, and
+  // the server then reads the very file that was kept.
+  await context.setOffline(false);
+  const send = page.getByRole("button", { name: text["rosters.send"] });
+  await expect(send).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("link", { name: "offline-list.xlsx" })).toHaveCount(0);
+  await send.click();
+
+  await expect(page.getByText(text["rosters.uploadedReady"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("offline-list.xlsx");
+  // Uploaded, the draft is held no more.
+  await page.goto("/rosters");
+  await expect(page.getByRole("link", { name: "offline-list.xlsx" })).toBeVisible();
+  await expect(page.getByText(text["rosters.draftRestored"])).toHaveCount(0);
   await signOut(page);
 });
 

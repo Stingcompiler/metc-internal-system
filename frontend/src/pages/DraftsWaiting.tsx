@@ -1,8 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 
-import { ADMISSION_DRAFT, draftsKey, isRegistrationDraft, liveDrafts, OLD_STUDENT_DRAFT } from "../api/drafts";
-import type { Draft } from "../api/drafts";
+import {
+  ADMISSION_DRAFT,
+  draftsKey,
+  isRegistrationDraft,
+  liveDrafts,
+  OLD_STUDENT_DRAFT,
+  ROSTER_DRAFT,
+} from "../api/drafts";
+import type { Draft, RosterValues } from "../api/drafts";
 import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
@@ -21,6 +28,10 @@ function place(draft: Draft<unknown>): { to: string; name: string } | null {
   }
   if (draft.scope === OLD_STUDENT_DRAFT) {
     return { to: "/students/old/new", name: t("drafts.oldStudent") };
+  }
+  if (draft.scope === ROSTER_DRAFT) {
+    const { file } = (draft as Draft<RosterValues>).values;
+    return { to: "/rosters", name: `${t("drafts.roster")}: ${file.name}` };
   }
   return null;
 }
@@ -58,7 +69,7 @@ export function DraftsWaiting() {
                 {found.name}
                 <span className="text-sm text-muted">
                   {" "}
-                  · {t("register.draftNumber")} {draft.number} · {t("draft.savedAt")}{" "}
+                  · {t("draft.number")} {draft.number} · {t("draft.savedAt")}{" "}
                   {formatDateTime(draft.savedAt)}
                 </span>
               </span>

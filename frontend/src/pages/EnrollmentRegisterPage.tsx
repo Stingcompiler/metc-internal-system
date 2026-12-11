@@ -180,12 +180,12 @@ function RegisterForm({ student, enrollment, statement, restored }: RegisterForm
               : `${t(keptNow ? "register.draftKept" : "register.draftRestored")} ${t(
                   online ? "register.draftSendNow" : "register.draftSendLater",
                 )}`}{" "}
-            {t("register.draftNumber")} {draft.number} · {draft.values.termLabel} ·{" "}
+            {t("draft.number")} {draft.number} · {draft.values.termLabel} ·{" "}
             {t("draft.savedAt")} {formatDateTime(draft.savedAt)} · {t("draft.until")}{" "}
             {formatDateTime(draft.expiresAt)}.
           </Alert>
           <Button variant="secondary" onClick={() => void discard()}>
-            {t("register.draftDiscard")}
+            {t("draft.discard")}
           </Button>
         </div>
       )}

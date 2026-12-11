@@ -129,6 +129,26 @@ export const ADMISSION_DRAFT = "admission";
 /** An old student's file, kept apart from a new admission's draft. */
 export const OLD_STUDENT_DRAFT = "old-student";
 
+/** A list of students with what was chosen for it: one on the device at a time. */
+export const ROSTER_DRAFT = "roster";
+/**
+ * What a list's draft holds: the choices, and the file as it was picked. The server reads
+ * the file when the employee sends it, and until then no line of it is checked.
+ */
+export interface RosterValues {
+  kind: "new" | "old";
+  department: string;
+  programId: string;
+  year: string;
+  start: string;
+  certificateId: string;
+  tuition: string;
+  tuitionTyped: boolean;
+  file: { name: string; type: string; bytes: ArrayBuffer };
+  /** Sent once with no answer: the server may hold the list already. */
+  unanswered: boolean;
+}
+
 const REGISTRATION_DRAFT = "registration:";
 /** A term's registration prepared for an enrollment: one draft for each enrollment. */
 export function registrationDraft(enrollmentId: number): string {
