@@ -25,3 +25,10 @@ def accountant(make_user: MakeUser, assign: Assign, it_department: Department) -
     user = make_user("محاسب تقانة المعلومات")
     assign(user, Role.ACCOUNTANT, it_department)
     return user
+
+
+@pytest.fixture
+def dean(make_user: MakeUser, assign: Assign) -> User:
+    user = make_user("العميد")
+    assign(user, Role.DEAN)
+    return user

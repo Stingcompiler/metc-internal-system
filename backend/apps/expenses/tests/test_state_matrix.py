@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 from apps.expenses import services
-from apps.expenses.models import ExpenseRequest, ExpenseType
-from apps.expenses.tests.test_expense_requests import approve, cancel, change
+from apps.expenses.models import DeanDecision, ExpenseRequest, ExpenseType
+from apps.expenses.tests.test_expense_requests import KEYS, approve, cancel, change
 from apps.expenses.tests.test_expense_vouchers import (  # noqa: F401 - fixtures shared
     approved,
     box,
@@ -38,18 +38,19 @@ COMMANDS = [
     "record_paper_approval",
     "cancel_expense_request",
     "pay_expense_request",
+    "decide_as_dean",
 ]
 
 # One row a status, one column a command, in the order of COMMANDS.
 TABLE: dict[str, list[str]] = {
-    Status.AWAITING_APPROVAL: [ACCEPTED, ACCEPTED, ACCEPTED, "APPROVAL_REQUIRED"],
-    Status.APPROVED: [ACCEPTED, NOT_AWAITING, ACCEPTED, ACCEPTED],
-    Status.PAID: [CLOSED, NOT_AWAITING, CLOSED, "EXPENSE_REQUEST_PAID"],
-    Status.CANCELLED: [CLOSED, NOT_AWAITING, CLOSED, CLOSED],
-    # The dean's own account, an add-on, is what returns and rejects. No command of the
-    # base release leads here, and none acts on a request that is here.
-    Status.RETURNED: [CLOSED, NOT_AWAITING, CLOSED, CLOSED],
-    Status.REJECTED: [CLOSED, NOT_AWAITING, CLOSED, CLOSED],
+    Status.AWAITING_APPROVAL: [ACCEPTED, ACCEPTED, ACCEPTED, "APPROVAL_REQUIRED", ACCEPTED],
+    Status.APPROVED: [ACCEPTED, NOT_AWAITING, ACCEPTED, ACCEPTED, NOT_AWAITING],
+    Status.PAID: [CLOSED, NOT_AWAITING, CLOSED, "EXPENSE_REQUEST_PAID", NOT_AWAITING],
+    Status.CANCELLED: [CLOSED, NOT_AWAITING, CLOSED, CLOSED, NOT_AWAITING],
+    # The dean's own account (an add-on) returns and rejects. A returned request is
+    # changed, or cancelled; a rejected one is final.
+    Status.RETURNED: [ACCEPTED, NOT_AWAITING, ACCEPTED, CLOSED, NOT_AWAITING],
+    Status.REJECTED: [CLOSED, NOT_AWAITING, CLOSED, CLOSED, NOT_AWAITING],
 }
 
 CELLS = [
@@ -59,10 +60,22 @@ CELLS = [
 ]
 
 
+def decide(dean: User, request: ExpenseRequest, decision: str = "approved") -> DeanDecision:
+    return services.decide_as_dean(
+        actor=dean,
+        request_id=request.pk,
+        version=request.version,
+        decision=decision,
+        reason="" if decision == "approved" else "سبب القرار",
+        attempt_key=next(KEYS),
+    )
+
+
 def request_in(
     status: str,
     manager: User,
     keeper: User,
+    dean: User,
     kind: ExpenseType,  # noqa: F811
 ) -> ExpenseRequest:
     """A request brought to a status by the commands that lead there."""
@@ -74,8 +87,7 @@ def request_in(
     elif status == Status.CANCELLED:
         cancel(manager, request)
     elif status in (Status.RETURNED, Status.REJECTED):
-        # Nothing built writes these two: the status is written as the add-on would leave it.
-        ExpenseRequest.objects.filter(pk=request.pk).update(status=status)
+        decide(dean, request, status)
     request.refresh_from_db()
     assert request.status == status
     return request
@@ -85,6 +97,7 @@ def ask(
     command: str,
     manager: User,
     keeper: User,
+    dean: User,
     request: ExpenseRequest,
     kind: ExpenseType,  # noqa: F811
 ) -> Any:
@@ -93,6 +106,7 @@ def ask(
         "record_paper_approval": lambda: approve(manager, request),
         "cancel_expense_request": lambda: cancel(manager, request),
         "pay_expense_request": lambda: pay(keeper, request),
+        "decide_as_dean": lambda: decide(dean, request),
     }
     return calls[command]()
 
@@ -110,17 +124,20 @@ def test_every_command_in_the_table_is_a_command_of_the_module() -> None:
 def test_a_command_answers_each_status_as_the_table_says(
     finance_manager: User,
     keeper: User,
+    dean: User,
     kind: ExpenseType,  # noqa: F811
     box: CashSession,  # noqa: F811
+    settings: Any,
     status: str,
     command: str,
     answer: str,
 ) -> None:
-    request = request_in(status, finance_manager, keeper, kind)
+    settings.FEATURE_DEAN_APPROVAL = True
+    request = request_in(status, finance_manager, keeper, dean, kind)
     version = request.version
 
     try:
-        ask(command, finance_manager, keeper, request, kind)
+        ask(command, finance_manager, keeper, dean, request, kind)
         got = ACCEPTED
     except DomainError as refusal:
         got = refusal.code

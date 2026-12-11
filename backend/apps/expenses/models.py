@@ -238,3 +238,86 @@ class ExpenseVoucher(models.Model):
 
     def __str__(self) -> str:
         return f"سند صرف {self.number}"
+
+
+class DeanDecision(models.Model):
+    """The dean's decision on one version of a request, given in the system (an add-on).
+
+    It keeps what the dean was shown: the version, the kind, payee, purpose, day,
+    currency, amount and source, as they stood when the decision was given. An approval's
+    number is the approval reference the request and its voucher carry. A return or a
+    rejection says why. One decision a version; never edited or removed.
+    """
+
+    class Decision(models.TextChoices):
+        APPROVED = "approved", "صدّق"
+        RETURNED = "returned", "أعاد للتعديل"
+        REJECTED = "rejected", "رفض"
+
+    number = models.PositiveIntegerField("رقم القرار", unique=True)
+    request = models.ForeignKey(
+        ExpenseRequest, verbose_name="الطلب", on_delete=models.PROTECT, related_name="decisions"
+    )
+    version = models.PositiveIntegerField("نسخة الطلب")
+    decision = models.CharField("القرار", max_length=10, choices=Decision.choices)
+    reason = models.CharField("السبب", max_length=500, blank=True)
+    type = models.ForeignKey(
+        ExpenseType, verbose_name="نوع المصروف", on_delete=models.PROTECT, related_name="+"
+    )
+    payee = models.CharField("المستفيد", max_length=160)
+    purpose = models.CharField("البيان", max_length=500)
+    expense_date = models.DateField("تاريخ المصروف")
+    currency = models.ForeignKey(
+        "treasury.Currency",
+        verbose_name="العملة",
+        to_field="code",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    amount = models.DecimalField("المبلغ", max_digits=MONEY_DIGITS, decimal_places=MONEY_PLACES)
+    source = models.CharField("مصدر الدفع", max_length=10)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="قرّره", on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField("قُرّر في", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "قرار العميد"
+        verbose_name_plural = "قرارات العميد"
+        ordering: ClassVar = ["-number"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["request", "version"], name="expenses_decision_once_per_version"
+            ),
+            models.CheckConstraint(
+                condition=Q(decision__in=["approved", "returned", "rejected"]),
+                name="expenses_decision_known",
+            ),
+            models.CheckConstraint(condition=Q(version__gte=1), name="expenses_decision_version"),
+            models.CheckConstraint(
+                condition=Q(amount__gt=0), name="expenses_decision_amount_positive"
+            ),
+            # A return or a rejection says why; an approval needs no reason.
+            models.CheckConstraint(
+                condition=(
+                    Q(decision="approved") & Q(reason="")
+                    | ~Q(decision="approved") & ~Q(reason="") & Q(reason=Trim("reason"))
+                ),
+                name="expenses_decision_reason_when_refused",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"قرار العميد {self.number}"
+
+    @property
+    def reference(self) -> str:
+        """The approval reference an approval gives its request and voucher."""
+        return approval_reference_of(self.number)
+
+
+DEAN_REFERENCE_PREFIX = "DA-"
+
+
+def approval_reference_of(number: int) -> str:
+    return f"{DEAN_REFERENCE_PREFIX}{number:05d}"
