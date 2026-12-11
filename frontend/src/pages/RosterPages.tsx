@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { api, ApiError } from "../api/client";
+import { api, ApiError, outOfReach } from "../api/client";
 import type { Schemas } from "../api/client";
 import { isGeneral, useYears } from "../api/college";
 import type { Program, Tariff } from "../api/college";
+import { draftKey, draftsKey, dropDraft, keepDraft, readDraft, ROSTER_DRAFT } from "../api/drafts";
+import type { Draft, RosterValues } from "../api/drafts";
 import { pagePath } from "../api/paging";
 import type { Listing } from "../api/paging";
 import {
@@ -25,6 +27,7 @@ import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { useOnline } from "../ui/ConnectionNotice";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
 import { currencyName, Money } from "../ui/Money";
@@ -67,23 +70,72 @@ type Name =
   | "tuition_annual";
 type Problems = Partial<Record<Name | "file", string>>;
 
+/** Opens the upload on this account's draft of a list, if the device keeps one. */
+function Upload() {
+  const me = useAccount();
+  const draft = useQuery({
+    queryKey: draftKey(ROSTER_DRAFT, me.id),
+    queryFn: () => readDraft<RosterValues>(ROSTER_DRAFT, me.id),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  // A discarded draft leaves a new form: nothing the old one held survives it.
+  const [round, setRound] = useState(0);
+  if (draft.isPending) {
+    return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
+  }
+  return (
+    <UploadForm
+      key={round}
+      restored={round === 0 ? (draft.data ?? null) : null}
+      onDiscarded={() => setRound((before) => before + 1)}
+    />
+  );
+}
+
 /** The college's file, with what is the same for every student in it. */
-function UploadForm() {
+function UploadForm({
+  restored,
+  onDiscarded,
+}: {
+  restored: Draft<RosterValues> | null;
+  onDiscarded: () => void;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useAccount();
-  const [file, setFile] = useState<File | null>(null);
-  const [kind, setKind] = useState<Kind>("new");
-  const [chosenDepartment, setChosenDepartment] = useState("");
-  const [programId, setProgramId] = useState("");
-  const [chosenYear, setChosenYear] = useState("");
+  const online = useOnline();
+  const was = restored?.values;
+  const [file, setFile] = useState<File | null>(() =>
+    was ? new File([was.file.bytes], was.file.name, { type: was.file.type }) : null,
+  );
+  const [kind, setKind] = useState<Kind>(was?.kind ?? "new");
+  const [chosenDepartment, setChosenDepartment] = useState(was?.department ?? "");
+  const [programId, setProgramId] = useState(was?.programId ?? "");
+  const [chosenYear, setChosenYear] = useState(was?.year ?? "");
   // Until it is chosen, the study of an old student began in the year they were admitted.
-  const [chosenStart, setChosenStart] = useState("");
-  const [certificateId, setCertificateId] = useState("");
-  const [tuition, setTuition] = useState("");
+  const [chosenStart, setChosenStart] = useState(was?.start ?? "");
+  const [certificateId, setCertificateId] = useState(was?.certificateId ?? "");
+  const [tuition, setTuition] = useState(was?.tuition ?? "");
   // Whether the tuition was typed. Until then it follows the program's tariff.
-  const [tuitionTyped, setTuitionTyped] = useState(false);
+  const [tuitionTyped, setTuitionTyped] = useState(was?.tuitionTyped ?? false);
   const [problems, setProblems] = useState<Problems>({});
+  // The draft on the device, "lost" where the device keeps none, and whether it was kept now.
+  const [kept, setKept] = useState<Draft<RosterValues> | null | "lost">(restored);
+  const [keptNow, setKeptNow] = useState(false);
+  const draft = kept === "lost" ? null : kept;
+  // Kept a moment ago and not touched since: a change after it is not in the draft yet.
+  const saved =
+    keptNow &&
+    draft !== null &&
+    draft.values.kind === kind &&
+    draft.values.department === chosenDepartment &&
+    draft.values.programId === programId &&
+    draft.values.year === chosenYear &&
+    draft.values.start === chosenStart &&
+    draft.values.certificateId === certificateId &&
+    draft.values.tuition === tuition &&
+    draft.values.file.name === file?.name;
 
   const departments = useQuery({
     queryKey: ["departments", me.id],
@@ -125,15 +177,61 @@ function UploadForm() {
     }
   }, [tariffAmount, tuitionTyped]);
 
+  function forgetDraft() {
+    queryClient.setQueryData(draftKey(ROSTER_DRAFT, me.id), null);
+    void queryClient.invalidateQueries({ queryKey: draftsKey(me.id) });
+  }
+
+  // The list and its choices as they stand, kept on this device for the employee to send
+  // later. Nothing is uploaded and no line is checked by keeping them.
+  async function keep(unanswered: boolean) {
+    if (!file) {
+      return;
+    }
+    const saved = await keepDraft<RosterValues>(ROSTER_DRAFT, me.id, {
+      kind,
+      department: chosenDepartment,
+      programId,
+      year: chosenYear,
+      start: chosenStart,
+      certificateId,
+      tuition,
+      tuitionTyped: true,
+      file: { name: file.name, type: file.type, bytes: await file.arrayBuffer() },
+      unanswered,
+    });
+    queryClient.setQueryData(draftKey(ROSTER_DRAFT, me.id), saved);
+    void queryClient.invalidateQueries({ queryKey: draftsKey(me.id) });
+    setKept(saved ?? "lost");
+    setKeptNow(saved !== null);
+  }
+
+  async function discard() {
+    await dropDraft(ROSTER_DRAFT);
+    forgetDraft();
+    onDiscarded();
+  }
+
   const upload = useMutation({
     mutationFn: (form: FormData) => api<RosterDetail>("/rosters/", { method: "POST", body: form }),
     onSuccess: async (roster) => {
+      // Uploaded, the draft has done its work. A refusal keeps it, to be corrected and sent.
+      await dropDraft(ROSTER_DRAFT);
+      forgetDraft();
       queryClient.setQueryData([...rostersKey, "one", roster.id], roster);
       await queryClient.invalidateQueries({ queryKey: [...rostersKey, "list"] });
       await navigate(`/rosters/${roster.id}`, { state: { uploaded: true } });
     },
+    // The server did not answer: the list is kept rather than lost. Whether it took the
+    // list is not known, and the draft says to look before sending again.
+    onError: (error) => {
+      if (outOfReach(error)) {
+        void keep(true);
+      }
+    },
   });
-  const failure = upload.error instanceof ApiError ? upload.error : null;
+  const failure =
+    upload.error instanceof ApiError && !outOfReach(upload.error) ? upload.error : null;
   const fieldError = (name: Name | "file") => problems[name] ?? failure?.fieldErrors[name]?.[0];
 
   function submit(event: FormEvent) {
@@ -149,6 +247,10 @@ function UploadForm() {
     else if (amount === null || Number(amount) <= 0) found.tuition_annual = t("money.invalid");
     setProblems(found);
     if (!file || amount === null || Object.keys(found).length > 0) return;
+    if (!online) {
+      void keep(draft?.values.unanswered ?? false);
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     form.append("kind", kind);
@@ -167,6 +269,24 @@ function UploadForm() {
       </h2>
       <p className="m-0 text-base text-muted">{t("rosters.uploadHint")}</p>
       {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
+      {kept === "lost" && <Alert tone="warning">{t("rosters.draftNotKept")}</Alert>}
+      {!online && kept !== "lost" && !saved && <Alert tone="warning">{t("rosters.offline")}</Alert>}
+      {draft && (
+        <div className="grid justify-items-start gap-2">
+          <Alert tone={saved ? "success" : "info"}>
+            {t(saved ? "rosters.draftKept" : "rosters.draftRestored")}{" "}
+            {t(online ? "rosters.draftSendNow" : "rosters.draftSendLater")} {t("draft.number")}{" "}
+            {draft.number} · <bdi>{draft.values.file.name}</bdi> · {t("draft.savedAt")}{" "}
+            {formatDateTime(draft.savedAt)} · {t("draft.until")} {formatDateTime(draft.expiresAt)}.
+          </Alert>
+          {draft.values.unanswered && (
+            <Alert tone="warning">{t("rosters.draftMaybeArrived")}</Alert>
+          )}
+          <Button variant="secondary" onClick={() => void discard()}>
+            {t("draft.discard")}
+          </Button>
+        </div>
+      )}
       <SelectField
         id="rosters-kind"
         label={t("rosters.kind")}
@@ -294,9 +414,15 @@ function UploadForm() {
         onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         error={fieldError("file")}
       />
+      {/* A file input cannot be filled from a draft: the kept file is named beside it. */}
+      {draft && file?.name === draft.values.file.name && (
+        <p className="m-0 text-sm text-muted">
+          {t("rosters.draftFile")}: <bdi>{file.name}</bdi>
+        </p>
+      )}
       <div>
         <Button type="submit" busy={upload.isPending}>
-          {t("rosters.send")}
+          {t(online ? "rosters.send" : "rosters.keepDraft")}
         </Button>
       </div>
     </form>
@@ -312,7 +438,7 @@ export function RostersPage() {
       <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("rosters.title")}</h1>
       <p className="m-0 text-base text-muted">{t("rosters.intro")}</p>
       <TemplateDownload />
-      <UploadForm />
+      <Upload />
       <section aria-labelledby="rosters-uploaded" className={CARD}>
         <h2 id="rosters-uploaded" className="m-0 text-lg font-semibold text-heading">
           {t("rosters.uploaded")}
