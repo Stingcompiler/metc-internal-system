@@ -8,12 +8,14 @@ import {
   ApiError,
   api,
   lockStateOf,
+  outOfReach,
   renewSession,
   setAccessToken,
   setSessionLockedHandler,
   setSessionLostHandler,
 } from "../api/client";
 import type { LockState, Schemas, Session } from "../api/client";
+import { isReachable, onReachChange } from "../api/reach";
 import {
   applyTheme,
   isThemePreference,
@@ -51,12 +53,9 @@ const TABS = "metc.session";
  */
 const LAST_SYNC = "metc.lastSync";
 
-/** No answer from the server: the device has no connection, or the gateway cannot reach it. */
-function outOfReach(error: unknown): boolean {
-  if (!(error instanceof ApiError)) {
-    return true;
-  }
-  return error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504;
+/** The server did not refuse the session: it did not answer, or what came back was not its answer. */
+function notRefused(error: unknown): boolean {
+  return !(error instanceof ApiError) || outOfReach(error);
 }
 
 function storedLastSync(): number | null {
@@ -145,7 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const lastSync = storedLastSync();
         if (lock) {
           markLocked(lock);
-        } else if (outOfReach(error) && lastSync !== null) {
+        } else if (notRefused(error) && lastSync !== null) {
           setSession({ status: "offline", lastSync });
         } else {
           // The server answered and refused: whoever was signed in here is not any more.
@@ -230,14 +229,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [open, tell, queryClient],
   );
 
-  // Offline, the session is tried again as soon as the device says the connection is back.
+  // Offline, the session is tried again as soon as the server answers anything.
   useEffect(() => {
     if (session.status !== "offline") {
       return;
     }
-    const back = () => void resume();
-    window.addEventListener("online", back);
-    return () => window.removeEventListener("online", back);
+    return onReachChange(() => {
+      if (isReachable()) {
+        void resume();
+      }
+    });
   }, [session.status, resume]);
 
   // Signed in, the time of the newest answer is kept, for an app opened again offline.

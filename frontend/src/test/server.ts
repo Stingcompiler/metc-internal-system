@@ -64,3 +64,8 @@ export function fakeServer() {
 }
 
 export type FakeServer = ReturnType<typeof fakeServer>;
+
+/** A request that gets no answer at all, as when the line to the internet is cut. */
+export function noAnswer(): Promise<Response> {
+  return Promise.reject(new TypeError("Failed to fetch"));
+}

@@ -1,25 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
+import { isReachable, onReachChange } from "../api/reach";
 import { formatDateTime } from "../design/format";
 import { t } from "../i18n";
 
-function onConnectionChange(changed: () => void): () => void {
-  window.addEventListener("online", changed);
-  window.addEventListener("offline", changed);
-  return () => {
-    window.removeEventListener("online", changed);
-    window.removeEventListener("offline", changed);
-  };
-}
-
-/** Whether the device says it has a connection, as it changes. */
+/** Whether the server answers, as it changes: not whether the device has a network. */
 export function useOnline(): boolean {
-  return useSyncExternalStore(
-    onConnectionChange,
-    () => navigator.onLine,
-    () => true,
-  );
+  return useSyncExternalStore(onReachChange, isReachable, () => true);
 }
 
 /** When anything shown was last read from the server: the newest answer in the cache. */
