@@ -1119,7 +1119,16 @@ describe("admitting a student", () => {
     const department = await screen.findByLabelText(t("programs.department"));
     await screen.findByRole("option", { name: IT.name });
     expect(screen.getByRole("option", { name: t("admit.chooseDepartmentFirst") })).toBeInTheDocument();
-    expect(server.calls.filter((call) => call.path.startsWith("/college/programs/"))).toHaveLength(0);
+    // Programs are asked for by department alone: the shell reads each department's ahead,
+    // and the form asks for none while no department is chosen.
+    await waitFor(() =>
+      expect(server.calls.filter((call) => call.path.startsWith("/college/programs/?"))).not.toHaveLength(0),
+    );
+    expect(
+      server.calls.filter(
+        (call) => call.path.startsWith("/college/programs/?") && !/department=\d/.test(call.path),
+      ),
+    ).toHaveLength(0);
     await submit(user);
     expect(department).toHaveAttribute("aria-invalid", "true");
 

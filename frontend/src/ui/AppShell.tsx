@@ -22,10 +22,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { liveDrafts } from "../api/drafts";
+import { readFormLists } from "../api/readAhead";
 import { t, type MessageKey } from "../i18n";
 import { useAccount, useSession } from "../session/SessionProvider";
 import { SecurityPage } from "../pages/SecurityPage";
@@ -33,6 +35,7 @@ import { useMe, usePermissions, type Permission } from "../session/useMe";
 import { AccountMenu } from "./AccountMenu";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useOnline } from "./ConnectionNotice";
 import { Shield } from "./Shield";
 
 interface NavItem {
@@ -150,6 +153,17 @@ export function AppShell() {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [draftsAtStake, setDraftsAtStake] = useState(false);
+  const queryClient = useQueryClient();
+  const online = useOnline();
+  // Whoever opens files has the forms' lists read when the server answers, at sign-in and
+  // again after an outage, so that a form never opened on this device is ready when the
+  // line goes and its lists are no older than the last time the server was there.
+  const prepares = can("students.write");
+  useEffect(() => {
+    if (online && prepares) {
+      void readFormLists(queryClient, account.id);
+    }
+  }, [online, prepares, queryClient, account.id]);
 
   // Signing out deletes what this account left typed on the device: it is said first.
   async function leave() {

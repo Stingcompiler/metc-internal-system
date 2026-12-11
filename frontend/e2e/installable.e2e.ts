@@ -291,6 +291,43 @@ test("a list of students prepared without a connection waits on the device with 
   await signOut(page);
 });
 
+test("the admission form opens without a connection on a device that never opened it", async ({
+  page,
+  context,
+}) => {
+  const label = (key: keyof typeof text) => page.getByLabel(text[key], { exact: true });
+  // Signed in, and nothing more: the lists the forms choose from are read behind the page.
+  await signIn(page, PEOPLE.registrarIt);
+  await controlled(page);
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+
+  await page.goto("/students/new");
+
+  await expect(page.getByRole("status").filter({ hasText: text["connection.offline"] })).toBeVisible();
+  await label("enrollment.program").selectOption({ label: "علوم الحاسوب (بكالوريوس)" });
+  await label("enrollment.admissionYear").selectOption({ label: "2026-2027" });
+  await label("student.certificateType").selectOption({ label: "شهادة سودانية (ج.س)" });
+  await label("student.nameAr").fill("هدى صالح الأمين");
+  // What is typed is kept as a draft, as it is with a connection, and listed with the students.
+  await expect(page.getByText(text["draft.kept"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await nav(page).getByRole("link", { name: text["nav.students"] }).click();
+  await expect(page.getByRole("region", { name: text["drafts.title"] })).toContainText(
+    text["drafts.admission"],
+  );
+
+  await context.setOffline(false);
+  await expect(page.getByRole("status").filter({ hasText: text["connection.offline"] })).toHaveCount(0, {
+    timeout: 25_000,
+  });
+  // The draft was not sent: signing out says it will be removed, and removes it.
+  await page.getByRole("button", { name: text["home.signOut"] }).click();
+  await expect(page.getByText(text["draft.signOutWarning"])).toBeVisible();
+  await page.getByRole("button", { name: text["draft.signOutAnyway"] }).click();
+  await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
+});
+
 test("a newer version waits for the employee to choose it, then takes the page", async ({
   page,
 }) => {
