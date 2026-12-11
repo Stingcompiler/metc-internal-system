@@ -58,6 +58,12 @@ const TASKS: Task[] = [
     needs: ["expenses.approve", "expenses.spend"],
   },
   {
+    to: "/expenses/requests",
+    label: "task.deanDecides",
+    icon: ClipboardCheck,
+    needs: ["expenses.decide"],
+  },
+  {
     to: "/receipts/prior",
     label: "task.priorPayments",
     icon: Stamp,
@@ -92,7 +98,7 @@ export function HomeTasks() {
       </h2>
       <Tiles>
         {mine.map((task) => (
-          <Tile key={task.to} to={task.to} icon={task.icon}>
+          <Tile key={task.label} to={task.to} icon={task.icon}>
             {t(task.label)}
           </Tile>
         ))}
