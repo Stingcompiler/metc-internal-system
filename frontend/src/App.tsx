@@ -121,7 +121,7 @@ export function App() {
     return (
       <>
         <UpdateNotice />
-        <OfflinePage lastSync={session.lastSync} />
+        <OfflinePage lastSync={session.lastSync} locked={session.locked} />
       </>
     );
   }

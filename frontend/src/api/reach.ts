@@ -10,6 +10,8 @@ const PROBE_EVERY_MS = 10_000;
 const HEALTH = "/api/v1/health/";
 
 let reachable = true;
+/** When the server last answered anything on this page: 0 before the first answer. */
+let lastAnswer = 0;
 let probe: number | null = null;
 const listeners = new Set<() => void>();
 
@@ -53,7 +55,12 @@ function stopProbing(): void {
 
 /** A request got an answer from the server itself. */
 export function markReached(): void {
+  lastAnswer = Date.now();
   set(true);
+}
+
+export function lastAnswerAt(): number {
+  return lastAnswer;
 }
 
 /** A request got no answer, or only the gateway's. */
@@ -85,9 +92,8 @@ export function listenToDevice(): () => void {
   };
 }
 
-/** For tests: as a page freshly opened. */
+/** For tests: the server answers again, as for a page freshly opened. */
 export function resetReach(): void {
-  stopProbing();
-  reachable = true;
-  listeners.clear();
+  lastAnswer = 0;
+  set(true);
 }

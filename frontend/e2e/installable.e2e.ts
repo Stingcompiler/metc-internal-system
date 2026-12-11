@@ -1,6 +1,8 @@
 /**
- * Phase 8: the app installs and opens without a connection, and keeps no answer of the
- * server on the device (plan §11). The service worker holds the built interface alone.
+ * Phase 8: the app installs and opens without a connection (plan §11). The service worker
+ * holds the built interface alone and no answer of the server. What an account read is
+ * kept apart, for that account, and shown while the server is out of reach (developer's
+ * decisions of 2026-12-11): a locked screen stays locked until the server answers.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,6 +16,27 @@ const tokens = readFileSync(new URL("../src/design/tokens.css", import.meta.url)
 /** The built service worker, as the preview server reads it from the disk at each request. */
 const worker = fileURLToPath(new URL("../dist/sw.js", import.meta.url));
 const navy = /--brand-navy:\s*(#[0-9a-f]{6})/i.exec(tokens)?.[1];
+
+/** How much of an account the device holds: the copies of what it read, and the account itself. */
+async function keptOnDevice(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<{ answers: number; account: number }>((resolve, reject) => {
+        const opening = indexedDB.open("metc-kept");
+        opening.onerror = () => reject(new Error("the device store did not open"));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const stores = db.transaction(["answers", "account"]);
+          const answers = stores.objectStore("answers").count();
+          const account = stores.objectStore("account").count();
+          stores.oncomplete = () => {
+            db.close();
+            resolve({ answers: answers.result, account: account.result });
+          };
+        };
+      }),
+  );
+}
 
 /** Waits for the service worker to take the page, as it does on the second load. */
 async function controlled(page: Page) {
@@ -48,7 +71,7 @@ test("the manifest names the app in Arabic, right to left, with its icons", asyn
   }
 });
 
-test("the interface opens without a connection, and no answer of the server is kept", async ({
+test("the interface opens without a connection, on what the device read, and the shared cache keeps no answer", async ({
   page,
   context,
 }) => {
@@ -75,17 +98,34 @@ test("the interface opens without a connection, and no answer of the server is k
   await expect(notice).toContainText(`${text["connection.lastSync"]}: `);
   expect(await violations(page)).toEqual([]);
 
-  // Opened again without a connection, the interface comes from the device. The session
-  // cannot be renewed, but it was not ended: the app says it is offline, since when, and
-  // that the employee is still signed in, rather than asking for a password (plan §11, 11.1).
+  // Opened again without a connection, the interface comes from the device, and so does
+  // the page: the session cannot be renewed, but it was not ended and the screen was not
+  // locked, so the account reads on from the copies of what this device read. The notice
+  // says they are the device's and how old the oldest is (plan §11, 11.1).
   await page.reload();
-  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
-  await expect(page.getByText(text["offline.signedIn"])).toBeVisible();
-  const since = page.getByText(new RegExp(`^${text["connection.lastSync"]}: `));
-  await expect(since).toBeVisible();
-  await expect(since).not.toContainText(text["connection.never"]);
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  await expect(notice).toContainText(`${text["connection.fromDevice"]}: `);
+  await expect(notice).toContainText(`${text["connection.lastSync"]}: `);
+  await expect(notice).not.toContainText(text["connection.never"]);
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: text["login.title"] })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   expect(await violations(page)).toEqual([]);
+
+  // What the device never read has to wait, and the notice says so.
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("never read here");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  await expect(notice).toContainText(text["connection.waiting"]);
+  // The shared cache still holds no answer: the copies are the account's own, apart.
+  const cached = await page.evaluate(async () => {
+    const urls: string[] = [];
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      urls.push(...(await cache.keys()).map((request) => new URL(request.url).pathname));
+    }
+    return urls.filter((path) => path.startsWith("/api/"));
+  });
+  expect(cached).toEqual([]);
 
   // Back online, the notice goes, and opening the app renews the session that was never
   // ended: the account is back without signing in, its permissions read again.
@@ -94,6 +134,39 @@ test("the interface opens without a connection, and no answer of the server is k
   // Without a reload: the app notices the connection and takes the employee back in.
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await page.goto("/students");
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
+  expect(await keptOnDevice(page)).not.toEqual({ answers: 0, account: 0 });
+
+  // Signing out leaves nothing of the account on the device.
+  await signOut(page);
+  expect(await keptOnDevice(page)).toEqual({ answers: 0, account: 0 });
+});
+
+test("a screen locked without a connection stays locked until the server answers", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  await page.goto("/students");
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  await context.setOffline(true);
+
+  // Locked now: the server cannot be told, and it alone opens a lock.
+  await page.getByRole("button", { name: PEOPLE.registrarBa.name }).click();
+  await page.getByRole("button", { name: text["lock.now"] }).click();
+  const lock = page.getByRole("dialog", { name: text["lock.title"] });
+  await expect(lock).toContainText(text["lock.offline"]);
+
+  // Opening the app again does not get around it: nothing of the account is shown.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
+  await expect(page.getByText(text["offline.locked"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toHaveCount(0);
+
+  // The connection returns: the server is given the lock first, so the session comes back
+  // locked, and the password opens it.
+  await context.setOffline(false);
+  await unlockWithPassword(page);
   await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await signOut(page);
 });
@@ -173,16 +246,15 @@ test("a server out of reach is an outage though the device keeps its network, an
   // The read waits for the server: it is not shown as a failure of the page.
   await expect(page.getByText(text["error.network"])).toHaveCount(0);
 
-  // Opened again in that state, the app knows the session was not ended.
+  // Opened again in that state, the app reads on from what the device read.
   await page.reload();
-  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
-  await expect(page.getByText(text["offline.signedIn"])).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  await expect(notice).toContainText(`${text["connection.fromDevice"]}: `);
 
   // The line is back. No event of the device says so: the app finds out by asking the
-  // server, and takes the employee back in without a reload or a button.
+  // server, and reads from it again without a reload or a button.
   await context.unroute("**/api/v1/**");
-  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByRole("heading", { name: text["offline.title"] })).toHaveCount(0);
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveCount(0, { timeout: 25_000 });
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible();
   await signOut(page);
 });

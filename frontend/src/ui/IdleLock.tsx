@@ -1,26 +1,16 @@
 import { useEffect, useState } from "react";
 
 import { t } from "../i18n";
+import { lastActivity, touch } from "../session/device";
 import { useSession } from "../session/SessionProvider";
 import { Button } from "./Button";
 
-/**
- * When anything was last done in any tab of this browser. A time alone: tabs share it so
- * that working in one keeps the others open, and the lock comes to all of them at once.
- */
-const LAST_ACTIVITY = "metc.lastActivity";
+// When anything was last done in any tab is a time the tabs share (`session/device.ts`):
+// working in one keeps the others open, and the lock comes to all of them at once.
 const WARN_SECONDS = 60;
 /** Writing on every key would be wasted: a few seconds early or late changes nothing. */
 const WRITE_EVERY_MS = 5_000;
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
-
-function lastActivity(): number {
-  return Number(localStorage.getItem(LAST_ACTIVITY)) || 0;
-}
-
-function touch(): void {
-  localStorage.setItem(LAST_ACTIVITY, String(Date.now()));
-}
 
 /**
  * Locks the screen after the college's idle minutes, with a minute's warning first. Any

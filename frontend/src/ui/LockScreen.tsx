@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { useSession } from "../session/SessionProvider";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
+import { useOnline } from "./ConnectionNotice";
 import { Field } from "./Field";
 import { PageFrame } from "./PageFrame";
 import { PasswordField } from "./PasswordField";
@@ -22,12 +23,12 @@ export function LockScreen({ lock }: { lock: LockState }) {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
+  const online = useOnline();
 
-  // A PIN refused too often leaves the password only: the screen follows the server.
+  // The screen follows the server: a PIN refused too often leaves the password only, and a
+  // screen locked while the server was out of reach offers the PIN once it says there is one.
   useEffect(() => {
-    if (!lock.pin_available) {
-      setUsePin(false);
-    }
+    setUsePin(lock.pin_available);
   }, [lock.pin_available]);
 
   async function submit(event: FormEvent) {
@@ -75,6 +76,7 @@ export function LockScreen({ lock }: { lock: LockState }) {
               <bdi dir="ltr">{lock.email}</bdi>
             </p>
           </div>
+          {!online && <Alert tone="warning">{t("lock.offline")}</Alert>}
           <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-4">
             {usePin ? (
               <Field
