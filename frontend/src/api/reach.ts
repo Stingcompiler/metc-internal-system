@@ -13,6 +13,8 @@ let reachable = true;
 /** When the server last answered anything on this page: 0 before the first answer. */
 let lastAnswer = 0;
 let probe: number | null = null;
+/** How many times the device said its network went: see `sentNow`. */
+let networkLosses = 0;
 const listeners = new Set<() => void>();
 
 /** The gateway in front of the server answers these when it cannot reach it. */
@@ -53,10 +55,21 @@ function stopProbing(): void {
   }
 }
 
-/** A request got an answer from the server itself. */
-export function markReached(): void {
+/**
+ * Taken before a request is sent, and given back with its answer. An answer on its way when
+ * the device lost its network can still arrive a moment after: it says the server was there
+ * when it was asked, not that it can be reached now.
+ */
+export function sentNow(): number {
+  return networkLosses;
+}
+
+/** A request got an answer from the server itself. `sent` is what `sentNow` gave before it went. */
+export function markReached(sent: number = networkLosses): void {
   lastAnswer = Date.now();
-  set(true);
+  if (sent === networkLosses) {
+    set(true);
+  }
 }
 
 export function lastAnswerAt(): number {
@@ -70,10 +83,11 @@ export function markOutOfReach(): void {
 
 /** Asks the health check once: the server is back when it answers, whatever it says. */
 export async function ask(): Promise<void> {
+  const sent = sentNow();
   try {
     const response = await fetch(HEALTH, { cache: "no-store", headers: { Accept: "application/json" } });
     if (!isGatewayFailure(response.status)) {
-      markReached();
+      markReached(sent);
     }
   } catch {
     // Still out of reach: the next probe asks again.
@@ -82,7 +96,10 @@ export async function ask(): Promise<void> {
 
 /** The device's own word: losing the network is certain, regaining it is only a reason to ask. */
 export function listenToDevice(): () => void {
-  const lost = () => markOutOfReach();
+  const lost = () => {
+    networkLosses += 1;
+    markOutOfReach();
+  };
   const back = () => void ask();
   window.addEventListener("offline", lost);
   window.addEventListener("online", back);
@@ -95,5 +112,6 @@ export function listenToDevice(): () => void {
 /** For tests: the server answers again, as for a page freshly opened. */
 export function resetReach(): void {
   lastAnswer = 0;
+  networkLosses = 0;
   set(true);
 }

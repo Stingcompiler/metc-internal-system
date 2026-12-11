@@ -328,6 +328,47 @@ test("the admission form opens without a connection on a device that never opene
   await expect(page.getByRole("heading", { name: text["login.title"] })).toBeVisible();
 });
 
+test("an answer on its way when the device lost its network does not bring the server back", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  await page.goto("/students");
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  // A search is answered by the server, and its answer is held on the way to the page.
+  let deliver: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (deliver = resolve));
+  let taken: () => void = () => undefined;
+  const asked = new Promise<void>((resolve) => (taken = resolve));
+  await page.route(
+    /\/api\/v1\/students\/\?.*q=/,
+    async (route) => {
+      const response = await route.fetch();
+      taken();
+      await held;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("answer on its way");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  await asked;
+
+  // The line goes, and the answer arrives a moment after: the server is still out of reach.
+  await context.setOffline(true);
+  const notice = page.getByRole("status").filter({ hasText: text["connection.offline"] });
+  await expect(notice).toBeVisible();
+  const arrived = page.waitForResponse(/\/api\/v1\/students\/\?.*q=/);
+  deliver();
+  await arrived;
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+  await expect(notice).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(notice).toHaveCount(0, { timeout: 25_000 });
+  await signOut(page);
+});
+
 test("a newer version waits for the employee to choose it, then takes the page", async ({
   page,
 }) => {
