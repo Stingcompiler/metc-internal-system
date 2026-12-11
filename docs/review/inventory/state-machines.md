@@ -11,7 +11,7 @@
 |---|---|
 | حقول الحالة | 17 |
 | الحالات | 69 |
-| حالات لا يذكرها شيء خارج تعريفها | 2 |
+| حالات لا يذكرها شيء خارج تعريفها | 0 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
 | مفاتيح في الدليل بلا حقل حالة | 15 |
 
@@ -106,12 +106,12 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `awaiting_approval` | بانتظار التصديق | `expenses._refuse_unapproved`، `expenses.change_expense_request`، `expenses.record_paper_approval`، `expenses.submit_expense_request`، جدول في `expenses/services.py` | ✓ |
-| `approved` | مصدّق وبانتظار الصرف | `expenses._refuse_unapproved`، `expenses.change_expense_request`، `expenses.record_paper_approval`، جدول في `expenses/services.py` | ✓ |
+| `awaiting_approval` | بانتظار التصديق | `expenses._refuse_unapproved`، `expenses.change_expense_request`، `expenses.decide_as_dean`، `expenses.record_paper_approval`، `expenses.submit_expense_request`، جدول في `expenses/services.py` | ✓ |
+| `approved` | مصدّق وبانتظار الصرف | `expenses._refuse_unapproved`، `expenses.change_expense_request`، `expenses.decide_as_dean`، `expenses.record_paper_approval`، جدول في `expenses/services.py` | ✓ |
 | `paid` | مدفوع | `expenses._refuse_unapproved`، `expenses.pay_expense_request` | ✓ |
 | `cancelled` | ملغى | `expenses.cancel_expense_request` | ✓ |
-| `returned` | مُعاد | **لا يذكرها شيء** | ✓ |
-| `rejected` | مرفوض | **لا يذكرها شيء** | ✓ |
+| `returned` | مُعاد | `expenses.change_expense_request`، `expenses.decide_as_dean`، جدول في `expenses/services.py` | ✓ |
+| `rejected` | مرفوض | `expenses.decide_as_dean` | ✓ |
 
 ## طلب الشهادة: `certificates.CertificateRequest.status`
 

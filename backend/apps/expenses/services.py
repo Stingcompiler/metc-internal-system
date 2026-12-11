@@ -21,7 +21,13 @@ from apps.access.models import Role
 from apps.audit import attempts
 from apps.audit.numbering import next_number
 from apps.audit.services import record
-from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
+from apps.expenses.models import (
+    DEAN_REFERENCE_PREFIX,
+    DeanDecision,
+    ExpenseRequest,
+    ExpenseType,
+    ExpenseVoucher,
+)
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.letters import by_name
@@ -132,8 +138,13 @@ TEXT_LENGTH = 500
 REFERENCE_LENGTH = 120
 _CENT = Decimal("0.01")
 
-# What may still change, and what may be cancelled: nothing paid or cancelled.
-OPEN_STATES = (ExpenseRequest.Status.AWAITING_APPROVAL, ExpenseRequest.Status.APPROVED)
+# What may still change, and what may be cancelled: nothing paid, cancelled or rejected.
+# A request the dean returned is changed and goes back to the dean as a new version.
+OPEN_STATES = (
+    ExpenseRequest.Status.AWAITING_APPROVAL,
+    ExpenseRequest.Status.APPROVED,
+    ExpenseRequest.Status.RETURNED,
+)
 
 
 @dataclass(frozen=True)
@@ -331,6 +342,7 @@ def change_expense_request(
         raise InvalidInput("NOTHING_TO_CHANGE", "لم يتغير شيء في الطلب. عدّل ما تريد ثم احفظ.")
     voided = request.status == ExpenseRequest.Status.APPROVED
     voided_reference = request.approval_reference
+    was_returned = request.status == ExpenseRequest.Status.RETURNED
     request.version += 1
     request.status = ExpenseRequest.Status.AWAITING_APPROVAL
     request.approval_reference = ""
@@ -344,6 +356,7 @@ def change_expense_request(
         summary=(
             f"عدّل طلب الصرف {request.number} إلى نسخته {request.version}"
             + (f"، فبطل تصديقه {voided_reference}" if voided else "")
+            + ("، بعد أن أعاده العميد للتعديل" if was_returned else "")
         ),
         target=request,
         data={
@@ -395,6 +408,12 @@ def record_paper_approval(
     if len(reference) > REFERENCE_LENGTH:
         raise InvalidInput(
             "APPROVAL_REFERENCE_TOO_LONG", f"مرجع التصديق {REFERENCE_LENGTH} حرفاً على الأكثر."
+        )
+    if reference.upper().startswith(DEAN_REFERENCE_PREFIX):
+        raise InvalidInput(
+            "APPROVAL_REFERENCE_RESERVED",
+            f"المراجع التي تبدأ بـ {DEAN_REFERENCE_PREFIX} لقرارات العميد في النظام. "
+            "اكتب مرجع الورقة كما هو.",
         )
     today = timezone.localdate()
     if approved_on > today:
@@ -490,6 +509,133 @@ def cancel_expense_request(
     )
     attempt.complete(request)
     return request
+
+
+# The dean's decision in the system: an add-on behind FEATURE_DEAN_APPROVAL. Off, the dean
+# approves on paper and the finance manager writes the reference, as above. On, both stand:
+# the paper approval stays the fallback for a day the dean cannot sign in.
+
+DECIDE = "expenses.request.dean_decide"
+
+
+def _checked_decision(decision: str, reason: str) -> str:
+    if decision not in DeanDecision.Decision.values:
+        raise InvalidInput(
+            "DECISION_UNKNOWN",
+            "القرار تصديق أو إعادة للتعديل أو رفض.",
+            allowed=list(DeanDecision.Decision.values),
+        )
+    reason = _one_line(reason)
+    if decision == DeanDecision.Decision.APPROVED:
+        if reason:
+            raise InvalidInput(
+                "DECISION_REASON_NOT_ASKED", "التصديق بلا سبب. السبب للإعادة والرفض."
+            )
+        return reason
+    if not reason:
+        what = "إعادته" if decision == DeanDecision.Decision.RETURNED else "رفضه"
+        raise InvalidInput("DECISION_REASON_REQUIRED", f"اكتب سبب {what}.")
+    if len(reason) > TEXT_LENGTH:
+        raise InvalidInput("DECISION_REASON_TOO_LONG", f"السبب {TEXT_LENGTH} حرف على الأكثر.")
+    return reason
+
+
+@transaction.atomic
+def decide_as_dean(
+    *,
+    actor: User,
+    request_id: int,
+    version: int,
+    decision: str,
+    reason: str = "",
+    attempt_key: str,
+) -> DeanDecision:
+    """The dean approves, returns for changes, or rejects the version of a request in front
+    of them. The decision keeps what it was given on; an approval's number is the approval
+    reference the request and its voucher carry. A rejection is final."""
+    if not policy.dean_approval_on():
+        raise NotAllowed(
+            "DEAN_APPROVAL_OFF",
+            "تصديق العميد في النظام غير مفعَّل. يصدّق العميد ورقياً ويسجّل المدير المالي المرجع.",
+        )
+    if not policy.can_decide_as_dean(actor):
+        raise NotAllowed(
+            "ROLE_REQUIRED", "القرار على طلب الصرف للعميد.", required_roles=[Role.DEAN.value]
+        )
+    reason = _checked_decision(decision, reason)
+    attempt = attempts.claim(
+        actor=actor,
+        command=DECIDE,
+        key=attempt_key,
+        payload={
+            "request_id": request_id,
+            "version": version,
+            "decision": decision,
+            "reason": reason,
+        },
+    )
+    if attempt.replayed:
+        replayed: DeanDecision = attempt.result()
+        return replayed
+    request = _locked(request_id)
+    if request.status != ExpenseRequest.Status.AWAITING_APPROVAL:
+        raise InvalidState(
+            "EXPENSE_REQUEST_NOT_AWAITING",
+            f"طلب الصرف {request.number} {request.get_status_display()}، فلا قرار عليه.",
+            status=request.status,
+            approval_reference=request.approval_reference,
+        )
+    _refuse_other_version(request, version)
+    if request.created_by_id == actor.pk:
+        raise NotAllowed(
+            "DEAN_OWN_REQUEST",
+            f"أعددت طلب الصرف {request.number} بنفسك، فلا تقرر عليه. "
+            "يصدّق عليه من ينوب عنك، أو يُصدَّق ورقياً.",
+        )
+    made = DeanDecision.objects.create(
+        number=next_number(DECIDE),
+        request=request,
+        version=request.version,
+        decision=decision,
+        reason=reason,
+        type=request.type,
+        payee=request.payee,
+        purpose=request.purpose,
+        expense_date=request.expense_date,
+        currency=request.currency,
+        amount=request.amount,
+        source=request.source,
+        decided_by=actor,
+    )
+    if decision == DeanDecision.Decision.APPROVED:
+        request.status = ExpenseRequest.Status.APPROVED
+        request.approval_reference = made.reference
+        request.approval_date = timezone.localdate()
+        request.approval_recorded_by = actor
+        request.approval_recorded_at = timezone.now()
+        summary = f"صدّق العميد على طلب الصرف {request.number} بالقرار {made.reference}"
+    elif decision == DeanDecision.Decision.RETURNED:
+        request.status = ExpenseRequest.Status.RETURNED
+        summary = f"أعاد العميد طلب الصرف {request.number} للتعديل: {reason}"
+    else:
+        request.status = ExpenseRequest.Status.REJECTED
+        summary = f"رفض العميد طلب الصرف {request.number}: {reason}"
+    request.save()
+    record(
+        actor=actor,
+        action=DECIDE,
+        summary=summary,
+        target=request,
+        data={
+            "decision": decision,
+            "decision_number": made.number,
+            "version": request.version,
+            "reason": reason,
+            "facts": _facts(request),
+        },
+    )
+    attempt.complete(made)
+    return made
 
 
 # Paying out of the box.

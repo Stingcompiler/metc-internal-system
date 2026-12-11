@@ -81,7 +81,17 @@ def require_role(user: User, role: str, *, department: Department | None = None)
 
 def offered(role: str) -> bool:
     """A role behind an add-on that is off is not granted (F-060)."""
-    return role != Role.DEAN or settings.FEATURE_DEAN_APPROVAL
+    return role != Role.DEAN or dean_approval_on()
+
+
+def dean_approval_on() -> bool:
+    """The dean's own account, approving spending in the system (a priced add-on)."""
+    return bool(settings.FEATURE_DEAN_APPROVAL)
+
+
+def can_decide_as_dean(user: User) -> bool:
+    """The dean, or a stand-in granted the dean's role for a while, while the add-on is on."""
+    return dean_approval_on() and has_role(user, Role.DEAN)
 
 
 def can_request_grant(actor: User, role: str) -> bool:
