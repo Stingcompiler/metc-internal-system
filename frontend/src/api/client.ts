@@ -8,6 +8,7 @@
 
 import { t } from "../i18n";
 import type { components } from "./schema";
+import { isGatewayFailure, markOutOfReach, markReached } from "./reach";
 
 export type Schemas = components["schemas"];
 export type Session = Schemas["Session"];
@@ -91,11 +92,25 @@ async function refuseLocked(response: Response): Promise<never> {
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
+  let response: Response;
   try {
-    return await fetch(`${BASE}${path}`, { credentials: "same-origin", ...init });
+    response = await fetch(`${BASE}${path}`, { credentials: "same-origin", ...init });
   } catch {
+    markOutOfReach();
     throw new ApiError(0, { code: "NETWORK", message: t("error.network") });
   }
+  // Every request says whether the server answers: the connection notice follows them.
+  if (isGatewayFailure(response.status)) {
+    markOutOfReach();
+  } else {
+    markReached();
+  }
+  return response;
+}
+
+/** No answer from the server: the device has no connection, or the gateway cannot reach it. */
+export function outOfReach(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || isGatewayFailure(error.status));
 }
 
 async function toError(response: Response): Promise<ApiError> {

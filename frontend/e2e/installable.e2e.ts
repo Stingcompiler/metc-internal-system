@@ -152,3 +152,37 @@ test("a draft left on the device is gone once its day is over", async ({ page })
   await expect(page.getByText(new RegExp(text["draft.restored"]))).toHaveCount(0);
   await signOut(page);
 });
+
+test("a server out of reach is an outage though the device keeps its network, and the app returns by itself", async ({
+  page,
+  context,
+}) => {
+  await signIn(page, PEOPLE.registrarBa);
+  await page.goto("/students");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const notice = page.getByRole("status").filter({ hasText: text["connection.offline"] });
+  await expect(notice).toHaveCount(0);
+
+  // The line to the internet is cut beyond the college's Wi-Fi: the device still says it
+  // is online, and only the requests themselves find out.
+  await context.route("**/api/v1/**", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("no answer comes");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  await expect(notice).toBeVisible();
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  // The read waits for the server: it is not shown as a failure of the page.
+  await expect(page.getByText(text["error.network"])).toHaveCount(0);
+
+  // Opened again in that state, the app knows the session was not ended.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toBeVisible();
+  await expect(page.getByText(text["offline.signedIn"])).toBeVisible();
+
+  // The line is back. No event of the device says so: the app finds out by asking the
+  // server, and takes the employee back in without a reload or a button.
+  await context.unroute("**/api/v1/**");
+  await expect(page.getByRole("button", { name: text["home.signOut"] })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("heading", { name: text["offline.title"] })).toHaveCount(0);
+  await expect(notice).toHaveCount(0);
+  await signOut(page);
+});
