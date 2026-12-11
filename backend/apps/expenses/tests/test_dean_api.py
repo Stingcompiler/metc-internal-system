@@ -13,8 +13,9 @@ from apps.expenses.models import ExpenseRequest, ExpenseType
 from apps.expenses.tests.test_expense_requests import approve, submit
 from apps.expenses.tests.test_expense_vouchers import box, pay  # noqa: F401 - fixture shared
 from apps.identity.models import User
+from apps.kernel.errors import NotAllowed
 from apps.treasury.models import CashSession
-from conftest import ClientFor
+from conftest import ClientFor, MakeUser
 
 Status = ExpenseRequest.Status
 
@@ -269,3 +270,16 @@ def test_the_interface_offers_the_decision_only_while_the_add_on_is_on(
     assert "expenses.decide" in policy.permissions_for(dean)
     assert "expenses.decide" not in policy.permissions_for(finance_manager)
     assert "expenses.spend" not in policy.permissions_for(dean)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("dean_on", [False, True])
+def test_a_refusal_names_the_dean_only_while_the_add_on_is_on(
+    settings: Any, dean_on: bool, make_user: MakeUser
+) -> None:
+    settings.FEATURE_DEAN_APPROVAL = dean_on
+    with pytest.raises(NotAllowed) as caught:
+        policy.require_reading_spending(make_user("موظف بلا دور"))
+
+    assert ("dean" in caught.value.state["required_roles"]) is dean_on
+    assert ("عميد" in str(caught.value)) is dean_on

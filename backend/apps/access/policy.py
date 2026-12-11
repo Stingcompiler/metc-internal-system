@@ -231,11 +231,14 @@ def can_read_spending(user: User) -> bool:
 def require_reading_spending(user: User) -> None:
     if can_read_spending(user):
         return
-    raise NotAllowed(
-        "ROLE_REQUIRED",
-        "طلبات الصرف وسنداتها للمدير المالي ومن له صلاحية الخزينة، وللعميد حين يُفعَّل حسابه.",
-        required_roles=[*SPENDERS, Role.DEAN.value],
-    )
+    if dean_approval_on():
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "طلبات الصرف وسنداتها للمدير المالي ومن له صلاحية الخزينة، وللعميد.",
+            required_roles=[*SPENDERS, Role.DEAN.value],
+        )
+    # While the add-on is off the refusal names no one it does not reach.
+    require_spending(user)
 
 
 def require_spending(user: User, *, manage: bool = False) -> None:
