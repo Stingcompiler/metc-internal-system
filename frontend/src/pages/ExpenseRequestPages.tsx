@@ -502,7 +502,7 @@ function DecisionForm({ request }: { request: ExpenseRequest }) {
             </label>
           ))}
           {problems.decision && (
-            <p id="decision-problem" className="m-0 text-sm text-danger">
+            <p id="decision-problem" className="m-0 text-sm text-danger-text">
               {problems.decision}
             </p>
           )}
@@ -522,7 +522,11 @@ function DecisionForm({ request }: { request: ExpenseRequest }) {
       </fieldset>
       <Refused failure={failure} request={request} />
       {lost && sent !== null ? (
-        <PendingAttempt checking={decide.isPending} onCheck={() => decide.mutate(sent)} />
+        <PendingAttempt
+          checking={decide.isPending}
+          onCheck={() => decide.mutate(sent)}
+          lost="deanDecision.lost"
+        />
       ) : (
         <Button
           type="submit"

@@ -193,7 +193,7 @@ describe("the dean's account", () => {
 
     await user.click(await choose(t("deanDecision.approved")));
     await user.click(decide(t("deanDecision.submitApproved")));
-    expect(await screen.findByText(t("attempt.lost"))).toBeVisible();
+    expect(await screen.findByText(t("deanDecision.lost"))).toBeVisible();
     await user.click(screen.getByRole("button", { name: t("attempt.check") }));
 
     expect(await screen.findByRole("region", { name: t("deanDecision.history") })).toBeVisible();

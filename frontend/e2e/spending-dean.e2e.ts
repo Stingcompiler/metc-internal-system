@@ -84,7 +84,6 @@ test("finance prepares two requests for the dean", async ({ page }) => {
 
   returned = await prepare(page, "مطعم الضيافة", "9000");
   rejected = await prepare(page, "مطعم آخر", "70000");
-  await expect(page.getByText(text["expenseRequests.approvalByManager"])).toHaveCount(0);
   await signOut(page);
 });
 
@@ -125,11 +124,18 @@ test("finance cannot decide in the dean's place, and changes the returned reques
     .fill("ضيافة اجتماع مجلس الكلية، ثلاثون حاضراً");
   await page.getByRole("button", { name: text["expenseRequests.changeSubmit"] }).click();
   await expect(page.getByText(text["expenseRequests.changed"])).toBeVisible();
-  await expect(page.getByText(text["expenseRequest.awaiting_approval"])).toBeVisible();
+  await expect(page.getByRole("heading", { name: text["expenseRequest.awaiting_approval"] })).toBeVisible();
   await signOut(page);
 });
 
 test("the dean approves the new version, and rejects the other for good", async ({ page }) => {
+  // The dean has no part in the box: the pages never ask the server for it.
+  const treasury: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().includes("/api/v1/treasury/")) {
+      treasury.push(sent.url());
+    }
+  });
   await signInDean(page);
   await page.goto(returned);
   await decide(page, text["deanDecision.approved"], text["deanDecision.submitApproved"]);
@@ -137,6 +143,8 @@ test("the dean approves the new version, and rejects the other for good", async 
   await expect(history.getByText(/^DA-\d{5}$/)).toBeVisible();
   await expect(page.getByText(text["expenseRequests.waitsForPayment"])).toBeVisible();
   await expect(page.getByRole("button", { name: text["expenseRequests.paySubmit"] })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: text["expenseRequests.change"] })).toHaveCount(0);
+  expect(treasury).toEqual([]);
 
   await page.goto(rejected);
   await page

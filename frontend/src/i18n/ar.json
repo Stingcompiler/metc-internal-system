@@ -1386,6 +1386,7 @@
   "deanDecision.submitApproved": "صدّق على الطلب",
   "deanDecision.submitReturned": "أعد الطلب للتعديل",
   "deanDecision.submitRejected": "ارفض الطلب",
+  "deanDecision.lost": "لم يصل رد الخادم، فلا يُعرف إن سُجِّل القرار. تحقّق قبل أي شيء آخر: لن يُسجَّل قرار ثانٍ.",
   "deanDecision.history": "قرارات العميد",
   "deanDecision.shown": "ما عُرض",
   "deanDecision.decidedBy": "قرّره",
