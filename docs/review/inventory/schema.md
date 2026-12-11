@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 71 | 8 |
-| قيود التحقق | 218 | 4 |
-| قيود وفهارس التفرد | 84 | 6 |
+| الجداول | 72 | 8 |
+| قيود التحقق | 224 | 4 |
+| قيود وفهارس التفرد | 86 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 199 | 6 |
-| المحفِّزات | 113 | 0 |
+| المفاتيح الأجنبية | 203 | 6 |
+| المحفِّزات | 119 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -49,7 +49,8 @@
 | `treasury_exchangerate` | ✓ | ✓ | ✓ |
 | `treasury_moneymovement` | ✓ | ✓ | ✓ |
 | `treasury_transfer` | ✓ | ✓ | ✓ |
-| `expenses_expenserequest` | ✓ | ✓ | — |
+| `expenses_deandecision` | ✓ | ✓ | ✓ |
+| `expenses_expenserequest` | ✓ | ✓ | ✓ |
 | `expenses_expensetype` | ✓ | ✓ | — |
 | `expenses_expensevoucher` | ✓ | ✓ | ✓ |
 
@@ -221,9 +222,24 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `expenses_expenserequest` | 9 | 1 | 0 | 5 | 3 |
+| `expenses_deandecision` | 6 | 2 | 0 | 4 | 3 |
+| `expenses_expenserequest` | 9 | 1 | 0 | 5 | 6 |
 | `expenses_expensetype` | 1 | 1 | 0 | 1 | 2 |
 | `expenses_expensevoucher` | 6 | 2 | 0 | 4 | 3 |
+
+### `expenses_deandecision`
+
+- `expenses_deandecision_number_check`: `CHECK ((number >= 0))`
+- `expenses_deandecision_number_key`: `UNIQUE (number)`
+- `expenses_deandecision_version_check`: `CHECK ((version >= 0))`
+- `expenses_decision_amount_positive`: `CHECK ((amount > (0)::numeric))`
+- `expenses_decision_known`: `CHECK (((decision)::text = ANY ((ARRAY['approved'::character varying, 'returned'::character varying, 'rejected'::character varying])::text[])))`
+- `expenses_decision_once_per_version`: `UNIQUE (request_id, version)`
+- `expenses_decision_reason_when_refused`: `CHECK (((((decision)::text = 'approved'::text) AND ((reason)::text = ''::text)) OR ((NOT ((decision)::text = 'approved'::text)) AND (NOT ((reason)::text = ''::text)) AND ((reason)::text = TRIM(BOTH FROM reason)))))`
+- `expenses_decision_version`: `CHECK ((version >= 1))`
+- محفِّز `expenses_decision_awaiting_request`: BEFORE INSERT، ينفّذ `expenses_decision_on_awaiting()`
+- محفِّز `expenses_decision_carried`: AFTER INSERT، ينفّذ `expenses_decision_is_carried()`
+- محفِّز `expenses_decision_kept`: BEFORE UPDATE/DELETE، ينفّذ `expenses_decision_is_kept()`
 
 ### `expenses_expenserequest`
 
@@ -237,9 +253,12 @@
 - `expenses_request_source_known`: `CHECK (((source)::text = 'cash'::text))`
 - `expenses_request_status_known`: `CHECK (((status)::text = ANY ((ARRAY['awaiting_approval'::character varying, 'approved'::character varying, 'paid'::character varying, 'cancelled'::character varying, 'returned'::character varying, 'rejected'::character varying])::text[])))`
 - `expenses_request_version`: `CHECK ((version >= 1))`
+- محفِّز `expenses_request_decided`: BEFORE UPDATE، ينفّذ `expenses_request_decided_by_dean()`
 - محفِّز `expenses_request_kept`: BEFORE UPDATE/DELETE، ينفّذ `expenses_request_is_kept()`
 - محفِّز `expenses_request_paid`: BEFORE UPDATE، ينفّذ `expenses_request_paid_by_voucher()`
+- محفِّز `expenses_request_rejected_final`: BEFORE UPDATE، ينفّذ `expenses_request_rejection_is_final()`
 - محفِّز `expenses_request_what_was_approved`: BEFORE UPDATE، ينفّذ `expenses_request_keeps_what_was_approved()`
+- محفِّز `expenses_request_written_undecided`: BEFORE INSERT، ينفّذ `expenses_request_written_awaiting_the_dean()`
 
 ### `expenses_expensetype`
 

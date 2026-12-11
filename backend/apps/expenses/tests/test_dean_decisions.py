@@ -467,3 +467,117 @@ def test_the_database_keeps_a_rejected_request_as_it_was(
     assert db_refuses(
         lambda: run("UPDATE expenses_expenserequest SET payee = 'آخر' WHERE id = %s", request.pk)
     )
+
+
+def at_commit(action: Any) -> bool:
+    """True when the database refuses what `action` wrote, with its checks run as at commit."""
+
+    def written_and_checked() -> None:
+        action()
+        run("SET CONSTRAINTS ALL IMMEDIATE")
+
+    try:
+        return db_refuses(written_and_checked)
+    finally:
+        run("SET CONSTRAINTS ALL DEFERRED")
+
+
+def decision_row(request: ExpenseRequest, dean: User, decision: str, number: int) -> Any:
+    def write() -> None:
+        DeanDecision.objects.create(
+            number=number,
+            request=request,
+            version=request.version,
+            decision=decision,
+            reason="" if decision == "approved" else "سبب",
+            type=request.type,
+            payee=request.payee,
+            purpose=request.purpose,
+            expense_date=request.expense_date,
+            currency=request.currency,
+            amount=request.amount,
+            source=request.source,
+            decided_by=dean,
+        )
+
+    return write
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("decision", ["approved", "returned", "rejected"])
+def test_the_database_refuses_a_decision_its_request_does_not_carry(
+    dean: User, keeper: User, kind: ExpenseType, decision: str
+) -> None:
+    request = submit(keeper, kind)
+
+    assert at_commit(decision_row(request, dean, decision, 980_001))
+    assert fresh(request).status == Status.AWAITING_APPROVAL
+
+
+@pytest.mark.django_db
+def test_the_database_takes_a_decision_its_request_carries(
+    dean: User, keeper: User, kind: ExpenseType
+) -> None:
+    request = submit(keeper, kind)
+
+    def returned() -> None:
+        decision_row(request, dean, "returned", 980_002)()
+        run("UPDATE expenses_expenserequest SET status = 'returned' WHERE id = %s", request.pk)
+
+    assert not at_commit(returned)
+
+
+@pytest.mark.django_db
+def test_the_database_keeps_a_returned_request_on_its_version_until_changed_or_cancelled(
+    dean: User, keeper: User, kind: ExpenseType
+) -> None:
+    request = submit(keeper, kind)
+    decide(dean, request, Decision.RETURNED, "ناقص")
+
+    assert db_refuses(
+        lambda: run(
+            "UPDATE expenses_expenserequest SET status = 'awaiting_approval' WHERE id = %s",
+            request.pk,
+        )
+    )
+    assert db_refuses(
+        lambda: run(
+            "UPDATE expenses_expenserequest SET status = 'approved', approval_reference = 'ورقي/1',"
+            " approval_date = current_date, approval_recorded_by_id = %s,"
+            " approval_recorded_at = now() WHERE id = %s",
+            keeper.pk,
+            request.pk,
+        )
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("status", "reference"),
+    [("returned", ""), ("rejected", ""), ("approved", "DA-00001")],
+)
+def test_the_database_does_not_take_a_request_written_as_decided_by_the_dean(
+    keeper: User, kind: ExpenseType, status: str, reference: str
+) -> None:
+    model = submit(keeper, kind)
+
+    def write() -> None:
+        approved = status == "approved"
+        ExpenseRequest.objects.create(
+            number=970_000,
+            type=kind,
+            payee=model.payee,
+            purpose=model.purpose,
+            expense_date=model.expense_date,
+            currency=model.currency,
+            amount=model.amount,
+            source=model.source,
+            status=status,
+            approval_reference=reference,
+            approval_date=timezone.localdate() if approved else None,
+            approval_recorded_by=keeper if approved else None,
+            approval_recorded_at=timezone.now() if approved else None,
+            created_by=keeper,
+        )
+
+    assert db_refuses(write)
