@@ -8,6 +8,7 @@ import { createQueryClient } from "./api/queryClient";
 import { listenToDevice } from "./api/reach";
 import { SessionProvider } from "./session/SessionProvider";
 import { listenForInstall } from "./ui/install";
+import { BrowserGate, layersSupported } from "./ui/OldBrowser";
 import "./styles.css";
 
 listenForInstall();
@@ -21,12 +22,14 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <SessionProvider>
-          <App />
-        </SessionProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <BrowserGate supported={layersSupported()}>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </BrowserGate>
   </StrictMode>,
 );

@@ -45,3 +45,19 @@ describe("the college's shield", () => {
     }
   });
 });
+
+describe("the shield without its stylesheet", () => {
+  it("has a size of its own, in its own proportions, so it never fills the window", () => {
+    const { container } = render(<Shield />);
+
+    const svg = container.querySelector("svg");
+    const width = Number(svg?.getAttribute("width"));
+    const height = Number(svg?.getAttribute("height"));
+    const [, , boxWidth = 0, boxHeight = 1] = (svg?.getAttribute("viewBox") ?? "")
+      .split(" ")
+      .map(Number);
+    expect(width).toBeGreaterThan(0);
+    expect(height).toBeLessThanOrEqual(208);
+    expect(width / height).toBeCloseTo(boxWidth / boxHeight, 6);
+  });
+});

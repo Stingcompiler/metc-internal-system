@@ -13,6 +13,10 @@ export function Shield({ className = "", label }: { className?: string; label?: 
   return (
     <svg
       viewBox="20 12 1122 1248"
+      // Its own size, in the viewBox's proportions, for a page whose stylesheet did not
+      // arrive: without it an SVG fills the window. Every class that sizes it wins over these.
+      width="187"
+      height="208"
       className={className}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       data-shield=""
