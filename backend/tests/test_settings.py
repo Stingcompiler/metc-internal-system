@@ -1,6 +1,7 @@
 """The settings module must fail closed: a misconfigured server does not start."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -165,3 +166,39 @@ def test_the_error_log_carries_no_token_cookie_password_or_search_words() -> Non
     written = result.stdout + result.stderr
     for secret in ("carried-token", "carried-cookie", "typed-passphrase", "search-words"):
         assert secret not in written
+
+
+def _backend_environment() -> list[str]:
+    """The names compose.yaml hands the backend container, read without a YAML library: the
+    lines indented under the backend service's `environment:` until the next key at its level."""
+    lines = (BACKEND.parent / "compose.yaml").read_text(encoding="utf-8").splitlines()
+    start = lines.index("  backend:")
+    names: list[str] = []
+    inside = False
+    for line in lines[start + 1 :]:
+        if line.startswith("  ") and not line.startswith("    "):
+            break
+        if line.strip() == "environment:":
+            inside = True
+            continue
+        if inside:
+            if line.startswith("      ") and ":" in line and not line.lstrip().startswith("#"):
+                names.append(line.strip().split(":", 1)[0])
+            elif line.strip() and not line.lstrip().startswith("#"):
+                inside = False
+    return names
+
+
+def test_every_switch_reaches_the_running_backend() -> None:
+    """compose.yaml names the backend's variables one by one, so a FEATURE_* switch left off
+    that list cannot be turned on in production: setting it in .env changes nothing. The
+    dean's account was merged that way, and turning it on found it."""
+    settings_text = (BACKEND / "config" / "settings.py").read_text(encoding="utf-8")
+    switches = re.findall(r'env_bool\("(FEATURE_[A-Z_]+)"\)', settings_text)
+    example = (BACKEND.parent / ".env.example").read_text(encoding="utf-8")
+    assert switches, "settings.py reads no FEATURE_* switch: the pattern above is stale"
+    passed = _backend_environment()
+    assert "DJANGO_SECRET_KEY" in passed, "the compose.yaml reader above is stale"
+    for switch in switches:
+        assert switch in passed, f"compose.yaml does not hand {switch} to the backend"
+        assert re.search(rf"^{switch}=", example, re.M), f".env.example does not name {switch}"

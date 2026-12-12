@@ -46,6 +46,7 @@ services:
       DJANGO_HSTS_INCLUDE_SUBDOMAINS:
       DJANGO_DB_CONN_MAX_AGE:
       FEATURE_DIRECT_GRANTS:
+      FEATURE_DEAN_APPROVAL:
     volumes:
       - media:/app/media
     depends_on:
