@@ -124,7 +124,7 @@ test("finance cannot decide in the dean's place, and changes the returned reques
     .fill("ضيافة اجتماع مجلس الكلية، ثلاثون حاضراً");
   await page.getByRole("button", { name: text["expenseRequests.changeSubmit"] }).click();
   await expect(page.getByText(text["expenseRequests.changed"])).toBeVisible();
-  await expect(page.getByRole("heading", { name: text["expenseRequest.awaiting_approval"] })).toBeVisible();
+  await expect(page.getByText(text["expenseRequest.awaiting_approval"], { exact: true })).toBeVisible();
   await signOut(page);
 });
 
