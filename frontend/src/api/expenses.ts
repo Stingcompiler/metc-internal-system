@@ -29,10 +29,19 @@ export const EXPENSE_STATE: Record<ExpenseRequestStatus, StatusKey> = {
   rejected: "expenseRequest.rejected",
 };
 
-/** What may still be changed or cancelled: nothing paid or cancelled. */
+/** What may still be changed or cancelled: nothing paid, cancelled or rejected. A request
+ * the dean returned is changed, and goes back to the dean as a new version. */
 export function isOpen(request: ExpenseRequest): boolean {
-  return request.status === "awaiting_approval" || request.status === "approved";
+  return (
+    request.status === "awaiting_approval" ||
+    request.status === "approved" ||
+    request.status === "returned"
+  );
 }
+
+/** The dean's decision on one version of a request (the dean's account, an add-on). */
+export type DeanDecision = Schemas["DeanDecision"];
+export type DeanDecisionKind = Schemas["DecisionEnum"];
 
 export const expenseRequestsKey = ["expenses", "requests"] as const;
 export const expenseRequestKey = (id: number) => [...expenseRequestsKey, id] as const;

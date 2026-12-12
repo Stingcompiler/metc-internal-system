@@ -535,19 +535,27 @@ export function App() {
         </Route>
         <Route
           element={
-            <Require anyOf={["expenses.spend"]}>
+            <Require anyOf={["expenses.spend", "expenses.decide"]}>
               <Outlet />
             </Require>
           }
         >
           <Route path="/expenses" element={<ExpensesPage />} />
-          <Route path="/expenses/types" element={<ExpenseTypesPage />} />
           <Route path="/expenses/requests" element={<ExpenseRequestsPage />} />
-          <Route path="/expenses/requests/new" element={<ExpenseRequestNewPage />} />
           <Route path="/expenses/requests/:id" element={<ExpenseRequestPage />} />
-          <Route path="/expenses/requests/:id/edit" element={<ExpenseRequestEditPage />} />
           <Route path="/expenses/vouchers" element={<ExpenseVouchersPage />} />
           <Route path="/expenses/vouchers/:id" element={<ExpenseVoucherPage />} />
+        </Route>
+        <Route
+          element={
+            <Require anyOf={["expenses.spend"]}>
+              <Outlet />
+            </Require>
+          }
+        >
+          <Route path="/expenses/types" element={<ExpenseTypesPage />} />
+          <Route path="/expenses/requests/new" element={<ExpenseRequestNewPage />} />
+          <Route path="/expenses/requests/:id/edit" element={<ExpenseRequestEditPage />} />
         </Route>
         <Route
           element={

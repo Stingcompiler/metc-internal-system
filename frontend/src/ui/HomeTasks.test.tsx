@@ -35,6 +35,13 @@ describe("the home page's tasks", () => {
     ]);
   });
 
+  it("offers the dean the requests waiting for a decision, and nothing to prepare", async () => {
+    serverFor(["expenses.decide"]);
+    renderApp("/");
+
+    expect(await tasks()).toEqual([[t("task.deanDecides"), "/expenses/requests"]]);
+  });
+
   it("offers a task only with every permission its page asks for", async () => {
     // Approving spending is done from the spending pages, which ask for spending too.
     serverFor(["expenses.approve"]);

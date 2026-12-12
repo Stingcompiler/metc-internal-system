@@ -14,7 +14,13 @@ import {
   useExpenseRequest,
   useExpenseTypes,
 } from "../api/expenses";
-import type { ExpenseRequest, ExpenseType, ExpenseVoucher } from "../api/expenses";
+import type {
+  DeanDecision,
+  DeanDecisionKind,
+  ExpenseRequest,
+  ExpenseType,
+  ExpenseVoucher,
+} from "../api/expenses";
 import { usePagedList } from "../api/paging";
 import { useAttemptKey } from "../api/permits";
 import { answerLost } from "../api/receipts";
@@ -47,13 +53,14 @@ import { ExpenseRequestForm, PURPOSE_LENGTH, tidy } from "./ExpenseRequestForm";
 const CARD = "grid gap-3 card";
 const REFERENCE_LENGTH = 120;
 
-type Shown = "awaiting_approval" | "approved" | "all";
+type Shown = "awaiting_approval" | "approved" | "returned" | "rejected" | "paid" | "all";
 
 function title(request: ExpenseRequest): string {
   return `${t("expenseRequests.one")} ${formatCount(request.number)}`;
 }
 
 export function ExpenseRequestsPage() {
+  const { can } = usePermissions();
   const [shown, setShown] = useState<Shown>("awaiting_approval");
   const filters: Record<string, string> = shown === "all" ? {} : { status: shown };
   const requests = usePagedList<ExpenseRequest>(
@@ -68,9 +75,11 @@ export function ExpenseRequestsPage() {
         {t("expenseRequests.title")}
       </h1>
       <p className="m-0 text-muted">{t("expenseRequests.intro")}</p>
-      <ButtonLink to="/expenses/requests/new" variant="primary">
-        {t("expenseRequests.new")}
-      </ButtonLink>
+      {can("expenses.spend") && (
+        <ButtonLink to="/expenses/requests/new" variant="primary">
+          {t("expenseRequests.new")}
+        </ButtonLink>
+      )}
       <SelectField
         id="requests-shown"
         label={t("expenseRequests.shown")}
@@ -80,6 +89,9 @@ export function ExpenseRequestsPage() {
       >
         <option value="awaiting_approval">{t("expenseRequest.awaiting_approval")}</option>
         <option value="approved">{t("expenseRequest.approved")}</option>
+        <option value="returned">{t("expenseRequest.returned")}</option>
+        <option value="rejected">{t("expenseRequest.rejected")}</option>
+        <option value="paid">{t("expenseRequest.paid")}</option>
         <option value="all">{t("expenseRequests.shownAll")}</option>
       </SelectField>
 
@@ -411,6 +423,162 @@ function CancelForm({ request }: { request: ExpenseRequest }) {
   );
 }
 
+const DECISION_WORD: Record<DeanDecisionKind, MessageKey> = {
+  approved: "deanDecision.approved",
+  returned: "deanDecision.returned",
+  rejected: "deanDecision.rejected",
+};
+
+const DECISION_SUBMIT: Record<DeanDecisionKind, MessageKey> = {
+  approved: "deanDecision.submitApproved",
+  returned: "deanDecision.submitReturned",
+  rejected: "deanDecision.submitRejected",
+};
+
+/** The dean decides on the version in front of them: approve, return for changes, or reject. */
+function DecisionForm({ request }: { request: ExpenseRequest }) {
+  const attemptKey = useAttemptKey();
+  const [choice, setChoice] = useState<DeanDecisionKind | null>(null);
+  const [reason, setReason] = useState("");
+  const [problems, setProblems] = useState<{ decision?: string; reason?: string }>({});
+  const [sent, setSent] = useState<Record<string, string | number> | null>(null);
+  const decide = useRequestCommand(request, "decision");
+  const failure = decide.error instanceof ApiError ? decide.error : null;
+  const lost = answerLost(failure);
+  const asksWhy = choice === "returned" || choice === "rejected";
+
+  function send(event: FormEvent) {
+    event.preventDefault();
+    const tidied = tidy(reason);
+    const found: typeof problems = {};
+    if (choice === null) {
+      found.decision = t("deanDecision.choose");
+    } else if (asksWhy && !tidied) {
+      found.reason = t("deanDecision.reasonRequired");
+    } else if (asksWhy && tidied.length > PURPOSE_LENGTH) {
+      found.reason = t("deanDecision.reasonTooLong");
+    }
+    setProblems(found);
+    if (choice === null || Object.keys(found).length > 0) {
+      return;
+    }
+    const body = {
+      version: request.version,
+      decision: choice,
+      reason: asksWhy ? tidied : "",
+      attempt_key: attemptKey,
+    };
+    setSent(body);
+    decide.mutate(body);
+  }
+
+  return (
+    <form noValidate onSubmit={send} className={CARD} aria-labelledby="request-decision">
+      <h2 id="request-decision" className="m-0 text-lg font-semibold text-heading">
+        {t("deanDecision.title")}
+      </h2>
+      <p className="m-0 text-sm text-muted">
+        {t("deanDecision.intro")} {formatCount(request.version)}.
+      </p>
+      <fieldset
+        disabled={sent !== null && (lost || decide.isPending)}
+        className="m-0 grid gap-3 border-0 p-0"
+      >
+        <fieldset
+          className="m-0 grid gap-2 border-0 p-0"
+          aria-describedby={problems.decision ? "decision-problem" : undefined}
+        >
+          <legend className="mb-1 font-semibold">{t("deanDecision.choice")}</legend>
+          {(["approved", "returned", "rejected"] as const).map((kind) => (
+            <label key={kind} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="decision"
+                value={kind}
+                checked={choice === kind}
+                onChange={() => setChoice(kind)}
+              />
+              {t(DECISION_WORD[kind])}
+            </label>
+          ))}
+          {problems.decision && (
+            <p id="decision-problem" className="m-0 text-sm text-danger-text">
+              {problems.decision}
+            </p>
+          )}
+        </fieldset>
+        {choice === "rejected" && <Alert tone="warning">{t("deanDecision.rejectFinal")}</Alert>}
+        {asksWhy && (
+          <TextAreaField
+            id="decision-reason"
+            label={t("deanDecision.reason")}
+            hint={t("deanDecision.reasonHint")}
+            rows={2}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            error={problems.reason ?? failure?.fieldErrors.reason?.[0]}
+          />
+        )}
+      </fieldset>
+      <Refused failure={failure} request={request} />
+      {lost && sent !== null ? (
+        <PendingAttempt
+          checking={decide.isPending}
+          onCheck={() => decide.mutate(sent)}
+          lost="deanDecision.lost"
+        />
+      ) : (
+        <Button
+          type="submit"
+          variant={choice === "rejected" ? "danger" : "primary"}
+          busy={decide.isPending}
+          className="justify-self-start"
+        >
+          {t(choice === null ? "deanDecision.submit" : DECISION_SUBMIT[choice])}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+/** Every decision the dean gave on the request, the latest first, with what was shown. */
+function Decisions({ decisions }: { decisions: DeanDecision[] }) {
+  return (
+    <section aria-labelledby="request-decisions" className={CARD}>
+      <h2 id="request-decisions" className="m-0 text-lg font-semibold text-heading">
+        {t("deanDecision.history")}
+      </h2>
+      <ul className="m-0 grid list-none gap-3 p-0">
+        {decisions.map((decision) => (
+          <li key={decision.id} className="grid gap-1">
+            <span className="font-semibold">
+              {t(DECISION_WORD[decision.decision])} · {t("expenseRequests.version")}{" "}
+              {formatCount(decision.version)}
+            </span>
+            <Facts>
+              {decision.decision === "approved" && (
+                <Fact label={t("expenseRequests.reference")}>
+                  <Latin>{decision.reference}</Latin>
+                </Fact>
+              )}
+              {decision.reason && (
+                <Fact label={t("deanDecision.reason")}>{decision.reason}</Fact>
+              )}
+              <Fact label={t("deanDecision.shown")}>
+                <Money amount={decision.amount} currency={decision.currency} /> ·{" "}
+                {decision.payee}
+              </Fact>
+              <Fact label={t("deanDecision.decidedBy")}>
+                {decision.decided_by} · {formatDateTime(decision.decided_at)}
+              </Fact>
+            </Facts>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** What today's box holds in one currency, as it was last read. */
 function onHand(session: CashSession, currency: string): string {
   return session.figures.find((row) => row.currency === currency)?.expected ?? "0.00";
@@ -537,8 +705,11 @@ export function ExpenseRequestPage() {
     return <NotFound error={request.error} />;
   }
   const found = request.data;
+  const spends = can("expenses.spend");
   // Both words say the request waits for approval: once it moved on, they no longer hold.
   const waiting = found.status === "awaiting_approval";
+  const latest = found.decisions.at(0);
+  const returned = found.status === "returned" && latest?.decision === "returned" ? latest : null;
   const arrived = !waiting ? null : arrival.written ? "written" : arrival.changed ? "changed" : null;
 
   return (
@@ -548,6 +719,12 @@ export function ExpenseRequestPage() {
         <StatusBadge status={EXPENSE_STATE[found.status]} />
       </div>
       {arrived && <Alert tone="success">{t(ARRIVED[arrived])}</Alert>}
+      {returned && (
+        <Alert tone="warning">
+          {t("deanDecision.returnedNotice")} {returned.reason}
+        </Alert>
+      )}
+      {found.status === "rejected" && <Alert tone="danger">{t("deanDecision.rejectedNotice")}</Alert>}
 
       <section aria-labelledby="request-facts" className={CARD}>
         <h2 id="request-facts" className="m-0 text-lg font-semibold text-heading">
@@ -608,6 +785,8 @@ export function ExpenseRequestPage() {
         </section>
       )}
 
+      {found.decisions.length > 0 && <Decisions decisions={found.decisions} />}
+
       {found.voucher_id !== null && found.voucher_number !== null && (
         <section aria-labelledby="request-paid" className={CARD}>
           <h2 id="request-paid" className="m-0 text-lg font-semibold text-heading">
@@ -622,13 +801,14 @@ export function ExpenseRequestPage() {
       {found.status === "approved" && (
         <>
           <p className="m-0 text-muted">{t("expenseRequests.waitsForPayment")}</p>
-          <Payment key={found.version} request={found} />
+          {spends && <Payment key={found.version} request={found} />}
         </>
       )}
-      {found.status === "awaiting_approval" && !can("expenses.approve") && (
+      {waiting && can("expenses.decide") && <DecisionForm key={found.version} request={found} />}
+      {waiting && !can("expenses.approve") && !can("expenses.decide") && (
         <p className="m-0 text-muted">{t("expenseRequests.approvalByManager")}</p>
       )}
-      {isOpen(found) && (
+      {isOpen(found) && spends && (
         <ButtonLink to={`/expenses/requests/${found.id}/edit`}>
           {t("expenseRequests.change")}
         </ButtonLink>

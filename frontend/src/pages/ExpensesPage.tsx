@@ -9,6 +9,8 @@ const CARD = "grid gap-3 card";
 /** Where spending starts: what finance pays, and the kinds it is paid under. */
 export function ExpensesPage() {
   const { can } = usePermissions();
+  // The dean reads what is asked to be paid; only finance prepares it and keeps its kinds.
+  const spends = can("expenses.spend");
   return (
     <>
       <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("expenses.title")}</h1>
@@ -22,14 +24,17 @@ export function ExpensesPage() {
           <Tile to="/expenses/requests" icon={FileText}>
             {t("expenseRequests.title")}
           </Tile>
-          <Tile to="/expenses/requests/new" icon={FilePlus}>
-            {t("expenseRequests.new")}
-          </Tile>
+          {spends && (
+            <Tile to="/expenses/requests/new" icon={FilePlus}>
+              {t("expenseRequests.new")}
+            </Tile>
+          )}
           <Tile to="/expenses/vouchers" icon={Receipt}>
             {t("expenseVouchers.title")}
           </Tile>
         </Tiles>
       </section>
+      {spends && (
       <section aria-labelledby="expenses-setup" className={CARD}>
         <h2 id="expenses-setup" className="m-0 text-lg font-semibold text-heading">
           {t("expenses.setup")}
@@ -43,6 +48,7 @@ export function ExpensesPage() {
           <p className="m-0 text-sm text-muted">{t("expenseTypes.readOnly")}</p>
         )}
       </section>
+      )}
     </>
   );
 }
