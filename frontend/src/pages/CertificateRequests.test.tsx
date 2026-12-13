@@ -227,6 +227,23 @@ describe("certificate requests", () => {
     expect(server.calls.some((call) => call.path.includes("status=cleared"))).toBe(true);
   });
 
+  it("opened from the home task, with no student yet, send the registrar to find the student", async () => {
+    // The walkthrough of 2026-12-13: the task opened the form on student 0 and an error.
+    const server = office(REGISTRAR);
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await user.click(await screen.findByRole("link", { name: t("task.certificate") }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: t("certificates.new") })).toBeVisible();
+    expect(screen.getByText(t("certificates.pickStudent"))).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(server.calls.some((call) => call.path.startsWith("/students/0"))).toBe(false);
+
+    await user.click(screen.getByRole("link", { name: t("certificates.findStudent") }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: t("students.title") })).toBeVisible();
+  });
   it("are opened from the student's file, with the names as they will be printed", async () => {
     const server = office(REGISTRAR, null);
     const user = userEvent.setup();

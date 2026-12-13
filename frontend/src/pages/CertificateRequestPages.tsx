@@ -388,10 +388,37 @@ function WordingForm({
   );
 }
 
+/**
+ * A certificate is asked for from an enrollment in a student's file. The home task comes
+ * here with no student: it is sent to find one, not shown a form about student 0.
+ */
 export function CertificateRequestNewPage() {
   const [params] = useSearchParams();
   const studentId = Number(params.get("student"));
   const enrollmentId = Number(params.get("enrollment"));
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    return (
+      <>
+        <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
+          {t("certificates.new")}
+        </h1>
+        <p className="m-0 text-muted">{t("certificates.pickStudent")}</p>
+        <ButtonLink variant="primary" to="/students">
+          {t("certificates.findStudent")}
+        </ButtonLink>
+      </>
+    );
+  }
+  return <CertificateRequestForStudent studentId={studentId} enrollmentId={enrollmentId} />;
+}
+
+function CertificateRequestForStudent({
+  studentId,
+  enrollmentId,
+}: {
+  studentId: number;
+  enrollmentId: number;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const student = useStudent(studentId);
