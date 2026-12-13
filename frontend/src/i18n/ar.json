@@ -1452,6 +1452,8 @@
   "certificates.waitsOn": "تنتظره",
   "certificates.new": "طلب شهادة",
   "certificates.newIntro": "اختر نوع الشهادة، وراجع الاسمين والتخصص كما ستُطبع.",
+  "certificates.pickStudent": "الشهادة تُطلب من ملف الطالب. ابحث عن الطالب وافتح ملفه، ثم اضغط «طلب شهادة» عند التحاقه.",
+  "certificates.findStudent": "ابحث عن الطالب",
   "certificates.wording": "ما سيُطبع في الشهادة",
   "certificates.kind": "نوع الشهادة",
   "certificates.chooseKind": "اختر النوع",
