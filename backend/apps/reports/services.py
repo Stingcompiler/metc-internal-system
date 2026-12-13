@@ -29,7 +29,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Round
+from django.db.models.functions import Round, TruncMonth
 from django.utils import timezone
 
 from apps.access import policy
@@ -1327,6 +1327,112 @@ def collection_behind(
     return found.select_related(
         "enrollment__student", "enrollment__program", "received_by"
     ).order_by("-business_date", "-number")
+
+
+# The receipts collected over a period (finance's own report): every receipt of the days
+# on its own line, with what each day or month took in and what the whole period did.
+
+
+@dataclass(frozen=True)
+class CollectedSpan:
+    """One day, or one month, of the period in one currency."""
+
+    start: date
+    currency: str
+    receipts: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Collector:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class CollectedReceipts:
+    totals: list[CollectedTotal]
+    spans: list[CollectedSpan]
+    collectors: list[Collector]
+
+
+def collected_receipts(
+    user: User,
+    *,
+    since: date,
+    until: date,
+    department_id: int | None = None,
+    collector_id: int | None = None,
+    method: str | None = None,
+    currency: str | None = None,
+) -> QuerySet[Receipt]:
+    """The receipts of the business days, the latest first, each with what it settled and
+    how it came in.
+
+    The currency is the receipt's own. A method keeps the receipts any part of which came
+    in that way, each counted whole: a receipt paid part in cash and part by transfer is
+    in both.
+    """
+    found = _collected(user, since=since, until=until, department_id=department_id)
+    if collector_id is not None:
+        found = found.filter(received_by_id=collector_id)
+    if method is not None:
+        parts = ReceiptPart.objects.filter(receipt=OuterRef("pk"), method=method)
+        found = found.filter(Exists(parts))
+    if currency is not None:
+        found = found.filter(currency_id=currency)
+    return (
+        found.select_related("enrollment__student", "enrollment__program", "received_by")
+        .prefetch_related("parts", "allocations__charge")
+        .order_by("-business_date", "-number")
+    )
+
+
+def collected_summary(
+    user: User,
+    *,
+    since: date,
+    until: date,
+    by_month: bool = False,
+    department_id: int | None = None,
+    collector_id: int | None = None,
+    method: str | None = None,
+    currency: str | None = None,
+) -> CollectedReceipts:
+    """What the period's receipts came to, each currency on its own: over the whole
+    period, and day by day or month by month, the latest first. With them, everyone who
+    collected in the period, whichever of them is asked for, so one can be chosen."""
+    receipts = collected_receipts(
+        user,
+        since=since,
+        until=until,
+        department_id=department_id,
+        collector_id=collector_id,
+        method=method,
+        currency=currency,
+    ).order_by()
+    totals = [
+        CollectedTotal(str(row["currency_id"]), row["receipts"], row["amount"])
+        for row in receipts.values("currency_id")
+        .annotate(receipts=Count("id"), amount=Sum("total"))
+        .order_by("currency_id")
+    ]
+    start = TruncMonth("business_date") if by_month else F("business_date")
+    spans = [
+        CollectedSpan(row["start"], str(row["currency_id"]), row["receipts"], row["amount"])
+        for row in receipts.annotate(start=start)
+        .values("start", "currency_id")
+        .annotate(receipts=Count("id"), amount=Sum("total"))
+        .order_by("-start", "currency_id")
+    ]
+    everyone = (
+        _collected(user, since=since, until=until, department_id=department_id)
+        .order_by()
+        .values_list("received_by_id", "received_by__full_name")
+        .distinct()
+        .order_by("received_by__full_name", "received_by_id")
+    )
+    return CollectedReceipts(totals, spans, [Collector(pk, name) for pk, name in everyone])
 
 
 # Collection compared by year and department, the receipts of every year the college

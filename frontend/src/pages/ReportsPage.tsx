@@ -711,6 +711,18 @@ export function ReportsPage() {
           {t("reports.awaitingMyDecision")}
         </Link>
       )}
+      {collects && (
+        <nav aria-label={t("reports.separate")} data-print="hide">
+          <h2 className="m-0 text-base font-semibold text-heading">{t("reports.separate")}</h2>
+          <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+            <li>
+              <Link to="/reports/receipts" className="inline-block py-2 text-base text-link">
+                {t("receiptsReport.title")}
+              </Link>
+            </li>
+          </ul>
+        </nav>
+      )}
       {shown.length > 1 && (
         <nav aria-label={t("reports.index")} data-print="hide">
           <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">

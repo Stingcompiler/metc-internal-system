@@ -59,6 +59,7 @@ import { PaperReceiptNewPage } from "./pages/PaperReceiptNewPage";
 import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
+import { ReceiptsReportPage } from "./pages/ReceiptsReport";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
@@ -204,6 +205,14 @@ export function App() {
           element={
             <Require anyOf={["reports.registry"]}>
               <GraduatesBehindPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/reports/receipts"
+          element={
+            <Require anyOf={["payments.collect"]}>
+              <ReceiptsReportPage />
             </Require>
           }
         />

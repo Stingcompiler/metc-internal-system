@@ -190,6 +190,37 @@ test("the registrar issues a permit and the accountant collects it: the receipt 
   await expect(receiptRow).toContainText(PEOPLE.accountant.name);
   expect(await violations(counter)).toEqual([]);
 
+  // The receipts report of a period: today's by default, then the week that holds today.
+  await counter.goto("/reports");
+  await counter
+    .getByRole("navigation", { name: text["reports.separate"] })
+    .getByRole("link", { name: text["receiptsReport.title"] })
+    .click();
+  await expect(
+    counter.getByRole("heading", { level: 1, name: text["receiptsReport.title"] }),
+  ).toBeVisible();
+  const listed = counter.getByRole("table", { name: text["receiptsReport.list"] });
+  const collectedRow = listed.getByRole("row", { name: /هبة عثمان الحسن/ });
+  await expect(collectedRow).toContainText("300,000 ج.س");
+  await expect(collectedRow).toContainText(PEOPLE.accountant.name);
+  await expect(counter.getByRole("table", { name: text["receiptsReport.totals"] })).toContainText(
+    "300,000 ج.س",
+  );
+  expect(await violations(counter)).toEqual([]);
+  await counter.getByRole("combobox", { name: text["period.label"] }).selectOption("week");
+  await expect(counter.getByRole("button", { name: text["period.before.week"] })).toBeVisible();
+  await expect(collectedRow).toBeVisible();
+  // The week before it holds no receipt, and coming back to this one does.
+  await counter.getByRole("button", { name: text["period.before.week"] }).click();
+  await expect(counter.getByText(text["receiptsReport.none"])).toBeVisible();
+  await expect(listed).toHaveCount(0);
+  await counter.getByRole("button", { name: text["period.after.week"] }).click();
+  await expect(collectedRow).toBeVisible();
+  // Narrowed to transfers, the cash receipt is not in it.
+  await counter.getByRole("combobox", { name: text["reports.method"] }).selectOption("bank");
+  await expect(counter.getByText(text["receiptsReport.methodNote"])).toBeVisible();
+  await expect(collectedRow).toHaveCount(0);
+
   // Compared by year and department, the business department's year opens its receipts.
   await counter.goto("/reports");
   const comparison = counter.getByRole("region", { name: text["reports.comparison"] });

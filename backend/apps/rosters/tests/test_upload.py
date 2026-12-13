@@ -277,8 +277,11 @@ def test_whoever_opens_no_file_uploads_no_list(
 def test_the_same_file_uploaded_again_is_another_list_and_still_opens_nothing(
     registrar: User, program: Program, year: AcademicYear, first_term: Term
 ) -> None:
-    first = upload(registrar, program, year)
-    second = upload(registrar, program, year)
+    # One file, sent twice. Building it twice writes the time into each, so two builds
+    # that straddle a second are two different files.
+    same = book()
+    first = upload(registrar, program, year, same)
+    second = upload(registrar, program, year, same)
 
     assert first.pk != second.pk
     assert first.file_sha256 == second.file_sha256

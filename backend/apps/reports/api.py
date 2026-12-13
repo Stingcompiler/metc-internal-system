@@ -1139,7 +1139,7 @@ class CollectedBehindSerializer(serializers.ModelSerializer[Receipt]):
 
     class Meta:
         model = Receipt
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "number",
             "business_date",
@@ -1155,7 +1155,7 @@ class CollectedBehindSerializer(serializers.ModelSerializer[Receipt]):
             "credited",
             "currency",
         )
-        read_only_fields = fields
+        read_only_fields: tuple[str, ...] = fields
 
 
 FEE_TYPES = [str(fee) for fee in FeeType.values]
@@ -1217,6 +1217,131 @@ class CollectedBehindView(generics.ListAPIView[Receipt]):
             ),
         ],
         responses={200: CollectedBehindSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().get(request, *args, **kwargs)
+
+
+class CollectedSpanSerializer(serializers.Serializer[Any]):
+    start = serializers.DateField(help_text="اليوم، أو أول الشهر حين يُجمع بالشهور.")
+    currency = serializers.CharField()
+    receipts = serializers.IntegerField()
+    amount = MoneyField()
+
+
+class CollectorSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class CollectedReceiptsSerializer(serializers.Serializer[Any]):
+    extracted_at = serializers.DateTimeField(help_text="وقت استخراج التقرير، يُطبع معه.")
+    since = serializers.DateField(help_text="أول يوم عمل في الفترة.")
+    until = serializers.DateField(help_text="آخر يوم عمل فيها.")
+    by = serializers.ChoiceField(choices=["day", "month"], help_text="ما تُجمع به الفترة.")
+    totals = CollectedTotalSerializer(many=True, help_text="إيصالات الفترة ومجموعها لكل عملة.")
+    spans = CollectedSpanSerializer(many=True, help_text="كل يوم أو شهر، الأحدث أولاً.")
+    collectors = CollectorSerializer(many=True, help_text="من حصّل في الفترة، للتصفية به.")
+
+
+class CollectedReceiptSerializer(CollectedBehindSerializer):
+    fees = serializers.SerializerMethodField(help_text="أنواع الرسوم التي سدّدها.")
+    methods = serializers.SerializerMethodField(help_text="كيف دخل: نقد، تحويل، أو كلاهما.")
+
+    class Meta(CollectedBehindSerializer.Meta):
+        fields = (*CollectedBehindSerializer.Meta.fields, "fees", "methods")
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_fees(self, receipt: Receipt) -> list[str]:
+        kinds = {one.charge.fee_type for one in receipt.allocations.all()}
+        return [services.FEE_LABELS[kind] for kind in FEE_TYPES if kind in kinds]
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_methods(self, receipt: Receipt) -> list[str]:
+        used = {part.method for part in receipt.parts.all()}
+        return [services.METHOD_LABELS[method] for method in METHODS if method in used]
+
+
+def _period(request: Request) -> tuple[date, date]:
+    """The period asked for, both of its days; without either, today. One day alone is a
+    period of that day. A period that ends before it starts is refused, not read as empty."""
+    asked_since, asked_until = _day(request, "from"), _day(request, "to")
+    today = timezone.localdate()
+    since = asked_since or asked_until or today
+    until = asked_until or asked_since or today
+    if until < since:
+        raise InvalidInput("INVALID_PERIOD", "آخر يوم في الفترة قبل أولها.")
+    return since, until
+
+
+def _collected_filters(request: Request) -> dict[str, Any]:
+    params = request.query_params
+    method = params.get("method")
+    since, until = _period(request)
+    return {
+        "since": since,
+        "until": until,
+        "department_id": _number(request, "department"),
+        "collector_id": _number(request, "collector"),
+        "method": method if method in METHODS else None,
+        "currency": _currency(request),
+    }
+
+
+COLLECTED_PARAMETERS = [
+    OpenApiParameter("from", date, description="أول يوم عمل. دونه ودون «إلى»: اليوم."),
+    OpenApiParameter("to", date, description="آخر يوم عمل"),
+    OpenApiParameter("department", int, description="القسم"),
+    OpenApiParameter("collector", int, description="المحصِّل"),
+    OpenApiParameter("method", str, enum=METHODS, description="ما دخل جزء منه نقداً أو بتحويل"),
+    OpenApiParameter("currency", str, description="عملة الإيصال"),
+]
+
+
+class CollectedReceiptsView(APIView):
+    """What a period's receipts came to, over all of it and day by day or month by month."""
+
+    @extend_schema(
+        operation_id="reports_receipts",
+        parameters=[
+            *COLLECTED_PARAMETERS,
+            OpenApiParameter("by", str, enum=["day", "month"], description="يُجمع باليوم أو بالشهر"),
+        ],
+        responses={200: CollectedReceiptsSerializer, 400: ErrorSerializer, 403: ErrorSerializer},
+    )
+    def get(self, request: Request) -> Response:
+        filters = _collected_filters(request)
+        by = "month" if request.query_params.get("by") == "month" else "day"
+        found = services.collected_summary(current_user(request), by_month=by == "month", **filters)
+        report = {
+            "extracted_at": timezone.now(),
+            "since": filters["since"],
+            "until": filters["until"],
+            "by": by,
+            **vars(found),
+        }
+        return Response(CollectedReceiptsSerializer(report).data)
+
+
+class CollectedReceiptsListView(generics.ListAPIView[Receipt]):
+    """The period's receipts one by one, the latest first."""
+
+    serializer_class = CollectedReceiptSerializer
+
+    def get_queryset(self) -> QuerySet[Receipt]:
+        return services.collected_receipts(
+            current_user(self.request), **_collected_filters(self.request)
+        )
+
+    @extend_schema(
+        operation_id="reports_receipts_list",
+        parameters=COLLECTED_PARAMETERS,
+        responses={
+            200: CollectedReceiptSerializer(many=True),
+            400: ErrorSerializer,
+            403: ErrorSerializer,
+        },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
