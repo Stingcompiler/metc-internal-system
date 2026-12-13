@@ -81,6 +81,7 @@
 | إضافة برنامج | `POST /api/v1/college/programs/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
 | تحديد تعرفة برنامج لدفعة | `POST /api/v1/college/programs/{id}/tariffs/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
 | فتح عام دراسي | `POST /api/v1/college/years/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
+| تسجيل عام توقفت فيه الدراسة في الكلية كلها، مغلقاً من أوله | `POST /api/v1/college/years/not-studied/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
 | تعديل رسم التسجيل لعام مفتوح | `POST /api/v1/college/years/{id}/registration-fee/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
 | تحديد رسم الانسحاب المقطوع لعام مفتوح، قبل الحد الفاصل وبعده | `POST /api/v1/college/years/{id}/withdrawal-fee/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |
 | تحديد رسم الامتحانات لعام مفتوح | `POST /api/v1/college/years/{id}/exam-fee/` |  | — | — | ✓ | — | — | — | — | — | — | — |  |

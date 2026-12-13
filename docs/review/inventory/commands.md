@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 139 |
+| الأوامر (دوال عامة تكتب) | 140 |
 | منها تكتب في جدول مالي | 61 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 102 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 103 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 20 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 14 |
@@ -105,6 +105,7 @@
 | `create_program` | ✓ |  | Department | ✓ | ✓ | AuditEvent، Program |
 | `mark_closed` |  |  |  |  |  | AcademicYear |
 | `open_year` | ✓ |  |  | ✓ | ✓ | AcademicYear، AuditEvent، FeeRate، Term |
+| `record_year_not_studied` | ✓ |  | AcademicYear | ✓ | ✓ | AcademicYear، AuditEvent، Term |
 | `set_certificate_fee` | ✓ |  | AcademicYear، FeeRate | ✓ | ✓ | AuditEvent، FeeRate، ؟ `rate.save` |
 | `set_exam_fee` | ✓ |  | AcademicYear، FeeRate | ✓ | ✓ | AuditEvent، FeeRate، ؟ `rate.save` |
 | `set_registration_fee` | ✓ |  | AcademicYear، FeeRate | ✓ | ✓ | AuditEvent، FeeRate، ؟ `rate.save` |

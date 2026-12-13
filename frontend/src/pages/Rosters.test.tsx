@@ -229,6 +229,25 @@ describe("the lists of students", () => {
     expect(within(start).queryByRole("option", { name: CLOSED_2024.name })).not.toBeInTheDocument();
   });
 
+  it("offers no year the college did not study in as the year a study began", async () => {
+    const stopped = { ...CLOSED, id: 2, start_year: 2023, name: "2023-2024", studied: false };
+    const earlier = { ...CLOSED, id: 1, start_year: 2022, name: "2022-2023" };
+    serving(REGISTRAR, [IT], [YEAR, CLOSED, CLOSED_2024, stopped, earlier]);
+    const user = userEvent.setup();
+    renderApp("/rosters");
+
+    await user.selectOptions(await screen.findByLabelText(t("rosters.kind")), "old");
+    await user.selectOptions(screen.getByLabelText(t("enrollment.admissionYear")), String(earlier.id));
+
+    const start = screen.getByLabelText(t("rosters.studyStart"));
+    expect(within(start).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      t("admit.chooseYear"),
+      CLOSED.name,
+      CLOSED_2024.name,
+      earlier.name,
+    ]);
+  });
+
   it("sends a list of old students with its kind and the year their study began", async () => {
     const server = serving();
     server.on("POST", "/rosters/", () => json(OLD_READY, 201));

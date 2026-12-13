@@ -14,6 +14,7 @@ export const STATUS = {
   "grant.cancelled": { label: "grant.cancelled", tone: "neutral" },
   "year.open": { label: "year.open", tone: "success" },
   "year.closed": { label: "year.closed", tone: "neutral" },
+  "year.notStudied": { label: "year.notStudied", tone: "warning" },
   "program.inactive": { label: "program.inactive", tone: "neutral" },
   "expenseType.inactive": { label: "expenseType.inactive", tone: "neutral" },
   "certificateKind.inactive": { label: "certificateKind.inactive", tone: "neutral" },

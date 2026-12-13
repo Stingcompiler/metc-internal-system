@@ -89,6 +89,11 @@ api_v1 = [
     ),
     path("college/years/", college_api.YearListCreateView.as_view(), name="years"),
     path(
+        "college/years/not-studied/",
+        college_api.YearNotStudiedView.as_view(),
+        name="years-not-studied",
+    ),
+    path(
         "college/years/<int:pk>/registration-fee/",
         college_api.YearRegistrationFeeView.as_view(),
         name="year-registration-fee",

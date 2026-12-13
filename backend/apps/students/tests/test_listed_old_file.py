@@ -214,6 +214,80 @@ def test_years_the_system_does_not_hold_before_the_open_year_refuse_the_file(
     assert not TermRegistration.objects.exists()
 
 
+def not_studied(chief: User, *starts: int) -> None:
+    from apps.college import services as college
+
+    for start in starts:
+        college.record_year_not_studied(
+            actor=chief, start_year=start, reason="توقف الدراسة بسبب الحرب", reference="قرار 1"
+        )
+
+
+@pytest.mark.django_db
+def test_years_the_college_did_not_study_in_hold_the_history_and_add_no_term(
+    registrar: User,
+    chief: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,  # noqa: F811 - the fixture
+) -> None:
+    # The war stopped the college after 2022-2023; it opened again in 2026-2027.
+    held = {start: closed_year(chief, start) for start in (2021, 2022)}
+    not_studied(chief, 2023, 2024, 2025)
+
+    student = services.open_listed_old_file(actor=registrar, **listed(program, held))
+
+    enrollment = Enrollment.objects.get(student=student)
+    history = [
+        (row.term.year.start_year, row.term.half, row.semester_no)
+        for row in TermRegistration.objects.filter(enrollment=enrollment)
+        .select_related("term__year")
+        .order_by("semester_no")
+    ]
+    assert history == [(2021, 1, 1), (2021, 2, 2), (2022, 1, 3), (2022, 2, 4)]
+    # Back after the stop, in the semester after the last one studied.
+    fees.register_for_term(
+        actor=registrar, enrollment_id=enrollment.pk, term_id=first_term.pk, semester_no=5
+    )
+    assert TermRegistration.objects.get(enrollment=enrollment, term=first_term).semester_no == 5
+
+
+@pytest.mark.django_db
+def test_a_study_cannot_begin_in_a_year_the_college_did_not_study_in(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    held = {2022: closed_year(chief, 2022)}
+    not_studied(chief, 2023, 2024, 2025)
+    stopped = AcademicYear.objects.get(start_year=2023)
+
+    error = refused(registrar, **listed(program, held, study_start_year_id=stopped.pk))
+
+    assert (type(error), error.code) == (InvalidState, "STUDY_START_YEAR_NOT_STUDIED")
+    assert "2023-2024" in error.message
+    assert not Student.objects.exists()
+
+
+@pytest.mark.django_db
+def test_no_registration_is_written_in_a_year_without_study_by_any_query(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    from django.db import IntegrityError, transaction
+
+    held = {start: closed_year(chief, start) for start in (2024, 2025)}
+    student = services.open_listed_old_file(actor=registrar, **listed(program, held))
+    not_studied(chief, 2023)
+    stopped = Term.objects.get(year__start_year=2023, half=1)
+    row = TermRegistration.objects.filter(enrollment__student=student).first()
+    assert row is not None
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        TermRegistration.objects.filter(pk=row.pk).update(term=stopped)
+    row.pk = None
+    row.term = stopped
+    with pytest.raises(IntegrityError), transaction.atomic():
+        row.save()
+
+
 @pytest.mark.django_db
 def test_a_second_open_year_after_the_first_asks_for_no_more_past_years(
     registrar: User,

@@ -153,7 +153,10 @@ function UploadForm({
   const yearId =
     chosenYear || (!old && cohorts.length === 1 ? String(cohorts[0]?.id) : "");
   const admission = cohorts.find((year) => String(year.id) === yearId);
-  const starts = admission ? cohorts.filter((year) => year.start_year >= admission.start_year) : [];
+  // No one's study begins in a year the college did not study in.
+  const starts = admission
+    ? cohorts.filter((year) => year.studied && year.start_year >= admission.start_year)
+    : [];
   const startId = chosenStart || yearId;
   const programs = useQuery({
     queryKey: ["programs", "of-department", departmentId],

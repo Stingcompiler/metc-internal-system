@@ -953,6 +953,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/college/years/not-studied/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A year the whole college did not study in, recorded closed from the start. */
+        post: operations["years_record_not_studied"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expenses/requests/": {
         parameters: {
             query?: never;
@@ -8509,6 +8526,13 @@ export interface components {
              * Format: date-time
              */
             closed_at?: string | null;
+            /**
+             * دُرس
+             * @description عام توقفت فيه الدراسة في الكلية كلها يُسجَّل مغلقاً ولم يُدرس، فلا يُعدّ فصلاه في تاريخ أي طالب، ولا يُقيَّد فيهما أحد.
+             */
+            studied?: boolean;
+            /** سبب توقف الدراسة */
+            not_studied_reason?: string;
             readonly terms: components["schemas"]["Term"][];
             /** @description رسم التسجيل السنوي النافذ اليوم، بكل عملة. */
             readonly registration_fee: components["schemas"]["Amount"][];
@@ -8542,6 +8566,14 @@ export interface components {
             running_batches: components["schemas"]["RunningBatch"][];
             /** @description طلاب نشطون قُيِّدوا في الفصلين ولم يُسدَّد من رسوم العام شيء. يوقفهم الإقفال مالياً بمرجعه. بعد الإقفال: من أُوقف فعلاً. لا يمنعون الإقفال. */
             to_suspend: components["schemas"]["ToSuspend"][];
+        };
+        YearNotStudied: {
+            /** @description 2023 للعام 2023-2024. */
+            start_year: number;
+            /** @description لماذا توقفت الدراسة. */
+            reason: string;
+            /** @description مرجع القرار. */
+            reference: string;
         };
         YearOpen: {
             /** @description 2026 للعام 2026-2027. */
@@ -12042,6 +12074,69 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Year"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    years_record_not_studied: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["YearNotStudied"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

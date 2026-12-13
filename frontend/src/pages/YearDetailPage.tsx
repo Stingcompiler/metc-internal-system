@@ -2,7 +2,7 @@ import { CalendarRange, ChevronsUp, FileStack, Lock } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { useCertificateKinds } from "../api/certificates";
-import { useYears } from "../api/college";
+import { useYears, yearStatus } from "../api/college";
 import type { Year } from "../api/college";
 import { formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
@@ -117,6 +117,35 @@ export function YearDetailPage() {
   }
   const open = year.status === "open";
 
+  if (!year.studied) {
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
+            <bdi dir="ltr" className="font-latin">
+              {year.name}
+            </bdi>
+          </h1>
+          <StatusBadge status={yearStatus(year)} />
+        </div>
+        {created && <Alert tone="success">{t("yearNotStudied.done")}</Alert>}
+        <Alert tone="neutral">
+          {t("yearNotStudied.note")}
+          <span className="block">
+            {t("yearNotStudied.reasonIs")}: {year.not_studied_reason}
+          </span>
+          <span className="block">
+            {t("year.closeReference")}: {year.close_reference}
+            {year.closed_at && <> · {formatDateTime(year.closed_at)}</>}
+          </span>
+        </Alert>
+        <Link to="/college" className="text-base text-link">
+          {t("common.back")}
+        </Link>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,7 +154,7 @@ export function YearDetailPage() {
             {year.name}
           </bdi>
         </h1>
-        <StatusBadge status={open ? "year.open" : "year.closed"} />
+        <StatusBadge status={yearStatus(year)} />
       </div>
       {created && <Alert tone="success">{t("year.created")}</Alert>}
       {closed && <Alert tone="success">{t("year.closedDone")}</Alert>}

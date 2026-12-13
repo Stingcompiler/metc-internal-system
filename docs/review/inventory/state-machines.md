@@ -99,8 +99,10 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `open` | مفتوح | `permits.issue_settlement_permit`، `students.open_old_file`، `students.past_terms_since` | ✓ |
-| `closed` | مغلق | `college.mark_closed`، `students.past_terms_since` | ✓ |
+| `open` | مفتوح | `college.record_year_not_studied`، `permits.issue_settlement_permit`، `students.open_old_file`، `students.past_terms_since` | ✓ |
+| `closed` | مغلق | `college.mark_closed`، `college.record_year_not_studied`، `students.past_terms_since` | ✓ |
+
+في دليل الحالات وليست قيمة في الحقل (مشتقة أو من مصدر آخر): `notStudied`
 
 ## طلب الصرف: `expenses.ExpenseRequest.status`
 

@@ -273,7 +273,10 @@ function AdmitForm({
     ? (years.data ?? [])
         .filter(
           (year) =>
-            year.status === "closed" && (!startedIn || year.start_year >= startedIn.start_year),
+            // A year the college did not study in has no term anyone studied.
+            year.status === "closed" &&
+            year.studied &&
+            (!startedIn || year.start_year >= startedIn.start_year),
         )
         .sort((a, b) => a.start_year - b.start_year)
     : [];

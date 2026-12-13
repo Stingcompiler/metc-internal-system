@@ -10,6 +10,8 @@ export const YEAR = {
   status: "open",
   status_label: "مفتوح",
   opened_at: "2026-08-01T08:00:00Z",
+  studied: true,
+  not_studied_reason: "",
   terms: [],
   registration_fee: [],
   withdrawal_fee: { before: [], after: [] },
@@ -17,7 +19,7 @@ export const YEAR = {
   certificate_fees: [],
 };
 export const CLOSED = { ...YEAR, id: 4, start_year: 2025, name: "2025-2026", status: "closed" };
-export const COHORT = { id: 5, start_year: 2026, name: "2026-2027", status: "open" };
+export const COHORT = { id: 5, start_year: 2026, name: "2026-2027", status: "open", studied: true };
 export const PROGRAM = {
   id: 7,
   department: IT,
@@ -194,7 +196,7 @@ export const STATEMENT = {
   credit: "0.00",
 };
 /** The year after the cohort's, and a student sitting its exams from outside. */
-export const NEXT = { id: 6, start_year: 2027, name: "2027-2028", status: "open" };
+export const NEXT = { id: 6, start_year: 2027, name: "2027-2028", status: "open", studied: true };
 export const EXAMINEE = {
   id: 41,
   year: NEXT,

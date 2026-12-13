@@ -223,6 +223,8 @@ class YearSerializer(serializers.ModelSerializer[AcademicYear]):
             "opened_at",
             "close_reference",
             "closed_at",
+            "studied",
+            "not_studied_reason",
             "terms",
             "registration_fee",
             "withdrawal_fee",
@@ -260,6 +262,18 @@ class YearOpenSerializer(serializers.Serializer[Any]):
     registration_fee = AmountSerializer(many=True, help_text="قيمة بالجنيه وقيمة بالدولار.")
     first_term_start = serializers.DateField(required=False, allow_null=True)
     second_term_start = serializers.DateField(required=False, allow_null=True)
+
+
+class YearNotStudiedSerializer(serializers.Serializer[Any]):
+    start_year = serializers.IntegerField(
+        min_value=2000, max_value=2100, help_text="2023 للعام 2023-2024."
+    )
+    reason = serializers.CharField(
+        max_length=services.NOT_STUDIED_REASON_LENGTH, help_text="لماذا توقفت الدراسة."
+    )
+    reference = serializers.CharField(
+        max_length=services.CLOSE_REFERENCE_LENGTH, help_text="مرجع القرار."
+    )
 
 
 class RegistrationFeeSerializer(serializers.Serializer[Any]):
@@ -389,6 +403,27 @@ class YearListCreateView(generics.ListAPIView[AcademicYear]):
             registration_fee=_amounts(data["registration_fee"], "registration_fee"),
             first_term_start=data.get("first_term_start"),
             second_term_start=data.get("second_term_start"),
+        )
+        return Response(YearSerializer(_year(year)).data, status=status.HTTP_201_CREATED)
+
+
+class YearNotStudiedView(APIView):
+    """A year the whole college did not study in, recorded closed from the start."""
+
+    @extend_schema(
+        operation_id="years_record_not_studied",
+        request=YearNotStudiedSerializer,
+        responses={201: YearSerializer, **ERRORS},
+    )
+    def post(self, request: Request) -> Response:
+        serializer = YearNotStudiedSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        year = services.record_year_not_studied(
+            actor=current_user(request),
+            start_year=data["start_year"],
+            reason=data["reason"],
+            reference=data["reference"],
         )
         return Response(YearSerializer(_year(year)).data, status=status.HTTP_201_CREATED)
 

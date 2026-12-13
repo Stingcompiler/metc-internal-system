@@ -492,6 +492,49 @@ def test_students_move_on_from_a_year_already_closed(
     assert sorted(row.enrollment_id for row in waiting) == sorted(e.pk for e in four)
 
 
+def stopped(chief: User, *starts: int) -> None:
+    for start in starts:
+        college.record_year_not_studied(
+            actor=chief, start_year=start, reason="توقف الدراسة بسبب الحرب", reference="قرار 1"
+        )
+
+
+@pytest.mark.django_db
+def test_students_move_on_past_the_years_the_college_did_not_study_in(
+    chief: User, four: list[Enrollment], year: AcademicYear
+) -> None:
+    pay(
+        chief,
+        Charge.objects.filter(enrollment__in=four, term__year=year, fee_type="registration"),
+    )
+    permits.close_year(actor=chief, year_id=year.pk, reference="محضر إقفال ٢٠٢٦")
+    stopped(chief, year.start_year + 1, year.start_year + 2)
+    back = college.open_year(actor=chief, start_year=year.start_year + 3, registration_fee=NEW_FEE)
+
+    assert services.between_years_preview(chief, back.pk).source_year == year
+    done = run(chief, back)
+
+    assert len(done.moving) == 4
+    assert {(placed(e, back).semester_no, placed(e, back).term.half) for e in four} == {(3, 1)}
+
+
+@pytest.mark.django_db
+def test_a_year_missing_among_the_ones_not_studied_is_not_moved_past(
+    chief: User, four: list[Enrollment], year: AcademicYear
+) -> None:
+    permits.close_year(actor=chief, year_id=year.pk, reference="محضر إقفال ٢٠٢٦")
+    stopped(chief, year.start_year + 2)
+    back = college.open_year(actor=chief, start_year=year.start_year + 3, registration_fee=NEW_FEE)
+
+    with pytest.raises(DomainError) as caught:
+        run(chief, back)
+
+    assert caught.value.code == "PREVIOUS_YEAR_NOT_FOUND"
+    assert caught.value.state["missing_start_year"] == year.start_year + 1
+    assert f"{year.start_year + 1}-{year.start_year + 2}" in caught.value.message
+    assert not TermRegistration.objects.filter(term__year=back).exists()
+
+
 @pytest.mark.django_db
 def test_only_the_chief_registrar_moves_students_between_years(
     registrar: User, accountant: User, four: list[Enrollment], this_year: AcademicYear

@@ -443,6 +443,84 @@ def open_year(
 
 
 CLOSE_REFERENCE_LENGTH = 120
+NOT_STUDIED_REASON_LENGTH = 300
+
+
+@transaction.atomic
+def record_year_not_studied(
+    *, actor: User, start_year: int, reason: str, reference: str
+) -> AcademicYear:
+    """Record a year in which the college did not study: closed from the start, with its two
+    terms, and why. No student is registered in it and none counts its terms.
+
+    It stands for a stop of the whole college, such as the years the war closed it, so
+    that the years before and after follow one another with nothing missing between them.
+    It comes before the open years: a year still ahead is opened when it comes. Sent twice,
+    the second is told the year exists.
+    """
+    _require_chief_registrar(actor)
+    if not _FIRST_YEAR <= start_year <= _LAST_YEAR:
+        raise InvalidInput(
+            "YEAR_OUT_OF_RANGE", f"سنة البداية تكون بين {_FIRST_YEAR} و{_LAST_YEAR}."
+        )
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب توقف الدراسة في هذا العام.")
+    if len(reason) > NOT_STUDIED_REASON_LENGTH:
+        raise InvalidInput("REASON_TOO_LONG", f"السبب {NOT_STUDIED_REASON_LENGTH} حرفاً على الأكثر.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع القرار الذي سجّل توقف الدراسة.")
+    if len(reference) > CLOSE_REFERENCE_LENGTH:
+        raise InvalidInput(
+            "REFERENCE_TOO_LONG", f"المرجع {CLOSE_REFERENCE_LENGTH} حرفاً على الأكثر."
+        )
+    # Locked, so no year is opened before this one while it is written.
+    opened = (
+        AcademicYear.objects.select_for_update()
+        .filter(status=AcademicYear.Status.OPEN, start_year__lt=start_year)
+        .order_by("start_year")
+        .first()
+    )
+    if opened is not None:
+        raise InvalidState(
+            "OPEN_YEAR_BEFORE",
+            f"العام {opened.name} مفتوح قبله. العام الذي لم يُدرس يسبق الأعوام المفتوحة.",
+            open_year_id=opened.pk,
+        )
+    now = timezone.now()
+    try:
+        with transaction.atomic():
+            year = AcademicYear.objects.create(
+                start_year=start_year,
+                status=AcademicYear.Status.CLOSED,
+                opened_by=actor,
+                opened_at=now,
+                close_reference=reference,
+                closed_by=actor,
+                closed_at=now,
+                studied=False,
+                not_studied_reason=reason,
+            )
+    except IntegrityError:
+        existing = AcademicYear.objects.get(start_year=start_year)
+        raise Conflict(
+            "YEAR_EXISTS",
+            f"العام {existing.name} موجود من قبل.",
+            year_id=existing.pk,
+            status=existing.status,
+            studied=existing.studied,
+        ) from None
+    Term.objects.create(year=year, half=Term.Half.FIRST)
+    Term.objects.create(year=year, half=Term.Half.SECOND)
+    record(
+        actor=actor,
+        action="college.year.not_studied",
+        summary=f"سجّل العام {year.name} عاماً لم يُدرس: {reason}",
+        target=year,
+        data={"reason": reason, "reference": reference},
+    )
+    return year
 
 
 def mark_closed(*, actor: User, year: AcademicYear, reference: str) -> None:

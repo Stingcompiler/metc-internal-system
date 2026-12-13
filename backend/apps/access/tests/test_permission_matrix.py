@@ -1306,6 +1306,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("years", "POST"): lambda w, a, c, _: c.post(
         _url("years"), {"start_year": 2027, "registration_fee": BOTH_CURRENCIES}, format="json"
     ),
+    ("years-not-studied", "POST"): lambda w, a, c, _: c.post(
+        _url("years-not-studied"),
+        {"start_year": 2015, "reason": "توقف الدراسة", "reference": "قرار 1"},
+        format="json",
+    ),
     ("year-registration-fee", "POST"): lambda w, a, c, _: c.post(
         _url("year-registration-fee", pk=w.year().pk), {"amounts": BOTH_CURRENCIES}, format="json"
     ),
