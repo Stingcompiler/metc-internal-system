@@ -200,6 +200,44 @@ def test_a_term_of_an_open_year_is_not_history(
 
 
 @pytest.mark.django_db
+def test_a_term_of_a_year_the_college_did_not_study_in_is_not_history(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    from apps.college import services as college
+
+    # Recorded before the two closed years exist, as a year before the open one.
+    stopped = college.record_year_not_studied(
+        actor=chief, start_year=2023, reason="توقف الدراسة بسبب الحرب", reference="قرار 1"
+    )
+    past = {
+        start: AcademicYear.objects.create(start_year=start, opened_by=chief, **as_closed(chief))
+        for start in (2024, 2025)
+    }
+    for one in past.values():
+        for half in Term.Half:
+            Term.objects.create(year=one, half=half)
+    term = stopped.terms.get(half=1)
+    error = refused(
+        registrar,
+        **values(
+            program,
+            past,
+            study_start_year_id=stopped.pk,
+            admission_year_id=stopped.pk,
+            registrations=[(term.pk, 1), *[(pk, n + 1) for pk, n in terms(past)]],
+        ),
+    )
+
+    assert (type(error), error.code, error.state["term_id"]) == (
+        InvalidInput,
+        "TERM_YEAR_NOT_STUDIED",
+        term.pk,
+    )
+    assert "2023-2024" in error.message
+    assert not Student.objects.exists()
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("changes", "code"),
     [

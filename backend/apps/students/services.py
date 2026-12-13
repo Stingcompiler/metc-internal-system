@@ -1001,6 +1001,12 @@ def _open_file_with_history(
         key=lambda pair: (pair[0].year.start_year, pair[0].half),
     )
     for term, semester in studied:
+        if not term.year.studied:
+            raise InvalidInput(
+                "TERM_YEAR_NOT_STUDIED",
+                f"العام {term.year.name} لم تُدرس فيه الكلية، فلا يُكتب فيه فصل درسه أحد.",
+                term_id=term.pk,
+            )
         if term.year.start_year < study_start_year.start_year:
             raise InvalidInput(
                 "TERM_BEFORE_STUDY_START",
@@ -1206,7 +1212,8 @@ def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
     first is the first semester, the next the second, and so on. A list of old
     students holds a name and a number, so this is all that says where each of
     them stands (an assumption of 2026-12-11: whoever repeated a level or froze
-    a term is entered alone, by the old student's form). The closed years must
+    a term is entered alone, by the old student's form). A year the college did
+    not study in adds no term. The closed years must
     follow one another up to the year before the earliest open one: a year the
     system does not hold would leave a gap in every student's history, and the
     next registration would follow a semester the student left years ago.
@@ -1216,6 +1223,12 @@ def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
             status=AcademicYear.Status.CLOSED, start_year__gte=study_start_year.start_year
         ).order_by("start_year")
     )
+    if not study_start_year.studied:
+        raise InvalidState(
+            "STUDY_START_YEAR_NOT_STUDIED",
+            f"العام {study_start_year.name} لم يُدرس، فلا يبدأ فيه أحد دراسته. "
+            "سنة بدء الدراسة أول عام درس فيه الطالب.",
+        )
     if not years or years[0].pk != study_start_year.pk:
         raise InvalidState(
             "STUDY_START_YEAR_NOT_CLOSED",
@@ -1243,7 +1256,10 @@ def past_terms_since(study_start_year: AcademicYear) -> list[tuple[Term, int]]:
             f"{names}. يفتحه كبير المسجلين ثم يقفله قبل رفع القائمة.",
             start_years=missing,
         )
-    terms = Term.objects.filter(year__in=years).select_related("year")
+    # A year the college did not study in holds the history together and adds no term.
+    terms = Term.objects.filter(year__in=[year for year in years if year.studied]).select_related(
+        "year"
+    )
     ordered = sorted(terms, key=lambda term: (term.year.start_year, term.half))
     return [(term, index + 1) for index, term in enumerate(ordered)]
 

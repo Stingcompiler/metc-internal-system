@@ -114,6 +114,13 @@ class AcademicYear(models.Model):
         blank=True,
     )
     closed_at = models.DateTimeField("وقت الإقفال", null=True, blank=True)
+    studied = models.BooleanField(
+        "دُرس",
+        default=True,
+        help_text="عام توقفت فيه الدراسة في الكلية كلها يُسجَّل مغلقاً ولم يُدرس، فلا يُعدّ "
+        "فصلاه في تاريخ أي طالب، ولا يُقيَّد فيهما أحد.",
+    )
+    not_studied_reason = models.CharField("سبب توقف الدراسة", max_length=300, blank=True)
 
     class Meta:
         verbose_name = "عام دراسي"
@@ -137,6 +144,12 @@ class AcademicYear(models.Model):
                     closed_at__isnull=True,
                 ),
                 name="college_year_closed_with_reference",
+            ),
+            # A year without study is closed, and says why; a year studied says nothing of it.
+            models.CheckConstraint(
+                condition=Q(studied=True, not_studied_reason="")
+                | (Q(studied=False, status="closed") & ~Q(not_studied_reason="")),
+                name="college_year_not_studied_is_closed_with_reason",
             ),
         ]
 

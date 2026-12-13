@@ -18,6 +18,8 @@ const YEAR = {
   status: "open",
   status_label: "مفتوح",
   opened_at: "2026-08-01T08:00:00Z",
+  studied: true,
+  not_studied_reason: "",
   terms: [
     {
       id: 11,

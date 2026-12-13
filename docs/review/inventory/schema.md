@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 72 | 8 |
-| قيود التحقق | 224 | 4 |
+| قيود التحقق | 225 | 4 |
 | قيود وفهارس التفرد | 86 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 203 | 6 |
-| المحفِّزات | 119 | 0 |
+| المحفِّزات | 120 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -161,7 +161,7 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `college_academicyear` | 3 | 1 | 0 | 2 | 1 |
+| `college_academicyear` | 4 | 1 | 0 | 2 | 1 |
 | `college_certificatekind` | 1 | 1 | 0 | 1 | 1 |
 | `college_department` | 3 | 2 | 0 | 0 | 1 |
 | `college_feerate` | 4 | 1 | 0 | 4 | 0 |
@@ -174,6 +174,7 @@
 - `college_academicyear_start_year_check`: `CHECK ((start_year >= 0))`
 - `college_academicyear_start_year_key`: `UNIQUE (start_year)`
 - `college_year_closed_with_reference`: `CHECK ((((closed_at IS NOT NULL) AND (closed_by_id IS NOT NULL) AND ((status)::text = 'closed'::text) AND (NOT ((close_reference)::text = ''::text))) OR (((close_reference)::text = ''::text) AND (closed_at IS NULL) AND (closed_by_id IS NULL) AND ((status)::text = 'open'::text))))`
+- `college_year_not_studied_is_closed_with_reason`: `CHECK (((((not_studied_reason)::text = ''::text) AND studied) OR (((status)::text = 'closed'::text) AND (NOT studied) AND (NOT ((not_studied_reason)::text = ''::text)))))`
 - `college_year_start_in_range`: `CHECK (((start_year >= 2000) AND (start_year <= 2100)))`
 - محفِّز `college_closed_year_is_fixed`: BEFORE UPDATE، ينفّذ `college_closed_year_is_fixed()`
 
@@ -611,7 +612,7 @@
 | `students_registrationcorrection` | 6 | 0 | 0 | 2 | 1 |
 | `students_statusdecision` | 10 | 1 | 0 | 4 | 1 |
 | `students_student` | 4 | 3 | 0 | 2 | 1 |
-| `students_termregistration` | 9 | 1 | 0 | 3 | 1 |
+| `students_termregistration` | 9 | 1 | 0 | 3 | 2 |
 | `students_tuitioncorrection` | 4 | 0 | 0 | 2 | 1 |
 
 ### `students_enrollment`
@@ -700,6 +701,7 @@
 - `students_registration_semester_in_range`: `CHECK (((semester_no >= 1) AND (semester_no <= 10)))`
 - `students_termregistration_level_no_check`: `CHECK ((level_no >= 0))`
 - `students_termregistration_semester_no_check`: `CHECK ((semester_no >= 0))`
+- محفِّز `students_registration_in_a_studied_year`: BEFORE INSERT/UPDATE، ينفّذ `students_registration_in_a_studied_year()`
 - محفِّز `students_registration_kept`: BEFORE UPDATE، ينفّذ `students_registration_is_kept()`
 
 ### `students_tuitioncorrection`

@@ -1,7 +1,7 @@
 import { Award, BookOpen, Building2 } from "lucide-react";
 import { Link } from "react-router";
 
-import { useYears } from "../api/college";
+import { useYears, yearStatus } from "../api/college";
 import { t } from "../i18n";
 import { Alert } from "../ui/Alert";
 import { ButtonLink } from "../ui/ButtonLink";
@@ -17,9 +17,12 @@ export function YearsPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("years.title")}</h1>
-        <ButtonLink to="/college/years/new" variant="primary">
-          {t("years.new")}
-        </ButtonLink>
+        <span className="flex flex-wrap gap-2">
+          <ButtonLink to="/college/years/not-studied">{t("years.recordNotStudied")}</ButtonLink>
+          <ButtonLink to="/college/years/new" variant="primary">
+            {t("years.new")}
+          </ButtonLink>
+        </span>
       </div>
       <p className="m-0 text-base text-muted">{t("years.intro")}</p>
       <Tiles>
@@ -49,14 +52,18 @@ export function YearsPage() {
                 <bdi dir="ltr" className="font-latin text-lg font-semibold">
                   {year.name}
                 </bdi>
-                <StatusBadge status={year.status === "open" ? "year.open" : "year.closed"} />
+                <StatusBadge status={yearStatus(year)} />
               </span>
-              <span className="flex flex-wrap gap-x-3 text-sm text-muted">
-                <span>{t("years.fee")}:</span>
-                {year.registration_fee.map((fee) => (
-                  <Money key={fee.currency} amount={fee.amount} currency={fee.currency} />
-                ))}
-              </span>
+              {year.studied ? (
+                <span className="flex flex-wrap gap-x-3 text-sm text-muted">
+                  <span>{t("years.fee")}:</span>
+                  {year.registration_fee.map((fee) => (
+                    <Money key={fee.currency} amount={fee.amount} currency={fee.currency} />
+                  ))}
+                </span>
+              ) : (
+                <span className="text-sm text-muted">{year.not_studied_reason}</span>
+              )}
             </Link>
           </li>
         ))}

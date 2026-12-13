@@ -94,6 +94,7 @@ import { YearClosePage } from "./pages/YearClosePage";
 import { YearDetailPage } from "./pages/YearDetailPage";
 import { YearCertificateFeePage, YearExamFeePage, YearFeePage } from "./pages/YearFeePage";
 import { YearNewPage } from "./pages/YearNewPage";
+import { YearNotStudiedPage } from "./pages/YearNotStudiedPage";
 import { ImportBatchPage, ImportsPage } from "./pages/ImportPages";
 import { PermitBatchesPage, PermitBatchPage } from "./pages/PermitBatchPages";
 import { AUDIT_PERMISSIONS, AuditPage } from "./pages/AuditPage";
@@ -575,6 +576,7 @@ export function App() {
         >
           <Route path="/college" element={<YearsPage />} />
           <Route path="/college/years/new" element={<YearNewPage />} />
+          <Route path="/college/years/not-studied" element={<YearNotStudiedPage />} />
           <Route path="/college/years/:id" element={<YearDetailPage />} />
           <Route path="/college/years/:id/fee" element={<YearFeePage />} />
           <Route path="/college/years/:id/exam-fee" element={<YearExamFeePage />} />

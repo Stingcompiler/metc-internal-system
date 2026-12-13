@@ -432,6 +432,25 @@ class _Arrivals:
     """Enrollments of last year registered in this year already."""
 
 
+def _studied_year_before(year: AcademicYear) -> AcademicYear:
+    """The year students move on from: the one before, or past the years the college did
+    not study in, the last one studied. A year missing between them leaves nothing to
+    follow, so it is refused, as a missing year before always was."""
+    start = year.start_year - 1
+    before = AcademicYear.objects.filter(start_year=start).first()
+    while before is not None and not before.studied:
+        start -= 1
+        before = AcademicYear.objects.filter(start_year=start).first()
+    if before is None:
+        missing = f"{start}-{start + 1}"
+        raise InvalidState(
+            "PREVIOUS_YEAR_NOT_FOUND",
+            f"لا عام قبل {year.name} يُرحَّل منه الطلاب: العام {missing} ليس في النظام.",
+            missing_start_year=start,
+        )
+    return before
+
+
 def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
     """Last year's students as the move into this year sees them.
 
@@ -448,9 +467,7 @@ def _arrivals(actor: User, year_id: int, *, lock: bool) -> _Arrivals:
         raise InvalidState(
             "YEAR_CLOSED", f"العام {year.name} مغلق ولا يقبل قيوداً جديدة.", status=year.status
         )
-    source_year = AcademicYear.objects.filter(start_year=year.start_year - 1).first()
-    if source_year is None:
-        raise InvalidState("PREVIOUS_YEAR_NOT_FOUND", f"لا عام قبل {year.name} يُرحَّل منه الطلاب.")
+    source_year = _studied_year_before(year)
     here = set(
         TermRegistration.objects.filter(term__year=year).values_list("enrollment_id", flat=True)
     )

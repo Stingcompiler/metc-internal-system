@@ -370,6 +370,12 @@ RULES: tuple[Rule, ...] = (
     Rule("program-tariffs", "POST", "تحديد تعرفة برنامج لدفعة", CHIEF_REGISTRAR_ONLY),
     Rule("years", "POST", "فتح عام دراسي", CHIEF_REGISTRAR_ONLY),
     Rule(
+        "years-not-studied",
+        "POST",
+        "تسجيل عام توقفت فيه الدراسة في الكلية كلها، مغلقاً من أوله",
+        CHIEF_REGISTRAR_ONLY,
+    ),
+    Rule(
         "year-registration-fee",
         "POST",
         "تعديل رسم التسجيل لعام مفتوح",

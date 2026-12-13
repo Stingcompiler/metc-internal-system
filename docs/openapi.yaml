@@ -3109,6 +3109,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/college/years/not-studied/:
+    post:
+      operationId: years_record_not_studied
+      description: A year the whole college did not study in, recorded closed from
+        the start.
+      tags:
+      - college
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/YearNotStudied'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Year'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/expenses/requests/:
     get:
       operationId: expense_requests_list
@@ -21709,6 +21761,15 @@ components:
           format: date-time
           nullable: true
           title: وقت الإقفال
+        studied:
+          type: boolean
+          title: دُرس
+          description: عام توقفت فيه الدراسة في الكلية كلها يُسجَّل مغلقاً ولم يُدرس،
+            فلا يُعدّ فصلاه في تاريخ أي طالب، ولا يُقيَّد فيهما أحد.
+        not_studied_reason:
+          type: string
+          title: سبب توقف الدراسة
+          maxLength: 300
         terms:
           type: array
           items:
@@ -21811,6 +21872,26 @@ components:
       - running_batches
       - to_suspend
       - year
+    YearNotStudied:
+      type: object
+      properties:
+        start_year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+          description: 2023 للعام 2023-2024.
+        reason:
+          type: string
+          description: لماذا توقفت الدراسة.
+          maxLength: 300
+        reference:
+          type: string
+          description: مرجع القرار.
+          maxLength: 120
+      required:
+      - reason
+      - reference
+      - start_year
     YearOpen:
       type: object
       properties:

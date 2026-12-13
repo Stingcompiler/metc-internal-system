@@ -6,6 +6,12 @@ import { api, ApiError } from "./client";
 import type { Schemas } from "./client";
 
 export type Year = Schemas["Year"];
+
+/** How a year reads in the status guide: open, closed, or a year the college did not study. */
+export function yearStatus(year: Year): "year.open" | "year.closed" | "year.notStudied" {
+  if (!year.studied) return "year.notStudied";
+  return year.status === "open" ? "year.open" : "year.closed";
+}
 export type Term = Schemas["Term"];
 export type Program = Schemas["Program"];
 export type Tariff = Schemas["Tariff"];

@@ -8,9 +8,9 @@
 
 | | العدد |
 |---|---|
-| العمليات | 217 |
-| المسارات | 184 |
-| عمليات تكتب (غير `GET`) | 109 |
+| العمليات | 218 |
+| المسارات | 185 |
+| عمليات تكتب (غير `GET`) | 110 |
 | عمليات تحمل معرّفاً في المسار | 93 |
 | منها يستدعيها دور بنطاق قسم | 44 |
 | عمليات بلا سطر في المصفوفة | 1 |
@@ -26,7 +26,7 @@
 | `audit` | 3 |
 | `auth` | 16 |
 | `certificates` | 13 |
-| `college` | 26 |
+| `college` | 27 |
 | `expenses` | 13 |
 | `fees` | 5 |
 | `health` | 1 |
@@ -125,6 +125,7 @@
 | تحديد بداية الفصل وحدّه الفاصل | `POST /api/v1/college/terms/{id}/dates/` | `term-dates` | `chief_registrar` | ✓ | ✓ |  |
 | قائمة الأعوام وفصولها ورسم تسجيلها | `GET /api/v1/college/years/` | `years` | كل من دخل |  |  |  |
 | فتح عام دراسي | `POST /api/v1/college/years/` | `years` | `chief_registrar` |  | ✓ |  |
+| تسجيل عام توقفت فيه الدراسة في الكلية كلها، مغلقاً من أوله | `POST /api/v1/college/years/not-studied/` | `years-not-studied` | `chief_registrar` |  | ✓ |  |
 | تحديد رسم نوع شهادة لعام مفتوح | `POST /api/v1/college/years/{id}/certificate-fee/` | `year-certificate-fee` | `chief_registrar` | ✓ | ✓ |  |
 | معاينة إقفال العام: الأذونات المفتوحة ومن ينتظر المراجعة والدفعات المقدمة | `GET /api/v1/college/years/{id}/close/` | `year-close` | `chief_registrar` | ✓ |  |  |
 | إقفال العام بمرجع بعد تحصيل أذوناته أو إلغائها | `POST /api/v1/college/years/{id}/close/` | `year-close` | `chief_registrar` | ✓ | ✓ |  |
