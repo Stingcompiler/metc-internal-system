@@ -119,6 +119,7 @@ class RosterRowSerializer(serializers.ModelSerializer[RosterRow]):
             "row_no",
             "name_ar",
             "university_no",
+            "current_semester",
             "problems",
             "outcome",
             "outcome_label",

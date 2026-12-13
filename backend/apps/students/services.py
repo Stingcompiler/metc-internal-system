@@ -33,6 +33,7 @@ from apps.students.models import (
     FIRST_LEVEL,
     FIRST_SEMESTER,
     LAST_LEVEL,
+    LAST_SEMESTER,
     Enrollment,
     ExternalExaminee,
     PriorCertificateType,
@@ -1276,6 +1277,7 @@ def open_listed_old_file(
     prior_certificate_type_id: int,
     tuition_annual: Decimal,
     name_en: str = "",
+    current_semester: int | None = None,
 ) -> Student:
     """Open an old student's file from a line of a list: a name and a university number.
 
@@ -1287,6 +1289,11 @@ def open_listed_old_file(
     student is not registered in the present term here (the developer's answer
     of 2026-12-11): the registrar registers them from the file, in the semester
     after the last of these.
+
+    A line may say the semester the student studies now (2026-12-13: the college
+    stopped for years, and not every student came back where the years would put
+    them). Then only the terms before it are written, the first of them in the
+    year the study began, and the student is registered later in that semester.
     """
     scope = policy.student_files_scope(actor, write=True)
     identity = _listed_identity(name_ar=name_ar, name_en=name_en, university_no=university_no)
@@ -1296,7 +1303,23 @@ def open_listed_old_file(
         raise InvalidState("YEAR_NOT_FOUND", "العام الدراسي غير موجود.")
     past = past_terms_since(study_start_year)
     program = _programs_within(scope).filter(pk=program_id).first()
-    if program is not None and len(past) > program.last_semester_no:
+    if current_semester is not None:
+        last = program.last_semester_no if program is not None else LAST_SEMESTER
+        if not FIRST_SEMESTER <= current_semester <= last:
+            raise InvalidInput(
+                "SEMESTER_OUT_OF_RANGE",
+                f"الفصل الحالي من {FIRST_SEMESTER} إلى {last}.",
+                last_semester_no=last,
+            )
+        if current_semester - 1 > len(past):
+            raise InvalidState(
+                "SEMESTER_AHEAD_OF_YEARS",
+                f"منذ العام {study_start_year.name} دُرس في الكلية {len(past)} فصلاً، "
+                f"والفصل الحالي {current_semester} يحتاج {current_semester - 1} قبله.",
+                past_terms=len(past),
+            )
+        past = past[: current_semester - 1]
+    elif program is not None and len(past) > program.last_semester_no:
         raise InvalidState(
             "STUDY_LONGER_THAN_PROGRAM",
             f"منذ العام {study_start_year.name} مضى {len(past)} فصلاً، وفصول «{program.name}» "

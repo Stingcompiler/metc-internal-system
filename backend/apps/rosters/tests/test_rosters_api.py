@@ -30,7 +30,7 @@ def form(program: Program, year: AcademicYear, content: bytes | None = None) -> 
 
 
 @pytest.mark.django_db
-def test_the_blank_list_downloads_with_its_two_headers(
+def test_the_blank_list_downloads_with_its_headers_the_semester_last_and_optional(
     registrar: User, client_for: ClientFor
 ) -> None:
     response = client_for(registrar).get(f"{ROSTERS}template/")
@@ -38,7 +38,11 @@ def test_the_blank_list_downloads_with_its_two_headers(
     assert response.status_code == 200
     assert "metc-students-list.xlsx" in response["Content-Disposition"]
     sheet = load_workbook(BytesIO(response.content)).worksheets[0]
-    assert [cell.value for cell in sheet[1]] == [reading.NAME_HEADER, reading.NUMBER_HEADER]
+    assert [cell.value for cell in sheet[1]] == [
+        reading.NAME_HEADER,
+        reading.NUMBER_HEADER,
+        reading.SEMESTER_HEADER,
+    ]
 
 
 @pytest.mark.django_db
@@ -68,6 +72,7 @@ def test_uploading_answers_with_the_list_its_counts_and_its_lines_in_error(
             "row_no": 3,
             "name_ar": "",
             "university_no": "U-2026-0042",
+            "current_semester": None,
             "problems": [{"code": "NAME_REQUIRED", "message": "«اسم الطالب» فارغ."}],
             "outcome": "",
             "outcome_label": "",

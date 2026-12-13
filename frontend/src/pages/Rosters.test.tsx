@@ -36,6 +36,7 @@ const ON_FILE = {
   row_no: 3,
   name_ar: "خالد بشير حمد",
   university_no: "U-2026-0042",
+  current_semester: null,
   problems: [],
   outcome: "",
   outcome_label: "",
@@ -333,6 +334,43 @@ describe("one list", () => {
     expect(line).toHaveTextContent("U-2026-0043");
     expect(line).toHaveTextContent("«اسم الطالب» فارغ.");
     expect(screen.queryByRole("button", { name: t("rosters.post") })).not.toBeInTheDocument();
+  });
+
+  it("shows the semester a flagged line says, and why it cannot stand", async () => {
+    const server = serving();
+    const ahead = "منذ سنة بدء الدراسة دُرس في الكلية 4 فصلاً، والفصل الحالي 7 يحتاج 6 قبله.";
+    server.on("GET", "/rosters/5/", () =>
+      json({
+        ...PROBLEMS,
+        kind: "old",
+        flagged: [
+          {
+            ...ON_FILE,
+            row_no: 4,
+            current_semester: 7,
+            problems: [{ code: "SEMESTER_AHEAD_OF_YEARS", message: ahead }],
+          },
+        ],
+      }),
+    );
+    renderApp("/rosters/5");
+
+    const table = await screen.findByRole("table", { name: t("rosters.flagged") });
+    const [, line] = within(table).getAllByRole("row");
+    expect(line).toHaveTextContent(`${t("rosters.semester")}: 7`);
+    expect(line).toHaveTextContent(ahead);
+  });
+
+  it("tells a list of old students it may say each one's semester", async () => {
+    serving();
+    const user = userEvent.setup();
+    renderApp("/rosters");
+    expect(await screen.findByText(t("rosters.fileHint"))).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(t("rosters.kind")), "old");
+
+    expect(screen.getByText(t("rosters.fileHint.old"))).toBeInTheDocument();
+    expect(screen.queryByText(t("rosters.fileHint"))).not.toBeInTheDocument();
   });
 
   it("shows a clean list with what posting will do, and what was chosen for it", async () => {
