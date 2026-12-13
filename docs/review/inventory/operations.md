@@ -8,8 +8,8 @@
 
 | | العدد |
 |---|---|
-| العمليات | 215 |
-| المسارات | 182 |
+| العمليات | 217 |
+| المسارات | 184 |
 | عمليات تكتب (غير `GET`) | 109 |
 | عمليات تحمل معرّفاً في المسار | 93 |
 | منها يستدعيها دور بنطاق قسم | 44 |
@@ -34,7 +34,7 @@
 | `imports` | 8 |
 | `payments` | 13 |
 | `permits` | 13 |
-| `reports` | 35 |
+| `reports` | 37 |
 | `rosters` | 5 |
 | `students` | 22 |
 | `treasury` | 20 |
@@ -265,6 +265,8 @@
 | أذونات العام لكل برنامج بحالتها اليوم، ومن استبعدتهم الإصدارات الجماعية وأسبابهم | `GET /api/v1/reports/permits/` | `report-permits` | `chief_registrar`، `registrar` |  |  | ✓ |
 | من استبعدهم الإصدار الجماعي لسبب واحد، مع ملاحظة الاستبعاد | `GET /api/v1/reports/permits/excluded/` | `report-permits-excluded` | `chief_registrar`، `registrar` |  |  | ✓ |
 | الأذونات خلف رقم من تقرير الأذونات، الأحدث أولاً | `GET /api/v1/reports/permits/list/` | `report-permits-list` | `chief_registrar`، `registrar` |  |  | ✓ |
+| الإيصالات المحصّلة في فترة: مجموعها لكل عملة، ويوماً بيوم أو شهراً بشهر | `GET /api/v1/reports/receipts/` | `report-receipts` | `accountant`، `finance_manager` |  |  | ✓ |
+| إيصالات الفترة واحداً واحداً، بما سدّده كلٌّ وكيف دخل | `GET /api/v1/reports/receipts/list/` | `report-receipts-list` | `accountant`، `finance_manager` |  |  | ✓ |
 | التجميد والانسحاب بأسبابه والعودة، المعتمدة في أيام، لكل برنامج | `GET /api/v1/reports/status-changes/` | `report-status-changes` | `chief_registrar`، `registrar` |  |  | ✓ |
 | قرارات التجميد والانسحاب التي يتكوّن منها رقم، بالسبب والمرجع | `GET /api/v1/reports/status-changes/decisions/` | `report-status-change-decisions` | `chief_registrar`، `registrar` |  |  | ✓ |
 | أعداد الطلاب في فصل حسب القسم والبرنامج والمستوى والفصل الدراسي، وموقف تسجيل كلٍّ | `GET /api/v1/reports/students/` | `report-students` | `chief_registrar`، `registrar` |  |  | ✓ |

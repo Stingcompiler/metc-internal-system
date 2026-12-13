@@ -2287,6 +2287,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What a period's receipts came to, over all of it and day by day or month by month. */
+        get: operations["reports_receipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/receipts/list/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The period's receipts one by one, the latest first. */
+        get: operations["reports_receipts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/status-changes/": {
         parameters: {
             query?: never;
@@ -3842,6 +3876,12 @@ export interface components {
             /** مرجع التصديق */
             readonly approval_reference: string;
         };
+        /**
+         * @description * `day` - day
+         *     * `month` - month
+         * @enum {string}
+         */
+        ByEnum: "day" | "month";
         Cancel: {
             reason: string;
         };
@@ -4550,6 +4590,79 @@ export interface components {
             credited: string;
             currency: string;
         };
+        CollectedReceipt: {
+            readonly id: number;
+            /** رقم الإيصال */
+            readonly number: number;
+            /**
+             * يوم العمل
+             * Format: date
+             */
+            readonly business_date: string;
+            /**
+             * وقت الترحيل
+             * Format: date-time
+             */
+            readonly posted_at: string;
+            /** المصدر */
+            readonly source: components["schemas"]["SourceEnum"];
+            source_label: string;
+            student: number;
+            system_no: string;
+            name_ar: string;
+            program_name: string;
+            received_by_name: string;
+            /** Format: decimal */
+            total: string;
+            /** Format: decimal */
+            credited: string;
+            currency: string;
+            /** @description أنواع الرسوم التي سدّدها. */
+            readonly fees: string[];
+            /** @description كيف دخل: نقد، تحويل، أو كلاهما. */
+            readonly methods: string[];
+        };
+        CollectedReceipts: {
+            /**
+             * Format: date-time
+             * @description وقت استخراج التقرير، يُطبع معه.
+             */
+            extracted_at: string;
+            /**
+             * Format: date
+             * @description أول يوم عمل في الفترة.
+             */
+            since: string;
+            /**
+             * Format: date
+             * @description آخر يوم عمل فيها.
+             */
+            until: string;
+            /**
+             * @description ما تُجمع به الفترة.
+             *
+             *     * `day` - day
+             *     * `month` - month
+             */
+            by: components["schemas"]["ByEnum"];
+            /** @description إيصالات الفترة ومجموعها لكل عملة. */
+            totals: components["schemas"]["CollectedTotal"][];
+            /** @description كل يوم أو شهر، الأحدث أولاً. */
+            spans: components["schemas"]["CollectedSpan"][];
+            /** @description من حصّل في الفترة، للتصفية به. */
+            collectors: components["schemas"]["Collector"][];
+        };
+        CollectedSpan: {
+            /**
+             * Format: date
+             * @description اليوم، أو أول الشهر حين يُجمع بالشهور.
+             */
+            start: string;
+            currency: string;
+            receipts: number;
+            /** Format: decimal */
+            amount: string;
+        };
         CollectedTotal: {
             currency: string;
             receipts: number;
@@ -4597,6 +4710,10 @@ export interface components {
             /** @description مجموع كل عام بكل عملة. */
             totals: components["schemas"]["ComparedYearTotal"][];
             base_totals: components["schemas"]["ComparedBaseTotal"][];
+        };
+        Collector: {
+            id: number;
+            name: string;
         };
         CollectorTotal: {
             collector: number;
@@ -6387,6 +6504,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["CollectedBehind"][];
+        };
+        PaginatedCollectedReceiptList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["CollectedReceipt"][];
         };
         PaginatedCreditBehindList: {
             /** @example 123 */
@@ -16260,6 +16392,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedPermitBehindList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_receipts: {
+        parameters: {
+            query?: {
+                /** @description يُجمع باليوم أو بالشهر */
+                by?: "day" | "month";
+                /** @description المحصِّل */
+                collector?: number;
+                /** @description عملة الإيصال */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description أول يوم عمل. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description ما دخل جزء منه نقداً أو بتحويل */
+                method?: "bank" | "cash";
+                /** @description آخر يوم عمل */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectedReceipts"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reports_receipts_list: {
+        parameters: {
+            query?: {
+                /** @description المحصِّل */
+                collector?: number;
+                /** @description عملة الإيصال */
+                currency?: string;
+                /** @description القسم */
+                department?: number;
+                /** @description أول يوم عمل. دونه ودون «إلى»: اليوم. */
+                from?: string;
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description ما دخل جزء منه نقداً أو بتحويل */
+                method?: "bank" | "cash";
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+                /** @description آخر يوم عمل */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCollectedReceiptList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             403: {

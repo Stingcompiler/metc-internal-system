@@ -491,6 +491,12 @@ api_v1 = [
         reports_api.CollectedBehindView.as_view(),
         name="report-collection-receipts",
     ),
+    path("reports/receipts/", reports_api.CollectedReceiptsView.as_view(), name="report-receipts"),
+    path(
+        "reports/receipts/list/",
+        reports_api.CollectedReceiptsListView.as_view(),
+        name="report-receipts-list",
+    ),
     path("reports/cash-counts/", reports_api.CashCountsView.as_view(), name="report-cash-counts"),
     path(
         "reports/unsettled-receipts/",

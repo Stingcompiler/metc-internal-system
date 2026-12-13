@@ -1620,6 +1620,8 @@ CALLS: dict[tuple[str, str], Call] = {
     ("report-collection-receipts", "GET"): lambda w, a, c, _: c.get(
         _url("report-collection-receipts")
     ),
+    ("report-receipts", "GET"): lambda w, a, c, _: c.get(_url("report-receipts")),
+    ("report-receipts-list", "GET"): lambda w, a, c, _: c.get(_url("report-receipts-list")),
     ("report-cash-counts", "GET"): lambda w, a, c, _: c.get(_url("report-cash-counts")),
     ("report-unsettled-receipts", "GET"): lambda w, a, c, _: c.get(
         _url("report-unsettled-receipts")

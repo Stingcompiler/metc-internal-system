@@ -182,6 +182,18 @@ export function useCollection(filters: Record<string, string>) {
   });
 }
 
+export type CollectedReceipts = Schemas["CollectedReceipts"];
+export type CollectedReceipt = Schemas["CollectedReceipt"];
+
+/** What a period's receipts came to, over all of it and day by day or month by month. */
+export function useCollectedReceipts(filters: Record<string, string>) {
+  const query = new URLSearchParams(filters).toString();
+  return useQuery({
+    queryKey: ["reports", "receipts", "summary", query],
+    queryFn: () => api<CollectedReceipts>(`/reports/receipts/?${query}`),
+  });
+}
+
 /** Where one number of the collection report opens: the receipts it is made of. */
 export function collectedBehind(filters: Record<string, string>): string {
   return `/reports/collection/receipts?${new URLSearchParams(filters).toString()}`;

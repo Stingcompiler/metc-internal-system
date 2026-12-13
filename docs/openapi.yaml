@@ -7423,6 +7423,153 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/reports/receipts/:
+    get:
+      operationId: reports_receipts
+      description: What a period's receipts came to, over all of it and day by day
+        or month by month.
+      parameters:
+      - in: query
+        name: by
+        schema:
+          type: string
+          enum:
+          - day
+          - month
+        description: يُجمع باليوم أو بالشهر
+      - in: query
+        name: collector
+        schema:
+          type: integer
+        description: المحصِّل
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: عملة الإيصال
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'أول يوم عمل. دونه ودون «إلى»: اليوم.'
+      - in: query
+        name: method
+        schema:
+          type: string
+          enum:
+          - bank
+          - cash
+        description: ما دخل جزء منه نقداً أو بتحويل
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: آخر يوم عمل
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectedReceipts'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/reports/receipts/list/:
+    get:
+      operationId: reports_receipts_list
+      description: The period's receipts one by one, the latest first.
+      parameters:
+      - in: query
+        name: collector
+        schema:
+          type: integer
+        description: المحصِّل
+      - in: query
+        name: currency
+        schema:
+          type: string
+        description: عملة الإيصال
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: القسم
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+        description: 'أول يوم عمل. دونه ودون «إلى»: اليوم.'
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - in: query
+        name: method
+        schema:
+          type: string
+          enum:
+          - bank
+          - cash
+        description: ما دخل جزء منه نقداً أو بتحويل
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+        description: آخر يوم عمل
+      tags:
+      - reports
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCollectedReceiptList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/reports/status-changes/:
     get:
       operationId: reports_status_changes
@@ -11754,6 +11901,14 @@ components:
       - payee
       - purpose
       - type_name
+    ByEnum:
+      enum:
+      - day
+      - month
+      type: string
+      description: |-
+        * `day` - day
+        * `month` - month
     Cancel:
       type: object
       properties:
@@ -13352,6 +13507,148 @@ components:
       - student
       - system_no
       - total
+    CollectedReceipt:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+          title: رقم الإيصال
+        business_date:
+          type: string
+          format: date
+          readOnly: true
+          title: يوم العمل
+        posted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت الترحيل
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          readOnly: true
+          title: المصدر
+        source_label:
+          type: string
+        student:
+          type: integer
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        program_name:
+          type: string
+        received_by_name:
+          type: string
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        credited:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+        fees:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: أنواع الرسوم التي سدّدها.
+        methods:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: 'كيف دخل: نقد، تحويل، أو كلاهما.'
+      required:
+      - business_date
+      - credited
+      - currency
+      - fees
+      - id
+      - methods
+      - name_ar
+      - number
+      - posted_at
+      - program_name
+      - received_by_name
+      - source
+      - source_label
+      - student
+      - system_no
+      - total
+    CollectedReceipts:
+      type: object
+      properties:
+        extracted_at:
+          type: string
+          format: date-time
+          description: وقت استخراج التقرير، يُطبع معه.
+        since:
+          type: string
+          format: date
+          description: أول يوم عمل في الفترة.
+        until:
+          type: string
+          format: date
+          description: آخر يوم عمل فيها.
+        by:
+          allOf:
+          - $ref: '#/components/schemas/ByEnum'
+          description: |-
+            ما تُجمع به الفترة.
+
+            * `day` - day
+            * `month` - month
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectedTotal'
+          description: إيصالات الفترة ومجموعها لكل عملة.
+        spans:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectedSpan'
+          description: كل يوم أو شهر، الأحدث أولاً.
+        collectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Collector'
+          description: من حصّل في الفترة، للتصفية به.
+      required:
+      - by
+      - collectors
+      - extracted_at
+      - since
+      - spans
+      - totals
+      - until
+    CollectedSpan:
+      type: object
+      properties:
+        start:
+          type: string
+          format: date
+          description: اليوم، أو أول الشهر حين يُجمع بالشهور.
+        currency:
+          type: string
+        receipts:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - currency
+      - receipts
+      - start
     CollectedTotal:
       type: object
       properties:
@@ -13469,6 +13766,16 @@ components:
       - extracted_at
       - totals
       - years
+    Collector:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     CollectorTotal:
       type: object
       properties:
@@ -17226,6 +17533,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CollectedBehind'
+    PaginatedCollectedReceiptList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollectedReceipt'
     PaginatedCreditBehindList:
       type: object
       required:
