@@ -20147,6 +20147,12 @@ components:
           type: string
           readOnly: true
           title: الرقم الجامعي
+        current_semester:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: الفصل الحالي
+          description: 'لقائمة القدامى: الفصل الذي يدرسه الطالب الآن، إن كُتب في الملف.'
         problems:
           type: array
           items:
@@ -20180,6 +20186,7 @@ components:
           nullable: true
           readOnly: true
       required:
+      - current_semester
       - name_ar
       - outcome
       - outcome_label

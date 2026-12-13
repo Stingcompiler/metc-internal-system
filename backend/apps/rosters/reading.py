@@ -24,6 +24,8 @@ HEADER_LINES = 15
 
 NAME_HEADER = "اسم الطالب"
 NUMBER_HEADER = "الرقم الجامعي"
+SEMESTER_HEADER = "الفصل الحالي"
+"""Optional, for a list of old students: the semester each studies now."""
 SHEET = "القائمة"
 GUIDE = "الإرشادات"
 GUIDE_LINES: tuple[str, ...] = (
@@ -31,6 +33,8 @@ GUIDE_LINES: tuple[str, ...] = (
     f"عمودان: «{NAME_HEADER}» و«{NUMBER_HEADER}». سطر لكل طالب، ولا يُترك أيٌّ منهما فارغاً.",
     "القائمة الواحدة لبرنامج واحد ودفعة قبول واحدة. القسم والبرنامج والدفعة ونوع الشهادة "
     "والرسوم تُختار عند الرفع، لا في الملف.",
+    f"عمود ثالث اختياري لقائمة الطلاب القدامى: «{SEMESTER_HEADER}»، رقم الفصل الدراسي الذي "
+    "يدرسه الطالب الآن. يُكتب لمن تأخر عن دفعته أو توقف، ويُترك فارغاً لمن درس بلا انقطاع.",
     "الأعمدة الأخرى في الملف لا تُقرأ. الرقم الجامعي لا يتكرر في القائمة.",
     "من له ملف بالرقم الجامعي نفسه يُترك كما هو ولا يُفتح له ملف ثانٍ.",
 )
@@ -41,6 +45,7 @@ class Line:
     row_no: int
     name: str
     number: str
+    semester: str = ""
 
 
 class Unreadable(Exception):
@@ -63,18 +68,25 @@ def _text(value: Any) -> str:
     return " ".join(str(value).split())
 
 
-def _headers(line: tuple[Any, ...]) -> tuple[int, int] | None:
-    """Where the name and the number stand, if this line is the header line."""
-    name = number = None
+def _is_semester(said: str) -> bool:
+    return ("فصل" in said and "حالي" in said) or "current semester" in said
+
+
+def _headers(line: tuple[Any, ...]) -> tuple[int, int, int | None] | None:
+    """Where the name, the number and the semester stand, if this line is the header line.
+    The semester is optional; the other two make the header line."""
+    name = number = semester = None
     for index, cell in enumerate(line):
         said = searchable(_text(cell))
-        if number is None and ("جامعي" in said or "university" in said):
+        if semester is None and _is_semester(said):
+            semester = index
+        elif number is None and ("جامعي" in said or "university" in said):
             number = index
         elif name is None and ("اسم" in said or "name" in said):
             name = index
     if name is None or number is None:
         return None
-    return name, number
+    return name, number, semester
 
 
 def read(content: bytes) -> list[Line]:
@@ -86,7 +98,7 @@ def read(content: bytes) -> list[Line]:
     try:
         for sheet in book.worksheets:
             found: list[Line] = []
-            where: tuple[int, int] | None = None
+            where: tuple[int, int, int | None] | None = None
             for row_no, line in enumerate(sheet.iter_rows(values_only=True), start=1):
                 if where is None:
                     where = _headers(line)
@@ -95,11 +107,13 @@ def read(content: bytes) -> list[Line]:
                     continue
                 name = _text(line[where[0]]) if where[0] < len(line) else ""
                 number = _text(line[where[1]]) if where[1] < len(line) else ""
+                at = where[2]
+                semester = _text(line[at]) if at is not None and at < len(line) else ""
                 if not name and not number:
                     continue
                 if len(found) >= MAX_ROWS:
                     raise TooLong
-                found.append(Line(row_no, name, number))
+                found.append(Line(row_no, name, number, semester))
             if where is not None:
                 return found
     finally:
@@ -113,11 +127,12 @@ def template() -> bytes:
     sheet = book.create_sheet(SHEET, 0)
     book.remove(book.worksheets[1])  # the blank sheet a new workbook starts with
     sheet.sheet_view.rightToLeft = True
-    sheet.append([NAME_HEADER, NUMBER_HEADER])
+    sheet.append([NAME_HEADER, NUMBER_HEADER, SEMESTER_HEADER])
     for cell in sheet[1]:
         cell.font = Font(bold=True)
     sheet.column_dimensions["A"].width = 40
     sheet.column_dimensions["B"].width = 22
+    sheet.column_dimensions["C"].width = 16
     guide = book.create_sheet(GUIDE)
     guide.sheet_view.rightToLeft = True
     for line in GUIDE_LINES:

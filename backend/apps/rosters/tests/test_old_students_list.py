@@ -394,3 +394,146 @@ def test_the_api_says_a_new_list_is_one_and_asks_an_old_one_for_its_year(
 
     assert old.status_code == 400
     assert old.json()["code"] == "STUDY_START_REQUIRED"
+
+
+# The semester a line says the student studies now (2026-12-13).
+
+WITH_SEMESTER = ("اسم الطالب", "الرقم الجامعي", "الفصل الحالي")
+
+
+def problem_codes(roster: Roster) -> dict[str, list[str]]:
+    return {
+        row.university_no: [problem["code"] for problem in row.problems]
+        for row in roster.rows.order_by("row_no")
+    }
+
+
+@pytest.mark.django_db
+def test_a_line_that_says_its_semester_writes_only_the_terms_before_it(
+    registrar: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,
+    past: dict[int, AcademicYear],
+) -> None:
+    lines = [
+        ("منى الطيب إدريس", "U-2026-0041", 3),
+        ("خالد بشير حمد", "U-2026-0042", "٢"),
+        ("سلمى عثمان النور", "U-2026-0043", None),
+    ]
+    roster = upload_old(registrar, program, past, content=book(lines, headers=WITH_SEMESTER))
+
+    assert roster.status == Roster.Status.READY
+    assert [row.current_semester for row in roster.rows.order_by("row_no")] == [3, 2, None]
+    services.post_roster(actor=registrar, roster_id=roster.pk)
+
+    def history(number: str) -> list[tuple[int, int, int]]:
+        return sorted(
+            TermRegistration.objects.filter(enrollment__student__university_no=number).values_list(
+                "term__year__start_year", "term__half", "semester_no"
+            )
+        )
+
+    # The terms before the semester, from the year the study began.
+    assert history("U-2026-0041") == [(2024, 1, 1), (2024, 2, 2)]
+    assert history("U-2026-0042") == [(2024, 1, 1)]
+    # A blank semester: every term since, as before.
+    assert len(history("U-2026-0043")) == 4
+    third = Enrollment.objects.get(student__university_no="U-2026-0041")
+    with pytest.raises(DomainError) as caught:
+        fees.register_for_term(
+            actor=registrar, enrollment_id=third.pk, term_id=first_term.pk, semester_no=5
+        )
+    assert caught.value.code == "SEMESTER_NOT_NEXT"
+    fees.register_for_term(
+        actor=registrar, enrollment_id=third.pk, term_id=first_term.pk, semester_no=3
+    )
+
+
+@pytest.mark.django_db
+def test_a_semester_that_cannot_stand_is_a_problem_of_its_line(
+    registrar: User, program: Program, year: AcademicYear, past: dict[int, AcademicYear]
+) -> None:
+    lines = [
+        ("منى الطيب إدريس", "U-2026-0041", "خامس"),
+        ("خالد بشير حمد", "U-2026-0042", 9),
+        ("سلمى عثمان النور", "U-2026-0043", 7),
+        ("هبة عثمان الحسن", "U-2026-0044", 5),
+    ]
+
+    roster = upload_old(registrar, program, past, content=book(lines, headers=WITH_SEMESTER))
+
+    assert roster.status == Roster.Status.PROBLEMS
+    assert problem_codes(roster) == {
+        "U-2026-0041": ["SEMESTER_INVALID"],
+        # Past the program's eight.
+        "U-2026-0042": ["SEMESTER_INVALID"],
+        # Four terms were studied since 2024: the seventh needs six before it.
+        "U-2026-0043": ["SEMESTER_AHEAD_OF_YEARS"],
+        "U-2026-0044": [],
+    }
+    assert "يحتاج 6 قبله" in roster.rows.get(university_no="U-2026-0043").problems[0]["message"]
+
+
+@pytest.mark.django_db
+def test_more_terms_than_the_program_ask_each_line_for_its_semester(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    held = {start: closed_year(chief, start) for start in range(2020, 2026)}
+    lines = [("منى الطيب إدريس", "U-2026-0041", 6), ("خالد بشير حمد", "U-2026-0042", None)]
+
+    roster = upload_old(registrar, program, held, content=book(lines, headers=WITH_SEMESTER))
+
+    # Twelve terms since 2020 and eight in the program: the blank line cannot follow them.
+    assert problem_codes(roster) == {
+        "U-2026-0041": [],
+        "U-2026-0042": ["CURRENT_SEMESTER_REQUIRED"],
+    }
+    assert (
+        "اكتب في «الفصل الحالي»"
+        in roster.rows.get(university_no="U-2026-0042").problems[0]["message"]
+    )
+
+
+@pytest.mark.django_db
+def test_a_list_of_new_students_takes_no_semester(
+    registrar: User, program: Program, year: AcademicYear, first_term: Term
+) -> None:
+    lines = [("منى الطيب إدريس", "U-2026-0041", 3), ("خالد بشير حمد", "U-2026-0042", "")]
+
+    roster = upload(registrar, program, year, content=book(lines, headers=WITH_SEMESTER))
+
+    assert problem_codes(roster) == {
+        "U-2026-0041": ["SEMESTER_FOR_OLD_ONLY"],
+        "U-2026-0042": [],
+    }
+    assert roster.rows.get(university_no="U-2026-0041").current_semester is None
+
+
+@pytest.mark.django_db
+def test_the_table_keeps_a_semester_in_range(
+    registrar: User, program: Program, year: AcademicYear, past: dict[int, AcademicYear]
+) -> None:
+    roster = upload_old(registrar, program, past)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        roster.rows.filter(row_no=2).update(current_semester=11)
+
+
+@pytest.mark.django_db
+def test_the_listed_file_refuses_a_semester_its_years_cannot_hold(
+    registrar: User, program: Program, year: AcademicYear, past: dict[int, AcademicYear]
+) -> None:
+    given: dict[str, Any] = {
+        "program_id": program.pk,
+        "admission_year_id": past[2024].pk,
+        "study_start_year_id": past[2024].pk,
+        "name_ar": "منى الطيب إدريس",
+        "university_no": "U-2026-0041",
+        "prior_certificate_type_id": certificate("sudanese").pk,
+        "tuition_annual": D("450000.00"),
+    }
+    for semester, code in ((6, "SEMESTER_AHEAD_OF_YEARS"), (0, "SEMESTER_OUT_OF_RANGE")):
+        with pytest.raises(DomainError) as caught:
+            student_files.open_listed_old_file(actor=registrar, current_semester=semester, **given)
+        assert caught.value.code == code
+    assert not Student.objects.exists()

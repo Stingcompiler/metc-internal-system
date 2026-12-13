@@ -413,7 +413,7 @@ function UploadForm({
         type="file"
         accept=".xlsx"
         label={t("rosters.file")}
-        hint={t("rosters.fileHint")}
+        hint={old ? t("rosters.fileHint.old") : t("rosters.fileHint")}
         onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         error={fieldError("file")}
       />
@@ -594,6 +594,11 @@ function Flagged({ rows }: { rows: RosterRow[] }) {
               <td className={CELL}>{row.name_ar}</td>
               <td className={CELL}>
                 <Latin>{row.university_no}</Latin>
+                {row.current_semester !== null && (
+                  <span className="block text-sm text-muted">
+                    {t("rosters.semester")}: <Latin>{row.current_semester}</Latin>
+                  </span>
+                )}
               </td>
               <td className={CELL}>
                 <Found row={row} />

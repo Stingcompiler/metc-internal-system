@@ -75,8 +75,59 @@ def _problem(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
 
-def _checked(lines: list[reading.Line]) -> list[RosterRow]:
-    """Each line as a row, with what is wrong with it on its own and beside the others."""
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def _semester_problem(
+    text: str, *, old: bool, last_semester: int, studied: int | None
+) -> tuple[int | None, dict[str, str] | None]:
+    """The semester a line says the student studies now, and what is wrong with it.
+
+    Blank says nothing: the student studied without a break since the year their study
+    began. A list of new students takes none: they all start in the first semester.
+    """
+    if not text:
+        if old and studied is not None and studied > last_semester:
+            return None, _problem(
+                "CURRENT_SEMESTER_REQUIRED",
+                f"منذ سنة بدء الدراسة دُرس في الكلية {studied} فصلاً، وفصول البرنامج "
+                f"{last_semester}. اكتب في «{reading.SEMESTER_HEADER}» الفصل الذي يدرسه الآن.",
+            )
+        return None, None
+    if not old:
+        return None, _problem(
+            "SEMESTER_FOR_OLD_ONLY",
+            f"«{reading.SEMESTER_HEADER}» لقائمة الطلاب القدامى. "
+            "الطالب الجديد يبدأ من الفصل الأول.",
+        )
+    digits = text.translate(_DIGITS)
+    semester = int(digits) if digits.isascii() and digits.isdigit() else None
+    if semester is None or not 1 <= semester <= last_semester:
+        return None, _problem(
+            "SEMESTER_INVALID",
+            f"«{reading.SEMESTER_HEADER}» رقم من 1 إلى {last_semester}، لا «{text[:20]}».",
+        )
+    if studied is not None and semester - 1 > studied:
+        return semester, _problem(
+            "SEMESTER_AHEAD_OF_YEARS",
+            f"منذ سنة بدء الدراسة دُرس في الكلية {studied} فصلاً، والفصل الحالي {semester} "
+            f"يحتاج {semester - 1} قبله.",
+        )
+    return semester, None
+
+
+def _checked(
+    lines: list[reading.Line],
+    *,
+    old: bool = False,
+    last_semester: int = 10,
+    studied: int | None = None,
+) -> list[RosterRow]:
+    """Each line as a row, with what is wrong with it on its own and beside the others.
+
+    For a list of old students, `studied` is how many terms the college studied since
+    the year their study began: what a semester written on a line is checked against.
+    """
     numbers = Counter(
         number for line in lines if (number := student_files.university_number(line.number))
     )
@@ -102,11 +153,17 @@ def _checked(lines: list[reading.Line]) -> list[RosterRow]:
                     f"الرقم الجامعي {number} مكرر في القائمة {numbers[number]} مرات.",
                 )
             )
+        semester, wrong = _semester_problem(
+            line.semester, old=old, last_semester=last_semester, studied=studied
+        )
+        if wrong is not None:
+            problems.append(wrong)
         rows.append(
             RosterRow(
                 row_no=line.row_no,
                 name_ar=name[:200],
                 university_no=number[:60],
+                current_semester=semester,
                 problems=problems,
             )
         )
@@ -130,6 +187,7 @@ def _open(actor: User, roster: Roster, row: RosterRow) -> Student:
             university_no=row.university_no,
             prior_certificate_type_id=roster.prior_certificate_type_id,
             tuition_annual=roster.tuition_annual,
+            current_semester=row.current_semester,
         )
     if roster.term_id is None:
         raise InvalidState("ROSTER_KIND_UNKNOWN", "القائمة بلا فصل قيد ولا سنة بدء دراسة.")
@@ -209,6 +267,7 @@ def upload(
         raise InvalidState("YEAR_NOT_FOUND", "دفعة القبول غير موجودة.")
     term = None
     study_start_year = None
+    studied: int | None = None
     if kind == Roster.Kind.NEW:
         term = Term.objects.filter(year=year, half=Term.Half.FIRST).first()
         if term is None:
@@ -223,7 +282,7 @@ def upload(
             raise InvalidInput("STUDY_BEFORE_ADMISSION", "عام بدء الدراسة لا يسبق عام القبول.")
         # Said here as well as by the trial below, which tries nothing when every
         # student of the list has a file already.
-        student_files.past_terms_since(study_start_year)
+        studied = len(student_files.past_terms_since(study_start_year))
     certificate = PriorCertificateType.objects.filter(pk=prior_certificate_type_id).first()
     if certificate is None:
         raise InvalidState("CERTIFICATE_TYPE_NOT_FOUND", "نوع الشهادة السابقة غير موجود.")
@@ -251,7 +310,12 @@ def upload(
         ) from None
     if not lines:
         raise InvalidInput("LIST_EMPTY", "لا طالب في القائمة: لا سطر تحت العنوانين.")
-    rows = _checked(lines)
+    rows = _checked(
+        lines,
+        old=kind == Roster.Kind.OLD,
+        last_semester=program.last_semester_no,
+        studied=studied,
+    )
     roster = Roster(
         kind=kind,
         program=program,

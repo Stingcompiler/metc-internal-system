@@ -152,6 +152,12 @@ class RosterRow(models.Model):
     row_no = models.PositiveIntegerField("رقم السطر", help_text="كما في الملف.")
     name_ar = models.CharField("الاسم", max_length=200, blank=True)
     university_no = models.CharField("الرقم الجامعي", max_length=60, blank=True)
+    current_semester = models.PositiveSmallIntegerField(
+        "الفصل الحالي",
+        null=True,
+        blank=True,
+        help_text="لقائمة القدامى: الفصل الذي يدرسه الطالب الآن، إن كُتب في الملف.",
+    )
     problems = models.JSONField("الأخطاء", default=list, blank=True)
     outcome = models.CharField(
         "ما آل إليه", max_length=8, choices=Outcome.choices, blank=True, default=""
@@ -189,6 +195,11 @@ class RosterRow(models.Model):
             models.CheckConstraint(
                 condition=Q(outcome="refused") | Q(refusal={}),
                 name="rosters_row_refusal_with_its_outcome",
+            ),
+            models.CheckConstraint(
+                condition=Q(current_semester__isnull=True)
+                | Q(current_semester__gte=1, current_semester__lte=10),
+                name="rosters_row_current_semester_in_range",
             ),
         ]
 

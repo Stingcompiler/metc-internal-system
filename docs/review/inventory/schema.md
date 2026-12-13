@@ -9,7 +9,7 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 72 | 8 |
-| قيود التحقق | 225 | 4 |
+| قيود التحقق | 227 | 4 |
 | قيود وفهارس التفرد | 86 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 203 | 6 |
@@ -583,7 +583,7 @@
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
 | `rosters_roster` | 5 | 0 | 0 | 8 | 0 |
-| `rosters_rosterrow` | 4 | 1 | 0 | 2 | 0 |
+| `rosters_rosterrow` | 6 | 1 | 0 | 2 | 0 |
 
 ### `rosters_roster`
 
@@ -595,7 +595,9 @@
 
 ### `rosters_rosterrow`
 
+- `rosters_rosterrow_current_semester_check`: `CHECK ((current_semester >= 0))`
 - `rosters_rosterrow_row_no_check`: `CHECK ((row_no >= 0))`
+- `rosters_row_current_semester_in_range`: `CHECK (((current_semester IS NULL) OR ((current_semester >= 1) AND (current_semester <= 10))))`
 - `rosters_row_names_its_file`: `CHECK (((((outcome)::text = ANY ((ARRAY['opened'::character varying, 'on_file'::character varying])::text[])) AND (student_id IS NOT NULL)) OR (((outcome)::text = ANY ((ARRAY[''::character varying, 'refused'::character varying])::text[])) AND (student_id IS NULL))))`
 - `rosters_row_once_in_its_roster`: `UNIQUE (roster_id, row_no)`
 - `rosters_row_outcome_known`: `CHECK (((outcome)::text = ANY ((ARRAY[''::character varying, 'opened'::character varying, 'on_file'::character varying, 'refused'::character varying])::text[])))`

@@ -7754,6 +7754,11 @@ export interface components {
             readonly name_ar: string;
             /** الرقم الجامعي */
             readonly university_no: string;
+            /**
+             * الفصل الحالي
+             * @description لقائمة القدامى: الفصل الذي يدرسه الطالب الآن، إن كُتب في الملف.
+             */
+            readonly current_semester: number | null;
             readonly problems: components["schemas"]["RosterFinding"][];
             /**
              * @description فارغ ما لم يبلغ الترحيل السطر.
