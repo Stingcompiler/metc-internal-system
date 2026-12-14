@@ -1179,6 +1179,19 @@ def _complete(world: World, actor: User | None, client: APIClient, _: str) -> An
     return client.post(_url("student-completion", pk=listed.pk), payload, format="json")
 
 
+def _semesters_file(world: World, actor: User | None, client: APIClient, _: str) -> Any:
+    content = roster_book([("5", "U-2026-0888")], headers=("الفصل الحالي", "الرقم الجامعي"))
+    return client.post(
+        _url("roster-semester-corrections"),
+        {
+            "file": SimpleUploadedFile("semesters.xlsx", content),
+            "reason": "توقف عن الدراسة",
+            "reference": "كشف 1",
+        },
+        format="multipart",
+    )
+
+
 def _upload_roster(world: World, actor: User | None, client: APIClient, _: str) -> Any:
     """A list of one new student for the IT program, in a year ready to register into."""
     content = roster_book([("منى الطيب إدريس", "U-2026-0888")])
@@ -1963,6 +1976,7 @@ CALLS: dict[tuple[str, str], Call] = {
     ("roster-template", "GET"): lambda w, a, c, _: c.get(_url("roster-template")),
     ("rosters", "GET"): lambda w, a, c, _: c.get(_url("rosters")),
     ("rosters", "POST"): _upload_roster,
+    ("roster-semester-corrections", "POST"): _semesters_file,
     ("roster", "GET"): lambda w, a, c, _: c.get(_url("roster", pk=w.roster().pk)),
     ("roster-post", "POST"): lambda w, a, c, _: c.post(_url("roster-post", pk=w.roster().pk)),
     ("import-batch-differences", "GET"): lambda w, a, c, _: c.get(

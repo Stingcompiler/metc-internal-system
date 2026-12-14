@@ -893,6 +893,13 @@ RULES: tuple[Rule, ...] = (
         WRITES_STUDENT_FILES,
         reach="قوائم برامج أقسامه فقط",
     ),
+    Rule(
+        "roster-semester-corrections",
+        "POST",
+        "تصحيح الفصل الحالي لطلاب قدامى من ملف: عرض ما سيُصحَّح، ثم تنفيذه كله أو لا شيء",
+        WRITES_STUDENT_FILES,
+        reach="طلاب أقسامه فقط",
+    ),
     # Certificates.
     Rule(
         "certificate-requests",

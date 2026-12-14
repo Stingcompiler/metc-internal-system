@@ -26,6 +26,7 @@ import { t } from "../i18n";
 import { useAccount } from "../session/SessionProvider";
 import { Alert } from "../ui/Alert";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { useOnline } from "../ui/ConnectionNotice";
 import { Fact, Facts, Latin } from "../ui/Facts";
@@ -441,6 +442,9 @@ export function RostersPage() {
       <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">{t("rosters.title")}</h1>
       <p className="m-0 text-base text-muted">{t("rosters.intro")}</p>
       <TemplateDownload />
+      <div>
+        <ButtonLink to="/rosters/semester-corrections">{t("semesterFile.open")}</ButtonLink>
+      </div>
       <Upload />
       <section aria-labelledby="rosters-uploaded" className={CARD}>
         <h2 id="rosters-uploaded" className="m-0 text-lg font-semibold text-heading">

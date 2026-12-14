@@ -84,6 +84,7 @@ import { StudentCorrectionPage } from "./pages/StudentCorrectionPage";
 import { PriorPaymentNewPage, PriorPaymentsPage } from "./pages/PriorPaymentPages";
 import { TuitionCorrectionPage } from "./pages/TuitionCorrectionPage";
 import { OldStudentPage, StudentNewPage } from "./pages/StudentNewPage";
+import { SemesterCorrectionsPage } from "./pages/SemesterCorrectionsPage";
 import { StudentPage } from "./pages/StudentPage";
 import { SpecialCasesPage } from "./pages/SpecialCasesPage";
 import { StudentsPage } from "./pages/StudentsPage";
@@ -616,6 +617,7 @@ export function App() {
           }
         >
           <Route path="/rosters" element={<RostersPage />} />
+          <Route path="/rosters/semester-corrections" element={<SemesterCorrectionsPage />} />
           <Route path="/rosters/:id" element={<RosterPage />} />
         </Route>
         <Route

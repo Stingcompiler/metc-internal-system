@@ -2507,6 +2507,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rosters/semester-corrections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يصحّح الفصل الحالي لطلاب قدامى من ملف. بلا `confirm` يعرض ما سيفعله بكل سطر ولا يكتب شيئاً. مع `confirm` يُصحَّح كل طلاب الملف أو لا أحد: إن رُفض سطر عاد الرد كما في القراءة الأولى و`done` خطأ. */
+        post: operations["rosters_semesters_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rosters/template/": {
         parameters: {
             query?: never;
@@ -7861,6 +7878,50 @@ export interface components {
              * Format: date-time
              */
             started_at?: string;
+        };
+        SemesterFile: {
+            /**
+             * Format: uri
+             * @description ملف xlsx: عمود «الرقم الجامعي» وعمود «الفصل الحالي»، سطر لكل طالب.
+             */
+            file: string;
+            reason: string;
+            reference: string;
+            /**
+             * @description بدونه يُقرأ الملف ويُعرض ما سيُصحَّح ولا يُكتب شيء. به يُنفَّذ التصحيح.
+             * @default false
+             */
+            confirm: boolean;
+        };
+        SemesterLine: {
+            row_no: number;
+            university_no: string;
+            semester: string;
+            state: components["schemas"]["SemesterLineStateEnum"];
+            student_id: number | null;
+            name_ar: string;
+            program: string;
+            standing: number | null;
+            cancels: number;
+            problem: components["schemas"]["RosterFinding"] | null;
+        };
+        /**
+         * @description * `correct` - يُصحَّح
+         *     * `same` - في فصله
+         *     * `blank` - بلا فصل مكتوب
+         *     * `problem` - فيه خطأ
+         * @enum {string}
+         */
+        SemesterLineStateEnum: "correct" | "same" | "blank" | "problem";
+        SemesterOutcome: {
+            done: boolean;
+            rows: number;
+            to_correct: number;
+            same: number;
+            blank: number;
+            problems: number;
+            terms_cancelled: number;
+            lines: components["schemas"]["SemesterLine"][];
         };
         Session: {
             /** @description رمز وصول قصير العمر، يُحفظ في الذاكرة فقط. */
@@ -17063,6 +17124,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RosterDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rosters_semesters_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SemesterFile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemesterOutcome"];
                 };
             };
             400: {

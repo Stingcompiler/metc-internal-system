@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from apps.identity.api import current_user
 from apps.kernel.api import ErrorSerializer, MoneyField
-from apps.rosters import reading, services
+from apps.rosters import corrections, reading, services
 from apps.rosters.models import Roster, RosterRow
 
 ERRORS = {
@@ -253,3 +253,75 @@ class RosterPostView(APIView):
     def post(self, request: Request, pk: int) -> Response:
         roster = services.post_roster(actor=current_user(request), roster_id=pk)
         return Response(RosterDetailSerializer(roster).data)
+
+
+class SemesterFileSerializer(serializers.Serializer[dict[str, Any]]):
+    file = serializers.FileField(
+        help_text="ملف xlsx: عمود «الرقم الجامعي» وعمود «الفصل الحالي»، سطر لكل طالب."
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200)
+    confirm = serializers.BooleanField(
+        default=False,
+        help_text="بدونه يُقرأ الملف ويُعرض ما سيُصحَّح ولا يُكتب شيء. به يُنفَّذ التصحيح.",
+    )
+
+
+class SemesterLineSerializer(serializers.Serializer[corrections.Line]):
+    row_no = serializers.IntegerField()
+    university_no = serializers.CharField()
+    semester = serializers.CharField(allow_blank=True)
+    state = serializers.ChoiceField(
+        choices=[
+            (corrections.State.CORRECT, "يُصحَّح"),
+            (corrections.State.SAME, "في فصله"),
+            (corrections.State.BLANK, "بلا فصل مكتوب"),
+            (corrections.State.PROBLEM, "فيه خطأ"),
+        ]
+    )
+    student_id = serializers.IntegerField(allow_null=True)
+    name_ar = serializers.CharField(allow_blank=True)
+    program = serializers.CharField(allow_blank=True)
+    standing = serializers.IntegerField(allow_null=True)
+    cancels = serializers.IntegerField()
+    problem = RosterFindingSerializer(allow_null=True)
+
+
+class SemesterOutcomeSerializer(serializers.Serializer[dict[str, Any]]):
+    done = serializers.BooleanField()
+    rows = serializers.IntegerField()
+    to_correct = serializers.IntegerField()
+    same = serializers.IntegerField()
+    blank = serializers.IntegerField()
+    problems = serializers.IntegerField()
+    terms_cancelled = serializers.IntegerField()
+    lines = SemesterLineSerializer(many=True)
+
+
+class SemesterCorrectionsView(APIView):
+    parser_classes = (MultiPartParser,)
+
+    @extend_schema(
+        operation_id="rosters_semesters_correct",
+        request={"multipart/form-data": SemesterFileSerializer},
+        responses={200: SemesterOutcomeSerializer, **ERRORS},
+        description=(
+            "يصحّح الفصل الحالي لطلاب قدامى من ملف. بلا `confirm` يعرض ما سيفعله بكل سطر "
+            "ولا يكتب شيئاً. مع `confirm` يُصحَّح كل طلاب الملف أو لا أحد: إن رُفض سطر عاد "
+            "الرد كما في القراءة الأولى و`done` خطأ."
+        ),
+    )
+    def post(self, request: Request) -> Response:
+        services.rosters_for(current_user(request))  # asked before the sent file is read
+        serializer = SemesterFileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sent = serializer.validated_data
+        outcome = corrections.correct_semesters(
+            actor=current_user(request),
+            file_name=sent["file"].name or "",
+            content=sent["file"].read(),
+            reason=sent["reason"],
+            reference=sent["reference"],
+            confirm=sent["confirm"],
+        )
+        return Response(SemesterOutcomeSerializer(outcome.as_json()).data)

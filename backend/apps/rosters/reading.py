@@ -72,9 +72,14 @@ def _is_semester(said: str) -> bool:
     return ("فصل" in said and "حالي" in said) or "current semester" in said
 
 
-def _headers(line: tuple[Any, ...]) -> tuple[int, int, int | None] | None:
+def _headers(
+    line: tuple[Any, ...], *, semesters: bool = False
+) -> tuple[int | None, int, int | None] | None:
     """Where the name, the number and the semester stand, if this line is the header line.
-    The semester is optional; the other two make the header line."""
+
+    A list of students has the name and the number, and may have the semester. A file of
+    current semesters (`semesters`) has the number and the semester, and may have the name.
+    """
     name = number = semester = None
     for index, cell in enumerate(line):
         said = searchable(_text(cell))
@@ -84,13 +89,17 @@ def _headers(line: tuple[Any, ...]) -> tuple[int, int, int | None] | None:
             number = index
         elif name is None and ("اسم" in said or "name" in said):
             name = index
-    if name is None or number is None:
+    if number is None or (semester if semesters else name) is None:
         return None
     return name, number, semester
 
 
-def read(content: bytes) -> list[Line]:
-    """Every line under the headers that has anything in either column."""
+def read(content: bytes, *, semesters: bool = False) -> list[Line]:
+    """Every line under the headers that has anything in the name or the number.
+
+    With `semesters` the file is one of current semesters: its headers are the number and
+    the semester, and a line counts when it has a number or a semester.
+    """
     try:
         book = load_workbook(BytesIO(content), read_only=True, data_only=True)
     except (BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
@@ -98,18 +107,19 @@ def read(content: bytes) -> list[Line]:
     try:
         for sheet in book.worksheets:
             found: list[Line] = []
-            where: tuple[int, int, int | None] | None = None
+            where: tuple[int | None, int, int | None] | None = None
             for row_no, line in enumerate(sheet.iter_rows(values_only=True), start=1):
                 if where is None:
-                    where = _headers(line)
+                    where = _headers(line, semesters=semesters)
                     if where is None and row_no >= HEADER_LINES:
                         break
                     continue
-                name = _text(line[where[0]]) if where[0] < len(line) else ""
-                number = _text(line[where[1]]) if where[1] < len(line) else ""
-                at = where[2]
-                semester = _text(line[at]) if at is not None and at < len(line) else ""
-                if not name and not number:
+
+                def said(at: int | None, line: tuple[Any, ...] = line) -> str:
+                    return _text(line[at]) if at is not None and at < len(line) else ""
+
+                name, number, semester = said(where[0]), said(where[1]), said(where[2])
+                if not number and not (semester if semesters else name):
                     continue
                 if len(found) >= MAX_ROWS:
                     raise TooLong
