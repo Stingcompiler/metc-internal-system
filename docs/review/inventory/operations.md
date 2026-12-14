@@ -8,11 +8,11 @@
 
 | | العدد |
 |---|---|
-| العمليات | 218 |
-| المسارات | 185 |
-| عمليات تكتب (غير `GET`) | 110 |
-| عمليات تحمل معرّفاً في المسار | 93 |
-| منها يستدعيها دور بنطاق قسم | 44 |
+| العمليات | 219 |
+| المسارات | 186 |
+| عمليات تكتب (غير `GET`) | 111 |
+| عمليات تحمل معرّفاً في المسار | 94 |
+| منها يستدعيها دور بنطاق قسم | 45 |
 | عمليات بلا سطر في المصفوفة | 1 |
 | أسطر في المصفوفة بلا عملية في العقد | 1 |
 
@@ -36,7 +36,7 @@
 | `permits` | 13 |
 | `reports` | 37 |
 | `rosters` | 5 |
-| `students` | 22 |
+| `students` | 23 |
 | `treasury` | 20 |
 
 
@@ -299,6 +299,7 @@
 | تسجيل الطالب ممتحناً من الخارج في عام مفتوح بمرجع | `POST /api/v1/students/enrollments/{id}/external-examinee/` | `enrollment-external-examinee` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | طلب تجميد بإذن ما يطلبه، أو اعتماده في الحال إن لم يبقَ ما يُسدَّد | `POST /api/v1/students/enrollments/{id}/freeze/` | `enrollment-freeze` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | توثيق تخرج الطالب من آخر فصل في برنامجه بمرجع أكاديمي معتمد | `POST /api/v1/students/enrollments/{id}/graduate/` | `enrollment-graduate` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
+| تصحيح الفصل الحالي لطالب قديم بإلغاء فصوله السابقة الزائدة، بسبب ومرجع | `POST /api/v1/students/enrollments/{id}/past-terms/correct/` | `enrollment-past-terms-correct` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | قيد الطالب في فصل وإنشاء مستحقاته | `POST /api/v1/students/enrollments/{id}/registrations/` | `enrollment-registrations` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | عودة الطالب المنسحب على ملفه بمرجع | `POST /api/v1/students/enrollments/{id}/return/` | `enrollment-return` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
 | تصحيح الرسوم الدراسية السنوية للفصول التي لم تُنشأ بنودها، بسبب | `POST /api/v1/students/enrollments/{id}/tuition/` | `enrollment-tuition-correct` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |

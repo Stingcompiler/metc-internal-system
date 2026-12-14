@@ -2731,6 +2731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/enrollments/{id}/past-terms/correct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Take back the past terms an old student did not study. */
+        post: operations["enrollments_past_terms_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/enrollments/{id}/registrations/": {
         parameters: {
             query?: never;
@@ -3128,7 +3145,7 @@ export interface components {
          *     * `approved` - معتمد
          *     * `repeat` - معيد
          *     * `suspended_academic` - معلَّق أكاديمياً
-         *     * `cancelled` - أُلغي بالتعليق الأكاديمي
+         *     * `cancelled` - ملغى
          * @enum {string}
          */
         AcademicDecisionEnum: "pending_review" | "approved" | "repeat" | "suspended_academic" | "cancelled";
@@ -6908,6 +6925,13 @@ export interface components {
         PastTerm: {
             term_id: number;
             semester_no: number;
+        };
+        PastTermsCorrect: {
+            /** @description الفصل الدراسي الذي يدرسه الطالب الآن. */
+            current_semester: number;
+            reason: string;
+            /** @description مرجع التصحيح. */
+            reference: string;
         };
         PatchedCertificateChange: {
             name_ar?: string;
@@ -17794,6 +17818,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusDecision"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    enrollments_past_terms_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PastTermsCorrect"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Student"];
                 };
             };
             400: {

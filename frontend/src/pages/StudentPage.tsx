@@ -26,6 +26,7 @@ import { RequestList } from "./CertificateRequestPages";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
+import { pastTermsStanding } from "./PastTermsCorrectionPage";
 import { correctable } from "./RegistrationCorrectionPage";
 import { SpendCredit } from "./SpendCredit";
 
@@ -191,11 +192,13 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         <h3 className="m-0 text-base font-semibold text-heading">{t("statement.title")}</h3>
         {/* Only an active enrollment takes a new registration. */}
         {writes && admin === null && (
-          <ButtonLink
-            to={`${forms}/register`}
-          >
-            {t("enrollment.register")}
-          </ButtonLink>
+          <span className="flex flex-wrap gap-2">
+            {/* Past terms alone, some still standing: the ones not studied are taken back. */}
+            {statement.data && pastTermsStanding(statement.data) !== null && (
+              <ButtonLink to={`${forms}/past-terms`}>{t("pastTerms.open")}</ButtonLink>
+            )}
+            <ButtonLink to={`${forms}/register`}>{t("enrollment.register")}</ButtonLink>
+          </span>
         )}
       </div>
       {statement.isPending && <p className="m-0 text-muted" role="status">{t("common.loading")}</p>}
@@ -354,6 +357,7 @@ export function StudentPage() {
     corrected,
     suspended,
     tuitionCorrected,
+    pastTermsCorrected,
     openedOld,
     priorRecorded,
   } = useArrival<
@@ -370,6 +374,7 @@ export function StudentPage() {
     | "corrected"
     | "suspended"
     | "tuitionCorrected"
+    | "pastTermsCorrected"
   >();
   const { can } = usePermissions();
   const writes = can("students.write");
@@ -429,6 +434,7 @@ export function StudentPage() {
       {corrected && <Alert tone="success">{t("registrationCorrection.done")}</Alert>}
       {suspended && <Alert tone="success">{t("registrationCorrection.suspendedDone")}</Alert>}
       {tuitionCorrected && <Alert tone="success">{t("tuitionCorrection.done")}</Alert>}
+      {pastTermsCorrected && <Alert tone="success">{t("pastTerms.done")}</Alert>}
 
       {student.identity_shown && student.incomplete ? (
         // What the list gave and what was chosen for it. The rest is not on file yet.

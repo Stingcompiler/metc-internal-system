@@ -265,6 +265,11 @@ api_v1 = [
         name="enrollment-tuition-correct",
     ),
     path(
+        "students/enrollments/<int:pk>/past-terms/correct/",
+        students_api.PastTermsCorrectView.as_view(),
+        name="enrollment-past-terms-correct",
+    ),
+    path(
         "students/registrations/<int:pk>/correct/",
         students_api.RegistrationCorrectView.as_view(),
         name="registration-correct",

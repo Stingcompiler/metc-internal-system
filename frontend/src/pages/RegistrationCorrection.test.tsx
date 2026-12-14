@@ -259,7 +259,7 @@ describe("correcting a registration", () => {
   });
 });
 
-const CANCELLED: [string, string] = ["cancelled", "أُلغي بالتعليق الأكاديمي"];
+const CANCELLED: [string, string] = ["cancelled", "ملغى"];
 const EXAM_FEE: [string, string] = ["exam", "رسوم الامتحان"];
 
 function term(
@@ -371,7 +371,7 @@ describe("an academic suspension after a direct move", () => {
       await screen.findByText(t("registrationCorrection.suspendedDone")),
     ).toBeInTheDocument();
     const latest = screen.getByRole("region", { name: "الفصل الأول 2027-2028" });
-    expect(latest).toHaveTextContent("أُلغي بالتعليق الأكاديمي");
+    expect(latest).toHaveTextContent("ملغى");
     expect(
       screen.queryByRole("link", { name: t("registrationCorrection.open") }),
     ).not.toBeInTheDocument();
@@ -445,7 +445,7 @@ describe("an academic suspension after a direct move", () => {
     renderApp("/students/3");
 
     const latest = await termBlock("الفصل الأول 2027-2028");
-    expect(latest).toHaveTextContent("أُلغي بالتعليق الأكاديمي");
+    expect(latest).toHaveTextContent("ملغى");
     expect(
       screen.queryByRole("link", { name: t("registrationCorrection.open") }),
     ).not.toBeInTheDocument();

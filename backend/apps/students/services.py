@@ -1696,6 +1696,142 @@ def _place(row: TermRegistration) -> tuple[int, int]:
     return (row.term.year.start_year, row.term.half)
 
 
+CORRECT_HISTORY = "students.registration.correct_history"
+
+
+@transaction.atomic
+def correct_past_terms(
+    *, actor: User, enrollment_id: int, current_semester: int, reason: str, reference: str
+) -> Enrollment:
+    """Take back the past terms an old student did not study, so the semester the student
+    studies now is the next one (2026-12-14).
+
+    A list of old students wrote every term the college studied since their study
+    began. Whoever stopped on their own is behind that, and some lists gave more terms
+    than the program has, so no registration could follow. The past terms from the
+    current semester on are cancelled, the latest ones: they stay on record, each with a
+    correction row that says why, and count as studied no more. Nothing is removed and
+    no term is added.
+
+    Only an enrollment that has past terms alone: once it is registered in a term, that
+    registration is corrected on its review. Past terms carry no charge, so no money
+    moves. Sent twice, the second is told there is nothing to correct.
+    """
+    reason = " ".join(reason.split())
+    reference = " ".join(reference.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب تصحيح الفصل الحالي.")
+    if len(reason) > 300:
+        raise InvalidInput("REASON_TOO_LONG", "السبب 300 حرف على الأكثر.")
+    if not reference:
+        raise InvalidInput("REFERENCE_REQUIRED", "اكتب مرجع التصحيح.")
+    if len(reference) > 200:
+        raise InvalidInput("REFERENCE_TOO_LONG", "المرجع 200 حرف على الأكثر.")
+    enrollment = (
+        enrollments_to_write(actor)
+        .select_for_update(of=("self",))
+        .select_related("student", "program")
+        .filter(pk=enrollment_id)
+        .first()
+    )
+    if enrollment is None:
+        raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
+    if enrollment.admin_status != Enrollment.Admin.ACTIVE:
+        raise InvalidState(
+            "ENROLLMENT_NOT_ACTIVE",
+            f"حالة الالتحاق «{enrollment.get_admin_status_display()}»، فلا يُصحَّح تاريخه.",
+            admin_status=enrollment.admin_status,
+        )
+    last = enrollment.program.last_semester_no
+    if not FIRST_SEMESTER <= current_semester <= last:
+        raise InvalidInput(
+            "SEMESTER_OUT_OF_RANGE",
+            f"الفصل الحالي من {FIRST_SEMESTER} إلى {last}.",
+            last_semester_no=last,
+        )
+    registered = list(
+        TermRegistration.objects.filter(enrollment=enrollment).select_related("term__year")
+    )
+    if any(row.kind != TermRegistration.Kind.HISTORICAL for row in registered):
+        raise InvalidState(
+            "REGISTERED_SINCE",
+            "للطالب قيد في فصل بعد فصوله السابقة، فيُصحَّح ذلك القيد على قرار المراجعة.",
+        )
+    studied = sorted(
+        (row for row in registered if row.academic_decision != TermRegistration.Academic.CANCELLED),
+        key=_place,
+    )
+    keep = [row for row in studied if row.semester_no < current_semester]
+    cancel = [row for row in studied if row.semester_no >= current_semester]
+    if not cancel:
+        latest = studied[-1].semester_no if studied else 0
+        if latest == current_semester - 1:
+            raise Conflict(
+                "NOTHING_TO_CORRECT",
+                f"الفصول السابقة تنتهي بالفصل {latest}، فالفصل الحالي {current_semester} من قبل.",
+                current_semester=current_semester,
+            )
+        raise InvalidState(
+            "SEMESTER_AHEAD_OF_HISTORY",
+            f"الفصول السابقة تنتهي بالفصل {latest}. التصحيح يُنقص الفصول ولا يزيدها: "
+            f"الفصل {latest + 1} يُقيَّد من الملف.",
+            latest_semester_no=latest,
+        )
+    # What is left must lead to the current semester, and what is taken back is the end.
+    if keep and (
+        keep[-1].semester_no != current_semester - 1 or _place(keep[-1]) > _place(cancel[0])
+    ):
+        raise InvalidState(
+            "HISTORY_NOT_IN_ORDER",
+            "فصول الطالب السابقة لا تتتابع حتى هذا الفصل (أعاد فصلاً أو تخطاه). يُراجَع ملفه منفرداً.",
+        )
+    if not keep and current_semester != FIRST_SEMESTER:
+        raise InvalidState(
+            "HISTORY_NOT_IN_ORDER",
+            f"لا فصل سابق قبل الفصل {current_semester} يبقى للطالب. يُراجَع ملفه منفرداً.",
+        )
+    cancelled = TermRegistration.Academic.CANCELLED
+    for row in cancel:
+        was = row.academic_decision
+        row.academic_decision = cancelled
+        row.save(update_fields=["academic_decision"])
+        RegistrationCorrection.objects.create(
+            registration=row,
+            outcome=RegistrationCorrection.Outcome.HISTORY,
+            from_level_no=row.level_no,
+            from_semester_no=row.semester_no,
+            from_kind=row.kind,
+            from_academic_decision=was,
+            to_level_no=row.level_no,
+            to_semester_no=row.semester_no,
+            to_kind=row.kind,
+            to_academic_decision=cancelled,
+            reason=reason,
+            reference=reference,
+            corrected_by=actor,
+        )
+    record(
+        actor=actor,
+        action=CORRECT_HISTORY,
+        summary=(
+            f"صحّح الفصل الحالي للطالب {enrollment.student.system_no} إلى الفصل "
+            f"{current_semester}: أُلغي {len(cancel)} من فصوله السابقة بالمرجع «{reference}»"
+        ),
+        target=enrollment,
+        data={
+            "current_semester": current_semester,
+            "cancelled": [
+                {"registration_id": row.pk, "term_id": row.term_id, "semester_no": row.semester_no}
+                for row in cancel
+            ],
+            "kept": len(keep),
+            "reason": reason,
+            "reference": reference,
+        },
+    )
+    return enrollment
+
+
 # What a correction may decide. An academic suspension is written on the same kind of
 # document, by its own command, which cancels the registration and moves what was paid.
 CORRECTIONS: tuple[str, ...] = (
