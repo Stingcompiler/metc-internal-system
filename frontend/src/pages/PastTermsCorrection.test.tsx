@@ -76,8 +76,9 @@ describe("correcting the semester an old student studies now", () => {
   it("is not offered once the student is registered in a term", async () => {
     desk(STATEMENT);
     renderApp("/students/3");
-    await screen.findByRole("link", { name: t("enrollment.register") });
-    await screen.findByText(/2026-2027/);
+    const card = await screen.findByRole("region", { name: new RegExp(`^${t("enrollment.title")}:`) });
+    await within(card).findByRole("link", { name: t("enrollment.register") });
+    await within(card).findAllByRole("region", { name: /2026-2027/ });
     expect(screen.queryByRole("link", { name: t("pastTerms.open") })).toBeNull();
   });
 

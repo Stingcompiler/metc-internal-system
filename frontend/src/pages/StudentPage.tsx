@@ -29,6 +29,7 @@ import { PermitRow } from "./PermitsPage";
 import { pastTerms } from "./PastTermsCorrectionPage";
 import { correctable } from "./RegistrationCorrectionPage";
 import { SpendCredit } from "./SpendCredit";
+import { permitOpen, statementAnchor, StudentSummary } from "./StudentSummary";
 
 const CARD = "grid gap-3 card";
 const HEADING = "m-0 text-lg font-semibold text-heading";
@@ -106,6 +107,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
   // A graduate pays what is still owed on a permit of their own.
   const payable = admin === null || enrollment.admin_status === "graduated";
   const pending = enrollment.docs_status === "pending";
+  const statementId = statementAnchor(enrollment.id);
   const discounted = enrollment.entry_discount !== "0.00";
   const correctableId = statement.data
     ? correctable(statement.data)?.latest.registration.id
@@ -189,7 +191,9 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 text-base font-semibold text-heading">{t("statement.title")}</h3>
+        <h3 id={statementId} className="m-0 scroll-mt-4 text-base font-semibold text-heading">
+          {t("statement.title")}
+        </h3>
         {/* Only an active enrollment takes a new registration. */}
         {writes && admin === null && (
           <span className="flex flex-wrap gap-2">
@@ -245,7 +249,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-base font-semibold text-heading">{t("enrollment.permits")}</h3>
         {/* A permit is issued for an active student or a graduate whose admission papers are complete. */}
-        {writes && payable && !pending && (
+        {writes && permitOpen(enrollment) && (
           <ButtonLink
             to={`${forms}/permit`}
           >
@@ -435,6 +439,8 @@ export function StudentPage() {
       {suspended && <Alert tone="success">{t("registrationCorrection.suspendedDone")}</Alert>}
       {tuitionCorrected && <Alert tone="success">{t("tuitionCorrection.done")}</Alert>}
       {pastTermsCorrected && <Alert tone="success">{t("pastTerms.done")}</Alert>}
+
+      <StudentSummary student={student} />
 
       {student.identity_shown && student.incomplete ? (
         // What the list gave and what was chosen for it. The rest is not on file yet.
