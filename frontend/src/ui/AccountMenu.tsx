@@ -3,8 +3,6 @@ import { ChevronDown, Download, Lock, LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { api } from "../api/client";
-import type { ThemePreference } from "../design/theme";
 import { t } from "../i18n";
 import { useAccount, useSession } from "../session/SessionProvider";
 import { Button } from "./Button";
@@ -21,11 +19,6 @@ export function AccountMenu() {
   const [open, setOpen] = useState(false);
   const install = useInstall();
   const { lockNow } = useSession();
-
-  function saveTheme(preference: ThemePreference) {
-    // The device already switched; the account remembers it for other devices.
-    void api("/auth/me/theme/", { method: "PUT", body: { ui_theme: preference } }).catch(() => {});
-  }
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -58,7 +51,7 @@ export function AccountMenu() {
               <bdi dir="ltr">{account.email}</bdi>
             </p>
           </div>
-          <ThemeSwitch onChoose={saveTheme} />
+          <ThemeSwitch />
           <Link
             to="/security"
             onClick={() => setOpen(false)}

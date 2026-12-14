@@ -322,6 +322,45 @@ describe("signed in", () => {
     );
   });
 
+  it("switches light and dark from the header, saves it, and shows the way back", async () => {
+    const server = signedInServer();
+    server.on("PUT", "/auth/me/theme/", () => json({}));
+    renderApp();
+
+    // Light now: the moon leads to dark.
+    await userEvent.click(await screen.findByRole("button", { name: t("theme.toDark") }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    await waitFor(() =>
+      expect(server.callsTo("PUT", "/auth/me/theme/")[0]?.body).toEqual({ ui_theme: "dark" }),
+    );
+    expect(window.localStorage.getItem("metc.theme")).toBe("dark");
+
+    // Dark now: the same place leads back to light.
+    await userEvent.click(await screen.findByRole("button", { name: t("theme.toLight") }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(screen.queryByRole("button", { name: t("theme.toLight") })).toBeNull();
+    await waitFor(() =>
+      expect(server.callsTo("PUT", "/auth/me/theme/")[1]?.body).toEqual({ ui_theme: "light" }),
+    );
+  });
+
+  it("follows a choice made in the account menu, and takes warm to dark", async () => {
+    const server = signedInServer();
+    server.on("PUT", "/auth/me/theme/", () => json({}));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole("button", { name: AMNA.full_name }));
+    await userEvent.click(await screen.findByRole("radio", { name: t("theme.dark") }));
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: t("theme.toLight") })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: AMNA.full_name }));
+    await userEvent.click(await screen.findByRole("radio", { name: t("theme.warm") }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: t("theme.toDark") }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
   it("says so when the account has no role and no department", async () => {
     const server = fakeServer();
     server.on("POST", "/auth/refresh/", () => json({ access: "from-cookie", user: AMNA }));

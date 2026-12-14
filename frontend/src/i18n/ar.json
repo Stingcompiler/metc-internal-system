@@ -28,6 +28,8 @@
   "theme.light": "فاتح",
   "theme.dark": "داكن",
   "theme.warm": "دافئ",
+  "theme.toDark": "الوضع الداكن",
+  "theme.toLight": "الوضع الفاتح",
   "error.network": "تعذّر الوصول إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.",
   "error.unexpected": "تعذّر تنفيذ الطلب. أعد المحاولة.",
   "session.loading": "جارٍ التحقق من الجلسة",

@@ -1,16 +1,9 @@
 import { Coffee, Moon, MonitorSmartphone, Sun, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
-import {
-  applyTheme,
-  readStoredPreference,
-  resolveTheme,
-  storePreference,
-  systemPrefersDark,
-  THEME_PREFERENCES,
-  type ThemePreference,
-} from "../design/theme";
+import { readStoredPreference, THEME_PREFERENCES, type ThemePreference } from "../design/theme";
 import { t, type MessageKey } from "../i18n";
+import { chooseTheme } from "./ThemeToggle";
 
 const LABELS: Record<ThemePreference, MessageKey> = {
   system: "theme.system",
@@ -26,19 +19,12 @@ const ICONS: Record<ThemePreference, LucideIcon> = {
   warm: Coffee,
 };
 
-interface ThemeSwitchProps {
-  /** Called after the theme is applied, so a signed-in user's choice can follow them. */
-  onChoose?: (preference: ThemePreference) => void;
-}
-
-export function ThemeSwitch({ onChoose }: ThemeSwitchProps) {
+export function ThemeSwitch() {
   const [preference, setPreference] = useState<ThemePreference>(readStoredPreference);
 
   function choose(next: ThemePreference) {
     setPreference(next);
-    storePreference(next);
-    applyTheme(resolveTheme(next, systemPrefersDark()));
-    onChoose?.(next);
+    chooseTheme(next);
   }
 
   return (
