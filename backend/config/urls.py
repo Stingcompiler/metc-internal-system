@@ -373,6 +373,11 @@ api_v1 = [
         imports_api.ImportBatchDifferencesView.as_view(),
         name="import-batch-differences",
     ),
+    path(
+        "rosters/semester-corrections/",
+        rosters_api.SemesterCorrectionsView.as_view(),
+        name="roster-semester-corrections",
+    ),
     path("rosters/template/", rosters_api.RosterTemplateView.as_view(), name="roster-template"),
     path("rosters/", rosters_api.RosterListView.as_view(), name="rosters"),
     path("rosters/<int:pk>/", rosters_api.RosterDetailView.as_view(), name="roster"),

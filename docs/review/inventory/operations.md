@@ -8,9 +8,9 @@
 
 | | العدد |
 |---|---|
-| العمليات | 219 |
-| المسارات | 186 |
-| عمليات تكتب (غير `GET`) | 111 |
+| العمليات | 220 |
+| المسارات | 187 |
+| عمليات تكتب (غير `GET`) | 112 |
 | عمليات تحمل معرّفاً في المسار | 94 |
 | منها يستدعيها دور بنطاق قسم | 45 |
 | عمليات بلا سطر في المصفوفة | 1 |
@@ -35,7 +35,7 @@
 | `payments` | 13 |
 | `permits` | 13 |
 | `reports` | 37 |
-| `rosters` | 5 |
+| `rosters` | 6 |
 | `students` | 23 |
 | `treasury` | 20 |
 
@@ -282,6 +282,7 @@
 |---|---|---|---|---|---|---|
 | قوائم الطلاب المرفوعة، الأحدث أولاً | `GET /api/v1/rosters/` | `rosters` | `chief_registrar`، `registrar` |  |  | ✓ |
 | رفع قائمة طلاب جدد لبرنامج ودفعة قبول وفحصها دون فتح ملف | `POST /api/v1/rosters/` | `rosters` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
+| تصحيح الفصل الحالي لطلاب قدامى من ملف: عرض ما سيُصحَّح، ثم تنفيذه كله أو لا شيء | `POST /api/v1/rosters/semester-corrections/` | `roster-semester-corrections` | `chief_registrar`، `registrar` |  | ✓ | ✓ |
 | تنزيل قائمة طلاب فارغة بعمودي الاسم والرقم الجامعي | `GET /api/v1/rosters/template/` | `roster-template` | `chief_registrar`، `registrar` |  |  | ✓ |
 | قائمة طلاب بأعدادها والسطور التي فيها خطأ أو لم يُفتح لها ملف | `GET /api/v1/rosters/{id}/` | `roster` | `chief_registrar`، `registrar` | ✓ |  | ✓ |
 | ترحيل قائمة سليمة: ملف ناقص لكل طالب وقيده في الفصل الأول من عام القبول | `POST /api/v1/rosters/{id}/post/` | `roster-post` | `chief_registrar`، `registrar` | ✓ | ✓ | ✓ |
