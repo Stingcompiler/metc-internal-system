@@ -30,7 +30,7 @@ import { ButtonLink } from "../ui/ButtonLink";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { useOnline } from "../ui/ConnectionNotice";
 import { Fact, Facts, Latin } from "../ui/Facts";
-import { Field } from "../ui/Field";
+import { FileField } from "../ui/FileField";
 import { currencyName, Money } from "../ui/Money";
 import { MoneyField } from "../ui/MoneyField";
 import { SelectField } from "../ui/SelectField";
@@ -409,13 +409,13 @@ function UploadForm({
           error={fieldError("tuition_annual")}
         />
       )}
-      <Field
+      <FileField
         id="rosters-file"
-        type="file"
         accept=".xlsx"
         label={t("rosters.file")}
         hint={old ? t("rosters.fileHint.old") : t("rosters.fileHint")}
-        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+        file={file}
+        onChange={setFile}
         error={fieldError("file")}
       />
       {/* A file input cannot be filled from a draft: the kept file is named beside it. */}

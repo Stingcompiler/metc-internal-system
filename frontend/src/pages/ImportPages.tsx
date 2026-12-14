@@ -23,6 +23,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
+import { FileField } from "../ui/FileField";
 import { Money } from "../ui/Money";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
@@ -106,12 +107,12 @@ function UploadForm() {
       </h2>
       <p className="m-0 text-base text-muted">{t("imports.uploadHint")}</p>
       {failure && <Alert tone="danger">{failure.message}</Alert>}
-      <Field
+      <FileField
         id="imports-file"
-        type="file"
         accept=".xlsx"
         label={t("imports.file")}
-        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+        file={file}
+        onChange={setFile}
         error={problems.file ?? failure?.fieldErrors.file?.[0]}
       />
       <Field

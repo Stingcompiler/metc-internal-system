@@ -14,6 +14,7 @@ import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Field } from "../ui/Field";
+import { FileField } from "../ui/FileField";
 import { StatusBadge } from "../ui/StatusBadge";
 import { TableScroll } from "../ui/TableScroll";
 import { TextAreaField } from "../ui/TextAreaField";
@@ -139,14 +140,14 @@ export function SemesterCorrectionsPage() {
       <p className="m-0 text-base text-muted">{t("semesterFile.intro")}</p>
       {isGeneral(failure) && <Alert tone="danger">{failure.message}</Alert>}
       <form onSubmit={submit} noValidate className={CARD}>
-        <Field
+        <FileField
           id="semester-file"
-          type="file"
           accept=".xlsx"
           label={t("semesterFile.file")}
           hint={t("semesterFile.fileHint")}
-          onChange={(event) => {
-            setFile(event.target.files?.[0] ?? null);
+          file={file}
+          onChange={(chosen) => {
+            setFile(chosen);
             changed();
           }}
           error={fieldError("file")}
