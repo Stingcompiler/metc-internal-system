@@ -608,6 +608,14 @@ class RegistrationCorrectSerializer(serializers.Serializer[Any]):
     reference = serializers.CharField(max_length=200, help_text="مرجع الكشف الذي صدر به القرار.")
 
 
+class PastTermsCorrectSerializer(serializers.Serializer[Any]):
+    current_semester = serializers.IntegerField(
+        min_value=1, max_value=10, help_text="الفصل الدراسي الذي يدرسه الطالب الآن."
+    )
+    reason = serializers.CharField(max_length=300)
+    reference = serializers.CharField(max_length=200, help_text="مرجع التصحيح.")
+
+
 class TuitionCorrectSerializer(serializers.Serializer[Any]):
     tuition_annual = MoneyField(
         help_text="الرسوم الدراسية السنوية الصحيحة بعملة الطالب، قبل تخفيض الدخول. "
@@ -632,6 +640,23 @@ class TuitionCorrectView(APIView):
             actor=current_user(request), enrollment_id=pk, **serializer.validated_data
         )
         return Response(student_file(request, correction.enrollment.student_id))
+
+
+class PastTermsCorrectView(APIView):
+    """Take back the past terms an old student did not study."""
+
+    @extend_schema(
+        operation_id="enrollments_past_terms_correct",
+        request=PastTermsCorrectSerializer,
+        responses={200: StudentSerializer, **ERRORS},
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = PastTermsCorrectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enrollment = services.correct_past_terms(
+            actor=current_user(request), enrollment_id=pk, **serializer.validated_data
+        )
+        return Response(student_file(request, enrollment.student_id))
 
 
 class RegistrationCorrectView(APIView):

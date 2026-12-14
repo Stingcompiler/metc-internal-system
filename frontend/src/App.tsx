@@ -60,6 +60,7 @@ import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { ReceiptsReportPage } from "./pages/ReceiptsReport";
+import { PastTermsCorrectionPage } from "./pages/PastTermsCorrectionPage";
 import { RegistrationCorrectionPage } from "./pages/RegistrationCorrectionPage";
 import { DelegationsPage } from "./pages/DelegationsPage";
 import { DelegationDiscountsPage, ReportsPage } from "./pages/ReportsPage";
@@ -420,6 +421,10 @@ export function App() {
           <Route
             path="/students/:id/enrollments/:enrollmentId/tuition"
             element={<TuitionCorrectionPage />}
+          />
+          <Route
+            path="/students/:id/enrollments/:enrollmentId/past-terms"
+            element={<PastTermsCorrectionPage />}
           />
           <Route
             path="/students/:id/enrollments/:enrollmentId/registration-correction"

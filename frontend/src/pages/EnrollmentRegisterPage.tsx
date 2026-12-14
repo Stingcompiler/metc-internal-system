@@ -76,7 +76,13 @@ function RegisterForm({ student, enrollment, statement, restored }: RegisterForm
       )
     : [];
   // Where the student stands: the semester after the latest, or the entry level's own.
-  const latest = Math.max(0, ...registered.map((entry) => entry.registration?.semester_no ?? 0));
+  // A cancelled registration was not studied, so it does not move the student on.
+  const latest = Math.max(
+    0,
+    ...registered
+      .filter((entry) => entry.registration?.academic_decision !== "cancelled")
+      .map((entry) => entry.registration?.semester_no ?? 0),
+  );
   const entry = enrollment.entry_level_no ?? 1;
   const expected = term ? (latest > 0 ? latest + 1 : entry * 2 - (term.half === 1 ? 1 : 0)) : 0;
   const semester = chosenSemester || (semesters.includes(expected) ? String(expected) : "");

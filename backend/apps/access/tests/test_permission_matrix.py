@@ -408,6 +408,26 @@ class World:
             )
         return self.examinee().enrollment
 
+    def with_past_terms(self) -> Enrollment:
+        """An enrollment with one past term and no other, so there is one to take back."""
+        from apps.college.tests.closing import closed_year
+
+        enrollment = self.enrollment()
+        past = AcademicYear.objects.filter(start_year=2020).first() or closed_year(
+            self.preparer, 2020
+        )
+        TermRegistration.objects.get_or_create(
+            enrollment=enrollment,
+            term=Term.objects.get(year=past, half=Term.Half.FIRST),
+            defaults={
+                "level_no": 1,
+                "semester_no": 1,
+                "kind": TermRegistration.Kind.HISTORICAL,
+                "created_by": self.preparer,
+            },
+        )
+        return enrollment
+
     def finishing(self) -> Enrollment:
         """An enrollment registered in its program's last semester, so there is one to graduate."""
         enrollment, charge = self.owing()
@@ -1409,6 +1429,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("enrollment-tuition-correct", "POST"): lambda w, a, c, _: c.post(
         _url("enrollment-tuition-correct", pk=w.enrollment().pk),
         {"tuition_annual": "700000.00", "reason": "للاختبار"},
+        format="json",
+    ),
+    ("enrollment-past-terms-correct", "POST"): lambda w, a, c, _: c.post(
+        _url("enrollment-past-terms-correct", pk=w.with_past_terms().pk),
+        {"current_semester": 1, "reason": "للاختبار", "reference": "مرجع للاختبار"},
         format="json",
     ),
     ("registration-correct", "POST"): lambda w, a, c, _: c.post(

@@ -364,8 +364,9 @@ class TermRegistration(models.Model):
 
     A registration that a move between years opened, and an academic suspension
     then took back, is cancelled: it stays, since the move that opened it is
-    never removed, and it is no term studied. What counts as studied reads
-    `TermRegistration.objects.studied()`.
+    never removed, and it is no term studied. So is a past term written for an
+    old student who had not studied it (2026-12-14): its correction says why.
+    What counts as studied reads `TermRegistration.objects.studied()`.
     """
 
     class Kind(models.TextChoices):
@@ -378,7 +379,7 @@ class TermRegistration(models.Model):
         APPROVED = "approved", "معتمد"
         REPEAT = "repeat", "معيد"
         SUSPENDED = "suspended_academic", "معلَّق أكاديمياً"
-        CANCELLED = "cancelled", "أُلغي بالتعليق الأكاديمي"
+        CANCELLED = "cancelled", "ملغى"
 
     class Payment(models.TextChoices):
         UNREGISTERED = "unregistered", "غير مسجل"
@@ -531,6 +532,7 @@ class RegistrationCorrection(models.Model):
         APPROVED = "approved", "اعتماد الترحيل"
         REPEAT = "repeat", "إعادة المستوى"
         SUSPENDED = "suspended", "تعليق أكاديمي"
+        HISTORY = "history", "تصحيح الفصل الحالي"
 
     registration = models.ForeignKey(
         TermRegistration,

@@ -549,6 +549,13 @@ RULES: tuple[Rule, ...] = (
         reach="التحاقات أقسامه فقط",
     ),
     Rule(
+        "enrollment-past-terms-correct",
+        "POST",
+        "تصحيح الفصل الحالي لطالب قديم بإلغاء فصوله السابقة الزائدة، بسبب ومرجع",
+        WRITES_STUDENT_FILES,
+        reach="التحاقات أقسامه فقط",
+    ),
+    Rule(
         "registration-correct",
         "POST",
         "تصحيح أحدث قيد للطالب باعتماد ترحيله أو إعادة المستوى، بسبب ومرجع كشف",
