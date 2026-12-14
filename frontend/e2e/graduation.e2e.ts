@@ -63,6 +63,8 @@ test("a registrar documents the graduation of a student who owes, and the debt i
   // In the last semester, it is documented on its reference and decided at once.
   await register(page, "الفصل الثاني 2026-2027");
   await enrollment.getByRole("link", { name: text["decisions.graduate"] }).click();
+  // The form says the term it documents; the file left behind says it too, so wait for the form.
+  await expect(page.getByRole("heading", { level: 1, name: text["graduate.title"] })).toBeVisible();
   await expect(page.getByText("الفصل الثاني 2026-2027")).toBeVisible();
   await expect(page.getByText(text["graduate.debt"])).toBeVisible();
   expect(await violations(page)).toEqual([]);

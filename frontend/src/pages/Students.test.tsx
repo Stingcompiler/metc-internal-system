@@ -676,7 +676,8 @@ describe("student file", () => {
     });
     renderApp("/students/3");
 
-    expect(await screen.findByText(t(`payment.${state}`))).toHaveAttribute("data-tone", tone);
+    const first = await screen.findByRole("region", { name: "الفصل الأول 2026-2027" });
+    expect(within(first).getByText(t(`payment.${state}`))).toHaveAttribute("data-tone", tone);
   });
 
   it("shows a charge's original amount and discount when it has one", async () => {
@@ -711,7 +712,8 @@ describe("student file", () => {
     );
     renderApp("/students/3");
 
-    expect(await screen.findByText("تعذّر حساب الكشف.")).toBeInTheDocument();
+    const card = await screen.findByRole("region", { name: new RegExp(`^${t("enrollment.title")}:`) });
+    expect(await within(card).findByText("تعذّر حساب الكشف.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "منى أحمد علي" })).toBeInTheDocument();
   });
 

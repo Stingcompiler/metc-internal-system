@@ -42,7 +42,9 @@ describe("permits in the student file", () => {
     expect(row).toHaveAttribute("href", "/permits/21");
     expect(row).toHaveTextContent("350,000 ج.س");
     expect(row).toHaveTextContent(t("permit.issued"));
-    expect(screen.getByRole("link", { name: t("enrollment.issuePermit") })).toHaveAttribute(
+    // The enrollment's own permits section offers it, whether or not the summary does.
+    const card = screen.getByRole("region", { name: new RegExp(`^${t("enrollment.title")}:`) });
+    expect(within(card).getByRole("link", { name: t("enrollment.issuePermit") })).toHaveAttribute(
       "href",
       "/students/3/enrollments/9/permit",
     );
