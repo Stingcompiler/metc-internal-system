@@ -284,6 +284,7 @@ class SemesterLineSerializer(serializers.Serializer[corrections.Line]):
     program = serializers.CharField(allow_blank=True)
     standing = serializers.IntegerField(allow_null=True)
     cancels = serializers.IntegerField()
+    restores = serializers.IntegerField(help_text="فصول ألغاها تصحيح سابق وتُعاد.")
     problem = RosterFindingSerializer(allow_null=True)
 
 
@@ -295,6 +296,7 @@ class SemesterOutcomeSerializer(serializers.Serializer[dict[str, Any]]):
     blank = serializers.IntegerField()
     problems = serializers.IntegerField()
     terms_cancelled = serializers.IntegerField()
+    terms_restored = serializers.IntegerField()
     lines = SemesterLineSerializer(many=True)
 
 

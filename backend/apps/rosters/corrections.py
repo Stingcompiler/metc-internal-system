@@ -53,6 +53,8 @@ class Line:
     standing: int | None = None
     """Past terms that count as studied before the correction."""
     cancels: int = 0
+    restores: int = 0
+    """Past terms an earlier correction cancelled that this one gives back."""
     problem: dict[str, str] | None = None
 
 
@@ -73,6 +75,7 @@ class Outcome:
             "blank": self.count(State.BLANK),
             "problems": self.count(State.PROBLEM),
             "terms_cancelled": sum(line.cancels for line in self.lines),
+            "terms_restored": sum(line.restores for line in self.lines),
             "lines": [asdict(line) for line in self.lines],
         }
 
@@ -148,7 +151,8 @@ def _one(actor: User, line: reading.Line, repeated: Counter[str], why: tuple[str
             return found
         return wrong(refusal.code, refusal.message)
     found.state = State.CORRECT
-    found.cancels = found.standing - _studied(enrollment)
+    change = found.standing - _studied(enrollment)
+    found.cancels, found.restores = max(change, 0), max(-change, 0)
     return found
 
 
@@ -213,7 +217,8 @@ def correct_semesters(
                 summary=(
                     f"تصحيح الفصل الحالي من ملف «{' '.join(file_name.split())[:200] or 'ملف'}»: "
                     f"{outcome.count(State.CORRECT)} طالباً، "
-                    f"{sum(line.cancels for line in outcome.lines)} فصلاً سابقاً أُلغي"
+                    f"{sum(line.cancels for line in outcome.lines)} فصلاً سابقاً أُلغي، "
+                    f"{sum(line.restores for line in outcome.lines)} أُعيد"
                 ),
                 data={
                     "file_sha256": hashlib.sha256(content).hexdigest(),

@@ -43,6 +43,7 @@ function Lines({ lines }: { lines: Line[] }) {
             <th scope="col" className={CELL}>{t("student.nameAr")}</th>
             <th scope="col" className={CELL}>{t("rosters.semester")}</th>
             <th scope="col" className={CELL}>{t("semesterFile.cancels")}</th>
+            <th scope="col" className={CELL}>{t("semesterFile.restores")}</th>
             <th scope="col" className={CELL}>{t("rosters.found")}</th>
           </tr>
         </thead>
@@ -67,9 +68,8 @@ function Lines({ lines }: { lines: Line[] }) {
               <td className={CELL}>
                 <Latin>{line.semester}</Latin>
               </td>
-              <td className={CELL}>
-                {formatCount(line.cancels)}
-              </td>
+              <td className={CELL}>{formatCount(line.cancels)}</td>
+              <td className={CELL}>{formatCount(line.restores)}</td>
               <td className={CELL}>
                 <span className="grid justify-items-start gap-1">
                   <StatusBadge status={LINE_STATE[line.state]} />
@@ -200,6 +200,9 @@ export function SemesterCorrectionsPage() {
             </Fact>
             <Fact label={t("semesterFile.termsCancelled")}>
               {formatCount(seen.terms_cancelled)}
+            </Fact>
+            <Fact label={t("semesterFile.termsRestored")}>
+              {formatCount(seen.terms_restored)}
             </Fact>
             <Fact label={t("semesterFile.same")}>{formatCount(seen.same)}</Fact>
             <Fact label={t("semesterFile.blank")}>{formatCount(seen.blank)}</Fact>

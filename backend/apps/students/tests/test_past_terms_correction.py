@@ -143,14 +143,90 @@ def test_sent_twice_the_second_is_told_there_is_nothing_to_correct(
 
 
 @pytest.mark.django_db
-def test_it_takes_terms_back_and_adds_none(registrar: User, eight: Enrollment) -> None:
-    correct(registrar, eight, 4)
+def test_a_later_semester_gives_back_what_a_correction_took_and_no_more(
+    registrar: User,
+    eight: Enrollment,
+    first_term: Term,  # noqa: F811 - the fixture
+) -> None:
+    correct(registrar, eight, 6)  # one too many: the student stands at the seventh
 
-    error = refused(registrar, eight, 6)
+    correct(registrar, eight, 7, reason="أتمّ الفصل السادس", reference="كشف 13")
+
+    assert standing(eight) == [
+        *[(n, "approved") for n in (1, 2, 3, 4, 5, 6)],
+        *[(n, "cancelled") for n in (7, 8)],
+    ]
+    back = RegistrationCorrection.objects.get(to_academic_decision="approved")
+    assert (back.outcome, back.from_semester_no, back.from_academic_decision, back.reason) == (
+        "history",
+        6,
+        "cancelled",
+        "أتمّ الفصل السادس",
+    )
+    assert RegistrationCorrection.objects.count() == 4
+    event = AuditEvent.objects.filter(action=services.CORRECT_HISTORY).latest("pk")
+    assert [item["semester_no"] for item in event.data["restored"]] == [6]
+    assert event.data["cancelled"] == []
+    fees.register_for_term(
+        actor=registrar, enrollment_id=eight.pk, term_id=first_term.pk, semester_no=7
+    )
+
+
+@pytest.mark.django_db
+def test_it_adds_no_term_the_list_never_wrote(
+    registrar: User, chief: User, program: Program, year: AcademicYear
+) -> None:
+    past = {start: closed_year(chief, start) for start in (2024, 2025)}
+    student = services.open_listed_old_file(
+        actor=registrar,
+        program_id=program.pk,
+        admission_year_id=past[2024].pk,
+        study_start_year_id=past[2024].pk,
+        name_ar="سارة عمر الأمين",
+        university_no="U-2024-0009",
+        prior_certificate_type_id=certificate("sudanese").pk,
+        tuition_annual=D("450000.00"),
+    )
+    four = Enrollment.objects.get(student=student)
+    correct(registrar, four, 3)
+
+    # Back to the fifth is what the list wrote; the sixth would need a term it did not.
+    error = refused(registrar, four, 6)
 
     assert (type(error), error.code) == (InvalidState, "SEMESTER_AHEAD_OF_HISTORY")
-    assert error.state["latest_semester_no"] == 3
-    assert RegistrationCorrection.objects.count() == 5
+    assert error.state["latest_semester_no"] == 2
+    assert RegistrationCorrection.objects.count() == 2
+    correct(registrar, four, 5)
+    assert [n for n, decision in standing(four) if decision == "approved"] == [1, 2, 3, 4]
+
+
+@pytest.mark.django_db
+def test_a_term_cancelled_any_other_way_is_not_given_back(
+    registrar: User, eight: Enrollment
+) -> None:
+    correct(registrar, eight, 6)
+    # As an academic suspension would leave it: cancelled, by a correction of another kind.
+    sixth = TermRegistration.objects.get(enrollment=eight, semester_no=6)
+    RegistrationCorrection.objects.create(
+        registration=sixth,
+        outcome=RegistrationCorrection.Outcome.SUSPENDED,
+        from_level_no=3,
+        from_semester_no=6,
+        from_kind=sixth.kind,
+        from_academic_decision="approved",
+        to_level_no=3,
+        to_semester_no=6,
+        to_kind=sixth.kind,
+        to_academic_decision="cancelled",
+        reason="قرار",
+        reference="كشف",
+        corrected_by=registrar,
+    )
+
+    error = refused(registrar, eight, 7)
+
+    assert (type(error), error.code) == (InvalidState, "SEMESTER_AHEAD_OF_HISTORY")
+    assert [n for n, decision in standing(eight) if decision == "approved"] == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.django_db

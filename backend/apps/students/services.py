@@ -1713,6 +1713,10 @@ def correct_past_terms(
     correction row that says why, and count as studied no more. Nothing is removed and
     no term is added.
 
+    A correction that took back too many is put right the same way: a later semester
+    gives back the terms a correction cancelled, up to the one before it, each with
+    another correction row. Only those: a term the list never wrote is not made here.
+
     Only an enrollment that has past terms alone: once it is registered in a term, that
     registration is corrected on its review. Past terms carry no charge, so no money
     moves. Sent twice, the second is told there is nothing to correct.
@@ -1763,6 +1767,7 @@ def correct_past_terms(
     )
     keep = [row for row in studied if row.semester_no < current_semester]
     cancel = [row for row in studied if row.semester_no >= current_semester]
+    restore: list[tuple[TermRegistration, str]] = []
     if not cancel:
         latest = studied[-1].semester_no if studied else 0
         if latest == current_semester - 1:
@@ -1771,29 +1776,36 @@ def correct_past_terms(
                 f"الفصول السابقة تنتهي بالفصل {latest}، فالفصل الحالي {current_semester} من قبل.",
                 current_semester=current_semester,
             )
-        raise InvalidState(
-            "SEMESTER_AHEAD_OF_HISTORY",
-            f"الفصول السابقة تنتهي بالفصل {latest}. التصحيح يُنقص الفصول ولا يزيدها: "
-            f"الفصل {latest + 1} يُقيَّد من الملف.",
-            latest_semester_no=latest,
-        )
+        restore = _taken_back(registered, after=studied[-1] if studied else None)
+        restore = restore[: current_semester - 1 - latest]
+        if [row.semester_no for row, _ in restore] != list(range(latest + 1, current_semester)):
+            raise InvalidState(
+                "SEMESTER_AHEAD_OF_HISTORY",
+                f"الفصول السابقة تنتهي بالفصل {latest}، ولا فصل سابق أُلغي بتصحيح يُعاد حتى "
+                f"الفصل {current_semester - 1}. التصحيح لا يضيف فصلاً لم يُكتب: "
+                f"الفصل {latest + 1} يُقيَّد من الملف.",
+                latest_semester_no=latest,
+            )
     # What is left must lead to the current semester, and what is taken back is the end.
-    if keep and (
-        keep[-1].semester_no != current_semester - 1 or _place(keep[-1]) > _place(cancel[0])
+    if (
+        cancel
+        and keep
+        and (keep[-1].semester_no != current_semester - 1 or _place(keep[-1]) > _place(cancel[0]))
     ):
         raise InvalidState(
             "HISTORY_NOT_IN_ORDER",
             "فصول الطالب السابقة لا تتتابع حتى هذا الفصل (أعاد فصلاً أو تخطاه). يُراجَع ملفه منفرداً.",
         )
-    if not keep and current_semester != FIRST_SEMESTER:
+    if cancel and not keep and current_semester != FIRST_SEMESTER:
         raise InvalidState(
             "HISTORY_NOT_IN_ORDER",
             f"لا فصل سابق قبل الفصل {current_semester} يبقى للطالب. يُراجَع ملفه منفرداً.",
         )
     cancelled = TermRegistration.Academic.CANCELLED
-    for row in cancel:
+    changes = [(row, cancelled) for row in cancel] + restore
+    for row, to in changes:
         was = row.academic_decision
-        row.academic_decision = cancelled
+        row.academic_decision = to
         row.save(update_fields=["academic_decision"])
         RegistrationCorrection.objects.create(
             registration=row,
@@ -1805,31 +1817,76 @@ def correct_past_terms(
             to_level_no=row.level_no,
             to_semester_no=row.semester_no,
             to_kind=row.kind,
-            to_academic_decision=cancelled,
+            to_academic_decision=to,
             reason=reason,
             reference=reference,
             corrected_by=actor,
         )
+
+    def listed(rows: list[TermRegistration]) -> list[dict[str, int]]:
+        return [
+            {"registration_id": row.pk, "term_id": row.term_id, "semester_no": row.semester_no}
+            for row in rows
+        ]
+
+    did = (
+        f"أُلغي {len(cancel)} من فصوله السابقة"
+        if cancel
+        else f"أُعيد {len(restore)} من فصوله السابقة الملغاة"
+    )
     record(
         actor=actor,
         action=CORRECT_HISTORY,
         summary=(
             f"صحّح الفصل الحالي للطالب {enrollment.student.system_no} إلى الفصل "
-            f"{current_semester}: أُلغي {len(cancel)} من فصوله السابقة بالمرجع «{reference}»"
+            f"{current_semester}: {did} بالمرجع «{reference}»"
         ),
         target=enrollment,
         data={
             "current_semester": current_semester,
-            "cancelled": [
-                {"registration_id": row.pk, "term_id": row.term_id, "semester_no": row.semester_no}
-                for row in cancel
-            ],
+            "cancelled": listed(cancel),
+            "restored": listed([row for row, _ in restore]),
             "kept": len(keep),
             "reason": reason,
             "reference": reference,
         },
     )
     return enrollment
+
+
+def _taken_back(
+    registered: list[TermRegistration], *, after: TermRegistration | None
+) -> list[tuple[TermRegistration, str]]:
+    """The past terms a correction of the current semester cancelled, in order from the
+    one after `after`, each with the decision it had before: what a later correction
+    may give back. A term cancelled any other way is not among them, and ends the run.
+    """
+    cancelled = sorted(
+        (
+            row
+            for row in registered
+            if row.academic_decision == TermRegistration.Academic.CANCELLED
+            and (after is None or _place(row) > _place(after))
+        ),
+        key=_place,
+    )
+    last = {
+        row.registration_id: row
+        for row in RegistrationCorrection.objects.filter(registration__in=cancelled).order_by(
+            "corrected_at", "pk"
+        )
+    }
+    found = []
+    for row in cancelled:
+        correction = last.get(row.pk)
+        if (
+            correction is None
+            or correction.outcome != RegistrationCorrection.Outcome.HISTORY
+            or correction.to_academic_decision != TermRegistration.Academic.CANCELLED
+        ):
+            break
+        found.append((row, correction.from_academic_decision))
+    return found
 
 
 # What a correction may decide. An academic suspension is written on the same kind of
