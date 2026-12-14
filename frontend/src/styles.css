@@ -120,6 +120,18 @@
     outline-offset: 2px;
   }
 
+  /*
+   * On a phone, where the page stops when it brings a field into view: above the bar of places
+   * fixed at the foot of the screen (about 57px with its border), with a little air, the same
+   * 5rem the page keeps free under its content. Without it, a field reached by Tab or the
+   * keyboard's "Next" sat under the bar's buttons, up to its whole height.
+   */
+  @media (width < 40rem) {
+    html {
+      scroll-padding-bottom: 5rem;
+    }
+  }
+
   /* Printed: the page alone, on A4, without the menus or anything to press. */
   @page {
     size: A4;
