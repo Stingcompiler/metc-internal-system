@@ -33,6 +33,7 @@ import { useAccount, useSession } from "../session/SessionProvider";
 import { SecurityPage } from "../pages/SecurityPage";
 import { useMe, usePermissions, type Permission } from "../session/useMe";
 import { AccountMenu } from "./AccountMenu";
+import { ThemeToggle } from "./ThemeToggle";
 import { Button } from "./Button";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useOnline } from "./ConnectionNotice";
@@ -272,6 +273,8 @@ export function AppShell() {
               <AccountMenu />
             </div>
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
           {/* On a phone, the icon alone: the name of the account gets the room (D-3). The
               word stays for screen readers, and appears again from the tablet up. */}
           <Button
@@ -283,6 +286,7 @@ export function AppShell() {
             <LogOut aria-hidden className="size-5 -scale-x-100" strokeWidth={1.75} />
             <span className="max-tablet:sr-only">{t("home.signOut")}</span>
           </Button>
+          </div>
           <ConfirmDialog
             open={draftsAtStake}
             onOpenChange={setDraftsAtStake}
