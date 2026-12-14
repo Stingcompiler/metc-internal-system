@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -73,17 +73,38 @@ describe("correcting the semester an old student studies now", () => {
     expect(screen.queryByRole("link", { name: t("pastTerms.open") })).toBeNull();
   });
 
-  it("is not offered once the student is registered in a term, or has nothing standing", async () => {
+  it("is not offered once the student is registered in a term", async () => {
     desk(STATEMENT);
-    const { unmount } = renderApp("/students/3");
-    await screen.findByRole("link", { name: t("enrollment.register") });
-    expect(screen.queryByRole("link", { name: t("pastTerms.open") })).toBeNull();
-    unmount();
-
-    desk({ ...EIGHT, terms: [past(1, "cancelled"), past(2, "cancelled")] });
     renderApp("/students/3");
     await screen.findByRole("link", { name: t("enrollment.register") });
+    await screen.findByText(/2026-2027/);
     expect(screen.queryByRole("link", { name: t("pastTerms.open") })).toBeNull();
+  });
+
+  it("gives back what a correction took: a semester after those standing, as far as was cancelled", async () => {
+    const server = desk({
+      ...EIGHT,
+      terms: [...[1, 2, 3, 4, 5].map((n) => past(n)), ...[6, 7, 8].map((n) => past(n, "cancelled"))],
+    });
+    server.on("POST", COMMAND, () => json(STUDENT));
+    const user = userEvent.setup();
+    renderApp(ROUTE);
+
+    const semester = await screen.findByLabelText(t("pastTerms.semester"));
+    // The sixth is where the student stands already; the seventh and eighth give terms back.
+    expect(within(semester).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(
+      ["", "1", "2", "3", "4", "5", "7", "8"],
+    );
+    await user.selectOptions(semester, "7");
+    expect(
+      screen.getByText(new RegExp(`${t("pastTerms.willRestore")} ${formatCount(1)}\\.`)),
+    ).toBeVisible();
+    await user.type(screen.getByLabelText(t("pastTerms.reason")), "أتمّ السادس");
+    await user.type(screen.getByLabelText(t("pastTerms.reference")), "كشف 13");
+    await user.click(screen.getByRole("button", { name: t("pastTerms.submit") }));
+
+    expect(await screen.findByText(t("pastTerms.done"))).toBeVisible();
+    expect(server.callsTo("POST", COMMAND)[0]?.body).toMatchObject({ current_semester: 7 });
   });
 
   it("says how many terms it takes back, sends the semester with why, and says it is done", async () => {

@@ -22,6 +22,7 @@ function line(row_no: number, university_no: string, semester: string, state: st
     program: "تقانة المعلومات",
     standing: 8,
     cancels: 0,
+    restores: 0,
     problem: null,
     ...more,
   };
@@ -35,6 +36,7 @@ const SEEN = {
   blank: 1,
   problems: 0,
   terms_cancelled: 8,
+  terms_restored: 0,
   lines: [
     line(2, "U-2022-0001", "6", "correct", { cancels: 3 }),
     line(3, "U-2022-0002", "4", "correct", { cancels: 5 }),

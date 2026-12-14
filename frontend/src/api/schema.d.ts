@@ -7903,6 +7903,8 @@ export interface components {
             program: string;
             standing: number | null;
             cancels: number;
+            /** @description فصول ألغاها تصحيح سابق وتُعاد. */
+            restores: number;
             problem: components["schemas"]["RosterFinding"] | null;
         };
         /**
@@ -7921,6 +7923,7 @@ export interface components {
             blank: number;
             problems: number;
             terms_cancelled: number;
+            terms_restored: number;
             lines: components["schemas"]["SemesterLine"][];
         };
         Session: {

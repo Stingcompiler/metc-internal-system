@@ -26,7 +26,7 @@ import { RequestList } from "./CertificateRequestPages";
 import { DecisionActions, DecisionList } from "./EnrollmentDecisions";
 import { ExamineeBadge, ExamineeSection } from "./EnrollmentExaminee";
 import { PermitRow } from "./PermitsPage";
-import { pastTermsStanding } from "./PastTermsCorrectionPage";
+import { pastTerms } from "./PastTermsCorrectionPage";
 import { correctable } from "./RegistrationCorrectionPage";
 import { SpendCredit } from "./SpendCredit";
 
@@ -194,7 +194,7 @@ function EnrollmentCard({ studentId, enrollment, enrollments, writes }: Enrollme
         {writes && admin === null && (
           <span className="flex flex-wrap gap-2">
             {/* Past terms alone, some still standing: the ones not studied are taken back. */}
-            {statement.data && pastTermsStanding(statement.data) !== null && (
+            {statement.data && pastTerms(statement.data) !== null && (
               <ButtonLink to={`${forms}/past-terms`}>{t("pastTerms.open")}</ButtonLink>
             )}
             <ButtonLink to={`${forms}/register`}>{t("enrollment.register")}</ButtonLink>

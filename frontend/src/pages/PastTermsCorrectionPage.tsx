@@ -23,14 +23,25 @@ import { StudentFormPage } from "./StudentFormPage";
  * back here. The server holds the same rule.
  */
 export function pastTermsStanding(statement: Statement): number[] | null {
+  const past = pastTerms(statement);
+  return past !== null && past.standing.length > 0 ? past.standing : null;
+}
+
+/**
+ * The past terms of an enrollment that has past terms alone: the semesters still standing
+ * and those cancelled. A later semester gives back what a correction cancelled.
+ */
+export function pastTerms(statement: Statement): { standing: number[]; taken: number[] } | null {
   const registered = statement.terms.flatMap((entry) =>
     entry.registration ? [entry.registration] : [],
   );
+  if (registered.length === 0) return null;
   if (registered.some((registration) => registration.kind !== "historical")) return null;
-  const standing = registered
-    .filter((registration) => registration.academic_decision !== "cancelled")
-    .map((registration) => registration.semester_no);
-  return standing.length > 0 ? standing : null;
+  const numbers = (cancelled: boolean) =>
+    registered
+      .filter((registration) => (registration.academic_decision === "cancelled") === cancelled)
+      .map((registration) => registration.semester_no);
+  return { standing: numbers(false), taken: numbers(true) };
 }
 
 type Problems = Partial<Record<"semester" | "reason" | "reference", string>>;
@@ -39,23 +50,27 @@ interface FormProps {
   student: Student;
   enrollment: Enrollment;
   standing: number[];
+  taken: number[];
 }
 
-function PastTermsForm({ student, enrollment, standing }: FormProps) {
+function PastTermsForm({ student, enrollment, standing, taken }: FormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [semester, setSemester] = useState("");
   const [reason, setReason] = useState("");
   const [reference, setReference] = useState("");
   const [problems, setProblems] = useState<Problems>({});
-  const latest = Math.max(...standing);
-  // The correction takes terms back and adds none: the current semester is one of those
-  // written, and the terms from it on are the ones cancelled.
-  const choices = Array.from({ length: latest }, (_, index) => index + 1).filter(
-    (candidate) => candidate <= enrollment.program.last_semester_no,
+  const latest = Math.max(0, ...standing);
+  // A semester of those written takes the terms from it on back. One after them gives
+  // back the terms a correction cancelled, as far as they follow on with no gap.
+  let reach = latest;
+  while (taken.includes(reach + 1)) reach += 1;
+  const choices = Array.from({ length: reach + 1 }, (_, index) => index + 1).filter(
+    (candidate) => candidate <= enrollment.program.last_semester_no && candidate !== latest + 1,
   );
   const chosen = semester ? Number(semester) : null;
   const cancelled = chosen === null ? 0 : standing.filter((no) => no >= chosen).length;
+  const restored = chosen === null ? 0 : Math.max(0, chosen - 1 - latest);
 
   const correct = useMutation({
     mutationFn: () =>
@@ -138,7 +153,9 @@ function PastTermsForm({ student, enrollment, standing }: FormProps) {
         />
         {chosen !== null && (
           <Alert tone="warning">
-            {t("pastTerms.willCancel")} {formatCount(cancelled)}. {t("pastTerms.kept")}
+            {restored > 0
+              ? `${t("pastTerms.willRestore")} ${formatCount(restored)}.`
+              : `${t("pastTerms.willCancel")} ${formatCount(cancelled)}. ${t("pastTerms.kept")}`}
           </Alert>
         )}
         <Button type="submit" busy={correct.isPending}>
@@ -155,9 +172,9 @@ function Loaded({ student, enrollment }: { student: Student; enrollment: Enrollm
     return <p className="m-0 text-muted" role="status">{t("common.loading")}</p>;
   }
   if (statement.error) return <Alert tone="danger">{statement.error.message}</Alert>;
-  const standing = pastTermsStanding(statement.data);
-  if (standing === null) return <Alert tone="warning">{t("pastTerms.notHere")}</Alert>;
-  return <PastTermsForm student={student} enrollment={enrollment} standing={standing} />;
+  const past = pastTerms(statement.data);
+  if (past === null) return <Alert tone="warning">{t("pastTerms.notHere")}</Alert>;
+  return <PastTermsForm student={student} enrollment={enrollment} {...past} />;
 }
 
 export function PastTermsCorrectionPage() {

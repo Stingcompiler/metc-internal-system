@@ -44,7 +44,7 @@
 | `approved` | معتمد | `fees.promote_between_years`، `students._open_file_with_history`، `students.correct_registration`، `students.open_registration` | ✓ |
 | `repeat` | معيد | `fees.promote_between_years`، `reports.moves`، `students.correct_registration` | ✓ |
 | `suspended_academic` | معلَّق أكاديمياً | `fees._arrivals`، `reports.moves`، `students.cancel_registration`، `students.suspend_academically` | ✓ |
-| `cancelled` | ملغى | `students.cancel_registration`، `students.correct_past_terms`، `students.correct_registration`، `students.decide_suspension_after_move`، `students.open_registration` | ✓ |
+| `cancelled` | ملغى | `students._taken_back`، `students.cancel_registration`، `students.correct_past_terms`، `students.correct_registration`، `students.decide_suspension_after_move`، `students.open_registration` | ✓ |
 
 ## سداد الفصل: `students.TermRegistration.payment_status`
 

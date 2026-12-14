@@ -233,3 +233,23 @@ def test_over_http(client_for: ClientFor, registrar: User, cohort: list[Enrollme
     again = post(confirm="true")
     assert (again.status_code, again.json()["code"]) == (409, "NOTHING_TO_CORRECT")
     assert post(reason="").status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_file_gives_back_the_terms_an_earlier_file_took_too_many_of(
+    registrar: User, cohort: list[Enrollment]
+) -> None:
+    send(registrar, [("U-2022-0001", 6), ("U-2022-0002", 6)], confirm=True)
+
+    seen = send(registrar, [("U-2022-0001", 7), ("U-2022-0002", 7)])
+    assert [(line.state, line.cancels, line.restores) for line in seen.lines] == [
+        ("correct", 0, 1),
+        ("correct", 0, 1),
+    ]
+    assert seen.as_json()["terms_restored"] == 2
+    assert [studied(enrollment) for enrollment in cohort] == [5, 5, 8]
+
+    done = send(registrar, [("U-2022-0001", 7), ("U-2022-0002", 7)], confirm=True)
+
+    assert done.done
+    assert [studied(enrollment) for enrollment in cohort] == [6, 6, 8]

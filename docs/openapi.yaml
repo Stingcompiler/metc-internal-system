@@ -20476,6 +20476,9 @@ components:
           nullable: true
         cancels:
           type: integer
+        restores:
+          type: integer
+          description: فصول ألغاها تصحيح سابق وتُعاد.
         problem:
           allOf:
           - $ref: '#/components/schemas/RosterFinding'
@@ -20485,6 +20488,7 @@ components:
       - name_ar
       - problem
       - program
+      - restores
       - row_no
       - semester
       - standing
@@ -20520,6 +20524,8 @@ components:
           type: integer
         terms_cancelled:
           type: integer
+        terms_restored:
+          type: integer
         lines:
           type: array
           items:
@@ -20532,6 +20538,7 @@ components:
       - rows
       - same
       - terms_cancelled
+      - terms_restored
       - to_correct
     Session:
       type: object
