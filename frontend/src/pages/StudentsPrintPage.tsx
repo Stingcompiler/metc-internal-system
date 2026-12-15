@@ -75,13 +75,20 @@ export function StudentsPrintPage() {
         <p className="m-0 text-sm" aria-label={t("reports.filters")}>
           {data.filters.length > 0 ? data.filters.join(" · ") : t("print.noFilters")} ·{" "}
           {t("reports.extractedAt")}: {formatDateTime(data.taken_at)} · {t("print.takenBy")}:{" "}
-          {data.taken_by} · {t("students.count")}: {formatCount(data.count)}
+          {data.taken_by} · {t("students.count")}: {formatCount(data.students)}
+          {/* A student with two enrollments is two rows: then the rows are said apart. */}
+          {data.count !== data.students && (
+            <>
+              {" "}
+              · {t("print.rows")}: {formatCount(data.count)}
+            </>
+          )}
         </p>
       )}
       {data && data.count === 0 && <p className="m-0 text-muted">{t("students.noMatch")}</p>}
       {data && data.count > 0 && (
         <div className="overflow-x-auto print:overflow-visible">
-          <table className="w-full border-collapse text-sm print:text-[9pt]">
+          <table aria-label={t("print.studentsTitle")} className="w-full border-collapse text-sm print:text-[9pt]">
             <thead>
               <tr className="text-heading">
                 <th scope="col" className={CELL}>{t("student.systemNo")}</th>

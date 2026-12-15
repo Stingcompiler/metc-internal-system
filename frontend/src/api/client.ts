@@ -228,6 +228,16 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
 /** A file the server makes, such as a blank template, read with the session like any request. */
 export async function apiFile(path: string): Promise<Blob> {
+  return (await apiNamedFile(path)).file;
+}
+
+/** The name the server gives a file it makes, from `Content-Disposition`, if it gives one. */
+function fileName(disposition: string | null): string | undefined {
+  return disposition?.match(/filename="([^"]+)"/)?.[1];
+}
+
+/** A file the server makes, and the name it gives it: its own day and hour, not the browser's. */
+export async function apiNamedFile(path: string): Promise<{ file: Blob; name: string | undefined }> {
   const attempt = (): Promise<Response> =>
     send(path, {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
@@ -243,5 +253,5 @@ export async function apiFile(path: string): Promise<Blob> {
   if (!response.ok) {
     throw await toError(response);
   }
-  return response.blob();
+  return { file: await response.blob(), name: fileName(response.headers.get("Content-Disposition")) };
 }

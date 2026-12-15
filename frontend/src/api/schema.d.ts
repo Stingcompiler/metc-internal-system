@@ -7251,7 +7251,10 @@ export interface components {
             /** Format: date-time */
             taken_at: string;
             taken_by: string;
+            /** @description عدد الصفوف: التحاق في كل صف */
             count: number;
+            /** @description عدد الطلاب: الطالب ذو الالتحاقين في النطاق يُعدّ مرة واحدة */
+            students: number;
             rows: components["schemas"]["PrintedRow"][];
             totals: components["schemas"]["PrintedTotal"][];
         };

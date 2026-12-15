@@ -27,12 +27,13 @@ const ROW = {
   currency: "SDG",
 };
 
-function printed(rows: unknown[] = [ROW]) {
+function printed(rows: unknown[] = [ROW], students = rows.length) {
   return {
     filters: ["الحالة: مجمَّد"],
     taken_at: "2026-12-15T18:00:00Z",
     taken_by: "مسجل قسم التقانة",
     count: rows.length,
+    students,
     rows,
     totals: rows.length ? [{ currency: "SDG", currency_name: "الجنيه السوداني", owed: "250000.00" }] : [],
   };
@@ -69,7 +70,7 @@ describe("the student list printed", () => {
     await user.click(screen.getByRole("link", { name: t("students.print") }));
 
     expect(await screen.findByRole("heading", { name: t("print.studentsTitle") })).toBeInTheDocument();
-    const table = await screen.findByRole("table");
+    const table = await screen.findByRole("table", { name: t("print.studentsTitle") });
     const row = within(table).getByRole("row", { name: /هالة محمد/ });
     expect(row).toHaveTextContent(t("enrollment.frozen"));
     expect(row).toHaveTextContent(t("payment.registered"));
@@ -82,6 +83,25 @@ describe("the student list printed", () => {
 
     await user.click(screen.getByRole("button", { name: t("reports.print") }));
     expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts the students, and says the rows apart when a student has two", async () => {
+    const server = serverFor(FINANCE);
+    const other = { ...ROW, department: "إدارة الأعمال", program: "إدارة الأعمال" };
+    server.on("GET", "/fees/students/print/?status=frozen", () => json(printed([ROW, other], 1)));
+    server.on("GET", "/fees/students/print/?status=active", () => json(printed([ROW], 1)));
+    const { unmount } = renderApp("/students/print?status=frozen");
+
+    const said = await screen.findByLabelText(t("reports.filters"));
+    expect(said).toHaveTextContent(`${t("students.count")}: 1`);
+    expect(said).toHaveTextContent(`${t("print.rows")}: 2`);
+    unmount();
+
+    // One row a student: the rows are not said twice.
+    renderApp("/students/print?status=active");
+    const one = await screen.findByLabelText(t("reports.filters"));
+    expect(one).toHaveTextContent(`${t("students.count")}: 1`);
+    expect(one).not.toHaveTextContent(t("print.rows"));
   });
 
   it("asks for the filters of the list alone, and once", async () => {

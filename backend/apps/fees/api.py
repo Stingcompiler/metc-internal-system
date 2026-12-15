@@ -420,7 +420,10 @@ class PrintedListSerializer(serializers.Serializer[Any]):
     )
     taken_at = serializers.DateTimeField()
     taken_by = serializers.CharField()
-    count = serializers.IntegerField()
+    count = serializers.IntegerField(help_text="عدد الصفوف: التحاق في كل صف")
+    students = serializers.IntegerField(
+        help_text="عدد الطلاب: الطالب ذو الالتحاقين في النطاق يُعدّ مرة واحدة"
+    )
     rows = PrintedRowSerializer(many=True)
     totals = PrintedTotalSerializer(many=True)
 
@@ -455,6 +458,7 @@ class StudentsPrintView(APIView):
                     "taken_at": made.taken_at,
                     "taken_by": made.taken_by,
                     "count": len(made.rows),
+                    "students": export.students_in(made.rows),
                     "rows": made.rows,
                     "totals": [
                         {"currency": code, "currency_name": name, "owed": owed}

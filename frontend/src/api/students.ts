@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import type { StatusKey } from "../design/status";
-import { api, apiFile } from "./client";
+import { api, apiNamedFile } from "./client";
 import type { Schemas } from "./client";
 
 export type StudentBrief = Schemas["StudentBrief"];
@@ -103,10 +103,10 @@ export const ACADEMIC_STATUS: Record<NonNullable<AcademicDecision>, StatusKey> =
  */
 export async function downloadStudents(filters: Record<string, string>): Promise<void> {
   const query = new URLSearchParams(filters).toString();
-  const file = await apiFile(`/fees/students/export/${query ? `?${query}` : ""}`);
+  const { file, name } = await apiNamedFile(`/fees/students/export/${query ? `?${query}` : ""}`);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(file);
-  link.download = `metc-students-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.download = name ?? "metc-students.xlsx";
   link.click();
   URL.revokeObjectURL(link.href);
 }

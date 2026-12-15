@@ -186,6 +186,11 @@ def rows_for(user: User, params: Mapping[str, Any]) -> list[Row]:
     return rows
 
 
+def students_in(rows: list[Row]) -> int:
+    """How many students the rows are: one with two enrollments listed is counted once."""
+    return len({row.system_no for row in rows})
+
+
 def totals_of(rows: list[Row]) -> list[tuple[str, str, Decimal]]:
     """What the rows owe, currency by currency by its code: two are never added together."""
     totals: dict[tuple[str, str], Decimal] = {}
@@ -204,7 +209,12 @@ def _book(user: User, said: list[str], rows: list[Row]) -> bytes:
     sheet.append([COLLEGE])
     sheet.append([TITLE])
     sheet.append([" · ".join(said) if said else "بلا تصفية: كل طلاب أقسامك"])
-    sheet.append([f"استُخرج في {taken} بواسطة {user.full_name} · عدد الصفوف: {len(rows)}"])
+    sheet.append(
+        [
+            f"استُخرج في {taken} بواسطة {user.full_name} · عدد الطلاب: {students_in(rows)}"
+            f" · عدد الصفوف: {len(rows)}"
+        ]
+    )
     sheet.append([])
     for cell in (sheet["A1"], sheet["A2"]):
         cell.font = Font(bold=True, size=13)
