@@ -8,8 +8,8 @@
 
 | | العدد |
 |---|---|
-| العمليات | 220 |
-| المسارات | 187 |
+| العمليات | 221 |
+| المسارات | 188 |
 | عمليات تكتب (غير `GET`) | 112 |
 | عمليات تحمل معرّفاً في المسار | 94 |
 | منها يستدعيها دور بنطاق قسم | 45 |
@@ -28,7 +28,7 @@
 | `certificates` | 13 |
 | `college` | 27 |
 | `expenses` | 13 |
-| `fees` | 5 |
+| `fees` | 6 |
 | `health` | 1 |
 | `identity` | 9 |
 | `imports` | 8 |
@@ -163,6 +163,7 @@
 | كشف مستحقات الالتحاق وما سُدِّد منها | `GET /api/v1/fees/enrollments/{id}/statement/` | `enrollment-statement` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` | ✓ |  | ✓ |
 | المتبقي على عدة التحاقات دفعة واحدة | `GET /api/v1/fees/owed/` | `enrollments-owed` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 | قائمة الطلاب مضيَّقة بالمتبقي أو مرتبة به | `GET /api/v1/fees/students/` | `students-by-owed` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| قائمة الطلاب كلها بفلاترها ملف Excel، ويُسجَّل التصدير | `GET /api/v1/fees/students/export/` | `students-export` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 | مجموع المتبقي على قائمة الطلاب كلها، بكل عملة | `GET /api/v1/fees/students/owed-total/` | `students-owed-total` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 
 ## `health`

@@ -4031,6 +4031,87 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/fees/students/export/:
+    get:
+      operationId: students_export
+      description: ورقة بصفوف القائمة كلها بفلاترها، ورأس بالفلاتر ووقت الاستخراج
+        ومن استخرجه، ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب كل تصدير
+        في سجل التدقيق.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: طلاب قسم بعينه
+      - in: query
+        name: order
+        schema:
+          type: string
+          enum:
+          - owed
+        description: 'بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة'
+      - in: query
+        name: owes
+        schema:
+          type: string
+          enum:
+          - 'no'
+          - 'yes'
+        description: من عليه متبقٍ (yes)، أو من لا شيء عليه (no)
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: طلاب برنامج بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: registration
+        schema:
+          type: string
+          enum:
+          - none
+          - registered
+          - unregistered
+        description: موقف آخر فصل قُيِّد فيه
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: الحالة الإدارية
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'طلاب دفعة قبول بعينها: رقم العام'
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/fees/students/owed-total/:
     get:
       operationId: students_owed_total

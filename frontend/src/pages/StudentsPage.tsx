@@ -16,6 +16,7 @@ import { NO_FILTER, StudentFilters, byOwed, filtersSet } from "./StudentFilters"
 import { OwedTotal } from "./OwedTotal";
 import type { StudentFilter } from "./StudentFilters";
 import { StudentRows } from "./StudentRows";
+import { StudentsExport } from "./StudentsExport";
 
 export function StudentsPage() {
   const { can } = usePermissions();
@@ -90,15 +91,18 @@ export function StudentsPage() {
           <p className="m-0 text-sm text-muted" role="status">
             {t("students.count")}: {formatCount(students.data.count)}
           </p>
-          {filtersSet(filter) > 0 && (
-            <button
-              type="button"
-              onClick={() => setFilter(NO_FILTER)}
-              className="text-sm font-semibold text-link underline"
-            >
-              {t("filters.clear")}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {filtersSet(filter) > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilter(NO_FILTER)}
+                className="text-sm font-semibold text-link underline"
+              >
+                {t("filters.clear")}
+              </button>
+            )}
+            {students.data.count > 0 && <StudentsExport filters={filters} />}
+          </div>
         </div>
       )}
       {students.data?.count === 0 && (

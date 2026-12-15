@@ -1211,6 +1211,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/students/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ورقة بصفوف القائمة كلها بفلاترها، ورأس بالفلاتر ووقت الاستخراج ومن استخرجه، ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب كل تصدير في سجل التدقيق. */
+        get: operations["students_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fees/students/owed-total/": {
         parameters: {
             query?: never;
@@ -13194,6 +13211,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedStudentBriefList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_export: {
+        parameters: {
+            query?: {
+                /** @description طلاب قسم بعينه */
+                department?: number;
+                /** @description بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة */
+                order?: "owed";
+                /** @description من عليه متبقٍ (yes)، أو من لا شيء عليه (no) */
+                owes?: "no" | "yes";
+                /** @description طلاب برنامج بعينه */
+                program?: number;
+                /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
+                q?: string;
+                /** @description موقف آخر فصل قُيِّد فيه */
+                registration?: "none" | "registered" | "unregistered";
+                /** @description الحالة الإدارية */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description طلاب دفعة قبول بعينها: رقم العام */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             403: {

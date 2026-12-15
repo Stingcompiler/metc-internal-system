@@ -7,15 +7,16 @@ no rules: the role is checked in the command, the scope in the queryset.
 from typing import Any
 
 from django.db.models import Prefetch, QuerySet
-from django.http import Http404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from django.http import Http404, HttpResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.college.models import Term
-from apps.fees import services
+from apps.fees import export, services
 from apps.fees.models import Charge, Discount
 from apps.identity.api import UserBriefSerializer, current_user
 from apps.identity.models import User
@@ -356,6 +357,36 @@ class StudentsByOwedView(generics.ListAPIView[Student]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+class StudentsExportView(APIView):
+    """The whole narrowed list as an Excel file, as the list shows it, every page at once."""
+
+    @extend_schema(
+        operation_id="students_export",
+        parameters=[
+            *_LIST_FILTERS,
+            OpenApiParameter(
+                "order",
+                str,
+                enum=["owed"],
+                description="بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة",
+            ),
+        ],
+        responses={(200, XLSX): OpenApiResponse(OpenApiTypes.BINARY), 403: ErrorSerializer},
+        description=(
+            "ورقة بصفوف القائمة كلها بفلاترها، ورأس بالفلاتر ووقت الاستخراج ومن استخرجه، "
+            "ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب كل تصدير في سجل التدقيق."
+        ),
+    )
+    def get(self, request: Request) -> HttpResponse:
+        made = export.export_students(current_user(request), request.query_params)
+        answer = HttpResponse(made.content, content_type=XLSX)
+        answer["Content-Disposition"] = f'attachment; filename="{made.file_name}"'
+        return answer
 
 
 class OwedTotalSerializer(serializers.Serializer[Any]):

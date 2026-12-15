@@ -473,6 +473,74 @@ describe("students list", () => {
     expect(await screen.findByText(/480,000/)).toBeInTheDocument();
   });
 
+  it("downloads the whole list as it is narrowed now, as one Excel file", async () => {
+    const saved: string[] = [];
+    const made = vi.fn(() => "blob:students");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: made, revokeObjectURL: vi.fn() }));
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    onTestFinished(() => click.mockRestore());
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    serveList(server, "/students/", [BRIEF], query({ status: "frozen" }));
+    server.on("GET", "/fees/students/owed-total/", () => json([]));
+    server.on("GET", `/fees/students/owed-total/?${query({ status: "frozen" })}`, () => json([]));
+    server.on(
+      "GET",
+      `/fees/students/export/?${query({ status: "frozen" })}`,
+      () => new Response(new Blob(["xlsx"]), { status: 200 }),
+    );
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await user.click(await screen.findByRole("button", { name: t("filters.title") }));
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: t("students.col.standing") }),
+      "frozen",
+    );
+    await user.click(screen.getByRole("button", { name: /^عرض الطلاب/ }));
+    await waitFor(() =>
+      expect(server.callsTo("GET", listPath("/students/", query({ status: "frozen" })))).toHaveLength(1),
+    );
+
+    await user.click(await screen.findByRole("button", { name: t("students.excel") }));
+
+    // The file follows the filters chosen, and is saved under the college's name and the day.
+    await waitFor(() =>
+      expect(server.callsTo("GET", `/fees/students/export/?${query({ status: "frozen" })}`)).toHaveLength(1),
+    );
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatch(/^metc-students-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  });
+
+  it("says why the list could not be downloaded, and keeps the list", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", [BRIEF]);
+    server.on("GET", "/fees/students/owed-total/", () => json([]));
+    server.on("GET", "/fees/students/export/", () =>
+      apiError(403, "NOT_ALLOWED", "لا تملك صلاحية هذا الإجراء."),
+    );
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await user.click(await screen.findByRole("button", { name: t("students.excel") }));
+
+    expect(await screen.findByText("لا تملك صلاحية هذا الإجراء.")).toBeInTheDocument();
+    expect(screen.getByText("منى أحمد علي")).toBeInTheDocument();
+  });
+
+  it("offers no download when the list is empty", async () => {
+    const server = serverFor(FINANCE);
+    serveList(server, "/students/", []);
+    renderApp("/students");
+
+    expect(await screen.findByText(t("students.none"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("students.excel") })).not.toBeInTheDocument();
+  });
+
   it("shows no department choice to a registrar of one department", async () => {
     const server = serverFor(REGISTRAR);
     server.on("GET", "/college/departments/", () => json([IT]));

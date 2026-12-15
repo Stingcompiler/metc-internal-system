@@ -1169,6 +1169,11 @@ def _owing(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollm
     return listed, enrollments
 
 
+def with_owed(enrollments: QuerySet[Enrollment]) -> QuerySet[Enrollment]:
+    """The enrollments, each with `owed`: what it still owes on every charge, zero with none."""
+    return enrollments.annotate(owed=_owed_on())
+
+
 def students_by_owed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollment]]:
     """The student list, narrowed by what is owed, and ordered by it when `order` is `owed`.
 

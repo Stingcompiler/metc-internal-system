@@ -1,0 +1,173 @@
+"""The student list as an Excel file: the whole narrowed list, what it owes, and its audit row."""
+
+from decimal import Decimal
+from io import BytesIO
+from typing import Any
+
+import pytest
+from openpyxl import load_workbook
+
+from apps.access.models import Role
+from apps.audit.models import AuditEvent
+from apps.college.models import AcademicYear, Program
+from apps.fees.export import EXPORT, HEADERS
+from apps.fees.tests.test_students_by_owed import charge
+from apps.identity.models import User
+from apps.students.models import Enrollment
+from conftest import Assign, ClientFor, MakeUser, enroll_directly
+
+EXPORT_URL = "/api/v1/fees/students/export/"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def sheet_of(answer: Any) -> list[list[Any]]:
+    assert answer.status_code == 200, answer.content
+    assert answer["Content-Type"] == XLSX
+    assert answer["Content-Disposition"].startswith('attachment; filename="metc-students-')
+    book = load_workbook(BytesIO(answer.content))
+    sheet = book.worksheets[0]
+    assert sheet.sheet_view.rightToLeft
+    return [list(row) for row in sheet.iter_rows(values_only=True)]
+
+
+def table(rows: list[list[Any]]) -> list[dict[str, Any]]:
+    """The student rows under the header, each by its column's name, without the totals."""
+    start = next(i for i, row in enumerate(rows) if row[0] == HEADERS[0]) + 1
+    found = []
+    for row in rows[start:]:
+        if row[0] is None or row[0] == "مجموع المتبقي":
+            break
+        found.append(dict(zip(HEADERS, row, strict=True)))
+    return found
+
+
+def totals(rows: list[list[Any]]) -> dict[str, Any]:
+    owed = HEADERS.index("المتبقي")
+    return {row[owed + 1]: row[owed] for row in rows if row[0] == "مجموع المتبقي"}
+
+
+@pytest.fixture
+def listed(
+    chief: User, program: Program, ba_program: Program, year: AcademicYear
+) -> list[Enrollment]:
+    """Pounds owed by two, dollars by one, one frozen who owes nothing; one more in BA."""
+    small = enroll_directly(program, year, chief)
+    large = enroll_directly(program, year, chief, serial=2)
+    dollars = enroll_directly(program, year, chief, serial=3, currency_id="USD")
+    frozen = enroll_directly(program, year, chief, serial=4, admin_status="frozen")
+    outside = enroll_directly(ba_program, year, chief)
+    charge(small, "100000.00", "70000.00")
+    charge(large, "300000.00")
+    charge(dollars, "700.00")
+    charge(outside, "900000.00")
+    return [small, large, dollars, frozen, outside]
+
+
+@pytest.mark.django_db
+def test_the_whole_narrowed_list_with_what_each_owes_and_a_total_per_currency(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    rows = sheet_of(client_for(chief).get(EXPORT_URL, {"owes": "yes", "order": "owed"}))
+
+    found = table(rows)
+    # Every row of the list, ordered as the list orders it: currency by currency, largest first.
+    assert [row["رقم النظام"] for row in found] == ["BA-00001", "IT-00002", "IT-00001", "IT-00003"]
+    second = found[1]
+    assert second["الحالة"] == "نشط"
+    assert second["موقف التسجيل"] == "لم يُقيَّد"
+    # Amounts are numbers Excel sums, never text, each beside its currency.
+    assert second["المتبقي"] == 300000
+    assert isinstance(second["المتبقي"], (int, float, Decimal))
+    assert found[3]["المتبقي"] == 700
+    # Two currencies are never added together.
+    sums = totals(rows)
+    assert len(sums) == 2
+    assert sorted(sums.values()) == [700, 1230000]
+    # The header says what the list was narrowed to, and who took it.
+    head = " ".join(str(row[0]) for row in rows[:4])
+    assert "المتبقي: عليه متبقٍ" in head
+    assert chief.full_name in head
+    assert "عدد الصفوف: 4" in head
+
+
+@pytest.mark.django_db
+def test_a_status_chosen_from_the_list_gives_only_its_students(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    rows = sheet_of(client_for(chief).get(EXPORT_URL, {"status": "frozen"}))
+
+    found = table(rows)
+    assert [row["رقم النظام"] for row in found] == ["IT-00004"]
+    assert found[0]["الحالة"] == "مجمَّد"
+    assert "الحالة: مجمَّد" in str(rows[2][0])
+    # Nothing owed is written as zero, and its currency still has its total line.
+    assert found[0]["المتبقي"] == 0
+
+
+@pytest.mark.django_db
+def test_out_of_scope_rows_are_left_out_and_a_reader_of_no_files_is_refused(
+    client_for: ClientFor,
+    make_user: MakeUser,
+    assign: Assign,
+    registrar: User,
+    listed: list[Enrollment],
+) -> None:
+    found = table(sheet_of(client_for(registrar).get(EXPORT_URL)))
+    assert "BA-00001" not in [row["رقم النظام"] for row in found]
+    assert len(found) == 4
+
+    admin = make_user("مدير النظام")
+    assign(admin, Role.SYSTEM_ADMIN)
+    before = AuditEvent.objects.filter(action=EXPORT).count()
+    assert client_for(admin).get(EXPORT_URL).status_code == 403
+    # A refused export leaves no trace of a file that never left.
+    assert AuditEvent.objects.filter(action=EXPORT).count() == before
+
+
+@pytest.mark.django_db
+def test_no_identity_contact_or_guardian_leaves_in_the_file(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    student = listed[0].student
+    # A guardian named apart from the student, so the name is looked for alone.
+    student.guardian_name = "ولي أمر بعيد الاسم"
+    student.save(update_fields=["guardian_name"])
+    answer = client_for(chief).get(EXPORT_URL)
+    cells = " ".join(str(value) for row in sheet_of(answer) for value in row if value is not None)
+
+    for withheld in (student.phone, student.guardian_phone, student.id_document_no):
+        assert withheld not in cells
+    assert student.guardian_name not in cells
+
+
+@pytest.mark.django_db
+def test_a_name_that_reads_as_a_formula_is_kept_as_text(
+    client_for: ClientFor, chief: User, program: Program, year: AcademicYear
+) -> None:
+    enroll_directly(program, year, chief, name_ar='=HYPERLINK("http://x","y")')
+
+    answer = client_for(chief).get(EXPORT_URL)
+    book = load_workbook(BytesIO(answer.content))
+    sheet = book.worksheets[0]
+    name = next(
+        cell for row in sheet.iter_rows() for cell in row if str(cell.value).startswith("=HYPER")
+    )
+    assert name.data_type == "s"
+
+
+@pytest.mark.django_db
+def test_each_export_is_kept_in_the_audit_log_with_its_filters_and_rows(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    client = client_for(chief)
+    client.get(EXPORT_URL, {"status": "frozen", "nonsense": "x"})
+    client.get(EXPORT_URL, {"status": "frozen", "nonsense": "x"})
+
+    events = list(AuditEvent.objects.filter(action=EXPORT).order_by("id"))
+    # Asked twice, the file left twice: each time is its own row.
+    assert len(events) == 2
+    event = events[0]
+    assert event.actor == chief
+    assert event.data["rows"] == 1
+    assert event.data["filters"] == {"status": "frozen"}
+    assert len(event.data["file_sha256"]) == 64
