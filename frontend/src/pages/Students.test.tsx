@@ -491,7 +491,11 @@ describe("students list", () => {
     server.on(
       "GET",
       `/fees/students/export/?${query({ status: "frozen" })}`,
-      () => new Response(new Blob(["xlsx"]), { status: 200 }),
+      () =>
+        new Response(new Blob(["xlsx"]), {
+          status: 200,
+          headers: { "Content-Disposition": 'attachment; filename="metc-students-20261215-2330.xlsx"' },
+        }),
     );
     const user = userEvent.setup();
     renderApp("/students");
@@ -508,12 +512,13 @@ describe("students list", () => {
 
     await user.click(await screen.findByRole("button", { name: t("students.excel") }));
 
-    // The file follows the filters chosen, and is saved under the college's name and the day.
+    // The file follows the filters chosen, and is saved under the name the server gave it: its
+    // own day and hour, not the day the browser counts by Greenwich.
     await waitFor(() =>
       expect(server.callsTo("GET", `/fees/students/export/?${query({ status: "frozen" })}`)).toHaveLength(1),
     );
     await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]).toMatch(/^metc-students-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    expect(saved[0]).toBe("metc-students-20261215-2330.xlsx");
   });
 
   it("says why the list could not be downloaded, and keeps the list", async () => {

@@ -282,3 +282,32 @@ def test_each_printed_list_is_kept_in_the_audit_log(
     assert event.data == {"rows": 1, "filters": {"status": "frozen"}}
     # Printing is not a file: no export row is written for it.
     assert not AuditEvent.objects.filter(action=EXPORT).exists()
+
+
+@pytest.mark.django_db
+def test_the_printed_list_counts_students_apart_from_their_rows(
+    client_for: ClientFor,
+    chief: User,
+    program: Program,
+    ba_program: Program,
+    year: AcademicYear,
+) -> None:
+    """A student with an enrollment in each of two departments is one student, two rows."""
+    first = enroll_directly(ba_program, year, chief)
+    Enrollment.objects.create(
+        student=first.student,
+        program=program,
+        admission_year=year,
+        study_start_year=year,
+        admission_path="regular",
+        currency_id="SDG",
+        tuition_annual_base="600000.00",
+        tuition_annual_net="600000.00",
+        created_by=chief,
+    )
+
+    body = client_for(chief).get(PRINT_URL).json()
+
+    assert body["count"] == 2
+    assert body["students"] == 1
+    assert {row["system_no"] for row in body["rows"]} == {first.student.system_no}

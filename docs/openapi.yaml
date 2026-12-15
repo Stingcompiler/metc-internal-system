@@ -19109,6 +19109,10 @@ components:
           type: string
         count:
           type: integer
+          description: 'عدد الصفوف: التحاق في كل صف'
+        students:
+          type: integer
+          description: 'عدد الطلاب: الطالب ذو الالتحاقين في النطاق يُعدّ مرة واحدة'
         rows:
           type: array
           items:
@@ -19121,6 +19125,7 @@ components:
       - count
       - filters
       - rows
+      - students
       - taken_at
       - taken_by
       - totals

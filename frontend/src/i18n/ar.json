@@ -1717,6 +1717,7 @@
   "print.pdfHint": "لحفظها PDF: «طباعة» ثم اختر «حفظ PDF» وجهةً في نافذة الطباعة.",
   "print.noFilters": "بلا تصفية: كل طلاب أقسامك",
   "print.takenBy": "بواسطة",
+  "print.rows": "عدد الصفوف",
   "print.lastTerm": "آخر فصل قُيِّد فيه",
   "print.totalOwed": "مجموع المتبقي",
   "reports.filters": "الفلاتر",
