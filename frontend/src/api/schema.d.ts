@@ -1245,6 +1245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees/students/print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description صفوف القائمة كلها بفلاترها كما في ملف Excel، بسطر الفلاتر ووقت الاستخراج ومن استخرجه ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب كل طلب في سجل التدقيق. */
+        get: operations["students_print"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -6258,6 +6275,8 @@ export interface components {
             pending_review: number;
             suspended: number;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         /**
          * @description * `registry` - التسجيل
          *     * `finance` - المالية
@@ -7225,6 +7244,41 @@ export interface components {
             length: number | null;
             /** @description هل يُفتح قفل هذه الجلسة بالرمز: جهاز موثوق لم تُلغَ الثقة به. */
             this_device_trusted: boolean;
+        };
+        PrintedList: {
+            /** @description ما ضُيِّقت به القائمة، بالكلمات */
+            filters: string[];
+            /** Format: date-time */
+            taken_at: string;
+            taken_by: string;
+            count: number;
+            rows: components["schemas"]["PrintedRow"][];
+            totals: components["schemas"]["PrintedTotal"][];
+        };
+        PrintedRow: {
+            system_no: string;
+            name_ar: string;
+            university_no: string;
+            department: string;
+            program: string;
+            admission_year: string;
+            admin_status: components["schemas"]["AdminStatusEnum"];
+            level_no: number | null;
+            semester_no: number | null;
+            /** @description فارغ لمن لم يُقيَّد */
+            term_half_label: string;
+            /** @description فارغ لمن لم يُقيَّد */
+            term_year: string;
+            payment_status: (components["schemas"]["PaymentStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: decimal */
+            owed: string;
+            currency: string;
+        };
+        PrintedTotal: {
+            currency: string;
+            currency_name: string;
+            /** Format: decimal */
+            owed: string;
         };
         PriorPayment: {
             readonly id: number;
@@ -13297,6 +13351,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwedTotal"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    students_print: {
+        parameters: {
+            query?: {
+                /** @description طلاب قسم بعينه */
+                department?: number;
+                /** @description بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة */
+                order?: "owed";
+                /** @description من عليه متبقٍ (yes)، أو من لا شيء عليه (no) */
+                owes?: "no" | "yes";
+                /** @description طلاب برنامج بعينه */
+                program?: number;
+                /** @description جزء من الاسم، أو رقم النظام، أو الرقم الجامعي */
+                q?: string;
+                /** @description موقف آخر فصل قُيِّد فيه */
+                registration?: "none" | "registered" | "unregistered";
+                /** @description الحالة الإدارية */
+                status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description طلاب دفعة قبول بعينها: رقم العام */
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintedList"];
                 };
             };
             403: {

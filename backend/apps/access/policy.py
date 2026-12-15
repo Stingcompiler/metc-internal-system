@@ -480,6 +480,7 @@ REGISTRY_ACTIONS: tuple[str, ...] = (
     "payments.prior.record",
     # The student list leaves the system from either office: each log shows its own staff's.
     "fees.students.export",
+    "fees.students.print",
     # The chief registrar delegates the power to discount; the grant is also an access event.
     "access.discount_delegat",
 )
@@ -495,6 +496,7 @@ FINANCE_ACTIONS: tuple[str, ...] = (
     "imports.",
     "fees.opening_balance",
     "fees.students.export",
+    "fees.students.print",
 )
 # Decided by academic affairs, which keeps no log of its own yet.
 ACADEMIC_ACTIONS: tuple[str, ...] = ("certificates.request.decide",)

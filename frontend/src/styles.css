@@ -138,6 +138,32 @@
     margin: 15mm;
   }
 
+  /* A list of many columns prints across the page: its rows stay one line each. */
+  @page across {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  /*
+   * The whole document takes the page, not the list alone: a named page on the list would
+   * start it on a second sheet after an empty one. The menus' column and the header give
+   * their width to the list.
+   */
+  @media print {
+    body:has(.print-across) {
+      page: across;
+    }
+
+    /* Important, as the rule above: the layout's own utilities come after this layer. */
+    [data-shell]:has(.print-across) {
+      display: block !important;
+    }
+
+    [data-shell]:has(.print-across) :is(aside, header) {
+      display: none !important;
+    }
+  }
+
   @media print {
     nav,
     button,

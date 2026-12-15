@@ -194,7 +194,7 @@ export function AppShell() {
   const inRest = rest.some((item) => leadsTo(item, pathname));
 
   return (
-    <div className="min-h-screen bg-canvas text-ink tablet:grid tablet:grid-cols-[6.5rem_1fr] wide:grid-cols-[14rem_1fr]">
+    <div data-shell className="min-h-screen bg-canvas text-ink tablet:grid tablet:grid-cols-[6.5rem_1fr] wide:grid-cols-[14rem_1fr]">
       <aside className="tablet:sticky tablet:top-0 tablet:flex tablet:h-screen tablet:flex-col tablet:overflow-y-auto tablet:bg-sidebar">
         <div className="hidden items-center justify-center gap-3 border-b border-sidebar-active px-4 py-4 tablet:flex wide:justify-start">
           <Shield className="h-11 w-auto shrink-0" />

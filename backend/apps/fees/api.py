@@ -389,6 +389,82 @@ class StudentsExportView(APIView):
         return answer
 
 
+class PrintedRowSerializer(serializers.Serializer[Any]):
+    system_no = serializers.CharField()
+    name_ar = serializers.CharField()
+    university_no = serializers.CharField()
+    department = serializers.CharField()
+    program = serializers.CharField()
+    admission_year = serializers.CharField()
+    admin_status = serializers.ChoiceField(choices=Enrollment.Admin.choices)
+    level_no = serializers.IntegerField(allow_null=True)
+    semester_no = serializers.IntegerField(allow_null=True)
+    term_half_label = serializers.CharField(help_text="فارغ لمن لم يُقيَّد")
+    term_year = serializers.CharField(help_text="فارغ لمن لم يُقيَّد")
+    payment_status = serializers.ChoiceField(
+        choices=TermRegistration.Payment.choices, allow_null=True
+    )
+    owed = MoneyField()
+    currency = serializers.CharField()
+
+
+class PrintedTotalSerializer(serializers.Serializer[Any]):
+    currency = serializers.CharField()
+    currency_name = serializers.CharField()
+    owed = MoneyField()
+
+
+class PrintedListSerializer(serializers.Serializer[Any]):
+    filters = serializers.ListField(
+        child=serializers.CharField(), help_text="ما ضُيِّقت به القائمة، بالكلمات"
+    )
+    taken_at = serializers.DateTimeField()
+    taken_by = serializers.CharField()
+    count = serializers.IntegerField()
+    rows = PrintedRowSerializer(many=True)
+    totals = PrintedTotalSerializer(many=True)
+
+
+class StudentsPrintView(APIView):
+    """The whole narrowed list for a page to print, or save as PDF from the browser."""
+
+    @extend_schema(
+        operation_id="students_print",
+        parameters=[
+            *_LIST_FILTERS,
+            OpenApiParameter(
+                "order",
+                str,
+                enum=["owed"],
+                description="بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة",
+            ),
+        ],
+        responses={200: PrintedListSerializer, 403: ErrorSerializer},
+        description=(
+            "صفوف القائمة كلها بفلاترها كما في ملف Excel، بسطر الفلاتر ووقت الاستخراج ومن "
+            "استخرجه ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب كل طلب في سجل "
+            "التدقيق."
+        ),
+    )
+    def get(self, request: Request) -> Response:
+        made = export.print_students(current_user(request), request.query_params)
+        return Response(
+            PrintedListSerializer(
+                {
+                    "filters": made.said,
+                    "taken_at": made.taken_at,
+                    "taken_by": made.taken_by,
+                    "count": len(made.rows),
+                    "rows": made.rows,
+                    "totals": [
+                        {"currency": code, "currency_name": name, "owed": owed}
+                        for code, name, owed in made.totals
+                    ],
+                }
+            ).data
+        )
+
+
 class OwedTotalSerializer(serializers.Serializer[Any]):
     currency = serializers.CharField()
     owed = MoneyField()
