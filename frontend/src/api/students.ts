@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import type { StatusKey } from "../design/status";
-import { api } from "./client";
+import { api, apiFile } from "./client";
 import type { Schemas } from "./client";
 
 export type StudentBrief = Schemas["StudentBrief"];
@@ -96,3 +96,17 @@ export const ACADEMIC_STATUS: Record<NonNullable<AcademicDecision>, StatusKey> =
   suspended_academic: "registration.suspended_academic",
   cancelled: "registration.cancelled",
 };
+
+/**
+ * The whole list under its filters, every page at once, as an Excel file saved through the
+ * browser. The server writes it and keeps the export in the audit log.
+ */
+export async function downloadStudents(filters: Record<string, string>): Promise<void> {
+  const query = new URLSearchParams(filters).toString();
+  const file = await apiFile(`/fees/students/export/${query ? `?${query}` : ""}`);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = `metc-students-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}

@@ -405,6 +405,7 @@
   "students.search": "بحث عن طالب",
   "students.searchHint": "بالاسم أو رقم النظام أو الرقم الجامعي.",
   "students.count": "عدد الطلاب",
+  "students.excel": "تنزيل Excel",
   "students.none": "لا ملفات طلاب ضمن أقسامك بعد.",
   "students.noMatch": "لا طالب يطابق البحث. جرّب جزءاً من الاسم أو رقم النظام.",
   "students.level": "المستوى",

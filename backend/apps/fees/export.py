@@ -1,0 +1,223 @@
+"""The student list as an Excel file: every row the list shows under its filters, not one page.
+
+The file is read here, above `students`, because each row says what is owed. It carries what
+the list carries and no more: no identity document, birth, contact or guardian. Each export
+is kept in the audit log, with its filters and how many rows left the system.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from hashlib import sha256
+from io import BytesIO
+from typing import Any
+
+from django.db import transaction
+from django.db.models import Prefetch
+from django.utils import timezone
+from openpyxl import Workbook
+from openpyxl.cell import Cell
+from openpyxl.styles import Font
+
+from apps.audit.services import record
+from apps.college.models import AcademicYear, Department, Program
+from apps.fees import services
+from apps.identity.models import User
+from apps.students.models import Enrollment, TermRegistration
+
+EXPORT = "fees.students.export"
+COLLEGE = "كلية الشرق الأوسط التكنولوجية"
+TITLE = "قائمة الطلاب"
+SHEET = "الطلاب"
+HEADERS = (
+    "رقم النظام",
+    "الاسم",
+    "الرقم الجامعي",
+    "القسم",
+    "البرنامج",
+    "الدفعة",
+    "الحالة",
+    "المستوى",
+    "الفصل الدراسي",
+    "آخر فصل قُيِّد فيه",
+    "موقف التسجيل",
+    "المتبقي",
+    "العملة",
+)
+WIDTHS = (14, 34, 16, 22, 26, 12, 14, 9, 13, 24, 14, 16, 14)
+MONEY_FORMAT = "#,##0.00"
+NOT_REGISTERED = "لم يُقيَّد"
+REGISTRATIONS = {
+    "registered": "مسجل أو تم التسجيل",
+    "unregistered": "غير مسجل",
+    "none": "لم يُقيَّد",
+}
+OWES = {"yes": "عليه متبقٍ", "no": "لا شيء عليه"}
+# A text that opens with one of these is read by Excel as a formula: it is kept as text.
+FORMULA_START = ("=", "+", "-", "@")
+
+
+@dataclass(frozen=True)
+class Export:
+    content: bytes
+    rows: int
+    file_name: str
+
+
+def _filters(params: Mapping[str, Any]) -> list[str]:
+    """What the list was narrowed to, in words, as the file's header says it."""
+    said: list[str] = []
+
+    def named(key: str, label: str, model: Any) -> None:
+        value = params.get(key) or ""
+        if value.isdecimal():
+            found = model.objects.filter(pk=int(value)).values_list("name", flat=True).first()
+            if found:
+                said.append(f"{label}: {found}")
+
+    named("department", "القسم", Department)
+    named("program", "البرنامج", Program)
+    named("year", "الدفعة", AcademicYear)
+    state = params.get("status")
+    if state in Enrollment.Admin.values:
+        said.append(f"الحالة: {Enrollment.Admin(state).label}")
+    registration = params.get("registration")
+    if registration in REGISTRATIONS:
+        said.append(f"موقف التسجيل: {REGISTRATIONS[registration]}")
+    owes = params.get("owes")
+    if owes in OWES:
+        said.append(f"المتبقي: {OWES[owes]}")
+    sought = (params.get("q") or "").strip()
+    if sought:
+        said.append(f"البحث: {sought}")
+    return said
+
+
+def _text(cell: Cell, value: str) -> None:
+    """A name or a number from a file is written as text, never as a formula."""
+    cell.value = value
+    if value.startswith(FORMULA_START):
+        cell.data_type = "s"
+
+
+def _rows(user: User, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+    listed, enrollments = services.students_by_owed(user, params)
+    studied = Prefetch(
+        "registrations",
+        queryset=TermRegistration.objects.studied()
+        .select_related("term__year")
+        .order_by("term__year__start_year", "term__half"),
+        to_attr="studied_terms",
+    )
+    shown = (
+        services.with_owed(enrollments)
+        .select_related("currency", "program__department", "admission_year")
+        .prefetch_related(studied)
+    )
+    rows: list[tuple[Any, ...]] = []
+    for student in listed.prefetch_related(Prefetch("enrollments", queryset=shown)):
+        for enrollment in student.enrollments.all():
+            terms = enrollment.studied_terms  # type: ignore[attr-defined]
+            last = terms[-1] if terms else None
+            rows.append(
+                (
+                    student.system_no,
+                    student.name_ar,
+                    student.university_no,
+                    enrollment.program.department.name,
+                    enrollment.program.name,
+                    enrollment.admission_year.name,
+                    Enrollment.Admin(enrollment.admin_status).label,
+                    last.level_no if last else None,
+                    last.semester_no if last else None,
+                    f"{last.term.get_half_display()} {last.term.year.name}" if last else "",
+                    TermRegistration.Payment(last.payment_status).label if last else NOT_REGISTERED,
+                    Decimal(enrollment.owed),  # type: ignore[attr-defined]
+                    enrollment.currency.name,
+                )
+            )
+    return rows
+
+
+def _book(user: User, said: list[str], rows: list[tuple[Any, ...]]) -> bytes:
+    book = Workbook()
+    sheet = book.create_sheet(SHEET, 0)
+    book.remove(book.worksheets[1])  # the blank sheet a new workbook starts with
+    sheet.sheet_view.rightToLeft = True
+    taken = timezone.localtime().strftime("%Y/%m/%d %H:%M")
+    sheet.append([COLLEGE])
+    sheet.append([TITLE])
+    sheet.append([" · ".join(said) if said else "بلا تصفية: كل طلاب أقسامك"])
+    sheet.append([f"استُخرج في {taken} بواسطة {user.full_name} · عدد الصفوف: {len(rows)}"])
+    sheet.append([])
+    for cell in (sheet["A1"], sheet["A2"]):
+        cell.font = Font(bold=True, size=13)
+    sheet.append(list(HEADERS))
+    header_row = sheet.max_row
+    for cell in sheet[header_row]:
+        cell.font = Font(bold=True)
+    money_column = HEADERS.index("المتبقي") + 1
+    for row in rows:
+        sheet.append([None] * len(HEADERS))
+        line = sheet[sheet.max_row]
+        for cell, value in zip(line, row, strict=True):
+            if isinstance(value, str):
+                _text(cell, value)
+            else:
+                cell.value = value
+        line[money_column - 1].number_format = MONEY_FORMAT
+    # What the list owes, currency by currency: two currencies are never added together.
+    totals: dict[str, Decimal] = {}
+    for row in rows:
+        totals[row[-1]] = totals.get(row[-1], Decimal("0")) + row[-2]
+    if totals:
+        sheet.append([])
+    for currency, owed in sorted(totals.items()):
+        sheet.append([None] * len(HEADERS))
+        line = sheet[sheet.max_row]
+        line[0].value = "مجموع المتبقي"
+        line[0].font = Font(bold=True)
+        line[money_column - 1].value = owed
+        line[money_column - 1].number_format = MONEY_FORMAT
+        line[money_column - 1].font = Font(bold=True)
+        line[money_column].value = currency
+    for index, width in enumerate(WIDTHS, start=1):
+        letter = sheet.cell(row=header_row, column=index).column_letter
+        sheet.column_dimensions[letter].width = width
+    sheet.freeze_panes = sheet.cell(row=header_row + 1, column=1)
+    out = BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def export_students(user: User, params: Mapping[str, Any]) -> Export:
+    """The list under `params` as a workbook, and the audit row saying it left the system."""
+    said = _filters(params)
+    rows = _rows(user, params)
+    content = _book(user, said, rows)
+    with transaction.atomic():
+        record(
+            actor=user,
+            action=EXPORT,
+            summary=f"صدّر قائمة الطلاب إلى Excel: {len(rows)} صفاً",
+            data={
+                "rows": len(rows),
+                "filters": {
+                    key: params.get(key)
+                    for key in (
+                        "q",
+                        "department",
+                        "program",
+                        "year",
+                        "status",
+                        "registration",
+                        "owes",
+                        "order",
+                    )
+                    if params.get(key)
+                },
+                "file_sha256": sha256(content).hexdigest(),
+            },
+        )
+    stamp = timezone.localtime().strftime("%Y%m%d-%H%M")
+    return Export(content=content, rows=len(rows), file_name=f"metc-students-{stamp}.xlsx")
