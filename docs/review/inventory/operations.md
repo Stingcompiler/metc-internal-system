@@ -8,8 +8,8 @@
 
 | | العدد |
 |---|---|
-| العمليات | 221 |
-| المسارات | 188 |
+| العمليات | 222 |
+| المسارات | 189 |
 | عمليات تكتب (غير `GET`) | 112 |
 | عمليات تحمل معرّفاً في المسار | 94 |
 | منها يستدعيها دور بنطاق قسم | 45 |
@@ -28,7 +28,7 @@
 | `certificates` | 13 |
 | `college` | 27 |
 | `expenses` | 13 |
-| `fees` | 6 |
+| `fees` | 7 |
 | `health` | 1 |
 | `identity` | 9 |
 | `imports` | 8 |
@@ -165,6 +165,7 @@
 | قائمة الطلاب مضيَّقة بالمتبقي أو مرتبة به | `GET /api/v1/fees/students/` | `students-by-owed` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 | قائمة الطلاب كلها بفلاترها ملف Excel، ويُسجَّل التصدير | `GET /api/v1/fees/students/export/` | `students-export` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 | مجموع المتبقي على قائمة الطلاب كلها، بكل عملة | `GET /api/v1/fees/students/owed-total/` | `students-owed-total` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
+| قائمة الطلاب كلها بفلاترها للطباعة أو الحفظ PDF، ويُسجَّل الطلب | `GET /api/v1/fees/students/print/` | `students-print` | `accountant`، `chief_registrar`، `finance_manager`، `registrar` |  |  | ✓ |
 
 ## `health`
 

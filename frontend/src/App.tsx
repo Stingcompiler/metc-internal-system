@@ -88,6 +88,7 @@ import { SemesterCorrectionsPage } from "./pages/SemesterCorrectionsPage";
 import { StudentPage } from "./pages/StudentPage";
 import { SpecialCasesPage } from "./pages/SpecialCasesPage";
 import { StudentsPage } from "./pages/StudentsPage";
+import { StudentsPrintPage } from "./pages/StudentsPrintPage";
 import { TermDatesPage } from "./pages/TermDatesPage";
 import { BankNewPage, BanksPage } from "./pages/BankPages";
 import { RatesPage } from "./pages/RatesPage";
@@ -392,6 +393,14 @@ export function App() {
           element={
             <Require anyOf={["students.read"]}>
               <StudentsPage />
+            </Require>
+          }
+        />
+        <Route
+          path="/students/print"
+          element={
+            <Require anyOf={["students.read"]}>
+              <StudentsPrintPage />
             </Require>
           }
         />

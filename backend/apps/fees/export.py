@@ -26,6 +26,7 @@ from apps.identity.models import User
 from apps.students.models import Enrollment, TermRegistration
 
 EXPORT = "fees.students.export"
+PRINT = "fees.students.print"
 COLLEGE = "كلية الشرق الأوسط التكنولوجية"
 TITLE = "قائمة الطلاب"
 SHEET = "الطلاب"
@@ -64,7 +65,7 @@ class Export:
     file_name: str
 
 
-def _filters(params: Mapping[str, Any]) -> list[str]:
+def filters_said(params: Mapping[str, Any]) -> list[str]:
     """What the list was narrowed to, in words, as the file's header says it."""
     said: list[str] = []
 
@@ -100,7 +101,50 @@ def _text(cell: Cell, value: str) -> None:
         cell.data_type = "s"
 
 
-def _rows(user: User, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+@dataclass(frozen=True)
+class Row:
+    """One enrollment the list shows, as the file and the printed page both write it."""
+
+    system_no: str
+    name_ar: str
+    university_no: str
+    department: str
+    program: str
+    admission_year: str
+    admin_status: str
+    level_no: int | None
+    semester_no: int | None
+    term_half: int | None
+    term_half_label: str
+    term_year: str
+    payment_status: str | None
+    owed: Decimal
+    currency: str
+    currency_name: str
+
+    def cells(self) -> tuple[Any, ...]:
+        """The row as the sheet's columns, in the order of `HEADERS`."""
+        return (
+            self.system_no,
+            self.name_ar,
+            self.university_no,
+            self.department,
+            self.program,
+            self.admission_year,
+            Enrollment.Admin(self.admin_status).label,
+            self.level_no,
+            self.semester_no,
+            f"{self.term_half_label} {self.term_year}" if self.term_year else "",
+            TermRegistration.Payment(self.payment_status).label
+            if self.payment_status
+            else NOT_REGISTERED,
+            self.owed,
+            self.currency_name,
+        )
+
+
+def rows_for(user: User, params: Mapping[str, Any]) -> list[Row]:
+    """Every enrollment the list shows under `params`, every page, in the list's order."""
     listed, enrollments = services.students_by_owed(user, params)
     studied = Prefetch(
         "registrations",
@@ -114,32 +158,44 @@ def _rows(user: User, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
         .select_related("currency", "program__department", "admission_year")
         .prefetch_related(studied)
     )
-    rows: list[tuple[Any, ...]] = []
+    rows: list[Row] = []
     for student in listed.prefetch_related(Prefetch("enrollments", queryset=shown)):
         for enrollment in student.enrollments.all():
             terms = enrollment.studied_terms  # type: ignore[attr-defined]
             last = terms[-1] if terms else None
             rows.append(
-                (
-                    student.system_no,
-                    student.name_ar,
-                    student.university_no,
-                    enrollment.program.department.name,
-                    enrollment.program.name,
-                    enrollment.admission_year.name,
-                    Enrollment.Admin(enrollment.admin_status).label,
-                    last.level_no if last else None,
-                    last.semester_no if last else None,
-                    f"{last.term.get_half_display()} {last.term.year.name}" if last else "",
-                    TermRegistration.Payment(last.payment_status).label if last else NOT_REGISTERED,
-                    Decimal(enrollment.owed),  # type: ignore[attr-defined]
-                    enrollment.currency.name,
+                Row(
+                    system_no=student.system_no,
+                    name_ar=student.name_ar,
+                    university_no=student.university_no,
+                    department=enrollment.program.department.name,
+                    program=enrollment.program.name,
+                    admission_year=enrollment.admission_year.name,
+                    admin_status=enrollment.admin_status,
+                    level_no=last.level_no if last else None,
+                    semester_no=last.semester_no if last else None,
+                    term_half=last.term.half if last else None,
+                    term_half_label=last.term.get_half_display() if last else "",
+                    term_year=last.term.year.name if last else "",
+                    payment_status=last.payment_status if last else None,
+                    owed=Decimal(enrollment.owed),  # type: ignore[attr-defined]
+                    currency=enrollment.currency_id,
+                    currency_name=enrollment.currency.name,
                 )
             )
     return rows
 
 
-def _book(user: User, said: list[str], rows: list[tuple[Any, ...]]) -> bytes:
+def totals_of(rows: list[Row]) -> list[tuple[str, str, Decimal]]:
+    """What the rows owe, currency by currency by its code: two are never added together."""
+    totals: dict[tuple[str, str], Decimal] = {}
+    for row in rows:
+        key = (row.currency, row.currency_name)
+        totals[key] = totals.get(key, Decimal("0")) + row.owed
+    return [(code, name, owed) for (code, name), owed in sorted(totals.items())]
+
+
+def _book(user: User, said: list[str], rows: list[Row]) -> bytes:
     book = Workbook()
     sheet = book.create_sheet(SHEET, 0)
     book.remove(book.worksheets[1])  # the blank sheet a new workbook starts with
@@ -160,19 +216,17 @@ def _book(user: User, said: list[str], rows: list[tuple[Any, ...]]) -> bytes:
     for row in rows:
         sheet.append([None] * len(HEADERS))
         line = sheet[sheet.max_row]
-        for cell, value in zip(line, row, strict=True):
+        for cell, value in zip(line, row.cells(), strict=True):
             if isinstance(value, str):
                 _text(cell, value)
             else:
                 cell.value = value
         line[money_column - 1].number_format = MONEY_FORMAT
     # What the list owes, currency by currency: two currencies are never added together.
-    totals: dict[str, Decimal] = {}
-    for row in rows:
-        totals[row[-1]] = totals.get(row[-1], Decimal("0")) + row[-2]
+    totals = totals_of(rows)
     if totals:
         sheet.append([])
-    for currency, owed in sorted(totals.items()):
+    for _code, currency, owed in totals:
         sheet.append([None] * len(HEADERS))
         line = sheet[sheet.max_row]
         line[0].value = "مجموع المتبقي"
@@ -190,10 +244,18 @@ def _book(user: User, said: list[str], rows: list[tuple[Any, ...]]) -> bytes:
     return out.getvalue()
 
 
+KNOWN_FILTERS = ("q", "department", "program", "year", "status", "registration", "owes", "order")
+
+
+def _known(params: Mapping[str, Any]) -> dict[str, Any]:
+    """The filters the list knows, as the audit row keeps them; anything else is left out."""
+    return {key: params.get(key) for key in KNOWN_FILTERS if params.get(key)}
+
+
 def export_students(user: User, params: Mapping[str, Any]) -> Export:
     """The list under `params` as a workbook, and the audit row saying it left the system."""
-    said = _filters(params)
-    rows = _rows(user, params)
+    said = filters_said(params)
+    rows = rows_for(user, params)
     content = _book(user, said, rows)
     with transaction.atomic():
         record(
@@ -202,22 +264,42 @@ def export_students(user: User, params: Mapping[str, Any]) -> Export:
             summary=f"صدّر قائمة الطلاب إلى Excel: {len(rows)} صفاً",
             data={
                 "rows": len(rows),
-                "filters": {
-                    key: params.get(key)
-                    for key in (
-                        "q",
-                        "department",
-                        "program",
-                        "year",
-                        "status",
-                        "registration",
-                        "owes",
-                        "order",
-                    )
-                    if params.get(key)
-                },
+                "filters": _known(params),
                 "file_sha256": sha256(content).hexdigest(),
             },
         )
     stamp = timezone.localtime().strftime("%Y%m%d-%H%M")
     return Export(content=content, rows=len(rows), file_name=f"metc-students-{stamp}.xlsx")
+
+
+@dataclass(frozen=True)
+class Printed:
+    said: list[str]
+    taken_at: Any
+    taken_by: str
+    rows: list[Row]
+    totals: list[tuple[str, str, Decimal]]
+
+
+def print_students(user: User, params: Mapping[str, Any]) -> Printed:
+    """The list under `params` for a page to print, and the audit row saying it was shown.
+
+    The page prints what this returns, and saves it as PDF from the browser: what leaves
+    the system is the same as the file's, and is kept in the log the same way.
+    """
+    said = filters_said(params)
+    rows = rows_for(user, params)
+    with transaction.atomic():
+        record(
+            actor=user,
+            action=PRINT,
+            summary=f"فتح قائمة الطلاب للطباعة: {len(rows)} صفاً",
+            data={"rows": len(rows), "filters": _known(params)},
+        )
+    return Printed(
+        said=said,
+        taken_at=timezone.now(),
+        taken_by=user.full_name,
+        rows=rows,
+        totals=totals_of(rows),
+    )

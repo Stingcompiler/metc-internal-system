@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
 from apps.college.models import AcademicYear, Program
-from apps.fees.export import EXPORT, HEADERS
+from apps.fees.export import EXPORT, HEADERS, PRINT
 from apps.fees.tests.test_students_by_owed import charge
 from apps.identity.models import User
 from apps.students.models import Enrollment
@@ -171,3 +171,114 @@ def test_each_export_is_kept_in_the_audit_log_with_its_filters_and_rows(
     assert event.data["rows"] == 1
     assert event.data["filters"] == {"status": "frozen"}
     assert len(event.data["file_sha256"]) == 64
+
+
+# The same list for a page to print, or save as PDF from the browser.
+
+PRINT_URL = "/api/v1/fees/students/print/"
+
+
+@pytest.mark.django_db
+def test_the_printed_list_is_the_files_rows_with_its_header_and_totals(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    answer = client_for(chief).get(PRINT_URL, {"owes": "yes", "order": "owed"})
+
+    assert answer.status_code == 200, answer.content
+    body = answer.json()
+    assert [row["system_no"] for row in body["rows"]] == [
+        "BA-00001",
+        "IT-00002",
+        "IT-00001",
+        "IT-00003",
+    ]
+    assert body["count"] == 4
+    second = body["rows"][1]
+    # Codes the page names from its own guide of states, and money as text with its currency.
+    assert second["admin_status"] == "active"
+    assert second["payment_status"] is None
+    assert second["owed"] == "300000.00"
+    assert second["currency"] == "SDG"
+    assert body["filters"] == ["المتبقي: عليه متبقٍ"]
+    assert body["taken_by"] == chief.full_name
+    assert {(row["currency"], row["owed"]) for row in body["totals"]} == {
+        ("SDG", "1230000.00"),
+        ("USD", "700.00"),
+    }
+
+
+@pytest.mark.django_db
+def test_the_printed_list_follows_a_chosen_status(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    body = client_for(chief).get(PRINT_URL, {"status": "frozen"}).json()
+
+    assert [row["system_no"] for row in body["rows"]] == ["IT-00004"]
+    assert body["filters"] == ["الحالة: مجمَّد"]
+
+
+@pytest.mark.django_db
+def test_the_printed_list_keeps_to_the_readers_departments_and_refuses_others(
+    client_for: ClientFor,
+    make_user: MakeUser,
+    assign: Assign,
+    registrar: User,
+    listed: list[Enrollment],
+) -> None:
+    body = client_for(registrar).get(PRINT_URL).json()
+    assert "BA-00001" not in [row["system_no"] for row in body["rows"]]
+    assert body["count"] == 4
+
+    admin = make_user("مدير النظام")
+    assign(admin, Role.SYSTEM_ADMIN)
+    before = AuditEvent.objects.filter(action=PRINT).count()
+    assert client_for(admin).get(PRINT_URL).status_code == 403
+    assert AuditEvent.objects.filter(action=PRINT).count() == before
+
+
+@pytest.mark.django_db
+def test_no_identity_contact_or_guardian_is_printed(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    student = listed[0].student
+    student.guardian_name = "ولي أمر بعيد الاسم"
+    student.save(update_fields=["guardian_name"])
+
+    text = client_for(chief).get(PRINT_URL).content.decode()
+
+    for withheld in (
+        student.phone,
+        student.guardian_phone,
+        student.id_document_no,
+        student.guardian_name,
+    ):
+        assert withheld not in text
+    assert set(client_for(chief).get(PRINT_URL).json()["rows"][0]) == {
+        "system_no",
+        "name_ar",
+        "university_no",
+        "department",
+        "program",
+        "admission_year",
+        "admin_status",
+        "level_no",
+        "semester_no",
+        "term_half_label",
+        "term_year",
+        "payment_status",
+        "owed",
+        "currency",
+    }
+
+
+@pytest.mark.django_db
+def test_each_printed_list_is_kept_in_the_audit_log(
+    client_for: ClientFor, chief: User, listed: list[Enrollment]
+) -> None:
+    client_for(chief).get(PRINT_URL, {"status": "frozen", "nonsense": "x"})
+
+    event = AuditEvent.objects.get(action=PRINT)
+    assert event.actor == chief
+    assert event.data == {"rows": 1, "filters": {"status": "frozen"}}
+    # Printing is not a file: no export row is written for it.
+    assert not AuditEvent.objects.filter(action=EXPORT).exists()

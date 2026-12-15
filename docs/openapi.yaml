@@ -4185,6 +4185,86 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/fees/students/print/:
+    get:
+      operationId: students_print
+      description: صفوف القائمة كلها بفلاترها كما في ملف Excel، بسطر الفلاتر ووقت
+        الاستخراج ومن استخرجه ومجموع المتبقي بكل عملة. لا هوية ولا اتصال فيها. يُكتب
+        كل طلب في سجل التدقيق.
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+        description: طلاب قسم بعينه
+      - in: query
+        name: order
+        schema:
+          type: string
+          enum:
+          - owed
+        description: 'بالمتبقي: عملة بعد عملة، والأكبر أولاً في كل عملة'
+      - in: query
+        name: owes
+        schema:
+          type: string
+          enum:
+          - 'no'
+          - 'yes'
+        description: من عليه متبقٍ (yes)، أو من لا شيء عليه (no)
+      - in: query
+        name: program
+        schema:
+          type: integer
+        description: طلاب برنامج بعينه
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: جزء من الاسم، أو رقم النظام، أو الرقم الجامعي
+      - in: query
+        name: registration
+        schema:
+          type: string
+          enum:
+          - none
+          - registered
+          - unregistered
+        description: موقف آخر فصل قُيِّد فيه
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - active
+          - financially_suspended
+          - frozen
+          - graduated
+          - transferred
+          - withdrawn
+        description: الحالة الإدارية
+      - in: query
+        name: year
+        schema:
+          type: integer
+        description: 'طلاب دفعة قبول بعينها: رقم العام'
+      tags:
+      - fees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrintedList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/health/:
     get:
       operationId: health
@@ -17187,6 +17267,9 @@ components:
       - rows
       - suspended
       - year
+    NullEnum:
+      enum:
+      - null
     OfficeEnum:
       enum:
       - registry
@@ -19011,6 +19094,106 @@ components:
       - is_set
       - length
       - this_device_trusted
+    PrintedList:
+      type: object
+      properties:
+        filters:
+          type: array
+          items:
+            type: string
+          description: ما ضُيِّقت به القائمة، بالكلمات
+        taken_at:
+          type: string
+          format: date-time
+        taken_by:
+          type: string
+        count:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrintedRow'
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrintedTotal'
+      required:
+      - count
+      - filters
+      - rows
+      - taken_at
+      - taken_by
+      - totals
+    PrintedRow:
+      type: object
+      properties:
+        system_no:
+          type: string
+        name_ar:
+          type: string
+        university_no:
+          type: string
+        department:
+          type: string
+        program:
+          type: string
+        admission_year:
+          type: string
+        admin_status:
+          $ref: '#/components/schemas/AdminStatusEnum'
+        level_no:
+          type: integer
+          nullable: true
+        semester_no:
+          type: integer
+          nullable: true
+        term_half_label:
+          type: string
+          description: فارغ لمن لم يُقيَّد
+        term_year:
+          type: string
+          description: فارغ لمن لم يُقيَّد
+        payment_status:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/PaymentStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+      required:
+      - admin_status
+      - admission_year
+      - currency
+      - department
+      - level_no
+      - name_ar
+      - owed
+      - payment_status
+      - program
+      - semester_no
+      - system_no
+      - term_half_label
+      - term_year
+      - university_no
+    PrintedTotal:
+      type: object
+      properties:
+        currency:
+          type: string
+        currency_name:
+          type: string
+        owed:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+      required:
+      - currency
+      - currency_name
+      - owed
     PriorPayment:
       type: object
       properties:

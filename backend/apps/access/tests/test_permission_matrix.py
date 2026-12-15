@@ -1467,6 +1467,9 @@ CALLS: dict[tuple[str, str], Call] = {
     ("students-export", "GET"): lambda w, a, c, _: c.get(
         _url("students-export"), {"status": "active", "owes": "yes"}
     ),
+    ("students-print", "GET"): lambda w, a, c, _: c.get(
+        _url("students-print"), {"status": "active", "owes": "yes"}
+    ),
     ("enrollment-statement", "GET"): lambda w, a, c, _: c.get(
         _url("enrollment-statement", pk=w.enrollment().pk)
     ),
