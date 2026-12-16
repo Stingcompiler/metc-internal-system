@@ -58,6 +58,9 @@ export default defineConfig({
         // The interface and its fonts only. No answer of the server is kept on the device:
         // what the college's accounts read stays on the server (plan §11).
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+        // The fonts' Cyrillic, Greek and Vietnamese files: the interface writes Arabic and
+        // Latin alone, so the browser never asks for them, and the device does not hold them.
+        globIgnores: ["**/*-{cyrillic,cyrillic-ext,greek,vietnamese}-*.woff2"],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [],
