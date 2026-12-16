@@ -14,7 +14,7 @@ from apps.rosters.models import Roster, RosterRow
 from apps.rosters.tests.conftest import STUDENTS, book, upload
 from apps.students.models import Enrollment, Student, TermRegistration
 from apps.students.tests.conftest import admit
-from conftest import Assign, MakeUser
+from conftest import Assign, MakeUser, enroll_directly
 
 D = Decimal
 
@@ -180,7 +180,7 @@ def test_a_student_the_commands_refuse_is_left_out_with_the_reason(
         "U-2026-0041",
         "U-2026-0043",
     ]
-    assert [row.row_no for row in services.flagged(posted)] == [3]
+    assert [row.row_no for row in services.flagged(posted, registrar)] == [3]
 
 
 @pytest.mark.django_db
@@ -246,3 +246,30 @@ def test_a_number_typed_two_ways_is_one_student(
 
     assert services.summary(posted).on_file == 1
     assert Student.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_a_line_on_the_file_of_another_department_says_so_without_naming_that_file(
+    registrar: User,
+    chief: User,
+    program: Program,
+    ba_program: Program,
+    year: AcademicYear,
+    first_term: Term,
+) -> None:
+    elsewhere = enroll_directly(ba_program, year, chief).student
+    Student.objects.filter(pk=elsewhere.pk).update(university_no="U-2026-0042")
+    roster = upload(registrar, program, year)
+    posted = services.post_roster(actor=registrar, roster_id=roster.pk)
+
+    [shown] = services.flagged(posted, registrar)
+    [seen_by_chief] = services.flagged(posted, chief)
+
+    assert (shown.outcome, shown.student_id, shown.student) == (
+        RosterRow.Outcome.ON_FILE,
+        None,
+        None,
+    )
+    assert seen_by_chief.student_id == elsewhere.pk
+    # What is kept is untouched: only what the registrar is shown leaves the file out.
+    assert roster.rows.get(university_no="U-2026-0042").student_id == elsewhere.pk

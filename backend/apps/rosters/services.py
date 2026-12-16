@@ -491,10 +491,22 @@ def summary(roster: Roster) -> Summary:
     )
 
 
-def flagged(roster: Roster) -> QuerySet[RosterRow]:
-    """The lines that have something to say, in the order of the file: the first of them."""
-    return (
+def flagged(roster: Roster, reader: User) -> list[RosterRow]:
+    """The lines that have something to say, in the order of the file: the first of them.
+
+    A line found on the file of a student outside the reader's departments says so without
+    naming that file, as admission does (`_refuse_a_twin`): what is kept is not changed.
+    """
+    rows = list(
         roster.rows.exclude(problems=[], outcome__in=["", RosterRow.Outcome.OPENED])
         .select_related("student")
         .order_by("row_no")[:SHOWN]
     )
+    named = {row.student_id for row in rows if row.student_id is not None}
+    readable = set(
+        student_files.students_for(reader).filter(pk__in=named).values_list("pk", flat=True)
+    )
+    for row in rows:
+        if row.student_id is not None and row.student_id not in readable:
+            row.student = None
+    return rows
