@@ -8,7 +8,7 @@
 
 import { t } from "../i18n";
 import type { components } from "./schema";
-import { isKept, keepAnswer, keptAnswer } from "./kept";
+import { isKept, keepAnswer, keptAnswer, keptOwner } from "./kept";
 import { isGatewayFailure, isReachable, markOutOfReach, markReached, sentNow } from "./reach";
 
 export type Schemas = components["schemas"];
@@ -182,6 +182,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   // A read the device may keep: answered from its copy while the server is out of reach,
   // without asking a network that is known not to answer.
   const kept = method === "GET" && auth && isKept(path);
+  const askedBy = kept ? keptOwner() : null;
   if (kept && !isReachable()) {
     const copy = await keptAnswer(path);
     if (copy) {
@@ -221,7 +222,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   const answer = (await response.json()) as T;
   if (kept) {
-    void keepAnswer(path, answer);
+    void keepAnswer(path, answer, Date.now(), askedBy);
   }
   return answer;
 }
