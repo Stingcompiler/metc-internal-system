@@ -11,7 +11,9 @@
 #   4. start the new version
 #   5. wait until the API answers its health check through Caddy
 #
-# Going back is starting the previous commit's images: METC_VERSION=<commit> docker compose up -d.
+# Going back is starting the previous commit's images, with METC_VERSION in .env set to that
+# commit (ops/DEPLOY.md): set on the command line alone, the nightly backup and the next
+# `docker compose up -d` would take the newer version again.
 # The migrations stay, since they were written for the previous version to run on.
 set -euo pipefail
 
