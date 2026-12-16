@@ -5,7 +5,7 @@
 #
 # In order, stopping at the first failure:
 #   1. build the images, tagged with the commit
-#   2. back up the database as it stands, if the system is running already
+#   2. back up the database as it stands, whenever it holds the system's tables
 #   3. apply the migrations, which keep the previous version working (CLAUDE.md §5), and
 #      refresh the grants of metc_app, the role the running system connects as
 #   4. start the new version
@@ -27,13 +27,18 @@ echo "deploying $METC_VERSION to $domain"
 
 docker compose build
 
-if [[ -n "$(docker compose ps --status running -q backend)" ]]; then
-  docker compose run --rm backup
+docker compose up -d --wait --wait-timeout 120 db
+# Backed up whenever the database holds the system's tables, whether or not the backend is
+# running: a backend that stopped or keeps restarting is when a fix is deployed. Only an
+# answer that the tables are not there skips it; a question that fails backs up all the same.
+empty="$(docker compose exec -T db psql -U metc -d metc -tAc \
+  "SELECT to_regclass('public.audit_auditevent') IS NULL" 2>/dev/null || echo unknown)"
+if [[ "$empty" == "t" ]]; then
+  echo "an empty database: no backup before the first start"
 else
-  echo "nothing running yet: no backup before the first start"
+  docker compose run --rm backup
 fi
 
-docker compose up -d --wait --wait-timeout 120 db
 # As the owner of the tables: the migrations, then the grants of the role the system runs as.
 docker compose run --rm migrate
 docker compose up -d --remove-orphans --wait --wait-timeout 180
