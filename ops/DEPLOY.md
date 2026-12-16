@@ -58,6 +58,22 @@
    الأمر نفسه يستعيد حساب مدير نظام أو معتمِد أدوار فقد كلمة مروره، ومع `--reset-second-factor` من فقد هاتفه: هذان الحسابان لا يعيد ضبطهما مدير نظام من داخل النظام. كل تشغيل يُكتب في سجل التدقيق باسم حساب الخادم الذي شغّله وسببه.
 
 7. النسخ الليلي: انسخ `ops/systemd/metc-backup.{service,timer}` إلى `/etc/systemd/system/`، ثم `systemctl enable --now metc-backup.timer`.
+8. سجلات الحاويات إلى journald، بحد يمنعها من ملء القرص (قرار 2026-12-16، L2-005). هذا ما على الخادم الحالي:
+
+   `/etc/docker/daemon.json`:
+
+   ```json
+   {
+     "log-driver": "journald",
+     "log-opts": { "tag": "{{.Name}}" },
+     "live-restore": true,
+     "userland-proxy": false
+   }
+   ```
+
+   وفي `/etc/systemd/journald.conf`: `SystemMaxUse=500M` و`MaxRetentionSec=1month`. ثم `systemctl restart systemd-journald` و`systemctl restart docker` قبل تشغيل النظام أول مرة؛ `live-restore` يُبقي الحاويات عند إعادة تشغيل Docker بعدها.
+
+   القراءة: `journalctl CONTAINER_NAME=metc-backend-1 --since "1 hour ago"`، أو `docker compose logs backend`.
 
 ## كل نشر
 
