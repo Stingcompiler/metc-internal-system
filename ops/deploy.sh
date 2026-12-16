@@ -18,6 +18,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 [[ -f .env ]] || { echo "no .env: copy .env.example and fill it in" >&2; exit 2; }
+# The images are tagged with the commit and built from the tree: a change not committed
+# would ship under a commit that does not hold it, and going back to that tag would not
+# find it. Files git does not track, .env among them, are not looked at.
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "changes not committed in $root: commit or discard them first" >&2
+  git status --short --untracked-files=no >&2
+  exit 2
+fi
 domain="$(sed -n 's/^METC_DOMAIN=//p' .env)"
 : "${domain:?METC_DOMAIN is not set in .env}"
 
