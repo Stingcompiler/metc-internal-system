@@ -47,6 +47,9 @@ async function upload(page: Page, file: string) {
   // Another test may have opened a second year, so the cohort is always chosen.
   await label("enrollment.admissionYear").selectOption({ label: "2026-2027" });
   await label("student.certificateType").selectOption({ label: "شهادة سودانية (ج.س)" });
+  // The amount comes from the program's tariff once it is read. It is typed over after it
+  // shows, as the employee does: typed while it arrives, the two run together.
+  await expect(page.getByText(text["rosters.tuitionFromTariff"])).toBeVisible();
   await label("rosters.tuition").fill("500000");
   await label("rosters.file").setInputFiles(file);
   await page.getByRole("button", { name: text["rosters.send"] }).click();
