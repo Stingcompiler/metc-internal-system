@@ -166,9 +166,14 @@ export function AppShell() {
   // line goes and its lists are no older than the last time the server was there.
   const prepares = can("students.write");
   useEffect(() => {
-    if (online && prepares) {
-      void readFormLists(queryClient, account.id);
+    if (!(online && prepares)) {
+      return;
     }
+    let gone = false;
+    void readFormLists(queryClient, account.id, () => gone);
+    return () => {
+      gone = true;
+    };
   }, [online, prepares, queryClient, account.id]);
 
   // Signing out deletes what this account left typed on the device: it is said first.
