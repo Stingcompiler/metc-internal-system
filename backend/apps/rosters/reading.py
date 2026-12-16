@@ -9,12 +9,11 @@ Nothing here reads the database, and nothing else in the file is kept.
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
-from zipfile import BadZipFile
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font
-from openpyxl.utils.exceptions import InvalidFileException
 
+from apps.kernel import workbooks
 from apps.students.names import searchable
 
 MAX_ROWS = 5_000
@@ -101,14 +100,15 @@ def read(content: bytes, *, semesters: bool = False) -> list[Line]:
     the semester, and a line counts when it has a number or a semester.
     """
     try:
-        book = load_workbook(BytesIO(content), read_only=True, data_only=True)
-    except (BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as error:
+        book = workbooks.open_workbook(content)
+    except workbooks.Broken as error:
         raise Unreadable from error
     try:
         for sheet in book.worksheets:
             found: list[Line] = []
             where: tuple[int | None, int, int | None] | None = None
-            for row_no, line in enumerate(sheet.iter_rows(values_only=True), start=1):
+            lines = workbooks.scanned(sheet.iter_rows(values_only=True))
+            for row_no, line in enumerate(lines, start=1):
                 if where is None:
                     where = _headers(line, semesters=semesters)
                     if where is None and row_no >= HEADER_LINES:
@@ -126,6 +126,10 @@ def read(content: bytes, *, semesters: bool = False) -> list[Line]:
                 found.append(Line(row_no, name, number, semester))
             if where is not None:
                 return found
+    except workbooks.Broken as error:
+        raise Unreadable from error
+    except workbooks.TooManyLines as error:
+        raise TooLong from error
     finally:
         book.close()
     raise NoColumns
