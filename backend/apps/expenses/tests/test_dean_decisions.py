@@ -420,6 +420,7 @@ def test_the_database_takes_a_decision_only_on_a_request_waiting_as_it_stands(
     assert db_refuses(lambda: write(waiting, version=2))
     assert db_refuses(lambda: write(waiting, decision="approved"))  # an approval has no reason
     assert db_refuses(lambda: write(waiting, reason=""))  # a return says why
+    assert db_refuses(lambda: write(waiting, decided_by=waiting.created_by))  # not their own
 
 
 @pytest.mark.django_db
