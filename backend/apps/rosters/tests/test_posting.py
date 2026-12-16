@@ -57,6 +57,7 @@ def test_each_line_opens_an_incomplete_file_registered_in_the_first_term_with_no
     assert services.summary(posted).as_json() == {
         "rows": 3,
         "with_problems": 0,
+        "with_notes": 0,
         "on_file": 0,
         "opened": 3,
         "refused": 0,

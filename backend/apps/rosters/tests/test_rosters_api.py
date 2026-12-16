@@ -62,6 +62,7 @@ def test_uploading_answers_with_the_list_its_counts_and_its_lines_in_error(
     assert read["summary"] == {
         "rows": 2,
         "with_problems": 1,
+        "with_notes": 0,
         "on_file": 0,
         "opened": 0,
         "refused": 0,
@@ -74,6 +75,7 @@ def test_uploading_answers_with_the_list_its_counts_and_its_lines_in_error(
             "university_no": "U-2026-0042",
             "current_semester": None,
             "problems": [{"code": "NAME_REQUIRED", "message": "«اسم الطالب» فارغ."}],
+            "notes": [],
             "outcome": "",
             "outcome_label": "",
             "student_id": None,

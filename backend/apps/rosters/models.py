@@ -159,6 +159,13 @@ class RosterRow(models.Model):
         help_text="لقائمة القدامى: الفصل الذي يدرسه الطالب الآن، إن كُتب في الملف.",
     )
     problems = models.JSONField("الأخطاء", default=list, blank=True)
+    notes = models.JSONField(
+        "تنبيهات",
+        default=list,
+        db_default=models.Value([], output_field=models.JSONField()),
+        blank=True,
+        help_text="ما يُقال عن السطر ولا يمنع ترحيله، كتاريخ يملأ البرنامج كله.",
+    )
     outcome = models.CharField(
         "ما آل إليه", max_length=8, choices=Outcome.choices, blank=True, default=""
     )

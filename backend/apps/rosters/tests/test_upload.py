@@ -57,6 +57,7 @@ def test_a_clean_list_is_kept_ready_and_opens_no_file(
     assert services.summary(roster).as_json() == {
         "rows": 3,
         "with_problems": 0,
+        "with_notes": 0,
         "on_file": 0,
         "opened": 0,
         "refused": 0,
