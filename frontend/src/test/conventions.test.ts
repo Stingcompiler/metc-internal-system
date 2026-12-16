@@ -40,6 +40,18 @@ describe("source conventions", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("names no colour of Tailwind's own palette, and writes none in a newer CSS notation", () => {
+    // A palette class or an oklch() escapes the tokens as surely as a hex value does, and
+    // breaks the dark and high-contrast modes, which come from the tokens alone.
+    const palette =
+      /\b(?:bg|text|border|fill|stroke|ring|outline|from|to|via|decoration|accent|caret|divide|placeholder|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b|\b(?:bg|text|border|fill|stroke|ring)-(?:white|black)\b|\b(?:oklch|oklab|lab|lch|hwb)\(/;
+    const offenders = files
+      .filter(({ path }) => path !== join("design", "tokens.css"))
+      .filter(({ text }) => palette.test(text))
+      .map(({ path }) => path);
+    expect(offenders).toEqual([]);
+  });
+
   it("names each text in i18n/ar.json once", () => {
     // JSON.parse keeps the last of two equal keys without a word, so the page that
     // wrote the first one shows the other's text.
