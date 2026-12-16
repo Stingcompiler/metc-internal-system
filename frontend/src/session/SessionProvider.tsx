@@ -134,8 +134,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     dropLastSync();
     settleLock();
     dropLocked();
-    // Whoever was signed in is not any more: nothing of theirs stays to be read here.
+    // Whoever was signed in is not any more: nothing of theirs stays to be read here, and
+    // no draft of theirs is left for the next account to read or write over (decision of
+    // 2026-12-16, L1-005). Their unanswered commands stay: each is theirs alone, and it is
+    // what stops a collection whose answer was lost from being taken twice.
     void dropKept();
+    void dropAllDrafts();
     setSession({ status: "signed-out" });
   }, [queryClient]);
 

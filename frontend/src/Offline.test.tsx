@@ -10,6 +10,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { App } from "./App";
+import { keepDraft, liveDrafts } from "./api/drafts";
 import { forgetOwner, keptAccount } from "./api/kept";
 import { createQueryClient } from "./api/queryClient";
 import { ask, markOutOfReach } from "./api/reach";
@@ -186,6 +187,20 @@ describe("opened again without a connection, on a device that read before", () =
     expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
     await waitFor(async () => expect(await keptPaths()).toEqual([]));
     expect(await keptAccount()).toBeNull();
+  });
+
+  it("keeps no draft of an account whose session the server ended, for whoever comes next", async () => {
+    const server = await readThenClose();
+    await keepDraft("admission", AMNA.id, { name: "رفيدة عمر صالح" });
+    expect(await liveDrafts(AMNA.id)).toHaveLength(1);
+    server.on("POST", "/auth/refresh/", () =>
+      json({ code: "NOT_AUTHENTICATED", message: "انتهت الجلسة.", field_errors: {} }, 401),
+    );
+
+    openApp();
+
+    expect(await screen.findByRole("heading", { name: t("login.title") })).toBeInTheDocument();
+    await waitFor(async () => expect(await liveDrafts(AMNA.id)).toEqual([]));
   });
 
   it("keeps nothing after signing out", async () => {
