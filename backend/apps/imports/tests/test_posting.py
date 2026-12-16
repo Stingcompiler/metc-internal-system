@@ -19,11 +19,14 @@ from apps.kernel.errors import InvalidInput, InvalidState, NotAllowed
 from apps.students.models import Enrollment, Student, TermRegistration
 from apps.treasury.models import BankAccount, CashCount, CashSession
 from apps.treasury.services import (
+    Count,
     NewAccountTransfer,
     NewBankAccount,
     bank_balance,
+    close_session,
     move_between_accounts,
     open_bank_account,
+    open_session,
 )
 from apps.treasury.tests.conftest import past_day
 from conftest import Assign, enroll_directly
@@ -644,3 +647,35 @@ def test_rows_keep_their_outcomes_apart(chief: User, system: Program) -> None:
     batch = tried(chief)
     assert not ImportRow.objects.filter(batch=batch, posted__isnull=False).exists()
     assert Enrollment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_the_cash_held_is_the_first_opening_count_when_the_box_opened_twice_that_day(
+    chief: User, finance_manager: User, system: Program
+) -> None:
+    """Since the box opens at any time (#294) one day may have two sessions: the first counts."""
+    first = open_session(
+        actor=finance_manager,
+        counts=[
+            Count("SDG", Decimal("120000.50"), "أول جرد للخزينة"),
+            Count("USD", Decimal("0.00"), ""),
+        ],
+    )
+    close_session(
+        actor=finance_manager,
+        session_id=first.pk,
+        counts=[
+            Count("SDG", Decimal("90000.00"), "صُرف منها خارج النظام"),
+            Count("USD", Decimal("0.00"), ""),
+        ],
+    )
+    second = open_session(
+        actor=finance_manager,
+        counts=[Count("SDG", Decimal("90000.00"), ""), Count("USD", Decimal("0.00"), "")],
+    )
+    assert first.business_date == second.business_date
+    batch = uploaded(chief)
+
+    lines = by_label(services.differences(finance_manager, batch.pk))
+
+    assert lines[("cash", "الخزينة", "SDG")] == (Decimal("120000.50"), Decimal("120000.50"))

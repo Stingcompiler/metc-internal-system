@@ -980,7 +980,8 @@ def _bank_lines(rows: list[ImportRow]) -> list[Difference]:
 
 
 def _cash_lines(rows: list[ImportRow]) -> list[Difference]:
-    first = CashSession.objects.order_by("business_date").first()
+    # The first opening of the box: since it opens at any time (#294) a day may have two.
+    first = CashSession.objects.order_by("opened_at", "id").first()
     counted = (
         {
             count.currency_id: count.counted
