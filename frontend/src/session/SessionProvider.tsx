@@ -26,10 +26,13 @@ import {
 } from "../design/theme";
 import {
   dropLastSync,
+  dropLocked,
   keepLastSync,
+  keepLocked,
   lastActivity,
   lockOwed,
   oweLock,
+  screenLocked,
   settleLock,
   storedLastSync,
 } from "./device";
@@ -100,6 +103,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     adoptTheme(opened.user);
     // The server opened the session: whatever lock the device owed it is behind us.
     settleLock();
+    dropLocked();
     // Whose pages this device may show when the server is out of reach (`api/kept.ts`).
     void keepAccount(opened.user, opened.idle_lock_minutes);
     setSession({
@@ -113,6 +117,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** The lock goes over the page that is open, or alone when no page was. */
   const markLocked = useCallback((lock: LockState) => {
     setAccessToken(null);
+    keepLocked();
     setSession((current) =>
       current.status === "signed-in" ? { ...current, locked: lock } : { status: "locked", lock },
     );
@@ -128,6 +133,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     dropLastSync();
     settleLock();
+    dropLocked();
     // Whoever was signed in is not any more: nothing of theirs stays to be read here.
     void dropKept();
     setSession({ status: "signed-out" });
@@ -166,7 +172,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // Out of reach. The account kept on the device reads on from its copies, unless
           // the screen is locked or was left idle past the college's minutes: the server
           // alone opens a lock, so then nothing is shown until it answers.
-          const kept = lockOwed() ? null : await keptAccount<Account>();
+          const kept = screenLocked() ? null : await keptAccount<Account>();
           if (isCancelled()) {
             return;
           }
@@ -180,7 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               locked: null,
             });
           } else {
-            setSession({ status: "offline", lastSync, locked: lockOwed() || kept !== null });
+            setSession({ status: "offline", lastSync, locked: screenLocked() || kept !== null });
           }
         } else {
           // The server answered and refused: whoever was signed in here is not any more.
