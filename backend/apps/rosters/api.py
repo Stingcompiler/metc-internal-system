@@ -148,7 +148,9 @@ class RosterDetailSerializer(RosterSerializer):
 
     @extend_schema_field(RosterRowSerializer(many=True))
     def get_flagged(self, roster: Roster) -> Any:
-        return RosterRowSerializer(services.flagged(roster), many=True).data
+        return RosterRowSerializer(
+            services.flagged(roster, self.context["request"].user), many=True
+        ).data
 
 
 class RosterUploadSerializer(serializers.Serializer[dict[str, Any]]):
@@ -223,7 +225,10 @@ class RosterListView(APIView):
             kind=sent["kind"],
             study_start_year_id=sent["study_start_year_id"],
         )
-        return Response(RosterDetailSerializer(roster).data, status=status.HTTP_201_CREATED)
+        return Response(
+            RosterDetailSerializer(roster, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class RosterDetailView(APIView):
@@ -235,7 +240,7 @@ class RosterDetailView(APIView):
         roster = services.rosters_for(current_user(request)).filter(pk=pk).first()
         if roster is None:
             raise Http404
-        return Response(RosterDetailSerializer(roster).data)
+        return Response(RosterDetailSerializer(roster, context={"request": request}).data)
 
 
 class RosterPostView(APIView):
@@ -252,7 +257,7 @@ class RosterPostView(APIView):
     )
     def post(self, request: Request, pk: int) -> Response:
         roster = services.post_roster(actor=current_user(request), roster_id=pk)
-        return Response(RosterDetailSerializer(roster).data)
+        return Response(RosterDetailSerializer(roster, context={"request": request}).data)
 
 
 class SemesterFileSerializer(serializers.Serializer[dict[str, Any]]):

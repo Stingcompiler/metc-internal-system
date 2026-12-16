@@ -6,6 +6,7 @@
 const LAST_ACTIVITY = "metc.lastActivity";
 const LAST_SYNC = "metc.lastSync";
 const LOCK_OWED = "metc.lockOwed";
+const LOCKED = "metc.locked";
 
 function stored(key: string): number {
   const value = Number(localStorage.getItem(key));
@@ -52,4 +53,20 @@ export function oweLock(): void {
 
 export function settleLock(): void {
   localStorage.removeItem(LOCK_OWED);
+}
+
+/**
+ * The screen is locked, whether or not the server was told. A page opened again while the
+ * server is out of reach shows nothing of the account until the server opens the lock.
+ */
+export function screenLocked(): boolean {
+  return localStorage.getItem(LOCKED) === "1" || lockOwed();
+}
+
+export function keepLocked(): void {
+  localStorage.setItem(LOCKED, "1");
+}
+
+export function dropLocked(): void {
+  localStorage.removeItem(LOCKED);
 }

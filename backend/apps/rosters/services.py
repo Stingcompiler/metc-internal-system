@@ -75,9 +75,6 @@ def _problem(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
 
-_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-
-
 def _semester_problem(
     text: str, *, old: bool, last_semester: int, studied: int | None
 ) -> tuple[int | None, dict[str, str] | None]:
@@ -100,8 +97,7 @@ def _semester_problem(
             f"«{reading.SEMESTER_HEADER}» لقائمة الطلاب القدامى. "
             "الطالب الجديد يبدأ من الفصل الأول.",
         )
-    digits = text.translate(_DIGITS)
-    semester = int(digits) if digits.isascii() and digits.isdigit() else None
+    semester = reading.semester_number(text)
     if semester is None or not 1 <= semester <= last_semester:
         return None, _problem(
             "SEMESTER_INVALID",
@@ -491,10 +487,22 @@ def summary(roster: Roster) -> Summary:
     )
 
 
-def flagged(roster: Roster) -> QuerySet[RosterRow]:
-    """The lines that have something to say, in the order of the file: the first of them."""
-    return (
+def flagged(roster: Roster, reader: User) -> list[RosterRow]:
+    """The lines that have something to say, in the order of the file: the first of them.
+
+    A line found on the file of a student outside the reader's departments says so without
+    naming that file, as admission does (`_refuse_a_twin`): what is kept is not changed.
+    """
+    rows = list(
         roster.rows.exclude(problems=[], outcome__in=["", RosterRow.Outcome.OPENED])
         .select_related("student")
         .order_by("row_no")[:SHOWN]
     )
+    named = {row.student_id for row in rows if row.student_id is not None}
+    readable = set(
+        student_files.students_for(reader).filter(pk__in=named).values_list("pk", flat=True)
+    )
+    for row in rows:
+        if row.student_id is not None and row.student_id not in readable:
+            row.student = None
+    return rows

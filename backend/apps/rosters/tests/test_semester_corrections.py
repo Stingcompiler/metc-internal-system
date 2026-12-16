@@ -253,3 +253,19 @@ def test_a_file_gives_back_the_terms_an_earlier_file_took_too_many_of(
 
     assert done.done
     assert [studied(enrollment) for enrollment in cohort] == [6, 6, 8]
+
+
+@pytest.mark.django_db
+def test_a_semester_written_in_arabic_indic_digits_reads_as_in_a_list(
+    registrar: User, cohort: list[Enrollment]
+) -> None:
+    """«٦» is 6 here as in the list of old students, where the same column is read."""
+    written = [
+        (number, "٦" if semester == 6 else "٤" if semester == 4 else semester)
+        for number, semester in FILE
+    ]
+
+    outcome = send(registrar, written, confirm=True)
+
+    assert outcome.done
+    assert [studied(enrollment) for enrollment in cohort] == [5, 3, 8]

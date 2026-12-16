@@ -11,14 +11,10 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from io import BytesIO
 from typing import Any
-from zipfile import BadZipFile
-
-from openpyxl import load_workbook
-from openpyxl.utils.exceptions import InvalidFileException
 
 from apps.imports.template import DATE, MONEY, SHEETS, WHOLE, YEAR, Column
+from apps.kernel import workbooks
 from apps.students.names import searchable
 
 MAX_ROWS = 20_000
@@ -149,8 +145,8 @@ def _expected(column: Column) -> str:
 def read(content: bytes) -> Read:
     """Every line of every sheet the template names. Unreadable for a file that is not one."""
     try:
-        book = load_workbook(BytesIO(content), read_only=True, data_only=True)
-    except (BadZipFile, InvalidFileException, KeyError, OSError) as error:
+        book = workbooks.open_workbook(content)
+    except workbooks.Broken as error:
         raise Unreadable from error
     rows: list[Row] = []
     problems: list[tuple[str, Problem]] = []
@@ -161,7 +157,7 @@ def read(content: bytes) -> Read:
                     (sheet, Problem(title, "SHEET_MISSING", f"لا ورقة باسم «{title}» في الملف."))
                 )
                 continue
-            lines = book[title].iter_rows(values_only=True)
+            lines = workbooks.scanned(book[title].iter_rows(values_only=True))
             headers = [_text(cell) for cell in next(lines, ())]
             where: dict[str, int] = {}
             for column in columns:
@@ -187,6 +183,10 @@ def read(content: bytes) -> Read:
                     )
                     return Read(rows, problems)  # the rest is not read
                 rows.append(_row(sheet, row_no, columns, where, line))
+    except workbooks.Broken as error:
+        raise Unreadable from error
+    except workbooks.TooManyLines:
+        problems.append((sheet, Problem(title, "TOO_MANY_ROWS", f"الملف أكثر من {MAX_ROWS} سطر.")))
     finally:
         book.close()
     return Read(rows, problems)

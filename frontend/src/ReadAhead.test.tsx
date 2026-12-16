@@ -131,4 +131,18 @@ describe("the lists the forms choose from", () => {
 
     await expect(readFormLists(new QueryClient(), ADMIN.id)).resolves.toBeUndefined();
   });
+
+  it("stop being read once the page that asked is gone, as at sign-out", async () => {
+    const server = college(["students.read", "students.write"]);
+    let gone = false;
+    server.on("GET", "/college/departments/", () => {
+      gone = true;
+      return json([IT]);
+    });
+
+    await readFormLists(new QueryClient(), ADMIN.id, () => gone);
+
+    expect(server.callsTo("GET", PROGRAMS)).toEqual([]);
+    expect(server.callsTo("GET", `/college/programs/${PROGRAM.id}/tariffs/`)).toEqual([]);
+  });
 });

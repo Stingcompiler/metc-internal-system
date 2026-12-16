@@ -114,6 +114,25 @@ describe("a list of students while the server is out of reach", () => {
     expect(draft?.unanswered).toBe(false);
   });
 
+  it("says the list was not kept when its file can no longer be read", async () => {
+    const server = desk();
+    const user = userEvent.setup();
+    renderAppAsBuilt("/rosters");
+    await fill(user);
+    // The file was on a stick taken out since it was chosen.
+    const gone = new File([ROWS], FILE_NAME);
+    Object.defineProperty(gone, "arrayBuffer", {
+      value: () => Promise.reject(new DOMException("gone", "NotReadableError")),
+    });
+    await user.upload(screen.getByLabelText(t("rosters.file")), gone);
+
+    await cut(server);
+    await user.click(screen.getByRole("button", { name: t("rosters.keepDraft") }));
+
+    expect(await screen.findByText(t("rosters.draftNotKept"))).toBeInTheDocument();
+    expect(await kept()).toBeNull();
+  });
+
   it("says the draft is behind once a choice changes after it was kept", async () => {
     const server = desk();
     const user = userEvent.setup();

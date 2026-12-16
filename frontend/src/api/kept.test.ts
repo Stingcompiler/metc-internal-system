@@ -29,6 +29,21 @@ async function keptOnDevice(): Promise<string[]> {
 }
 
 describe("what the device keeps of what it read", () => {
+  it("keeps an answer for whoever asked, not for whoever signed in while it was on its way", async () => {
+    const server = fakeServer();
+    let answer: (response: Response) => void = () => {};
+    server.on("GET", "/students/3/", () => new Promise<Response>((done) => (answer = done)));
+    await keepAccount(AMNA, 10);
+    const asked = api("/students/3/");
+    await keepAccount(MUSAB, 10);
+
+    answer(json(FILE));
+    await asked;
+    await new Promise((settle) => setTimeout(settle, 50));
+
+    expect(await keptOnDevice()).toEqual([]);
+  });
+
   it("answers a read from its copy when the server stops answering, and says when it was read", async () => {
     const server = fakeServer();
     server.on("GET", "/students/3/", () => json(FILE));

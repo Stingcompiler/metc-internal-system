@@ -203,6 +203,31 @@ describe("opened again without a connection, on a device that read before", () =
   });
 });
 
+describe("locked while the server answered, then opened again without a connection", () => {
+  it("stays locked, and shows nothing of the account from the device's copies", async () => {
+    const server = answering();
+    server.on("POST", "/auth/lock/", () => new Response(null, { status: 204 }));
+    openApp();
+    await screen.findByText("مسجل القسم");
+    await waitFor(async () => expect(await keptPaths()).toHaveLength(2));
+    server.on("POST", "/auth/refresh/", () => locked());
+
+    await userEvent.click(screen.getByRole("button", { name: AMNA.full_name }));
+    await userEvent.click(await screen.findByRole("button", { name: t("lock.now") }));
+    await screen.findByRole("dialog", { name: t("lock.title") });
+    cleanup();
+    forgetOwner();
+    cut(server);
+
+    openApp();
+
+    expect(await screen.findByRole("heading", { name: t("offline.title") })).toBeInTheDocument();
+    expect(screen.getByText(t("offline.locked"))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("home.signOut") })).not.toBeInTheDocument();
+    expect(screen.queryByText("مسجل القسم")).not.toBeInTheDocument();
+  });
+});
+
 describe("locked while the server is out of reach", () => {
   it("says the lock opens when the connection returns, and then asks the server how", async () => {
     const server = answering();

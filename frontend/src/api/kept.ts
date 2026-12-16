@@ -163,13 +163,26 @@ export function keptAccount<Account>(): Promise<KeptAccount<Account> | null> {
   }, null);
 }
 
-/** Keeps the server's answer to a read, in place of the earlier one. */
-export function keepAnswer(path: string, body: unknown, now = Date.now()): Promise<void> {
+/** Whose answers are kept now: asked when a read is sent, so its answer goes to them alone. */
+export function keptOwner(): number | null {
+  return owner;
+}
+
+/**
+ * Keeps the server's answer to a read, in place of the earlier one. `askedBy` is whose
+ * read it was: an answer that arrives after another account signed in is not theirs.
+ */
+export function keepAnswer(
+  path: string,
+  body: unknown,
+  now = Date.now(),
+  askedBy: number | null = owner,
+): Promise<void> {
   if (shown.delete(path)) {
     tell();
   }
   const user = owner;
-  if (user === null) {
+  if (user === null || askedBy !== user) {
     return Promise.resolve();
   }
   return quietly(async () => {
