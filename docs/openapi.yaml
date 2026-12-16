@@ -20550,6 +20550,12 @@ components:
           items:
             $ref: '#/components/schemas/RosterFinding'
           readOnly: true
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterFinding'
+          readOnly: true
+          description: ما يُقال عن السطر ولا يمنع ترحيله.
         outcome:
           readOnly: true
           description: |-
@@ -20580,6 +20586,7 @@ components:
       required:
       - current_semester
       - name_ar
+      - notes
       - outcome
       - outcome_label
       - problems
@@ -20615,6 +20622,9 @@ components:
           type: integer
         with_problems:
           type: integer
+        with_notes:
+          type: integer
+          description: السطور المقبولة التي معها تنبيه لا يمنع ترحيلها.
         on_file:
           type: integer
           description: 'قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك
@@ -20632,6 +20642,7 @@ components:
       - opened
       - refused
       - rows
+      - with_notes
       - with_problems
     RosterUpload:
       type: object

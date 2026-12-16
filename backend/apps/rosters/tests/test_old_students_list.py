@@ -537,3 +537,58 @@ def test_the_listed_file_refuses_a_semester_its_years_cannot_hold(
             student_files.open_listed_old_file(actor=registrar, current_semester=semester, **given)
         assert caught.value.code == code
     assert not Student.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_history_that_fills_the_program_is_taken_and_said_on_its_line(
+    registrar: User,
+    chief: User,
+    program: Program,
+    year: AcademicYear,
+    first_term: Term,
+    client_for: ClientFor,
+) -> None:
+    """Decision of 2026-12-16 (L3-004): such a line may be a graduate, so it is not refused.
+
+    But it opens a file whose every semester is behind it, which no term can follow: the
+    registrar is told so before posting, and may write the semester if the student studies.
+    """
+    held = {start: closed_year(chief, start) for start in range(2022, 2026)}
+    lines = [("منى الطيب إدريس", "U-2026-0041", None), ("خالد بشير حمد", "U-2026-0042", 6)]
+
+    roster = upload_old(registrar, program, held, content=book(lines, headers=WITH_SEMESTER))
+
+    # Eight terms since 2022, and eight in the program.
+    assert roster.status == Roster.Status.READY
+    assert problem_codes(roster) == {"U-2026-0041": [], "U-2026-0042": []}
+    notes = {row.university_no: row.notes for row in roster.rows.order_by("row_no")}
+    assert [note["code"] for note in notes["U-2026-0041"]] == ["HISTORY_FILLS_PROGRAM"]
+    assert "اكتب في «الفصل الحالي»" in notes["U-2026-0041"][0]["message"]
+    assert notes["U-2026-0042"] == []
+
+    read = client_for(registrar).get(f"{ROSTERS}{roster.pk}/").json()
+    assert read["summary"]["with_notes"] == 1
+    assert read["summary"]["left"] == 2
+    assert [
+        (row["university_no"], [n["code"] for n in row["notes"]]) for row in read["flagged"]
+    ] == [("U-2026-0041", ["HISTORY_FILLS_PROGRAM"])]
+
+    services.post_roster(actor=registrar, roster_id=roster.pk)
+
+    # What the note warned of: the file holds every semester, and none follows.
+    filled = Enrollment.objects.get(student__university_no="U-2026-0041")
+    assert TermRegistration.objects.filter(enrollment=filled).count() == 8
+    with pytest.raises(DomainError):
+        fees.register_for_term(
+            actor=registrar, enrollment_id=filled.pk, term_id=first_term.pk, semester_no=9
+        )
+
+
+@pytest.mark.django_db
+def test_a_history_short_of_the_program_says_nothing(
+    registrar: User, program: Program, year: AcademicYear, past: dict[int, AcademicYear]
+) -> None:
+    roster = upload_old(registrar, program, past)
+
+    assert all(row.notes == [] for row in roster.rows.all())
+    assert services.summary(roster).with_notes == 0

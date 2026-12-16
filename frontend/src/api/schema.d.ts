@@ -7875,6 +7875,8 @@ export interface components {
              */
             readonly current_semester: number | null;
             readonly problems: components["schemas"]["RosterFinding"][];
+            /** @description ما يُقال عن السطر ولا يمنع ترحيله. */
+            readonly notes: components["schemas"]["RosterFinding"][];
             /**
              * @description فارغ ما لم يبلغ الترحيل السطر.
              *
@@ -7905,6 +7907,8 @@ export interface components {
         RosterSummary: {
             rows: number;
             with_problems: number;
+            /** @description السطور المقبولة التي معها تنبيه لا يمنع ترحيلها. */
+            with_notes: number;
             /** @description قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك كما هو. */
             on_file: number;
             opened: number;
