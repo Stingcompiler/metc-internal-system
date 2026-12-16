@@ -13,7 +13,7 @@
 | قيود وفهارس التفرد | 86 | 6 |
 | قيود الاستبعاد | 1 | 0 |
 | المفاتيح الأجنبية | 203 | 6 |
-| المحفِّزات | 120 | 0 |
+| المحفِّزات | 122 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -582,8 +582,8 @@
 
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
-| `rosters_roster` | 5 | 0 | 0 | 8 | 0 |
-| `rosters_rosterrow` | 6 | 1 | 0 | 2 | 0 |
+| `rosters_roster` | 5 | 0 | 0 | 8 | 1 |
+| `rosters_rosterrow` | 6 | 1 | 0 | 2 | 1 |
 
 ### `rosters_roster`
 
@@ -592,6 +592,7 @@
 - `rosters_roster_sha256_is_hex`: `CHECK (((file_sha256)::text ~ '^[0-9a-f]{64}$'::text))`
 - `rosters_roster_status_known`: `CHECK (((status)::text = ANY ((ARRAY['problems'::character varying, 'ready'::character varying, 'posted'::character varying])::text[])))`
 - `rosters_roster_tuition_positive`: `CHECK ((tuition_annual > (0)::numeric))`
+- محفِّز `rosters_posted_list_is_kept`: BEFORE UPDATE/DELETE، ينفّذ `rosters_posted_list_is_kept()`
 
 ### `rosters_rosterrow`
 
@@ -602,6 +603,7 @@
 - `rosters_row_once_in_its_roster`: `UNIQUE (roster_id, row_no)`
 - `rosters_row_outcome_known`: `CHECK (((outcome)::text = ANY ((ARRAY[''::character varying, 'opened'::character varying, 'on_file'::character varying, 'refused'::character varying])::text[])))`
 - `rosters_row_refusal_with_its_outcome`: `CHECK ((((outcome)::text = 'refused'::text) OR (refusal = '{}'::jsonb)))`
+- محفِّز `rosters_line_outcome_is_kept`: BEFORE UPDATE/DELETE، ينفّذ `rosters_line_outcome_is_kept()`
 
 ## `students` الطلاب
 
