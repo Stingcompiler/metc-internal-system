@@ -75,9 +75,6 @@ def _problem(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
 
-_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
-
-
 def _semester_problem(
     text: str, *, old: bool, last_semester: int, studied: int | None
 ) -> tuple[int | None, dict[str, str] | None]:
@@ -100,8 +97,7 @@ def _semester_problem(
             f"«{reading.SEMESTER_HEADER}» لقائمة الطلاب القدامى. "
             "الطالب الجديد يبدأ من الفصل الأول.",
         )
-    digits = text.translate(_DIGITS)
-    semester = int(digits) if digits.isascii() and digits.isdigit() else None
+    semester = reading.semester_number(text)
     if semester is None or not 1 <= semester <= last_semester:
         return None, _problem(
             "SEMESTER_INVALID",

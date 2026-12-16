@@ -39,6 +39,15 @@ GUIDE_LINES: tuple[str, ...] = (
 )
 
 
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def semester_number(text: str) -> int | None:
+    """A semester as written in a file, in Western or Arabic-Indic digits; None if not one."""
+    digits = text.translate(_DIGITS)
+    return int(digits) if digits.isascii() and digits.isdigit() else None
+
+
 @dataclass
 class Line:
     row_no: int

@@ -129,9 +129,8 @@ def _one(actor: User, line: reading.Line, repeated: Counter[str], why: tuple[str
     if not line.semester:
         found.state = State.BLANK
         return found
-    if not (line.semester.isascii() and line.semester.isdigit()) or not (
-        FIRST_SEMESTER <= int(line.semester) <= LAST_SEMESTER
-    ):
+    semester = reading.semester_number(line.semester)
+    if semester is None or not FIRST_SEMESTER <= semester <= LAST_SEMESTER:
         return wrong(
             "SEMESTER_INVALID",
             f"«{reading.SEMESTER_HEADER}» رقم فصل دراسي، مثل 5. المكتوب: {line.semester}.",
@@ -141,7 +140,7 @@ def _one(actor: User, line: reading.Line, repeated: Counter[str], why: tuple[str
             student_files.correct_past_terms(
                 actor=actor,
                 enrollment_id=enrollment.pk,
-                current_semester=int(line.semester),
+                current_semester=semester,
                 reason=why[0],
                 reference=why[1],
             )
