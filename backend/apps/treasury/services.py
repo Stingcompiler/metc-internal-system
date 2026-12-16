@@ -456,28 +456,46 @@ def lock_session_on(day: date) -> CashSession:
     one after. A box that closed on its own was never counted, so it takes them
     too, until the box is opened again: that opening counts what the ledger
     says, papers included. A box counted and closed by someone takes none.
+
+    Nor does the box after it, for a day both held: a paper carries a day and no hour,
+    its cash may be in the closing count of the first, and the second would count it
+    again (decision of 2026-12-16, L1-011).
     """
     # A session past its hours is written closed first, so there is one answer below.
     close_run_out()
     last = CashSession.objects.select_for_update().order_by("-opened_at", "-id").first()
+    earlier = CashSession.objects.filter(business_date__in=[day, day - timedelta(days=1)]).order_by(
+        "-opened_at", "-id"
+    )
+
+    def held_the_day(one: CashSession) -> bool:
+        return (
+            one.business_date == day
+            or timezone.localtime(one.closed_at or one.closes_at).date() >= day
+        )
+
     if (
         last is not None
         and (last.is_open or last.closed_automatically)
         and last.business_date <= day <= min(timezone.localdate(), last.closes_on)
     ):
-        return last
-    earlier = CashSession.objects.filter(business_date__in=[day, day - timedelta(days=1)]).order_by(
-        "-opened_at", "-id"
-    )
-    held = next(
-        (
-            one
-            for one in earlier
-            if one.business_date == day
-            or timezone.localtime(one.closed_at or one.closes_at).date() >= day
-        ),
-        None,
-    )
+        counted = next(
+            (
+                one
+                for one in earlier.filter(
+                    opened_at__lt=last.opened_at,
+                    status=CashSession.Status.CLOSED,
+                    closed_automatically=False,
+                )
+                if held_the_day(one)
+            ),
+            None,
+        )
+        if counted is None:
+            return last
+        held: CashSession | None = counted
+    else:
+        held = next((one for one in earlier if held_the_day(one)), None)
     if held is None:
         raise InvalidState(
             "NO_SESSION_ON_DAY",

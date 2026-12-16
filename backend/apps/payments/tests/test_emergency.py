@@ -961,3 +961,32 @@ def test_a_credited_paper_whose_credit_is_not_its_amount_is_refused(
         )
 
     assert db_refuses(credit_short)
+
+
+@pytest.mark.django_db
+def test_a_paper_of_a_day_whose_box_was_counted_and_opened_again_is_not_taken(
+    keeper: User, accountant: User
+) -> None:
+    """Its cash may be in the first box's closing count: the second box would count it twice.
+
+    The paper carries a day and no hour, so the system cannot tell which box held it, and
+    since the box opens at any time (#294) one day may have two. Decision of 2026-12-16
+    (L1-011): it is refused, as a paper of a day whose box was closed always was.
+    """
+    first = open_today(keeper)
+    treasury.close_session(actor=keeper, session_id=first.pk, counts=counts())
+    second = open_today(keeper)
+
+    error = refused(
+        InvalidState,
+        lambda: post(accountant, business_date=first.business_date, written_name="منى"),
+    )
+
+    assert error.code == "SESSION_CLOSED_ON_DAY"
+    assert error.state == {
+        "day": first.business_date.isoformat(),
+        "session_id": first.pk,
+        "closed_automatically": False,
+    }
+    assert not MoneyMovement.objects.filter(session=second).exists()
+    assert not EmergencyReceipt.objects.exists()
