@@ -192,6 +192,15 @@ function UploadForm({
     if (!file) {
       return;
     }
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await file.arrayBuffer();
+    } catch {
+      // The file can no longer be read, as when it was on a stick taken out since.
+      setKept("lost");
+      setKeptNow(false);
+      return;
+    }
     const saved = await keepDraft<RosterValues>(ROSTER_DRAFT, me.id, {
       kind,
       department: chosenDepartment,
@@ -201,7 +210,7 @@ function UploadForm({
       certificateId,
       tuition,
       tuitionTyped: true,
-      file: { name: file.name, type: file.type, bytes: await file.arrayBuffer() },
+      file: { name: file.name, type: file.type, bytes },
       unanswered,
     });
     queryClient.setQueryData(draftKey(ROSTER_DRAFT, me.id), saved);
