@@ -13255,8 +13255,12 @@ export interface operations {
                 q?: string;
                 /** @description موقف آخر فصل قُيِّد فيه */
                 registration?: "none" | "registered" | "unregistered";
+                /** @description من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه */
+                semester?: number;
                 /** @description الحالة الإدارية */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام */
+                study_year?: number;
                 /** @description طلاب دفعة قبول بعينها: رقم العام */
                 year?: number;
             };
@@ -13299,8 +13303,12 @@ export interface operations {
                 q?: string;
                 /** @description موقف آخر فصل قُيِّد فيه */
                 registration?: "none" | "registered" | "unregistered";
+                /** @description من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه */
+                semester?: number;
                 /** @description الحالة الإدارية */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام */
+                study_year?: number;
                 /** @description طلاب دفعة قبول بعينها: رقم العام */
                 year?: number;
             };
@@ -13341,8 +13349,12 @@ export interface operations {
                 q?: string;
                 /** @description موقف آخر فصل قُيِّد فيه */
                 registration?: "none" | "registered" | "unregistered";
+                /** @description من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه */
+                semester?: number;
                 /** @description الحالة الإدارية */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام */
+                study_year?: number;
                 /** @description طلاب دفعة قبول بعينها: رقم العام */
                 year?: number;
             };
@@ -13385,8 +13397,12 @@ export interface operations {
                 q?: string;
                 /** @description موقف آخر فصل قُيِّد فيه */
                 registration?: "none" | "registered" | "unregistered";
+                /** @description من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه */
+                semester?: number;
                 /** @description الحالة الإدارية */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام */
+                study_year?: number;
                 /** @description طلاب دفعة قبول بعينها: رقم العام */
                 year?: number;
             };
@@ -17450,8 +17466,12 @@ export interface operations {
                 q?: string;
                 /** @description موقف آخر فصل قُيِّد فيه: مسجل (أو تم التسجيل)، غير مسجل، أو لم يُقيَّد */
                 registration?: "none" | "registered" | "unregistered";
+                /** @description من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه */
+                semester?: number;
                 /** @description من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب… */
                 status?: "active" | "financially_suspended" | "frozen" | "graduated" | "transferred" | "withdrawn";
+                /** @description من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام */
+                study_year?: number;
                 /** @description طلاب دفعة قبول بعينها: رقم العام */
                 year?: number;
             };

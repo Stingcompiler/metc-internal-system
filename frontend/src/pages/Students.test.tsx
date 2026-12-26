@@ -434,6 +434,32 @@ describe("students list", () => {
     expect(within(box).getByLabelText(t("enrollment.program"))).toHaveValue("");
   });
 
+  it("narrows by the year and semester studied, and hands both to the print", async () => {
+    const server = serverFor(FINANCE);
+    server.on("GET", "/college/years/", () => json([YEAR]));
+    serveList(server, "/students/", []);
+    serveList(server, "/students/", [], query({ study_year: "5" }));
+    serveList(server, "/students/", [BRIEF], query({ study_year: "5", semester: "3" }));
+    const user = userEvent.setup();
+    renderApp("/students");
+
+    await user.click(await screen.findByRole("button", { name: t("filters.title") }));
+    const studyYear = await screen.findByRole("combobox", { name: t("filters.studyYear") });
+    await within(studyYear).findByRole("option", { name: "2026-2027" });
+    await user.selectOptions(studyYear, "2026-2027");
+    await user.selectOptions(screen.getByRole("combobox", { name: t("students.semester") }), "3");
+    await user.click(screen.getByRole("button", { name: /^عرض الطلاب/ }));
+
+    expect(await screen.findByText("منى أحمد علي")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(`^${t("filters.title")}`) })).toHaveTextContent(
+      `${t("filters.title")}2`,
+    );
+    expect(screen.getByRole("link", { name: t("students.print") })).toHaveAttribute(
+      "href",
+      "/students/print?study_year=5&semester=3",
+    );
+  });
+
   it("reads the list where what is owed is known, ordered by it, and sums the whole list", async () => {
     const server = serverFor(FINANCE);
     serveList(server, "/students/", [BRIEF]);

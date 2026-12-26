@@ -22,7 +22,11 @@ import { useScreenFrom } from "../ui/useWide";
 export interface StudentFilter {
   department: string;
   program: string;
+  /** The year of admission. */
   year: string;
+  /** The year and the semester of the last term studied, the one the row shows. */
+  study_year: string;
+  semester: string;
   status: string;
   registration: string;
   /** `yes` for who owes, `no` for who owes nothing: read in `fees`, above the student list. */
@@ -35,6 +39,8 @@ export const NO_FILTER: StudentFilter = {
   department: "",
   program: "",
   year: "",
+  study_year: "",
+  semester: "",
   status: "",
   registration: "",
   owes: "",
@@ -52,6 +58,9 @@ const REGISTRATIONS: { value: string; label: MessageKey }[] = [
   { value: "unregistered", label: "filters.unregistered" },
   { value: "none", label: "filters.none" },
 ];
+
+/** The semesters a program may have: the longest is five years of two. */
+const SEMESTERS = Array.from({ length: 10 }, (_, index) => index + 1);
 
 const OWES: { value: string; label: MessageKey }[] = [
   { value: "", label: "filters.all" },
@@ -116,6 +125,7 @@ function Fields({
     queryFn: () => api<Listing<Program>>(pagePath("/college/programs/")),
   });
   const years = useYears();
+  const newestFirst = [...(years.data ?? [])].sort((a, b) => b.start_year - a.start_year);
   const set = (name: keyof StudentFilter) => (value: string) => {
     // A program belongs to one department: choosing another department lets it go.
     const next = { ...filter, [name]: value };
@@ -128,7 +138,7 @@ function Fields({
 
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 tablet:grid-cols-2 wide:grid-cols-4">
+      <div className="grid gap-3 tablet:grid-cols-2 wide:grid-cols-3">
         {(departments.data?.length ?? 0) > 1 && (
           <SelectField
             id="students-department"
@@ -164,13 +174,37 @@ function Fields({
           onChange={(event) => set("year")(event.target.value)}
         >
           <option value="">{t("filters.allYears")}</option>
-          {[...(years.data ?? [])]
-            .sort((a, b) => b.start_year - a.start_year)
-            .map((year) => (
-              <option key={year.id} value={year.id}>
-                {year.name}
-              </option>
-            ))}
+          {newestFirst.map((year) => (
+            <option key={year.id} value={year.id}>
+              {year.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          id="students-study-year"
+          label={t("filters.studyYear")}
+          value={filter.study_year}
+          onChange={(event) => set("study_year")(event.target.value)}
+        >
+          <option value="">{t("filters.allStudyYears")}</option>
+          {newestFirst.map((year) => (
+            <option key={year.id} value={year.id}>
+              {year.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          id="students-semester"
+          label={t("students.semester")}
+          value={filter.semester}
+          onChange={(event) => set("semester")(event.target.value)}
+        >
+          <option value="">{t("filters.allSemesters")}</option>
+          {SEMESTERS.map((semester) => (
+            <option key={semester} value={semester}>
+              {formatCount(semester)}
+            </option>
+          ))}
         </SelectField>
         <SelectField
           id="students-status"

@@ -137,13 +137,13 @@ def search(students: QuerySet[Student], text: str) -> QuerySet[Student]:
 REGISTRATIONS = ("registered", "unregistered", "none")
 
 
-def _current_payment() -> Subquery:
-    """The payment status of an enrollment's last term studied, or nothing if none."""
+def _current(field: str) -> Subquery:
+    """A field of an enrollment's last term studied, or nothing if none."""
     return Subquery(
         TermRegistration.objects.studied()
         .filter(enrollment=OuterRef("pk"))
         .order_by("-term__year__start_year", "-term__half")
-        .values("payment_status")[:1]
+        .values(field)[:1]
     )
 
 
@@ -152,7 +152,9 @@ def listed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollm
 
     Every filter narrows the enrollments, and the students to those with one left: a student
     with two enrollments shows only the one that matches. A value the system does not know
-    narrows nothing. `q` is searched last, on the students.
+    narrows nothing. `year` is the year of admission; `study_year`, `semester` and
+    `registration` read the last term studied, the one the row shows. `q` is searched last,
+    on the students.
     """
     enrollments = enrollments_for(user)
     narrowed = False
@@ -165,13 +167,18 @@ def listed(user: User, params: Any) -> tuple[QuerySet[Student], QuerySet[Enrollm
         if value and value.isdecimal():
             enrollments = enrollments.filter(**{field: int(value)})
             narrowed = True
+    for name, field in (("study_year", "term__year_id"), ("semester", "semester_no")):
+        value = params.get(name)
+        if value and value.isdecimal():
+            enrollments = enrollments.filter(Exact(_current(field), int(value)))
+            narrowed = True
     state = params.get("status")
     if state in Enrollment.Admin.values:
         enrollments = enrollments.filter(admin_status=state)
         narrowed = True
     registration = params.get("registration")
     if registration in REGISTRATIONS:
-        payment = _current_payment()
+        payment = _current("payment_status")
         if registration == "registered":
             paid = [TermRegistration.Payment.REGISTERED, TermRegistration.Payment.FULLY_REGISTERED]
             enrollments = enrollments.filter(In(payment, paid))

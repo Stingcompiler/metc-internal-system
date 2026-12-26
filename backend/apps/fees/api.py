@@ -313,6 +313,12 @@ _LIST_FILTERS = [
     OpenApiParameter("department", int, description="طلاب قسم بعينه"),
     OpenApiParameter("program", int, description="طلاب برنامج بعينه"),
     OpenApiParameter("year", int, description="طلاب دفعة قبول بعينها: رقم العام"),
+    OpenApiParameter(
+        "study_year", int, description="من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام"
+    ),
+    OpenApiParameter(
+        "semester", int, description="من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه"
+    ),
     OpenApiParameter("status", str, enum=Enrollment.Admin.values, description="الحالة الإدارية"),
     OpenApiParameter(
         "registration",
