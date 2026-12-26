@@ -106,8 +106,8 @@ describe("the student list printed", () => {
 
   it("asks for the filters of the list alone, and once", async () => {
     const server = serverFor(FINANCE);
-    server.on("GET", "/fees/students/print/?owes=yes&order=owed", () => json(printed()));
-    renderApp("/students/print?owes=yes&order=owed&unknown=1");
+    server.on("GET", "/fees/students/print/?study_year=5&semester=3&owes=yes&order=owed", () => json(printed()));
+    renderApp("/students/print?study_year=5&semester=3&owes=yes&order=owed&unknown=1");
 
     expect(await screen.findByRole("table")).toBeInTheDocument();
     // Back on the page after the print window: each opening is a row in the log, so no new ask.
@@ -115,7 +115,7 @@ describe("the student list printed", () => {
     act(() => focusManager.setFocused(true));
     onTestFinished(() => focusManager.setFocused(undefined));
     await new Promise((done) => setTimeout(done, 50));
-    expect(server.callsTo("GET", "/fees/students/print/?owes=yes&order=owed")).toHaveLength(1);
+    expect(server.callsTo("GET", "/fees/students/print/?study_year=5&semester=3&owes=yes&order=owed")).toHaveLength(1);
   });
 
   it("says nothing matched, and why it could not be read", async () => {

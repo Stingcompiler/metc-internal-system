@@ -60,6 +60,30 @@ test("on a wide screen the students are a table, narrowed by what is owed, each 
   await page.getByRole("button", { name: text["filters.clear"] }).click();
   await expect(owed.getByRole("button", { name: text["filters.all"] })).toHaveAttribute("aria-pressed", "true");
 
+  // Admitted and never registered, she studies in no year and no semester yet.
+  const studyYear = filters.getByRole("combobox", { name: text["filters.studyYear"] });
+  const semester = filters.getByRole("combobox", { name: text["students.semester"] });
+  await studyYear.selectOption({ label: "2026-2027" });
+  await expect(page.getByText(text["students.noMatch"])).toBeVisible();
+  await studyYear.selectOption({ label: text["filters.allStudyYears"] });
+  await expect(row).toBeVisible();
+  await semester.selectOption({ label: "1" });
+  await expect(page.getByText(text["students.noMatch"])).toBeVisible();
+  await semester.selectOption({ label: text["filters.allSemesters"] });
+  await expect(row).toBeVisible();
+  // Printed as narrowed: the page names the cohort chosen, and holds her row.
+  const cohort = filters.getByRole("combobox", { name: text["students.col.year"] });
+  await cohort.selectOption({ label: "2026-2027" });
+  await page.getByRole("link", { name: text["students.print"] }).click();
+  await expect(page.getByLabel(text["reports.filters"])).toContainText("الدفعة: 2026-2027");
+  const paper = page.getByRole("table", { name: text["print.studentsTitle"] });
+  await expect(paper.getByRole("row").filter({ hasText: "نهى الصادق الطيب" })).toBeVisible();
+  await page.getByRole("link", { name: text["print.backToStudents"] }).click();
+  // The list opens anew: she is searched for again, whatever other files the run left.
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("نهى الصادق الطيب");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  await expect(table.getByRole("rowheader")).toHaveCount(1);
+
   await row.getByRole("link", { name: "نهى الصادق الطيب" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "نهى الصادق الطيب" })).toBeVisible();
 });
