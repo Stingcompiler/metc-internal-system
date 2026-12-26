@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import authenticate
+from django.db import transaction
 from django.http import HttpRequest
 from django.utils import timezone
 from rest_framework.throttling import BaseThrottle
@@ -140,10 +141,14 @@ def rotate_session(
     session = sessions.live_session(user, claims.get(sessions.SID_CLAIM), allow_locked=allow_locked)
 
     if current is not None:
-        current.blacklist()
-        RotatedRefreshToken.objects.get_or_create(
-            jti=current[jwt_settings.JTI_CLAIM], defaults={"user": user}
-        )
+        # The grace and the "already used" mark are seen together or not at all: a second
+        # refresh of the same cookie that finds the token used finds its grace too. A page
+        # that navigates while its refresh is on the way sends exactly that second one.
+        with transaction.atomic():
+            RotatedRefreshToken.objects.get_or_create(
+                jti=current[jwt_settings.JTI_CLAIM], defaults={"user": user}
+            )
+            current.blacklist()
         RotatedRefreshToken.objects.filter(
             rotated_at__lt=timezone.now() - timedelta(days=1)
         ).delete()

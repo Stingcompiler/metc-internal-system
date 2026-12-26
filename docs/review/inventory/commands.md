@@ -19,7 +19,7 @@
 | منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 104 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 20 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
-| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 14 |
+| أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
 
 الأسطر الثلاثة الأخيرة **مرشحات للفحص لا ملاحظات**: القراءة بالاسم لا ترى معاملة تفتحها الواجهة، ولا مفتاحاً يُطالَب به في مكان آخر. كل مرشح يُقرأ باليد في المرحلتين 2 و3.
 
@@ -57,7 +57,7 @@
 
 ### أوامر يناديها الخارج وتكتب بلا معاملة على الدالة
 
-`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.rotate_session`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`، `reports.cash_counts`، `rosters.post_roster`، `treasury.sessions_for`
+`access.approve_grant`، `audit.record`، `identity.end_sessions`، `identity.set_theme`، `identity.sign_in`، `identity.sign_out`، `identity.unlock_session`، `imports.post_batch`، `imports.try_batch`، `permits.run_batch`، `reports.cash_counts`، `rosters.post_roster`، `treasury.sessions_for`
 
 ## `access` الصلاحيات
 
@@ -153,7 +153,7 @@
 | الأمر | معاملة | مفتاح | أقفال | تدقيق | يناديه الخارج | يكتب في |
 |---|---|---|---|---|---|---|
 | `end_sessions` |  |  |  |  | ✓ | RotatedRefreshToken، ؟ `BlacklistedToken.objects.bulk_create` |
-| `rotate_session` |  |  |  |  | ✓ | RotatedRefreshToken |
+| `rotate_session` | ✓ |  |  |  | ✓ | RotatedRefreshToken |
 | `set_theme` |  |  |  |  | ✓ | User |
 | `sign_in` |  |  |  |  | ✓ | LoginAttempt، ؟ `user.save` |
 | `sign_out` |  |  |  |  | ✓ | AccountSession، RotatedRefreshToken |
