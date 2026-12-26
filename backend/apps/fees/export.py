@@ -72,13 +72,18 @@ def filters_said(params: Mapping[str, Any]) -> list[str]:
     def named(key: str, label: str, model: Any) -> None:
         value = params.get(key) or ""
         if value.isdecimal():
-            found = model.objects.filter(pk=int(value)).values_list("name", flat=True).first()
-            if found:
-                said.append(f"{label}: {found}")
+            # Read off the row, not as a column: a year's name is worked out from its number.
+            found = model.objects.filter(pk=int(value)).first()
+            if found is not None:
+                said.append(f"{label}: {found.name}")
 
     named("department", "القسم", Department)
     named("program", "البرنامج", Program)
     named("year", "الدفعة", AcademicYear)
+    named("study_year", "العام الدراسي", AcademicYear)
+    semester = params.get("semester") or ""
+    if semester.isdecimal():
+        said.append(f"الفصل الدراسي: {int(semester)}")
     state = params.get("status")
     if state in Enrollment.Admin.values:
         said.append(f"الحالة: {Enrollment.Admin(state).label}")
@@ -254,7 +259,18 @@ def _book(user: User, said: list[str], rows: list[Row]) -> bytes:
     return out.getvalue()
 
 
-KNOWN_FILTERS = ("q", "department", "program", "year", "status", "registration", "owes", "order")
+KNOWN_FILTERS = (
+    "q",
+    "department",
+    "program",
+    "year",
+    "study_year",
+    "semester",
+    "status",
+    "registration",
+    "owes",
+    "order",
+)
 
 
 def _known(params: Mapping[str, Any]) -> dict[str, Any]:

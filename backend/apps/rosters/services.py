@@ -112,6 +112,25 @@ def _semester_problem(
     return semester, None
 
 
+def _semester_note(
+    text: str, *, old: bool, last_semester: int, studied: int | None
+) -> dict[str, str] | None:
+    """What a blank semester means when the years since hold the whole program.
+
+    The line is taken: a student whose every semester is behind them may have graduated.
+    But the file it opens can follow with no term, and the registrar is told so (decision
+    of 2026-12-16, L3-004).
+    """
+    if text or not old or studied is None or studied != last_semester:
+        return None
+    return _problem(
+        "HISTORY_FILLS_PROGRAM",
+        f"منذ سنة بدء الدراسة دُرس في الكلية {studied} فصلاً، وهي فصول البرنامج كلها. "
+        "يُفتح الملف بها فصولاً سابقة، ولا يُقيَّد صاحبه في فصل بعدها. إن كان يدرس الآن "
+        f"فاكتب في «{reading.SEMESTER_HEADER}» الفصل الذي يدرسه.",
+    )
+
+
 def _checked(
     lines: list[reading.Line],
     *,
@@ -154,6 +173,7 @@ def _checked(
         )
         if wrong is not None:
             problems.append(wrong)
+        note = _semester_note(line.semester, old=old, last_semester=last_semester, studied=studied)
         rows.append(
             RosterRow(
                 row_no=line.row_no,
@@ -161,6 +181,7 @@ def _checked(
                 university_no=number[:60],
                 current_semester=semester,
                 problems=problems,
+                notes=[note] if note is not None else [],
             )
         )
     return rows
@@ -450,6 +471,8 @@ def _close(actor: User, roster: Roster) -> None:
 class Summary:
     rows: int
     with_problems: int
+    with_notes: int
+    """The lines taken with something said on them."""
     on_file: int
     """Before posting: the lines whose student has a file now. After: those left as they were."""
     opened: int
@@ -461,6 +484,7 @@ class Summary:
         return {
             "rows": self.rows,
             "with_problems": self.with_problems,
+            "with_notes": self.with_notes,
             "on_file": self.on_file,
             "opened": self.opened,
             "refused": self.refused,
@@ -472,6 +496,7 @@ def summary(roster: Roster) -> Summary:
     rows = list(roster.rows.values_list("university_no", "problems", "outcome"))
     outcomes = Counter(outcome for _, _, outcome in rows)
     waiting = [number for number, problems, outcome in rows if not outcome and not problems]
+    with_notes = roster.rows.exclude(notes=[]).count()
     found_now = (
         Student.objects.filter(university_no__in=waiting).count()
         if waiting and roster.status != Roster.Status.POSTED
@@ -480,6 +505,7 @@ def summary(roster: Roster) -> Summary:
     return Summary(
         rows=len(rows),
         with_problems=sum(1 for _, problems, _ in rows if problems),
+        with_notes=with_notes,
         on_file=outcomes[RosterRow.Outcome.ON_FILE] + found_now,
         opened=outcomes[RosterRow.Outcome.OPENED],
         refused=outcomes[RosterRow.Outcome.REFUSED],
@@ -494,7 +520,7 @@ def flagged(roster: Roster, reader: User) -> list[RosterRow]:
     naming that file, as admission does (`_refuse_a_twin`): what is kept is not changed.
     """
     rows = list(
-        roster.rows.exclude(problems=[], outcome__in=["", RosterRow.Outcome.OPENED])
+        roster.rows.exclude(problems=[], notes=[], outcome__in=["", RosterRow.Outcome.OPENED])
         .select_related("student")
         .order_by("row_no")[:SHOWN]
     )

@@ -32,6 +32,9 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 class RosterSummarySerializer(serializers.Serializer[services.Summary]):
     rows = serializers.IntegerField()
     with_problems = serializers.IntegerField()
+    with_notes = serializers.IntegerField(
+        help_text="السطور المقبولة التي معها تنبيه لا يمنع ترحيلها."
+    )
     on_file = serializers.IntegerField(
         help_text="قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك كما هو."
     )
@@ -100,6 +103,9 @@ class RosterFindingSerializer(serializers.Serializer[dict[str, str]]):
 
 class RosterRowSerializer(serializers.ModelSerializer[RosterRow]):
     problems = RosterFindingSerializer(many=True, read_only=True)
+    notes = RosterFindingSerializer(
+        many=True, read_only=True, help_text="ما يُقال عن السطر ولا يمنع ترحيله."
+    )
     outcome = serializers.ChoiceField(
         choices=RosterRow.Outcome.choices,
         allow_blank=True,
@@ -121,6 +127,7 @@ class RosterRowSerializer(serializers.ModelSerializer[RosterRow]):
             "university_no",
             "current_semester",
             "problems",
+            "notes",
             "outcome",
             "outcome_label",
             "student_id",

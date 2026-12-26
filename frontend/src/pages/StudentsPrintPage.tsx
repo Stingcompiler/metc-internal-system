@@ -22,7 +22,18 @@ const KEEP = "whitespace-nowrap";
 type Printed = Schemas["PrintedList"];
 
 /** The filters of the student list this page prints, and nothing else from its address. */
-const FILTERS = ["q", "department", "program", "year", "status", "registration", "owes", "order"];
+const FILTERS = [
+  "q",
+  "department",
+  "program",
+  "year",
+  "study_year",
+  "semester",
+  "status",
+  "registration",
+  "owes",
+  "order",
+];
 
 /**
  * The student list as it is narrowed, every page of it, laid out to print on A4 across, or to

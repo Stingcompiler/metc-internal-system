@@ -31,13 +31,14 @@ const ROSTER = {
   posted_by: null,
   posted_at: null,
 };
-const SUMMARY = { rows: 3, with_problems: 0, on_file: 1, opened: 0, refused: 0, left: 2 };
+const SUMMARY = { rows: 3, with_problems: 0, with_notes: 0, on_file: 1, opened: 0, refused: 0, left: 2 };
 const ON_FILE = {
   row_no: 3,
   name_ar: "خالد بشير حمد",
   university_no: "U-2026-0042",
   current_semester: null,
   problems: [],
+  notes: [],
   outcome: "",
   outcome_label: "",
   student_id: null,
@@ -76,7 +77,7 @@ const POSTED = {
   status_label: "رُحِّلت",
   posted_by: "مسجل تقانة المعلومات",
   posted_at: "2026-12-10T08:05:00Z",
-  summary: { rows: 3, with_problems: 0, on_file: 1, opened: 1, refused: 1, left: 0 },
+  summary: { rows: 3, with_problems: 0, with_notes: 0, on_file: 1, opened: 1, refused: 1, left: 0 },
   flagged: [
     { ...ON_FILE, outcome: "on_file", outcome_label: "له ملف من قبل", student_id: 4, system_no: "IT-00002" },
     {
@@ -334,6 +335,34 @@ describe("one list", () => {
     expect(line).toHaveTextContent("U-2026-0043");
     expect(line).toHaveTextContent("«اسم الطالب» فارغ.");
     expect(screen.queryByRole("button", { name: t("rosters.post") })).not.toBeInTheDocument();
+  });
+
+  it("posts a list whose lines carry a note, and says on each line what the note warns of", async () => {
+    const server = serving();
+    const filled =
+      "منذ سنة بدء الدراسة دُرس في الكلية 8 فصلاً، وهي فصول البرنامج كلها. يُفتح الملف بها فصولاً سابقة، ولا يُقيَّد صاحبه في فصل بعدها.";
+    server.on("GET", "/rosters/5/", () =>
+      json({
+        ...OLD_READY,
+        summary: { ...SUMMARY, on_file: 0, with_notes: 1, left: 3 },
+        flagged: [
+          {
+            ...ON_FILE,
+            row_no: 2,
+            notes: [{ code: "HISTORY_FILLS_PROGRAM", message: filled }],
+          },
+        ],
+      }),
+    );
+    renderApp("/rosters/5");
+
+    expect(await screen.findByText(t("rosters.notesHint"))).toBeInTheDocument();
+    expect(screen.getByText(t("rosters.count.notes")).nextSibling).toHaveTextContent("1");
+    const table = screen.getByRole("table", { name: t("rosters.flagged") });
+    const [, line] = within(table).getAllByRole("row");
+    expect(line).toHaveTextContent(filled);
+    // A note does not hold the list back.
+    expect(screen.getByRole("button", { name: t("rosters.post") })).toBeEnabled();
   });
 
   it("shows the semester a flagged line says, and why it cannot stand", async () => {

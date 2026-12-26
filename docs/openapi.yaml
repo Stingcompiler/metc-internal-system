@@ -3998,6 +3998,11 @@ paths:
           - unregistered
         description: موقف آخر فصل قُيِّد فيه
       - in: query
+        name: semester
+        schema:
+          type: integer
+        description: 'من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه'
+      - in: query
         name: status
         schema:
           type: string
@@ -4009,6 +4014,11 @@ paths:
           - transferred
           - withdrawn
         description: الحالة الإدارية
+      - in: query
+        name: study_year
+        schema:
+          type: integer
+        description: 'من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام'
       - in: query
         name: year
         schema:
@@ -4078,6 +4088,11 @@ paths:
           - unregistered
         description: موقف آخر فصل قُيِّد فيه
       - in: query
+        name: semester
+        schema:
+          type: integer
+        description: 'من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه'
+      - in: query
         name: status
         schema:
           type: string
@@ -4089,6 +4104,11 @@ paths:
           - transferred
           - withdrawn
         description: الحالة الإدارية
+      - in: query
+        name: study_year
+        schema:
+          type: integer
+        description: 'من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام'
       - in: query
         name: year
         schema:
@@ -4150,6 +4170,11 @@ paths:
           - unregistered
         description: موقف آخر فصل قُيِّد فيه
       - in: query
+        name: semester
+        schema:
+          type: integer
+        description: 'من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه'
+      - in: query
         name: status
         schema:
           type: string
@@ -4161,6 +4186,11 @@ paths:
           - transferred
           - withdrawn
         description: الحالة الإدارية
+      - in: query
+        name: study_year
+        schema:
+          type: integer
+        description: 'من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام'
       - in: query
         name: year
         schema:
@@ -4232,6 +4262,11 @@ paths:
           - unregistered
         description: موقف آخر فصل قُيِّد فيه
       - in: query
+        name: semester
+        schema:
+          type: integer
+        description: 'من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه'
+      - in: query
         name: status
         schema:
           type: string
@@ -4243,6 +4278,11 @@ paths:
           - transferred
           - withdrawn
         description: الحالة الإدارية
+      - in: query
+        name: study_year
+        schema:
+          type: integer
+        description: 'من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام'
       - in: query
         name: year
         schema:
@@ -8452,6 +8492,11 @@ paths:
         description: 'موقف آخر فصل قُيِّد فيه: مسجل (أو تم التسجيل)، غير مسجل، أو
           لم يُقيَّد'
       - in: query
+        name: semester
+        schema:
+          type: integer
+        description: 'من هم في هذا الفصل الدراسي: رقمه في آخر فصل قُيِّدوا فيه'
+      - in: query
         name: status
         schema:
           type: string
@@ -8463,6 +8508,11 @@ paths:
           - transferred
           - withdrawn
         description: 'من التحاقهم في هذه الحالة: نشط، مجمَّد، منسحب…'
+      - in: query
+        name: study_year
+        schema:
+          type: integer
+        description: 'من آخر فصل قُيِّدوا فيه في هذا العام الدراسي: رقم العام'
       - in: query
         name: year
         schema:
@@ -20550,6 +20600,12 @@ components:
           items:
             $ref: '#/components/schemas/RosterFinding'
           readOnly: true
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RosterFinding'
+          readOnly: true
+          description: ما يُقال عن السطر ولا يمنع ترحيله.
         outcome:
           readOnly: true
           description: |-
@@ -20580,6 +20636,7 @@ components:
       required:
       - current_semester
       - name_ar
+      - notes
       - outcome
       - outcome_label
       - problems
@@ -20615,6 +20672,9 @@ components:
           type: integer
         with_problems:
           type: integer
+        with_notes:
+          type: integer
+          description: السطور المقبولة التي معها تنبيه لا يمنع ترحيلها.
         on_file:
           type: integer
           description: 'قبل الترحيل: من له ملف الآن بالرقم الجامعي. بعده: من تُرك
@@ -20632,6 +20692,7 @@ components:
       - opened
       - refused
       - rows
+      - with_notes
       - with_problems
     RosterUpload:
       type: object

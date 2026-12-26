@@ -9,11 +9,11 @@ from openpyxl import load_workbook
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent
-from apps.college.models import AcademicYear, Program
+from apps.college.models import AcademicYear, Program, Term
 from apps.fees.export import EXPORT, HEADERS, PRINT
 from apps.fees.tests.test_students_by_owed import charge
 from apps.identity.models import User
-from apps.students.models import Enrollment
+from apps.students.models import Enrollment, TermRegistration
 from conftest import Assign, ClientFor, MakeUser, enroll_directly
 
 EXPORT_URL = "/api/v1/fees/students/export/"
@@ -311,3 +311,61 @@ def test_the_printed_list_counts_students_apart_from_their_rows(
     assert body["count"] == 2
     assert body["students"] == 1
     assert {row["system_no"] for row in body["rows"]} == {first.student.system_no}
+
+
+@pytest.mark.django_db
+def test_the_file_and_the_print_follow_the_year_and_semester_studied(
+    client_for: ClientFor, chief: User, listed: list[Enrollment], year: AcademicYear
+) -> None:
+    for enrollment, half in ((listed[0], 1), (listed[1], 2)):
+        TermRegistration.objects.create(
+            enrollment=enrollment,
+            term=Term.objects.get(year=year, half=half),
+            level_no=1,
+            semester_no=half,
+            created_by=chief,
+        )
+    asked = {"study_year": year.pk, "semester": 2}
+    client = client_for(chief)
+
+    rows = sheet_of(client.get(EXPORT_URL, asked))
+    body = client.get(PRINT_URL, asked).json()
+
+    said = [f"العام الدراسي: {year.name}", "الفصل الدراسي: 2"]
+    found = table(rows)
+    assert [row["رقم النظام"] for row in found] == ["IT-00002"]
+    assert found[0]["الفصل الدراسي"] == 2
+    assert rows[2][0] == " · ".join(said)
+    # The total is of the rows in the file, not of the whole college.
+    assert list(totals(rows).values()) == [300000]
+    assert [row["system_no"] for row in body["rows"]] == ["IT-00002"]
+    assert body["filters"] == said
+    # The log says what each was narrowed to.
+    kept = {"study_year": str(year.pk), "semester": "2"}
+    for action in (EXPORT, PRINT):
+        assert AuditEvent.objects.get(action=action).data["filters"] == kept
+    # What the list says it owes follows the same filters.
+    owed = client.get("/api/v1/fees/students/owed-total/", asked).json()
+    assert [row["owed"] for row in owed] == ["300000.00"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", ["department", "program", "year"])
+def test_a_filter_chosen_by_its_row_is_named_in_the_file_and_the_print(
+    client_for: ClientFor,
+    chief: User,
+    listed: list[Enrollment],
+    program: Program,
+    year: AcademicYear,
+    name: str,
+) -> None:
+    """The cohort's name is no column: asked for as one, both answered with an error."""
+    chosen, said = {
+        "department": (program.department.pk, f"القسم: {program.department.name}"),
+        "program": (program.pk, f"البرنامج: {program.name}"),
+        "year": (year.pk, f"الدفعة: {year.name}"),
+    }[name]
+    client = client_for(chief)
+
+    assert sheet_of(client.get(EXPORT_URL, {name: chosen}))[2][0] == said
+    assert client.get(PRINT_URL, {name: chosen}).json()["filters"] == [said]

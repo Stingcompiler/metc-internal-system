@@ -360,6 +360,68 @@ def test_the_list_narrows_to_how_the_last_term_studied_stands(
 
 
 @pytest.mark.django_db
+def test_the_list_narrows_to_the_year_and_semester_of_the_last_term_studied(
+    client_for: ClientFor,
+    chief: User,
+    registrar: User,
+    program: Program,
+    ba_program: Program,
+    year: AcademicYear,
+) -> None:
+    """What the row shows is what narrows it: the last term studied, not the year of admission."""
+    later = AcademicYear.objects.create(start_year=2027, opened_by=chief)
+    terms = {
+        (held.start_year, half): Term.objects.get_or_create(year=held, half=half)[0]
+        for held in (year, later)
+        for half in Term.Half.values
+    }
+    behind = enroll_directly(program, year, chief)
+    moved = enroll_directly(program, year, chief, serial=2)
+    taken_back = enroll_directly(program, year, chief, serial=3)
+    enroll_directly(program, year, chief, serial=4)
+    outside = enroll_directly(ba_program, year, chief)
+
+    def studied(enrollment: Enrollment, term: Term, semester_no: int, **more: Any) -> None:
+        TermRegistration.objects.create(
+            enrollment=enrollment,
+            term=term,
+            level_no=(semester_no + 1) // 2,
+            semester_no=semester_no,
+            created_by=chief,
+            **more,
+        )
+
+    first = year.start_year
+    studied(behind, terms[first, 1], 1)
+    studied(moved, terms[first, 1], 1)
+    studied(moved, terms[first, 2], 2)
+    studied(moved, terms[first + 1, 1], 3)
+    # A term taken back is no term studied: this one still stands in the first.
+    studied(taken_back, terms[first, 1], 1)
+    studied(taken_back, terms[first + 1, 1], 3, academic_decision="cancelled")
+    studied(outside, terms[first + 1, 1], 3)
+
+    def found(viewer: User, **asked: Any) -> list[str]:
+        return numbers(client_for(viewer).get(STUDENTS, asked))
+
+    assert found(chief, study_year=year.pk) == ["IT-00001", "IT-00003"]
+    assert found(chief, study_year=later.pk) == ["BA-00001", "IT-00002"]
+    assert found(chief, semester=1) == ["IT-00001", "IT-00003"]
+    assert found(chief, semester=3) == ["BA-00001", "IT-00002"]
+    # Passed through on the way to the third is not standing in it.
+    assert found(chief, semester=2) == []
+    # Together, and beside the year of admission, each narrows further.
+    assert found(chief, study_year=later.pk, semester=3, year=year.pk) == ["BA-00001", "IT-00002"]
+    assert found(chief, study_year=year.pk, semester=3) == []
+    # Inside the caller's departments, as every filter.
+    assert found(registrar, semester=3) == ["IT-00002"]
+    # A value that is no number narrows nothing, and one no semester has finds no one.
+    assert len(found(chief, semester="x", study_year="x")) == 5
+    assert found(chief, semester="9" * 25) == []
+    assert found(chief, study_year="9" * 25) == []
+
+
+@pytest.mark.django_db
 def test_filters_narrow_the_rows_of_a_student_to_the_enrollments_that_match(
     client_for: ClientFor, chief: User, program: Program, ba_program: Program, year: AcademicYear
 ) -> None:

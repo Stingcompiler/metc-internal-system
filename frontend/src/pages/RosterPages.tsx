@@ -547,6 +547,23 @@ function Posting({ roster }: { roster: RosterDetail }) {
 }
 
 function Found({ row }: { row: RosterRow }) {
+  return (
+    <span className="grid gap-1">
+      <Outcome row={row} />
+      {row.notes.length > 0 && (
+        <ul className="m-0 grid list-none gap-1 p-0">
+          {row.notes.map((note, index) => (
+            <li key={index} className="text-warning-text">
+              {note.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}
+
+function Outcome({ row }: { row: RosterRow }) {
   if (row.problems.length > 0) {
     return (
       <ul className="m-0 grid list-none gap-1 p-0">
@@ -676,6 +693,9 @@ function RosterBody({ roster, uploadedNow }: { roster: RosterDetail; uploadedNow
           {summary.with_problems > 0 && (
             <Fact label={t("rosters.count.problems")}>{formatCount(summary.with_problems)}</Fact>
           )}
+          {summary.with_notes > 0 && (
+            <Fact label={t("rosters.count.notes")}>{formatCount(summary.with_notes)}</Fact>
+          )}
           <Fact label={t("rosters.count.onFile")}>{formatCount(summary.on_file)}</Fact>
           {roster.status === "posted" ? (
             <Fact label={t("rosters.count.opened")}>{formatCount(summary.opened)}</Fact>
@@ -689,6 +709,9 @@ function RosterBody({ roster, uploadedNow }: { roster: RosterDetail; uploadedNow
       </section>
 
       {roster.status === "problems" && <Alert tone="danger">{t("rosters.problemsHint")}</Alert>}
+      {roster.status === "ready" && summary.with_notes > 0 && (
+        <Alert tone="warning">{t("rosters.notesHint")}</Alert>
+      )}
       {roster.status === "ready" && <Posting roster={roster} />}
       {roster.status === "posted" && (
         <Alert tone="success">
