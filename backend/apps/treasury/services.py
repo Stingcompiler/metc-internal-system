@@ -808,6 +808,20 @@ def bank_balance(account: BankAccount, *, on: date | None = None) -> Decimal:
     return Decimal(rows["held"] or ZERO)
 
 
+def bank_opening(account: BankAccount) -> Decimal:
+    """What the account was opened with: the one row its opening wrote, or nothing.
+
+    Not what it held at the end of its opening day: a deposit or a transfer of
+    that same day is no part of the balance the finance manager entered.
+    """
+    rows = MoneyMovement.objects.filter(
+        bank_account=account,
+        document_type=account._meta.label_lower,
+        document_id=account.pk,
+    ).aggregate(opened=Sum("amount"))
+    return Decimal(rows["opened"] or ZERO)
+
+
 def _checked_account(new: NewBankAccount) -> NewBankAccount:
     named = NewBankAccount(
         bank_name=" ".join(new.bank_name.split()),

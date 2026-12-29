@@ -38,7 +38,7 @@ from apps.students import services as student_files
 from apps.students.models import Enrollment, PriorCertificateType, Student
 from apps.students.names import searchable
 from apps.treasury.models import BankAccount, CashCount, CashSession, Currency
-from apps.treasury.services import bank_balance
+from apps.treasury.services import bank_opening
 
 MAX_BYTES = 5 * 1024 * 1024
 UPLOAD = "imports.batch.upload"
@@ -961,8 +961,12 @@ def _bank_lines(rows: list[ImportRow]) -> list[Difference]:
         values = row.values
         number = values.get("account_no", "").replace(" ", "")
         account = accounts.get((folded(values.get("bank_name", "")), number))
+        # What the account opened with, not what it held that evening: a deposit of the
+        # opening day would hide a difference between the file and the opening (review
+        # 2026-12-29, finding 03). An account opened with nothing shows zero; one the
+        # system does not have shows nothing.
         held = (
-            bank_balance(account, on=account.opening_date)
+            bank_opening(account)
             if account is not None and account.currency_id == values.get("currency")
             else None
         )
