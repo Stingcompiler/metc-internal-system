@@ -174,3 +174,36 @@ def test_two_arrivals_of_one_key_at_the_same_moment_write_one_document(
     assert AuditEvent.objects.filter(action="test.document").count() == 1
     assert len({document_id for document_id, _ in outcomes}) == 1
     assert sorted(replayed for _, replayed in outcomes) == [False, True, True, True]
+
+
+# Free text in what was asked (review 2026-12-29, finding 09).
+
+
+def test_typed_text_is_one_request_however_it_is_spaced() -> None:
+    assert attempts.typed(note="  الكعب   ممزق ") == {"note": "الكعب ممزق"}
+    assert attempts.typed(note="الكعب\nممزق") == {"note": "الكعب ممزق"}
+
+
+def test_text_left_empty_is_left_out_so_an_earlier_request_keeps_its_fingerprint() -> None:
+    assert attempts.typed(note="", explanation="   ") == {}
+    before = attempts._fingerprint({"permit_id": 7})
+    assert attempts._fingerprint({"permit_id": 7, **attempts.typed(note="")}) == before
+
+
+@pytest.mark.django_db
+def test_a_key_kept_before_the_text_was_named_never_runs_its_command_again(
+    make_user: MakeUser,
+) -> None:
+    """A request with a note, sent before notes were part of the fingerprint and sent again
+    after: it is refused as another request, and no second document is written."""
+    actor = make_user()
+    key = new_key()
+    first, _ = run(actor, key, {"permit_id": 7})
+
+    with pytest.raises(Conflict) as refusal:
+        run(actor, key, {"permit_id": 7, **attempts.typed(note="ملاحظة")})
+
+    assert refusal.value.code == "ATTEMPT_KEY_REUSED"
+    assert AuditEvent.objects.filter(action="test.document").count() == 1
+    again, replayed = run(actor, key, {"permit_id": 7})
+    assert (again.pk, replayed) == (first.pk, True)

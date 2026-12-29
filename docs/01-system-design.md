@@ -566,7 +566,7 @@
 |---|---|---|
 | `AuditEvent` | `actor`، `action`، `object_type`، `object_id`، `summary`، `data` (تفاصيل بصيغة JSON، والمرجع فيها إن وُجد)، `at` | يُضاف فقط. صلاحية القراءة محدودة |
 | `Attachment` | `storage_key` (عشوائي)، `sha256`، `mime`، `size`، `linked_object`، `uploaded_by` | لا رابط عام. التنزيل عبر الخادم ويُسجَّل. **لم يُبنَ** ([F-032](review/findings.md#f-032)) |
-| `IdempotencyKey` | `actor`، `command`، `key`، `request_hash`، `result_type`، `result_id`، `created_at` | فريد (`actor`، `command`، `key`). إعادة الإرسال تعيد النتيجة الأصلية، والمفتاح نفسه بطلب مختلف يُرفض |
+| `IdempotencyKey` | `actor`، `command`، `key`، `request_hash`، `result_type`، `result_id`، `created_at` | فريد (`actor`، `command`، `key`). إعادة الإرسال تعيد النتيجة الأصلية، والمفتاح نفسه بطلب مختلف يُرفض (`ATTEMPT_KEY_REUSED`). الطلب كل ما يحفظه المستند، ومنه النص الحر: التفسير والملاحظة واسم الحساب ومرجع افتتاحه (`attempts.typed`)، بعد توحيد الفراغات. فإعادة الإرسال بنص مصحَّح تُرفض ولا تُجاب بالمستند الأول كأن التصحيح حُفظ، والنص الفارغ لا يدخل البصمة فتبقى بصمة الطلبات السابقة |
 | `DocumentCounter` | `document_type`، `scope`، `last_number` | فريد (`document_type`، `scope`). ترقيم بلا فجوات داخل المعاملة |
 
 **مفتاح المحاولة بلا حقل حالة.** صف المفتاح يُكتب داخل معاملة الأمر نفسها (`audit.attempts.claim`)، فلا يوجد إلا إذا اكتمل الأمر: المحاولة الفاشلة لا تترك صفاً وتُعاد بالمفتاح نفسه. وإذا وصل طلبان بالمفتاح نفسه في اللحظة ذاتها انتظر الثاني صف الأول غير المثبَّت ثم وجد نتيجته، فلا يُنفَّذ الأمر مرتين.

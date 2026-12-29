@@ -372,6 +372,38 @@ def test_the_same_key_for_another_statement_is_refused(
 
 
 @pytest.mark.django_db
+def test_the_same_key_with_a_corrected_explanation_is_refused_not_answered_with_the_first(
+    finance_manager: User, fees: BankAccount
+) -> None:
+    """Review 2026-12-29, finding 09: the explanation is part of what was asked. Sent again
+    with another one, the first reconciliation must not come back as if the new text held."""
+    first = reconcile(finance_manager, fees, bank_balance=D("999900.00"), explanation="عمولات")
+
+    error = refused(
+        Conflict,
+        finance_manager,
+        fees,
+        bank_balance=D("999900.00"),
+        explanation="عمولة التحويل 5521، لا عمولات عامة",
+    )
+
+    assert error.code == "ATTEMPT_KEY_REUSED"
+    first.refresh_from_db()
+    assert first.explanation == "عمولات"
+    assert BankReconciliation.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_the_same_explanation_spaced_differently_is_the_same_request(
+    finance_manager: User, fees: BankAccount
+) -> None:
+    first = reconcile(finance_manager, fees, bank_balance=D("999900.00"), explanation="عمولات")
+    again = reconcile(finance_manager, fees, bank_balance=D("999900.00"), explanation=" عمولات ")
+
+    assert again.pk == first.pk
+
+
+@pytest.mark.django_db
 def test_after_a_refusal_the_same_key_carries_the_corrected_statement(
     finance_manager: User, fees: BankAccount
 ) -> None:

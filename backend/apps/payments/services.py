@@ -774,6 +774,7 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
             "written_permit": paper.written_permit,
             "written_student_no": paper.written_student_no,
             "written_name": paper.written_name,
+            **attempts.typed(note=paper.note),
         },
     )
     if attempt.replayed:

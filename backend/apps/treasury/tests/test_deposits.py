@@ -306,6 +306,19 @@ def test_the_same_key_for_another_deposit_is_refused(
 
 
 @pytest.mark.django_db
+def test_the_same_key_with_a_corrected_note_is_refused_and_the_same_note_is_not(
+    keeper: User, pounds: BankAccount, stocked: CashSession
+) -> None:
+    """Review 2026-12-29, finding 09: the note is part of what was asked."""
+    first = deposit(keeper, pounds, note="إيداع اليوم")
+
+    assert refused(Conflict, keeper, pounds, note="إيداع أمس، لا اليوم") == "ATTEMPT_KEY_REUSED"
+    assert deposit(keeper, pounds, note=" إيداع  اليوم ").pk == first.pk
+    first.refresh_from_db()
+    assert first.note == "إيداع اليوم"
+
+
+@pytest.mark.django_db
 def test_the_same_key_with_another_bank_date_is_refused(
     keeper: User, pounds: BankAccount, stocked: CashSession
 ) -> None:

@@ -404,6 +404,26 @@ def test_sending_the_same_paper_again_with_the_same_key_returns_what_was_posted(
 
 
 @pytest.mark.django_db
+def test_the_same_key_with_a_corrected_note_is_refused_not_answered_with_the_first(
+    accountant: User, permit: Permit, box: CashSession
+) -> None:
+    """Review 2026-12-29, finding 09: the note is part of what was asked. Sent again with
+    another one, the first paper must not come back as if the new note had been kept."""
+    first = post(accountant, written_permit=permit.number, note="الكعب ممزق")
+
+    error = refused(
+        Conflict,
+        lambda: post(accountant, written_permit=permit.number, note="الكعب سليم، الرقم مصحح"),
+    )
+
+    assert error.code == "ATTEMPT_KEY_REUSED"
+    first.refresh_from_db()
+    assert first.note == "الكعب ممزق"
+    assert EmergencyReceipt.objects.count() == 1
+    assert len(cash_in(box)) == 1
+
+
+@pytest.mark.django_db
 def test_a_paper_number_posted_before_is_refused_under_another_key(
     accountant: User, permit: Permit, box: CashSession
 ) -> None:

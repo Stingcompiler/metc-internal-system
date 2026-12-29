@@ -866,6 +866,9 @@ def open_bank_account(*, actor: User, new: NewBankAccount, attempt_key: str) -> 
             "currency": named.currency,
             "opening_balance": str(named.opening_balance.quantize(_CENT)),
             "opening_date": named.opening_date.isoformat(),
+            **attempts.typed(
+                account_name=named.account_name, opening_reference=named.opening_reference
+            ),
         },
     )
     if attempt.replayed:
@@ -1098,6 +1101,7 @@ def deposit(*, actor: User, new: NewDeposit, attempt_key: str) -> Transfer:
             "amount": str(checked.amount),
             "reference": checked.reference,
             "bank_date": bank_date.isoformat(),
+            **attempts.typed(note=checked.note),
         },
     )
     if attempt.replayed:
@@ -1327,6 +1331,7 @@ def move_between_accounts(*, actor: User, new: NewAccountTransfer, attempt_key: 
             "bank_date": bank_date.isoformat(),
             "fee_amount": None if checked.fee_amount is None else str(checked.fee_amount),
             "fee_side": checked.fee_side,
+            **attempts.typed(note=checked.note),
         },
     )
     if attempt.replayed:
@@ -1824,6 +1829,7 @@ def reconcile(*, actor: User, new: NewReconciliation, attempt_key: str) -> BankR
             "statement_date": checked.statement_date.isoformat(),
             "bank_balance": str(checked.bank_balance.quantize(_CENT)),
             "reference": checked.reference,
+            **attempts.typed(explanation=checked.explanation),
         },
     )
     if attempt.replayed:

@@ -521,8 +521,20 @@ def test_sent_again_with_the_same_key_it_answers_with_the_same_transfer(
         {"fee_amount": D("100.00"), "fee_side": "from"},
         {"fee_amount": D("100.00"), "fee_side": "to"},
         {"fee_amount": D("50.00"), "fee_side": "from"},
+        # Review 2026-12-29, finding 09: the note is part of what was asked.
+        {"note": "ملاحظة مصححة"},
     ],
-    ids=["amount", "account", "received", "bank-date", "slip", "fee", "fee-amount", "fee-side"],
+    ids=[
+        "amount",
+        "account",
+        "received",
+        "bank-date",
+        "slip",
+        "fee",
+        "fee-amount",
+        "fee-side",
+        "note",
+    ],
 )
 def test_the_same_key_for_another_transfer_is_refused(
     keeper: User,
