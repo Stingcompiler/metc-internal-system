@@ -42,6 +42,26 @@ async function keptOnDevice(page: Page) {
   );
 }
 
+/** Every copy the device holds, address and answer, as one text to look through. */
+async function keptText(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const opening = indexedDB.open("metc-kept");
+        opening.onerror = () => reject(new Error("the device store did not open"));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const copies = db.transaction("answers").objectStore("answers").getAll();
+          copies.onerror = () => reject(new Error("the copies were not read"));
+          copies.onsuccess = () => {
+            db.close();
+            resolve(JSON.stringify(copies.result));
+          };
+        };
+      }),
+  );
+}
+
 /** Waits for the service worker to take the page, as it does on the second load. */
 async function controlled(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -144,6 +164,28 @@ test("the interface opens without a connection, on what the device read, and the
   // Signing out leaves nothing of the account on the device.
   await signOut(page);
   expect(await keptOnDevice(page)).toEqual({ answers: 0, account: 0 });
+});
+
+test("what a clerk typed to search is not left on the device, and the list is", async ({
+  page,
+}) => {
+  // Review of 2026-12-29, finding 10: a copy is kept under its address, and the address of
+  // a search carries the words typed, an identity number among them.
+  await signIn(page, PEOPLE.registrarBa);
+  await page.goto("/students");
+  await expect(page.getByRole("heading", { level: 1, name: text["students.title"] })).toBeVisible();
+  const answered = page.waitForResponse(/\/api\/v1\/students\/\?.*q=P1234567/);
+  await page.getByRole("searchbox", { name: text["students.search"] }).fill("P1234567");
+  await page.getByRole("button", { name: text["common.search"] }).click();
+  expect((await answered).status()).toBe(200);
+  // A copy is written a moment after its answer arrives.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+
+  const kept = await keptText(page);
+  // The list read without a search is there, so the store was written to.
+  expect(kept).toMatch(/"path":"\/students\/\?[^"]*limit=/);
+  expect(kept).not.toContain("P1234567");
+  await signOut(page);
 });
 
 test("a screen locked without a connection stays locked until the server answers", async ({

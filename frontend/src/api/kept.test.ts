@@ -190,6 +190,87 @@ describe("what the device keeps of what it read", () => {
     expect(await keptAnswer("/students/4/", now)).not.toBeNull();
   });
 
+  it("keeps nothing of what a clerk typed to search, not in an address either", async () => {
+    // Review 2026-12-29, finding 10: the number is taken out of the answer, and stayed in
+    // the address the answer was kept under.
+    const sought = "/students/?q=P1234567&limit=50&offset=0";
+    const server = fakeServer();
+    server.on("GET", sought, () => json({ count: 1, results: [FILE] }));
+    await keepAccount(AMNA, 10);
+
+    await api(sought);
+    await new Promise((settle) => setTimeout(settle, 50));
+
+    const db = await openDB("metc-kept");
+    const held = JSON.stringify([await db.getAllKeys("answers"), await db.getAll("answers")]);
+    db.close();
+    expect(held).not.toContain("P1234567");
+  });
+
+  it("does not leave on the device a copy too old to show", async () => {
+    // Finding 10: after twelve hours the copy was hidden, and stayed in the device's store.
+    await keepAccount(AMNA, 10);
+    const now = Date.now();
+    await keepAnswer("/students/3/", FILE, now - KEPT_HOURS * HOUR - 1);
+
+    expect(await keptAnswer("/students/3/", now)).toBeNull();
+
+    expect(await keptOnDevice()).toEqual([]);
+  });
+
+  it("clears away at the start of a session what an earlier version kept of a search", async () => {
+    await keepAccount(AMNA, 10);
+    const db = await openDB("metc-kept");
+    const now = Date.now();
+    await db.put("answers", {
+      path: "/students/?q=P1234567&limit=50&offset=0",
+      user: AMNA.id,
+      readAt: now,
+      body: { count: 0, results: [] },
+    });
+    await db.put("answers", { path: "/students/3/", user: AMNA.id, readAt: now, body: FILE });
+    await db.put("answers", {
+      path: "/students/4/",
+      user: AMNA.id,
+      readAt: now - KEPT_HOURS * HOUR - 1,
+      body: FILE,
+    });
+    db.close();
+
+    // The app opened again on the device, with or without a connection.
+    forgetOwner();
+    await keptAccount();
+
+    expect(await keptOnDevice()).toEqual(["/students/3/"]);
+  });
+
+  it("keeps the list as it was read without a search, whatever was searched after", async () => {
+    const list = "/students/?limit=50&offset=0";
+    const sought = "/students/?q=%D8%B1%D9%81%D9%8A%D8%AF%D8%A9&limit=50&offset=0";
+    const server = fakeServer();
+    server.on("GET", list, () => json({ count: 2, results: [FILE, FILE] }));
+    server.on("GET", sought, () => json({ count: 1, results: [FILE] }));
+    await keepAccount(AMNA, 10);
+    await api(list);
+    await api(sought);
+    await new Promise((settle) => setTimeout(settle, 50));
+
+    // The line is cut: the list comes from the device, and the search from nowhere.
+    server.on("GET", list, noAnswer);
+    server.on("GET", sought, noAnswer);
+
+    expect((await api<{ count: number }>(list)).count).toBe(2);
+    await expect(api(sought)).rejects.toThrow();
+    expect(await keptOnDevice()).toEqual([list]);
+  });
+
+  it.each(["/students/?q=x", "/permits/?search=x&limit=50", "/students/?limit=50&q="])(
+    "never keeps an address that carries what was typed: %s",
+    (path) => {
+      expect(isKept(path)).toBe(false);
+    },
+  );
+
   it("clears the old copies away as it keeps new ones", async () => {
     await keepAccount(AMNA, 10);
     const now = Date.now();

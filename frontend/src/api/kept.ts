@@ -13,8 +13,11 @@ import { isReachable, onReachChange } from "./reach";
  *   their files, statements and permits, and the college's lists the pages need around
  *   them. Reports, the treasury, accounts, grants and the audit trail are never kept.
  * - An identity document's number is taken out before an answer is kept (plan §11).
+ * - What a clerk typed to search is never kept: an answer is kept under its address, and
+ *   the address of a search carries the words typed, a name or a number among them.
  * - Kept for one account: another account on the device neither sees nor inherits them.
- * - An answer lives twelve hours from when it was read, and everything goes at sign-out.
+ * - An answer lives twelve hours from when it was read, and is removed from the device
+ *   then, not only hidden. Everything goes at sign-out.
  */
 export const KEPT_HOURS = 12;
 const MAX_ANSWERS = 400;
@@ -31,9 +34,21 @@ const KEPT: RegExp[] = [
   /^\/treasury\/(currencies|rates)\//,
 ];
 
+/** The parameters that carry what was typed into a search box. */
+const TYPED = ["q", "search"];
+
+function carriesTypedText(path: string): boolean {
+  const query = path.split("?")[1];
+  if (!query) {
+    return false;
+  }
+  const params = new URLSearchParams(query);
+  return TYPED.some((name) => params.has(name));
+}
+
 /** Whether a read of this address may be kept on the device. */
 export function isKept(path: string): boolean {
-  return KEPT.some((kind) => kind.test(path));
+  return KEPT.some((kind) => kind.test(path)) && !carriesTypedText(path);
 }
 
 interface Answer {
@@ -148,17 +163,20 @@ export function keepAccount<Account extends { id: number }>(
     }
     await work.objectStore("account").put({ key: "account", id: user.id, user, idleLockMinutes });
     await work.done;
+    await sweep(await database(), Date.now());
   }, undefined);
 }
 
 /** The account kept on this device, and from now on the one whose answers are shown. */
 export function keptAccount<Account>(): Promise<KeptAccount<Account> | null> {
   return quietly(async () => {
-    const record = await (await database()).get("account", "account");
+    const db = await database();
+    const record = await db.get("account", "account");
     if (!record) {
       return null;
     }
     owner = record.id;
+    await sweep(db, Date.now());
     return { user: record.user as Account, idleLockMinutes: record.idleLockMinutes };
   }, null);
 }
@@ -195,13 +213,28 @@ export function keepAnswer(
   }, undefined);
 }
 
-/** Drops what is too old to show, and the oldest beyond what a device should hold. */
-async function trim(db: IDBPDatabase<Schema>, now: number): Promise<void> {
+/**
+ * Removes what is too old to show, and what is no longer kept at all: an address kept
+ * before searches stopped being kept still carries what was typed. Run when a session
+ * starts on the device, so nothing waits for the next writes to be cleared away.
+ */
+async function sweep(db: IDBPDatabase<Schema>, now: number): Promise<void> {
   const store = db.transaction("answers", "readwrite").store;
   const expired = IDBKeyRange.upperBound(now - KEPT_HOURS * 3_600_000);
   for (const key of await store.index("readAt").getAllKeys(expired)) {
     await store.delete(key);
   }
+  for (const key of await store.getAllKeys()) {
+    if (!isKept(key)) {
+      await store.delete(key);
+    }
+  }
+}
+
+/** Drops what is too old to show, and the oldest beyond what a device should hold. */
+async function trim(db: IDBPDatabase<Schema>, now: number): Promise<void> {
+  await sweep(db, now);
+  const store = db.transaction("answers", "readwrite").store;
   const extra = (await store.count()) - MAX_ANSWERS;
   if (extra > 0) {
     for (const key of await store.index("readAt").getAllKeys(undefined, extra)) {
@@ -220,8 +253,14 @@ export function keptAnswer(path: string, now = Date.now()): Promise<{ body: unkn
     return Promise.resolve(null);
   }
   return quietly(async () => {
-    const answer = await (await database()).get("answers", path);
-    if (!answer || answer.user !== user || answer.readAt + KEPT_HOURS * 3_600_000 <= now) {
+    const db = await database();
+    const answer = await db.get("answers", path);
+    if (!answer || answer.user !== user) {
+      return null;
+    }
+    if (answer.readAt + KEPT_HOURS * 3_600_000 <= now) {
+      // Too old to show is too old to hold.
+      await db.delete("answers", path);
       return null;
     }
     shown.set(path, answer.readAt);
