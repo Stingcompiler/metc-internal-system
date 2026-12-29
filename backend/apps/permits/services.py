@@ -528,10 +528,16 @@ def issue_settlement_permit(
 
     It clears the way for a certificate: finance sends a request back while
     anything is owed, and reviews it again once the student has paid. There is
-    no waiver and no part payment. Every charge with something left, in every
-    open year, whatever the student's state now: a graduate or a student who
-    left owes what they owed. Debt of a closed year waits on the college's
-    decision on arrears, so it is left out. Credit pays first, as for any permit.
+    no waiver and no part payment. Every charge with something left, whatever
+    the student's state now: a graduate or a student who left owes what they
+    owed. Credit pays first, as for any permit.
+
+    Debt of a closed year is settled here too (the plan, section 15): the permit
+    is written in an open year and each line points to the charge as it was
+    raised, in the year it was due. The closed year is not opened or changed;
+    the receipt carries the day the money comes. The permit belongs to the
+    latest open year the student owes in, or, when all the debt is in closed
+    years, to the latest open year there is.
     """
     writable = students.enrollments_to_write(actor)
     attempt = attempts.claim(
@@ -550,13 +556,23 @@ def issue_settlement_permit(
     if not writable.filter(pk=enrollment_id).exists():
         raise InvalidState("ENROLLMENT_NOT_FOUND", "الالتحاق غير موجود أو خارج أقسامك.")
     owing = Charge.objects.filter(enrollment_id=enrollment_id, net__gt=F("paid"))
-    open_years = sorted(
-        AcademicYear.objects.filter(
-            pk__in=owing.values("term__year_id"), status=AcademicYear.Status.OPEN
-        ).values_list("pk", flat=True)
+    owed_in = set(owing.values_list("term__year_id", flat=True))
+    # The open year a debt that is all in closed years would be collected in. Read before
+    # the locks so it is locked with the others, in the one order; read again under them.
+    current = (
+        AcademicYear.objects.filter(status=AcademicYear.Status.OPEN)
+        .order_by("-start_year")
+        .values_list("pk", flat=True)
+        .first()
     )
     # The years first, in one order, then the enrollment: the order every command locks in.
-    years = [_open_year(year_id) for year_id in open_years]
+    # A year closing now is waited for, and its debt is then a closed year's.
+    locked = [
+        AcademicYear.objects.select_for_update().get(pk=year_id)
+        for year_id in sorted(owed_in | ({current} if current is not None else set()))
+    ]
+    owed_open = [one for one in locked if one.is_open and one.pk in owed_in]
+    years = owed_open or [one for one in locked if one.is_open]
     enrollment = (
         writable.select_for_update(of=("self",)).select_related("student").get(pk=enrollment_id)
     )
@@ -576,12 +592,16 @@ def issue_settlement_permit(
     charges = sorted(
         Charge.objects.select_for_update(of=("self",))
         .select_related("term__year")
-        .filter(enrollment=enrollment, net__gt=F("paid"), term__year__in=years),
+        .filter(enrollment=enrollment, net__gt=F("paid")),
         key=_in_years,
     )
     if not charges:
+        raise InvalidState("NOTHING_DUE", "لا متبقٍّ على الطالب.", currency=enrollment.currency_id)
+    if not years:
         raise InvalidState(
-            "NOTHING_DUE", "لا متبقٍّ على الطالب في عام مفتوح.", currency=enrollment.currency_id
+            "NO_OPEN_YEAR",
+            "لا عام مفتوح يصدر فيه إذن التسوية. يفتح كبير المسجلين العام الجاري أولاً.",
+            currency=enrollment.currency_id,
         )
     spent = _spend_on(actor, enrollment, charges)
     year = max(years, key=lambda one: one.start_year)
