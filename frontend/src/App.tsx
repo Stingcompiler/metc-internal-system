@@ -55,6 +55,7 @@ import { ProgramNewPage } from "./pages/ProgramNewPage";
 import { ProgramsPage } from "./pages/ProgramsPage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { OfflinePage } from "./pages/OfflinePage";
+import { PaperBooksPage } from "./pages/PaperBooksPage";
 import { PaperReceiptNewPage } from "./pages/PaperReceiptNewPage";
 import { PaperReceiptPage, PaperReceiptsPage } from "./pages/PaperReceiptPages";
 import { ReceiptPage } from "./pages/ReceiptPage";
@@ -508,6 +509,7 @@ export function App() {
         >
           <Route path="/treasury" element={<TreasuryPage />} />
           <Route path="/treasury/sessions/:id" element={<CashSessionPage />} />
+          <Route path="/treasury/paper-books" element={<PaperBooksPage />} />
           <Route path="/treasury/rates" element={<RatesPage />} />
           <Route path="/treasury/banks" element={<BanksPage />} />
           <Route path="/treasury/banks/:id/statement" element={<BankStatementPage />} />

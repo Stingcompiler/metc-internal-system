@@ -26,6 +26,7 @@ export type Permission =
   | "payments.collect"
   | "payments.prior"
   | "payments.paper_credit"
+  | "payments.paper_books"
   | "expenses.spend"
   | "expenses.types"
   | "expenses.approve"
