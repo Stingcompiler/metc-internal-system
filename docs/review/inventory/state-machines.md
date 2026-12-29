@@ -13,7 +13,7 @@
 | الحالات | 69 |
 | حالات لا يذكرها شيء خارج تعريفها | 0 |
 | حالات لها بادئة في الدليل وليست فيه | 0 |
-| مفاتيح في الدليل بلا حقل حالة | 19 |
+| مفاتيح في الدليل بلا حقل حالة | 22 |
 
 
 ## الحالة الإدارية للالتحاق: `students.Enrollment.admin_status`
@@ -94,7 +94,7 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `open` | مفتوحة | `access/volume.py:fill`، `treasury.close_run_out`، `treasury.lock_open_session`، `treasury.open_session` | ✓ |
+| `open` | مفتوحة | `access/volume.py:fill`، `payments.paper_book_states`، `treasury.close_run_out`، `treasury.lock_open_session`، `treasury.open_session` | ✓ |
 | `closed` | مقفلة | `treasury._last_closing`، `treasury.close_run_out`، `treasury.close_session`، `treasury.lock_session_on` | ✓ |
 
 ## العام: `college.AcademicYear.status`
@@ -182,4 +182,4 @@
 
 حالات يشتقها الخادم أو الواجهة من حقول أخرى (حساب نشط، تفويض نافذ، وما يماثلهما).
 
-`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `department.inactive`، `expenseType.inactive`، `program.inactive`، `semesterLine.blank`، `semesterLine.correct`، `semesterLine.problem`، `semesterLine.same`، `student.incomplete`، `transfer.pending`
+`account.active`، `account.inactive`، `account.mfaOn`، `account.noPassword`، `admission.docsPending`، `certificateKind.inactive`، `delegation.ended`، `delegation.in_force`، `delegation.revoked`، `delegation.upcoming`، `department.inactive`، `expenseType.inactive`، `paperBook.finished`، `paperBook.matched`، `paperBook.unmatched`، `program.inactive`، `semesterLine.blank`، `semesterLine.correct`، `semesterLine.problem`، `semesterLine.same`، `student.incomplete`، `transfer.pending`

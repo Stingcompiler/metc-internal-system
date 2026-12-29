@@ -14,9 +14,9 @@
 
 | | العدد |
 |---|---|
-| الأوامر (دوال عامة تكتب) | 143 |
-| منها تكتب في جدول مالي | 63 |
-| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 105 |
+| الأوامر (دوال عامة تكتب) | 146 |
+| منها تكتب في جدول مالي | 66 |
+| منها يناديها ملف خارج `services.py` (واجهة أو أمر إدارة) | 108 |
 | أوامر مالية يناديها الخارج بلا مفتاح محاولة | 20 |
 | أوامر يناديها الخارج وتكتب بلا تدقيق | 6 |
 | أوامر يناديها الخارج وتكتب بلا معاملة على الدالة | 13 |
@@ -176,6 +176,8 @@
 | `approve_prior_payment` | ✓ | ✓ | Charge، Enrollment، PriorPayment | ✓ | ✓ | AuditEvent، **Charge**، **CreditEntry**، **OpeningBalance**، TermRegistration، ؟ `charge.save`، `prior.save` |
 | `collect` | ✓ | ✓ | BankAccount، CashSession، Charge، Enrollment، Permit، StatusDecision | ✓ | ✓ | **Allocation**، AuditEvent، **Charge**، **ChargeRelief**، **CreditEntry**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
 | `decide_emergency_credit` | ✓ | ✓ | Enrollment، ؟ | ✓ | ✓ | AuditEvent، **CreditRelease**، **EmergencyDecision** |
+| `hand_out_paper_book` | ✓ | ✓ | استشاري | ✓ | ✓ | AuditEvent، **PaperBook**، SQL مباشر |
+| `match_paper_book` | ✓ | ✓ | CashSession، PaperBook | ✓ | ✓ | AuditEvent، **PaperCount** |
 | `move_paid` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **PaidMove**، **PaidMoveLine**، TermRegistration |
 | `post_emergency_receipt` | ✓ | ✓ | CashSession، Charge، Enrollment، Permit، StatusDecision، استشاري | ✓ | ✓ | **Allocation**، AuditEvent، **CashSession**، **Charge**، **ChargeRelief**، **CreditEntry**، **EmergencyReceipt**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
 | `quote` |  |  |  |  | ✓ | SQL مباشر |
@@ -183,6 +185,7 @@
 | `reject_prior_payment` | ✓ |  | PriorPayment | ✓ | ✓ | AuditEvent، ؟ `prior.save` |
 | `suspend_after_promotion` | ✓ | ✓ | AcademicYear، Charge، Enrollment، Permit | ✓ | ✓ | AuditEvent، **Charge**، **ChargeRelief**، **CreditEntry**، Enrollment، **PaidMove**، **PaidMoveLine**، **Permit**، RegistrationCorrection، StatusDecision، TermRegistration |
 | `transfer_program` | ✓ | ✓ | AcademicYear، Charge، ؟ | ✓ | ✓ | AuditEvent، **Charge**، **ChargeRelief**، **CreditEntry**، Enrollment، **PaidMove**، **PaidMoveLine**، StatusDecision، TermRegistration، ؟ `charge.save` |
+| `void_paper` | ✓ | ✓ | استشاري | ✓ | ✓ | AuditEvent، **PaperVoid**، SQL مباشر |
 
 ## `permits` الأذونات
 

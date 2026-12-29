@@ -11,10 +11,10 @@
 | مبني على افتراض | 96 |
 | حسمه المطوّر | 18 |
 | ينتظر قراراً | 9 |
-| مبني على الخطة | 6 |
+| مبني على الخطة | 7 |
 | بلا وسم | 5 |
-| مفتوح، غير مبني | 2 |
-| **المجموع** | **136** |
+| مفتوح، غير مبني | 3 |
+| **المجموع** | **138** |
 
 ## افتراضات التصميم
 
@@ -53,109 +53,111 @@
 | A-031 | عمولة البنك | `BankFee` | مبني على افتراض |
 | A-032 | التحويل بين عملتين | `Transfer.received_amount` | مبني على افتراض |
 | A-033 | ترحيل إيصال الطوارئ الورقي | `payments.post_emergency_receipt` | مبني على افتراض |
-| A-034 | حسم الرصيد قيد المراجعة | `payments.decide_emergency_credit`، `fees.credit_held` | مبني على افتراض |
-| A-035 | من يفتح الخزينة ويقفلها ومن يقرؤها | `access.policy.TREASURY_KEEPERS` | مبني على افتراض |
-| A-036 | متى تُفتح الخزينة وتُقفل | `treasury.models.SESSION_HOURS` | حسمه المطوّر |
-| A-037 | إيصال ورقي أُقفلت خزينته تلقائياً قبل ترحيله | `treasury.services.lock_session_on` | حسمه المطوّر |
-| A-038 | أي جهاز يحفظ مسودة القبول، وكم تبقى | `src/api/drafts.ts` | مبني على افتراض |
-| A-039 | ما يُسمح به قبل استكمال مستند القبول | `Enrollment.docs_status` | مبني على افتراض |
-| A-040 | هل يحمل الطالب أكثر من إذن قائم | `permits_permit_one_open_per_enrollment` | مبني على افتراض |
-| A-041 | إذن لفصل وعلى الطالب متبقٍّ من فصل سابق | `permits.issue_permit` | مبني على افتراض |
-| A-042 | إذن فردي لفصل له مستحقات ولا قيد فيه (سداد مقدم) | `permits.issue_permit` | مبني على افتراض |
-| A-043 | رصيد طالب غادر الكلية | `CreditEntry` | بلا وسم |
-| A-044 | ترقيم المستندات: متصل عبر السنوات أم يبدأ كل عام | `DocumentCounter.scope` | بلا وسم |
-| A-045 | إقفال الفترة المالية والتاريخ الرجعي | `MoneyMovement.business_date` | بلا وسم |
-| A-046 | من يحدد تعرفة البرامج | `college.services.set_tariff` | مبني على افتراض |
-| A-047 | كيف يدخل الطالب القديم بعد بدء التشغيل | `students.services.open_old_file` | حسمه المطوّر |
-| A-048 | القيد من استمارة القبول | `fees.services.admit_student` | حسمه المطوّر |
-| A-049 | من أين تأتي رسوم الدراسة عند القبول | `students.services.admit_student` | حسمه المطوّر |
-| A-050 | من يحدد رسم الانسحاب | `college.services.set_withdrawal_fee` | مبني على افتراض |
-| A-051 | من يحدد رسوم الامتحانات، وعلى أي أساس | `college.services.set_exam_fee` | مبني على افتراض |
-| A-052 | أنواع الشهادات ورسومها، ومن يحددها | `college.services.add_certificate_kind` · `set_certificate_fee` | مبني على افتراض |
-| A-053 | أي الشهادات تحتاج بيانات الجواز | `CertificateKind.needs_passport` | مبني على افتراض |
-| A-054 | من يفتح طلب الشهادة، ولأي طالب | `certificates.services.submit_request` | مبني على افتراض |
-| A-055 | إلغاء طلب الشهادة | `certificates.services.cancel_request` | مبني على افتراض |
-| A-056 | مسار الطلب بين المكاتب | `certificates.models.CertificateRequest.Status` | مبني على الخطة |
-| A-057 | ما يُحسب من المستحقات عند خلو الطرف | `fees.services.owed` | مبني على افتراض |
-| A-058 | إذن التسوية لطلب الشهادة | `permits.issue_settlement_permit` | مبني على الخطة |
-| A-059 | نتائج قرار الشؤون العلمية | `certificates.services.decide_eligibility` | مبني على افتراض |
-| A-060 | ما تقرؤه الشؤون العلمية من الطلب | `certificates.services.requests_for` | مبني على الخطة |
-| A-061 | الفصل الذي يُرفع عليه رسم الشهادة | `certificates.services.issue_fee_permit` | مبني على افتراض |
-| A-062 | الرصيد الدائن ورسم الشهادة | `permits.issue_certificate_permit` | مبني على افتراض |
-| A-063 | من يؤكد سداد رسم الشهادة | `certificates.services.confirm_fee` | مبني على الخطة |
-| A-064 | إلغاء إذن رسم الشهادة | `certificates.services.issue_fee_permit` | مبني على افتراض |
-| A-065 | توثيق الطباعة والتسليم | `certificates.services.record_print` و`record_delivery` | مبني على الخطة |
-| A-066 | تصحيح ما وُثِّق من الطباعة والتسليم | `certificates` (الهجرتان 0002 و0008) | مبني على افتراض |
-| A-067 | من يحدد بداية الفصل وحدّه الفاصل | `college.services.set_term_dates` | مبني على افتراض |
-| A-068 | من يطّلع على ملفات الطلاب غير التسجيل والمالية | `access.policy.student_files_scope` | مبني على افتراض |
-| A-069 | مسارات الالتحاق | `Enrollment.admission_path` | مبني على افتراض |
-| A-070 | أنواع الشهادات السابقة | `PriorCertificateType` | مبني على افتراض |
-| A-071 | ما يلزم من بيانات ولي الأمر | `Student.guardian_*` | مبني على افتراض |
-| A-072 | من يرفع قوائم الطلاب ويرحّلها | `rosters.upload`، `rosters.post_roster` | حسمه المطوّر |
-| A-073 | قيد الطالب القديم عند رفع قائمته | `students.open_listed_old_file` | حسمه المطوّر |
-| A-074 | «التخصص» في قوائم الكلية | `Roster.program` | حسمه المطوّر |
-| A-075 | الفصول السابقة لطالب قائمة القدامى | `students.past_terms_since` | مبني على افتراض |
-| A-076 | اعتماد القائمة قبل ترحيلها | `rosters.post_roster` | مبني على افتراض |
-| A-077 | رسوم طلاب القائمة ونوع شهادتهم | `Roster.tuition_annual`، `Roster.prior_certificate_type` | مبني على افتراض |
-| A-078 | اسم الطالب في القائمة | `rosters.reading` | مبني على افتراض |
-| A-079 | مستندات القبول لملف فُتح من قائمة | `students.open_listed_file` | مبني على افتراض |
-| A-080 | ما يُمنع عن الملف الناقص | `students.refuse_incomplete` | مبني على افتراض |
-| A-081 | إكمال الملف الناقص | `students.complete_file` | مبني على افتراض |
-| A-082 | الفصل الدراسي وفصل العام | `students.services.open_registration` | مبني على افتراض |
-| A-083 | صيغة رقم النظام | `students.services.admit_student` | مبني على افتراض |
-| A-084 | أساس التخفيض وعدده | `fees.discount_tuition` | مبني على افتراض |
-| A-085 | تخفيض على فصل صدر له إذن | `fees.discount_tuition` | مبني على افتراض |
-| A-086 | الغرامة عند الاستبدال | `permits.replace_permit` | ينتظر قراراً |
-| A-087 | إذن الفصلين بمبلغ أصغر | `permits.issue_permit` | مبني على افتراض |
-| A-088 | ما يغطيه البديل | `permits.replace_permit` | مبني على افتراض |
-| A-089 | تخفيض يجعل المسدَّد أكثر من المستحق | `fees.discount_tuition` | مبني على افتراض |
-| A-090 | من يرى تفويضات التخفيض | `access.policy.delegations_for` | مبني على افتراض |
-| A-091 | نطاق الترحيل داخل العام ومن يجريه | `fees.promote_within_year` | مبني على افتراض |
-| A-092 | القرار الأكاديمي في الترحيل داخل العام | `fees.promote_within_year` | مبني على افتراض |
-| A-093 | من بلغ آخر فصل في برنامجه عند الترحيل داخل العام | `fees.promote_within_year` | مبني على افتراض |
-| A-094 | نطاق الترحيل بين عامين ومن يجريه | `fees.promote_between_years` | مبني على افتراض |
-| A-095 | مستوى الإعادة | `fees.promote_between_years` | ينتظر قراراً |
-| A-096 | التعليق الأكاديمي | `students.suspend_academically` | مبني على افتراض |
-| A-097 | مراجعة من رُحِّل مباشرة | `TermRegistration.academic_decision` | مبني على افتراض |
-| A-098 | توقف الدراسة في الكلية كلها | `college.record_year_not_studied` · `students.past_terms_since` · `fees._studied_year_before` | حسمه المطوّر |
-| A-099 | من قُيِّد في الفصل الأول وحده | `fees.promote_between_years` | مبني على افتراض |
-| A-100 | أكثر من عام مفتوح في وقت واحد | `AcademicYear.status` | بلا وسم |
-| A-101 | إجراء إقفال العام | `permits.close_year` | ينتظر قراراً |
-| A-102 | ما يعنيه الممتحن من الخارج في عامه | `students.mark_external_examinee` · `open_registration` · `fees._arrivals` | مبني على افتراض |
-| A-103 | الإيقاف المالي عند الإقفال | `permits.close_year` · `students.suspend_for_nonpayment` · `students.unsuspend` | ينتظر قراراً |
-| A-104 | مصير الأذونات الصادرة قبل الإقفال | `permits.close_year` | ينتظر قراراً |
-| A-105 | إعادة فتح العام | `college_closed_year_is_fixed` | ينتظر قراراً |
-| A-106 | الانضمام بعد الإصدار الجماعي | `permits.run_batch` · `permits.issue_permit` | ينتظر قراراً |
-| A-107 | وحدة الإصدار الجماعي | `PermitBatch` | مبني على افتراض |
-| A-108 | من له إذن قائم عند الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
-| A-109 | تخفيض الدخول في التحويل الداخلي | `students.open_transfer` | مبني على افتراض |
-| A-110 | حالة سداد الفصل في الالتحاق المحوَّل منه | `payments.transfer_program` | مبني على افتراض |
-| A-111 | رصيد يغطي متبقي الفصل كله عند الإصدار | `permits.issue_permit` · `permits.spend_credit` | مبني على الخطة |
-| A-112 | خصم رصيد الطالب من رسم الانسحاب | `permits.request_withdrawal` | حسمه المطوّر |
-| A-113 | من ينتظر المراجعة الأكاديمية عند الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
-| A-114 | تشغيل الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
-| A-115 | يوم الحد الفاصل نفسه في رسم الانسحاب | `permits.timing_on` | مبني على افتراض |
-| A-116 | من يطلب الانسحاب الاختياري | `permits.request_withdrawal` | مبني على افتراض |
-| A-117 | الوفاة والانقطاع لطالب مجمَّد أو له إذن قائم | `permits.request_withdrawal` | مبني على افتراض |
-| A-118 | مديونية المنسحب | `permits.request_withdrawal` | مبني على افتراض |
-| A-119 | إلغاء طلب لم يُسدَّد | `permits.cancel_request` | مبني على افتراض |
-| A-120 | الدراسة التي لا يطالب بها التجميد | `fees.freeze_split` · `ChargeRelief` | حسمه المطوّر |
-| A-121 | ديون الأعوام السابقة ودراسة فصل سابق عند التجميد | `fees.freeze_split` | مبني على افتراض |
-| A-122 | حالة سداد الفصل المجمَّد | `TermRegistration.payment_status` | مبني على افتراض |
-| A-123 | أين يعود المجمَّد بعد الفك | `students.open_registration` · `fees.promote_within_year` · `fees.promote_between_years` | حسمه المطوّر |
-| A-124 | العائد من الانسحاب | `students.open_registration` | مبني على افتراض |
-| A-125 | من يُوثَّق تخرجه | `students.graduate` | مبني على افتراض |
-| A-126 | التخرج من الفصل الأول | `students.graduate` | ينتظر قراراً |
-| A-127 | ديون الخريج | `students.graduate` · `permits.issue_permit` · `permits.replace_permit` | مبني على افتراض |
-| A-128 | حالة الطالب المستورَد غير النشط | `students.open_imported_file` | مبني على افتراض |
-| A-129 | ما يدخل رصيداً افتتاحياً | `fees.open_balance` | مبني على افتراض |
-| A-130 | من يعتمد الاستيراد ويرحّله (الخطة §١٤: «اعتماد المسجل والمالية») | `imports.approve` · `imports.post_batch` | مبني على افتراض |
-| A-131 | أرصدة البنوك والخزينة في القالب | `imports.differences` | مبني على افتراض |
-| A-132 | ما يُقرأ دون اتصال (الخطة §١١: «نسخة محدودة جداً مما سُمح به») | `src/api/kept.ts`، `ConnectionNotice` | حسمه المطوّر |
-| A-133 | أي قراءات تُحفظ على الجهاز، وكم تبقى، وعلى أي جهاز | `src/api/kept.ts` (`KEPT`، `KEPT_HOURS`) | مبني على افتراض |
-| A-134 | قفل الشاشة والخادم خارج المتناول | `session/device.ts` (`lockOwed`)، `SessionProvider` | حسمه المطوّر |
-| A-135 | فتح التطبيق دون اتصال بعد مضي دقائق الخمول والتطبيق مغلق | `SessionProvider.resume` | مبني على افتراض |
-| A-136 | الخروج التلقائي بعد الخمول على الهاتف المشترك | القسم ٩، `logout`، مسودة القبول ومحاولة التحصيل المحفوظتان على الجهاز | مفتوح، غير مبني |
+| A-034 | عهدة دفاتر الطوارئ ومطابقتها قبل الإقفال | `payments.hand_out_paper_book`، `payments.match_paper_book`، `payments.paper_books_matched` | مبني على الخطة |
+| A-035 | ورقة تظهر بعد إقفال معدود | `treasury.lock_session_on` | مفتوح، غير مبني |
+| A-036 | حسم الرصيد قيد المراجعة | `payments.decide_emergency_credit`، `fees.credit_held` | مبني على افتراض |
+| A-037 | من يفتح الخزينة ويقفلها ومن يقرؤها | `access.policy.TREASURY_KEEPERS` | مبني على افتراض |
+| A-038 | متى تُفتح الخزينة وتُقفل | `treasury.models.SESSION_HOURS` | حسمه المطوّر |
+| A-039 | إيصال ورقي أُقفلت خزينته تلقائياً قبل ترحيله | `treasury.services.lock_session_on` | حسمه المطوّر |
+| A-040 | أي جهاز يحفظ مسودة القبول، وكم تبقى | `src/api/drafts.ts` | مبني على افتراض |
+| A-041 | ما يُسمح به قبل استكمال مستند القبول | `Enrollment.docs_status` | مبني على افتراض |
+| A-042 | هل يحمل الطالب أكثر من إذن قائم | `permits_permit_one_open_per_enrollment` | مبني على افتراض |
+| A-043 | إذن لفصل وعلى الطالب متبقٍّ من فصل سابق | `permits.issue_permit` | مبني على افتراض |
+| A-044 | إذن فردي لفصل له مستحقات ولا قيد فيه (سداد مقدم) | `permits.issue_permit` | مبني على افتراض |
+| A-045 | رصيد طالب غادر الكلية | `CreditEntry` | بلا وسم |
+| A-046 | ترقيم المستندات: متصل عبر السنوات أم يبدأ كل عام | `DocumentCounter.scope` | بلا وسم |
+| A-047 | إقفال الفترة المالية والتاريخ الرجعي | `MoneyMovement.business_date` | بلا وسم |
+| A-048 | من يحدد تعرفة البرامج | `college.services.set_tariff` | مبني على افتراض |
+| A-049 | كيف يدخل الطالب القديم بعد بدء التشغيل | `students.services.open_old_file` | حسمه المطوّر |
+| A-050 | القيد من استمارة القبول | `fees.services.admit_student` | حسمه المطوّر |
+| A-051 | من أين تأتي رسوم الدراسة عند القبول | `students.services.admit_student` | حسمه المطوّر |
+| A-052 | من يحدد رسم الانسحاب | `college.services.set_withdrawal_fee` | مبني على افتراض |
+| A-053 | من يحدد رسوم الامتحانات، وعلى أي أساس | `college.services.set_exam_fee` | مبني على افتراض |
+| A-054 | أنواع الشهادات ورسومها، ومن يحددها | `college.services.add_certificate_kind` · `set_certificate_fee` | مبني على افتراض |
+| A-055 | أي الشهادات تحتاج بيانات الجواز | `CertificateKind.needs_passport` | مبني على افتراض |
+| A-056 | من يفتح طلب الشهادة، ولأي طالب | `certificates.services.submit_request` | مبني على افتراض |
+| A-057 | إلغاء طلب الشهادة | `certificates.services.cancel_request` | مبني على افتراض |
+| A-058 | مسار الطلب بين المكاتب | `certificates.models.CertificateRequest.Status` | مبني على الخطة |
+| A-059 | ما يُحسب من المستحقات عند خلو الطرف | `fees.services.owed` | مبني على افتراض |
+| A-060 | إذن التسوية لطلب الشهادة | `permits.issue_settlement_permit` | مبني على الخطة |
+| A-061 | نتائج قرار الشؤون العلمية | `certificates.services.decide_eligibility` | مبني على افتراض |
+| A-062 | ما تقرؤه الشؤون العلمية من الطلب | `certificates.services.requests_for` | مبني على الخطة |
+| A-063 | الفصل الذي يُرفع عليه رسم الشهادة | `certificates.services.issue_fee_permit` | مبني على افتراض |
+| A-064 | الرصيد الدائن ورسم الشهادة | `permits.issue_certificate_permit` | مبني على افتراض |
+| A-065 | من يؤكد سداد رسم الشهادة | `certificates.services.confirm_fee` | مبني على الخطة |
+| A-066 | إلغاء إذن رسم الشهادة | `certificates.services.issue_fee_permit` | مبني على افتراض |
+| A-067 | توثيق الطباعة والتسليم | `certificates.services.record_print` و`record_delivery` | مبني على الخطة |
+| A-068 | تصحيح ما وُثِّق من الطباعة والتسليم | `certificates` (الهجرتان 0002 و0008) | مبني على افتراض |
+| A-069 | من يحدد بداية الفصل وحدّه الفاصل | `college.services.set_term_dates` | مبني على افتراض |
+| A-070 | من يطّلع على ملفات الطلاب غير التسجيل والمالية | `access.policy.student_files_scope` | مبني على افتراض |
+| A-071 | مسارات الالتحاق | `Enrollment.admission_path` | مبني على افتراض |
+| A-072 | أنواع الشهادات السابقة | `PriorCertificateType` | مبني على افتراض |
+| A-073 | ما يلزم من بيانات ولي الأمر | `Student.guardian_*` | مبني على افتراض |
+| A-074 | من يرفع قوائم الطلاب ويرحّلها | `rosters.upload`، `rosters.post_roster` | حسمه المطوّر |
+| A-075 | قيد الطالب القديم عند رفع قائمته | `students.open_listed_old_file` | حسمه المطوّر |
+| A-076 | «التخصص» في قوائم الكلية | `Roster.program` | حسمه المطوّر |
+| A-077 | الفصول السابقة لطالب قائمة القدامى | `students.past_terms_since` | مبني على افتراض |
+| A-078 | اعتماد القائمة قبل ترحيلها | `rosters.post_roster` | مبني على افتراض |
+| A-079 | رسوم طلاب القائمة ونوع شهادتهم | `Roster.tuition_annual`، `Roster.prior_certificate_type` | مبني على افتراض |
+| A-080 | اسم الطالب في القائمة | `rosters.reading` | مبني على افتراض |
+| A-081 | مستندات القبول لملف فُتح من قائمة | `students.open_listed_file` | مبني على افتراض |
+| A-082 | ما يُمنع عن الملف الناقص | `students.refuse_incomplete` | مبني على افتراض |
+| A-083 | إكمال الملف الناقص | `students.complete_file` | مبني على افتراض |
+| A-084 | الفصل الدراسي وفصل العام | `students.services.open_registration` | مبني على افتراض |
+| A-085 | صيغة رقم النظام | `students.services.admit_student` | مبني على افتراض |
+| A-086 | أساس التخفيض وعدده | `fees.discount_tuition` | مبني على افتراض |
+| A-087 | تخفيض على فصل صدر له إذن | `fees.discount_tuition` | مبني على افتراض |
+| A-088 | الغرامة عند الاستبدال | `permits.replace_permit` | ينتظر قراراً |
+| A-089 | إذن الفصلين بمبلغ أصغر | `permits.issue_permit` | مبني على افتراض |
+| A-090 | ما يغطيه البديل | `permits.replace_permit` | مبني على افتراض |
+| A-091 | تخفيض يجعل المسدَّد أكثر من المستحق | `fees.discount_tuition` | مبني على افتراض |
+| A-092 | من يرى تفويضات التخفيض | `access.policy.delegations_for` | مبني على افتراض |
+| A-093 | نطاق الترحيل داخل العام ومن يجريه | `fees.promote_within_year` | مبني على افتراض |
+| A-094 | القرار الأكاديمي في الترحيل داخل العام | `fees.promote_within_year` | مبني على افتراض |
+| A-095 | من بلغ آخر فصل في برنامجه عند الترحيل داخل العام | `fees.promote_within_year` | مبني على افتراض |
+| A-096 | نطاق الترحيل بين عامين ومن يجريه | `fees.promote_between_years` | مبني على افتراض |
+| A-097 | مستوى الإعادة | `fees.promote_between_years` | ينتظر قراراً |
+| A-098 | التعليق الأكاديمي | `students.suspend_academically` | مبني على افتراض |
+| A-099 | مراجعة من رُحِّل مباشرة | `TermRegistration.academic_decision` | مبني على افتراض |
+| A-100 | توقف الدراسة في الكلية كلها | `college.record_year_not_studied` · `students.past_terms_since` · `fees._studied_year_before` | حسمه المطوّر |
+| A-101 | من قُيِّد في الفصل الأول وحده | `fees.promote_between_years` | مبني على افتراض |
+| A-102 | أكثر من عام مفتوح في وقت واحد | `AcademicYear.status` | بلا وسم |
+| A-103 | إجراء إقفال العام | `permits.close_year` | ينتظر قراراً |
+| A-104 | ما يعنيه الممتحن من الخارج في عامه | `students.mark_external_examinee` · `open_registration` · `fees._arrivals` | مبني على افتراض |
+| A-105 | الإيقاف المالي عند الإقفال | `permits.close_year` · `students.suspend_for_nonpayment` · `students.unsuspend` | ينتظر قراراً |
+| A-106 | مصير الأذونات الصادرة قبل الإقفال | `permits.close_year` | ينتظر قراراً |
+| A-107 | إعادة فتح العام | `college_closed_year_is_fixed` | ينتظر قراراً |
+| A-108 | الانضمام بعد الإصدار الجماعي | `permits.run_batch` · `permits.issue_permit` | ينتظر قراراً |
+| A-109 | وحدة الإصدار الجماعي | `PermitBatch` | مبني على افتراض |
+| A-110 | من له إذن قائم عند الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
+| A-111 | تخفيض الدخول في التحويل الداخلي | `students.open_transfer` | مبني على افتراض |
+| A-112 | حالة سداد الفصل في الالتحاق المحوَّل منه | `payments.transfer_program` | مبني على افتراض |
+| A-113 | رصيد يغطي متبقي الفصل كله عند الإصدار | `permits.issue_permit` · `permits.spend_credit` | مبني على الخطة |
+| A-114 | خصم رصيد الطالب من رسم الانسحاب | `permits.request_withdrawal` | حسمه المطوّر |
+| A-115 | من ينتظر المراجعة الأكاديمية عند الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
+| A-116 | تشغيل الإصدار الجماعي | `permits.run_batch` | مبني على افتراض |
+| A-117 | يوم الحد الفاصل نفسه في رسم الانسحاب | `permits.timing_on` | مبني على افتراض |
+| A-118 | من يطلب الانسحاب الاختياري | `permits.request_withdrawal` | مبني على افتراض |
+| A-119 | الوفاة والانقطاع لطالب مجمَّد أو له إذن قائم | `permits.request_withdrawal` | مبني على افتراض |
+| A-120 | مديونية المنسحب | `permits.request_withdrawal` | مبني على افتراض |
+| A-121 | إلغاء طلب لم يُسدَّد | `permits.cancel_request` | مبني على افتراض |
+| A-122 | الدراسة التي لا يطالب بها التجميد | `fees.freeze_split` · `ChargeRelief` | حسمه المطوّر |
+| A-123 | ديون الأعوام السابقة ودراسة فصل سابق عند التجميد | `fees.freeze_split` | مبني على افتراض |
+| A-124 | حالة سداد الفصل المجمَّد | `TermRegistration.payment_status` | مبني على افتراض |
+| A-125 | أين يعود المجمَّد بعد الفك | `students.open_registration` · `fees.promote_within_year` · `fees.promote_between_years` | حسمه المطوّر |
+| A-126 | العائد من الانسحاب | `students.open_registration` | مبني على افتراض |
+| A-127 | من يُوثَّق تخرجه | `students.graduate` | مبني على افتراض |
+| A-128 | التخرج من الفصل الأول | `students.graduate` | ينتظر قراراً |
+| A-129 | ديون الخريج | `students.graduate` · `permits.issue_permit` · `permits.replace_permit` | مبني على افتراض |
+| A-130 | حالة الطالب المستورَد غير النشط | `students.open_imported_file` | مبني على افتراض |
+| A-131 | ما يدخل رصيداً افتتاحياً | `fees.open_balance` | مبني على افتراض |
+| A-132 | من يعتمد الاستيراد ويرحّله (الخطة §١٤: «اعتماد المسجل والمالية») | `imports.approve` · `imports.post_batch` | مبني على افتراض |
+| A-133 | أرصدة البنوك والخزينة في القالب | `imports.differences` | مبني على افتراض |
+| A-134 | ما يُقرأ دون اتصال (الخطة §١١: «نسخة محدودة جداً مما سُمح به») | `src/api/kept.ts`، `ConnectionNotice` | حسمه المطوّر |
+| A-135 | أي قراءات تُحفظ على الجهاز، وكم تبقى، وعلى أي جهاز | `src/api/kept.ts` (`KEPT`، `KEPT_HOURS`) | مبني على افتراض |
+| A-136 | قفل الشاشة والخادم خارج المتناول | `session/device.ts` (`lockOwed`)، `SessionProvider` | حسمه المطوّر |
+| A-137 | فتح التطبيق دون اتصال بعد مضي دقائق الخمول والتطبيق مغلق | `SessionProvider.resume` | مبني على افتراض |
+| A-138 | الخروج التلقائي بعد الخمول على الهاتف المشترك | القسم ٩، `logout`، مسودة القبول ومحاولة التحصيل المحفوظتان على الجهاز | مفتوح، غير مبني |
 
 ## القرارات التي تسبق الاعتماد في خطة البناء
 

@@ -377,6 +377,21 @@ def _refuse_held(held: CashSession) -> None:
     )
 
 
+ClosingCheck = Callable[[CashSession], None]
+_CLOSING_CHECKS: list[ClosingCheck] = []
+
+
+def before_closing(check: ClosingCheck) -> None:
+    """Let a module above this one hold a box open until what it keeps for the day is done.
+
+    The check is given the session, locked, when someone closes it by hand, and raises to
+    refuse. It reads its own tables: this module never does. A box that closes on its own
+    was never counted, and asks no one.
+    """
+    if check not in _CLOSING_CHECKS:
+        _CLOSING_CHECKS.append(check)
+
+
 @transaction.atomic
 def close_session(*, actor: User, session_id: int, counts: Iterable[Count]) -> CashSession:
     """Close a session with what is counted at the end, compared with what the ledger expects.
@@ -395,6 +410,9 @@ def close_session(*, actor: User, session_id: int, counts: Iterable[Count]) -> C
         )
     # Past its hours it is closed already, uncounted: a count now belongs to the next opening.
     _refuse_ran_out(session)
+    # The plan, section 4: the day is not closed before its paper receipts are posted and matched.
+    for check in _CLOSING_CHECKS:
+        check(session)
     attach_figures([session])
     figures = {row.currency: row for row in session.figures}  # type: ignore[attr-defined]
     checked = _checked(counts, set(figures), what="إقفال الخزينة")

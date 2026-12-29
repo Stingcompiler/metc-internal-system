@@ -589,6 +589,147 @@ class EmergencyDecision(models.Model):
         return f"{self.get_outcome_display()} · {self.paper.paper_number}"
 
 
+class PaperBook(models.Model):
+    """A numbered book of emergency receipts, handed to a known collector.
+
+    The plan, section 4: cash taken while the system is out of reach is written in a
+    numbered paper book handed to a known collector, each day is counted on paper by the
+    range of numbers used and voided, and the day's box is not closed until its papers are
+    posted and matched. A book is its leaves: the numbers from first to last, each printed
+    as the prefix and the number at a fixed width. It is written once (migration 0019).
+    """
+
+    prefix = models.CharField("ما يسبق الرقم", max_length=20, blank=True)
+    digits = models.PositiveSmallIntegerField("خانات الرقم")
+    first_number = models.PositiveIntegerField("أول رقم")
+    last_number = models.PositiveIntegerField("آخر رقم")
+    holder = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="المحصّل المستلم",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    first_day = models.DateField(
+        "أول يوم عمل",
+        help_text="من هذا اليوم لا يُرحَّل إيصال ورقي إلا من دفتر مسلَّم.",
+    )
+    handed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="سلّمه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    handed_at = models.DateTimeField("وقت التسليم", default=timezone.now)
+
+    class Meta:
+        verbose_name = "دفتر إيصالات طوارئ"
+        verbose_name_plural = "دفاتر إيصالات الطوارئ"
+        ordering: ClassVar = ["-id"]
+        constraints: ClassVar = [
+            models.CheckConstraint(
+                condition=Q(first_number__lte=F("last_number")),
+                name="payments_paper_book_range_holds",
+            ),
+            models.CheckConstraint(
+                condition=Q(digits__gte=1, digits__lte=9),
+                name="payments_paper_book_digits_hold",
+            ),
+            # A book is counted leaf by leaf: it is a book, not a register of thousands.
+            models.CheckConstraint(
+                condition=Q(last_number__lt=F("first_number") + 1000),
+                name="payments_paper_book_is_a_book",
+            ),
+            # The prefix ends where the number starts, so one printed number is one leaf.
+            models.CheckConstraint(
+                condition=~Q(prefix__regex=r"[0-9]$"),
+                name="payments_paper_book_prefix_ends_before_the_number",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.paper(self.first_number)} – {self.paper(self.last_number)}"
+
+    def paper(self, number: int) -> str:
+        """A leaf's number as it is printed, which is how its paper receipt is posted."""
+        return f"{self.prefix}{number:0{self.digits}d}"
+
+    def leaf(self, paper_number: str) -> int | None:
+        """The leaf a printed number names in this book, or None when it is not one of its."""
+        rest = paper_number[len(self.prefix) :]
+        ours = paper_number.startswith(self.prefix) and len(rest) == self.digits
+        if not ours or not (rest.isascii() and rest.isdigit()):
+            return None
+        number = int(rest)
+        return number if self.first_number <= number <= self.last_number else None
+
+
+class PaperVoid(models.Model):
+    """A leaf of a book spoiled and never used: accounted for, with why.
+
+    A void leaf is not posted, and a posted leaf is not voided (migration 0019).
+    """
+
+    book = models.ForeignKey(
+        PaperBook, verbose_name="الدفتر", on_delete=models.PROTECT, related_name="voids"
+    )
+    number = models.PositiveIntegerField("رقم الورقة")
+    reason = models.TextField("سبب الإلغاء")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="سجّله",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    recorded_at = models.DateTimeField("وقت التسجيل", default=timezone.now)
+
+    class Meta:
+        verbose_name = "ورقة ملغاة"
+        verbose_name_plural = "أوراق ملغاة من دفاتر الطوارئ"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            models.UniqueConstraint(fields=["book", "number"], name="payments_paper_void_once"),
+            models.CheckConstraint(condition=~Q(reason=""), name="payments_paper_void_says_why"),
+        ]
+
+    def __str__(self) -> str:
+        return f"ملغاة {self.book.paper(self.number)}"
+
+
+class PaperCount(models.Model):
+    """A book matched for a day's box: the last leaf used so far, and none before it missing.
+
+    Written while that box is open. Every leaf up to `last_used` was posted or voided when
+    it was written; no leaf used means none of the book has been. A later match of the same
+    book in the same box stands in place of this one. Never changed or removed.
+    """
+
+    session = models.ForeignKey(
+        "treasury.CashSession",
+        verbose_name="جلسة الخزينة",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    book = models.ForeignKey(
+        PaperBook, verbose_name="الدفتر", on_delete=models.PROTECT, related_name="counts"
+    )
+    last_used = models.PositiveIntegerField("آخر رقم استُعمل", null=True, blank=True)
+    counted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="طابقه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    counted_at = models.DateTimeField("وقت المطابقة", default=timezone.now)
+
+    class Meta:
+        verbose_name = "مطابقة دفتر طوارئ"
+        verbose_name_plural = "مطابقات دفاتر الطوارئ"
+        ordering: ClassVar = ["id"]
+
+    def __str__(self) -> str:
+        return f"مطابقة {self.book} · جلسة {self.session_id}"
+
+
 class PriorPayment(models.Model):
     """What a student paid on paper before the system, for charges the system raised.
 

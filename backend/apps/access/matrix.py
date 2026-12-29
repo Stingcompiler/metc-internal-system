@@ -811,6 +811,41 @@ RULES: tuple[Rule, ...] = (
         FINANCE_MANAGER_ONLY,
         reach="ما رحّله غيره",
     ),
+    # Paper books: custody of the numbered emergency receipts, matched before the box closes.
+    Rule(
+        "paper-books",
+        "GET",
+        "دفاتر إيصالات الطوارئ وحال أوراق كل دفتر",
+        READS_TREASURY,
+        reach="كل الدفاتر",
+    ),
+    Rule(
+        "paper-books",
+        "POST",
+        "تسليم دفتر إيصالات طوارئ مرقّم لمحصّل",
+        FINANCE_MANAGER_ONLY,
+        reach="لمن يحصّل، بأرقام لم يُسلَّم منها شيء",
+    ),
+    Rule(
+        "paper-book-holders",
+        "GET",
+        "من يجوز أن يُسلَّم دفتر طوارئ: من يحصّل الآن",
+        FINANCE_MANAGER_ONLY,
+    ),
+    Rule(
+        "paper-book-voids",
+        "POST",
+        "تسجيل ورقة ملغاة من دفتر طوارئ، بسببها",
+        COLLECTS,
+        reach="دفتر في عهدته؛ المدير المالي كل الدفاتر",
+    ),
+    Rule(
+        "paper-book-match",
+        "POST",
+        "مطابقة دفتر طوارئ للخزينة المفتوحة قبل إقفالها",
+        COLLECTS,
+        reach="دفتر في عهدته؛ المدير المالي كل الدفاتر",
+    ),
     # What a student paid on paper before the system, for charges the system raised.
     Rule(
         "prior-payments",

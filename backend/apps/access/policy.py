@@ -301,6 +301,14 @@ def can_collect(user: User) -> bool:
     return any(has_role(user, role) for role in COLLECTORS)
 
 
+def collectors() -> QuerySet[User]:
+    """Everyone who collects now, by name: the people a paper book may be handed to."""
+    holding = RoleAssignment.objects.active().filter(role__in=COLLECTORS)
+    return User.objects.filter(is_active=True, pk__in=holding.values("user_id")).order_by(
+        "full_name", "id"
+    )
+
+
 # Certificates: academic affairs decides whether a student is eligible, for the whole college.
 REVIEWS_ELIGIBILITY: tuple[str, ...] = (Role.ACADEMIC_AFFAIRS.value,)
 
@@ -707,6 +715,7 @@ def permissions_for(user: User) -> list[str]:
         granted.append("expenses.approve")
         granted.append("payments.prior")
         granted.append("payments.paper_credit")
+        granted.append("payments.paper_books")
         granted.append("reports.budget")
         granted.append("imports.read")
         granted.append("imports.balances")
