@@ -94,6 +94,8 @@ def fill(
             nationality="سوداني",
             id_document_kind="national_id",
             id_document_no=f"VOL-{index:06}",
+            # Four in five have their university number already; the rest wait for it.
+            university_no="" if index % 5 == 0 else f"26{index:05}",
             phone=f"09{index:08}",
             guardian_name=f"ولي أمر {_name(index + 7)}",
             guardian_phone=f"01{index:08}",
