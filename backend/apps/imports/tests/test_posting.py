@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
 
 from apps.access.models import Role
 from apps.audit.models import AuditEvent, DocumentCounter
@@ -549,6 +550,65 @@ def test_the_bank_is_set_beside_what_it_held_on_its_opening_day_whatever_moved_s
     lines = by_label(services.differences(finance_manager, uploaded(chief).pk))
 
     assert lines[("banks", "بنك الخرطوم 1234", "SDG")] == (
+        Decimal("900000.00"),
+        Decimal("850000.00"),
+    )
+
+
+def test_the_bank_is_set_beside_its_opening_whatever_moved_on_the_opening_day_itself(
+    chief: User, finance_manager: User, system: Program
+) -> None:
+    """Review 2026-12-29, finding 03: the file says 900,000 and the account opened with
+    850,000. A transfer out on the opening day itself must not change what the file is
+    set beside: the difference stays 50,000 whatever the account does afterwards."""
+    today = timezone.localdate()
+    account = open_bank_account(
+        actor=finance_manager,
+        new=NewBankAccount(
+            bank_name="بنك الخرطوم",
+            account_name="حساب الإيداع",
+            account_no="1234",
+            currency="SDG",
+            opening_balance=Decimal("850000.00"),
+            opening_date=today,
+            opening_reference="كشف البنك يوم الفتح",
+        ),
+        attempt_key="import-attempt-bank",
+    )
+    other = open_bank_account(
+        actor=finance_manager,
+        new=NewBankAccount(
+            bank_name="بنك فيصل",
+            account_name="حساب المصروفات",
+            account_no="9981",
+            currency="SDG",
+            opening_balance=Decimal("0.00"),
+            opening_date=today,
+            opening_reference="كشف البنك يوم الفتح",
+        ),
+        attempt_key="import-attempt-bank-2",
+    )
+    batch = uploaded(chief)
+    before = by_label(services.differences(finance_manager, batch.pk))
+    assert before[("banks", "بنك الخرطوم 1234", "SDG")] == (
+        Decimal("900000.00"),
+        Decimal("850000.00"),
+    )
+
+    move_between_accounts(
+        actor=finance_manager,
+        new=NewAccountTransfer(
+            from_account_id=account.pk,
+            to_account_id=other.pk,
+            amount=Decimal("300000.00"),
+            reference="تحويل 5521",
+        ),
+        attempt_key="import-attempt-move",
+    )
+    assert bank_balance(account) == Decimal("550000.00")
+
+    after = by_label(services.differences(finance_manager, batch.pk))
+    assert after[("banks", "بنك الخرطوم 1234", "SDG")] == (
         Decimal("900000.00"),
         Decimal("850000.00"),
     )
