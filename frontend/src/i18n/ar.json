@@ -1611,7 +1611,7 @@
   "certificates.referAgain": "الإحالة بعد السداد",
   "certificates.referAgainIntro": "بعد سداد إذن التسوية يُحال الطلب ثانية، فتراجعه المالية من جديد.",
   "certificates.settlement": "إذن التسوية",
-  "certificates.settlementIntro": "إذن بكامل ما على الطالب في الأعوام المفتوحة، بلا إعفاء ولا سداد جزئي. رصيده يُخصم أولاً.",
+  "certificates.settlementIntro": "إذن بكامل ما على الطالب، ومنه ما بقي عليه في عام مغلق، بلا إعفاء ولا سداد جزئي. يصدر في عام مفتوح ولا يُفتح به العام المغلق. رصيده يُخصم أولاً.",
   "certificates.settlementSubmit": "أصدر إذن التسوية",
   "certificates.settlementIssued": "صدر إذن التسوية. بعد تحصيله يُحال الطلب إلى المالية ثانية.",
   "certificates.expiresOn": "آخر يوم للتحصيل",

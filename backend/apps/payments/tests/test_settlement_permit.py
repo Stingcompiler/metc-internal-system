@@ -2,9 +2,9 @@
 
 The plan (§7): "the registrar issues the settlement permit for all the arrears:
 no waiver and no write-off, and the check is made again after payment." Built on
-the recorded assumption (system design §15): every charge with something left in
-an open year, whatever the student's state; debt of a closed year waits on the
-college's decision on arrears.
+the recorded assumption (system design §15): every charge with something left,
+whatever the student's state. Debt of a closed year is settled in an open one, as
+the plan recommends (test_settlement_closed_year).
 """
 
 from collections.abc import Callable
@@ -166,12 +166,14 @@ def test_it_reaches_into_every_open_year_and_belongs_to_the_latest(
 
 
 @pytest.mark.django_db
-def test_debt_of_a_closed_year_waits_on_its_decision(
+def test_debt_of_a_closed_year_needs_an_open_year_to_be_settled_in(
     registrar: User, registered: Enrollment, year: AcademicYear
 ) -> None:
+    """The debt is settled in an open period (test_settlement_closed_year). With no year
+    open there is none: the settlement is refused, and it says what is missing."""
     close_directly(year.pk)
 
-    assert refusal(lambda: settle(registrar, registered)) == "NOTHING_DUE"
+    assert refusal(lambda: settle(registrar, registered)) == "NO_OPEN_YEAR"
     assert not Permit.objects.exists()
 
 
