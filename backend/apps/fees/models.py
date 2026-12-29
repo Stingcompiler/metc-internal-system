@@ -392,3 +392,37 @@ class CreditEntry(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_source_display()} · {self.amount} {self.currency_id}"
+
+
+class CreditRelease(models.Model):
+    """Credit held for review made the student's to spend, by a decision on its paper.
+
+    What a paper receipt could not put on its permit is the student's credit and
+    counts in the balance, but it is held: the plan, section 3, has credit under
+    review spent once it is decided. This row is that decision reaching the credit
+    row it names. It is written once by the decision on the paper (payments), which
+    names it, and is never changed or removed (migration 0021).
+    """
+
+    entry = models.OneToOneField(
+        CreditEntry,
+        verbose_name="حركة الرصيد",
+        on_delete=models.PROTECT,
+        related_name="release",
+        help_text="رصيد دخل من إيصال طوارئ وكان قيد المراجعة.",
+    )
+    released_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="أجازه",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    released_at = models.DateTimeField("وقت الإجازة", default=timezone.now)
+
+    class Meta:
+        verbose_name = "إجازة رصيد"
+        verbose_name_plural = "إجازات أرصدة الطلاب"
+        ordering: ClassVar = ["id"]
+
+    def __str__(self) -> str:
+        return f"إجازة {self.entry}"

@@ -44,6 +44,7 @@ from apps.kernel.errors import Conflict, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
 from apps.payments.models import (
     Allocation,
+    EmergencyDecision,
     EmergencyReceipt,
     PaidMove,
     PaidMoveLine,
@@ -742,9 +743,24 @@ def emergency_receipts_for(user: User) -> QuerySet[EmergencyReceipt]:
     """Paper receipts posted for the departments the user collects for, and those whose
     student is not known yet, which no department holds."""
     within = students.enrollments_within(policy.collection_scope(user))
-    return EmergencyReceipt.objects.filter(
-        Q(enrollment__in=within) | Q(enrollment__isnull=True)
-    ).select_related("permit", "enrollment__student", "receipt", "posted_by")
+    return (
+        EmergencyReceipt.objects.filter(Q(enrollment__in=within) | Q(enrollment__isnull=True))
+        .select_related("permit", "enrollment__student", "receipt", "posted_by")
+        .prefetch_related("decisions__decided_by")
+    )
+
+
+def unsettled(papers: QuerySet[EmergencyReceipt]) -> QuerySet[EmergencyReceipt]:
+    """Of these papers, those finance still has to look at.
+
+    Not what collected its permit, and not credit a decision released: that is
+    the student's to spend like any other. Rejected credit stays, since it is
+    still held.
+    """
+    released = EmergencyDecision.objects.filter(outcome=EmergencyDecision.Outcome.RELEASED)
+    return papers.exclude(outcome=EmergencyReceipt.Outcome.ALLOCATED).exclude(
+        pk__in=released.values("paper_id")
+    )
 
 
 @transaction.atomic
@@ -930,6 +946,129 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
     )
     attempt.complete(emergency)
     return emergency
+
+
+# Deciding credit held for review (plan section 3: «الرصيد قيد المراجعة يُخصم بعد حسمه»).
+
+DECIDE_EMERGENCY = "payments.emergency.decide"
+RELEASE_EMERGENCY = "payments.emergency.release"
+REJECT_EMERGENCY = "payments.emergency.reject"
+DECISION_NOTE_LENGTH = 300
+
+
+def _require_paper_decider(actor: User) -> None:
+    if not policy.has_role(actor, Role.FINANCE_MANAGER):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "إجازة رصيد قيد المراجعة أو رفضه للمدير المالي.",
+            required_roles=[Role.FINANCE_MANAGER.value],
+        )
+
+
+@transaction.atomic
+def decide_emergency_credit(
+    *, actor: User, emergency_id: int, outcome: str, note: str, attempt_key: str
+) -> EmergencyDecision:
+    """Decide the credit a paper receipt brought: release it to be spent, or keep it held.
+
+    Until a release, that credit counts in the student's balance and nothing spends
+    it. A release makes it spendable from then on: the next permit or replacement
+    takes it once, as it takes any credit, and what was issued before stays as
+    issued. A rejection writes why and keeps the credit held; a release may follow
+    it. Whoever posted the paper does not decide it.
+
+    Locks: the paper, then the enrollment, as the commands that spend credit lock it.
+    """
+    _require_paper_decider(actor)
+    if outcome not in EmergencyDecision.Outcome.values:
+        raise InvalidInput("OUTCOME_INVALID", "القرار إجازة أو رفض.")
+    note = " ".join(note.split())
+    if not note:
+        raise InvalidInput("NOTE_REQUIRED", "اكتب سبب القرار ومرجعه.")
+    if len(note) > DECISION_NOTE_LENGTH:
+        raise InvalidInput("NOTE_TOO_LONG", f"سبب القرار {DECISION_NOTE_LENGTH} حرفاً على الأكثر.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=DECIDE_EMERGENCY,
+        key=attempt_key,
+        payload={"emergency_id": emergency_id, "outcome": outcome, **attempts.typed(note=note)},
+    )
+    if attempt.replayed:
+        decided: EmergencyDecision = attempt.result()
+        return decided
+
+    paper = (
+        emergency_receipts_for(actor)
+        .select_for_update(of=("self",))
+        .filter(pk=emergency_id)
+        .first()
+    )
+    if paper is None:
+        raise InvalidState("PAPER_RECEIPT_NOT_FOUND", "الإيصال الورقي غير موجود.")
+    if (
+        paper.outcome != EmergencyReceipt.Outcome.CREDITED
+        or paper.credit is None
+        or paper.enrollment_id is None
+    ):
+        raise InvalidState(
+            "PAPER_NOT_UNDER_REVIEW",
+            f"الإيصال الورقي {paper.paper_number} {paper.get_outcome_display()}، "
+            "وليس رصيداً قيد المراجعة.",
+            outcome=paper.outcome,
+        )
+    enrollment = Enrollment.objects.select_for_update(of=("self",)).get(pk=paper.enrollment_id)
+    standing = paper.review
+    if standing == EmergencyReceipt.Review.RELEASED:
+        raise InvalidState(
+            "PAPER_CREDIT_RELEASED",
+            f"رصيد الإيصال الورقي {paper.paper_number} أُجيز من قبل، فلا يُقرَّر ثانية.",
+            review=standing,
+        )
+    if (
+        standing == EmergencyReceipt.Review.REJECTED
+        and outcome == EmergencyDecision.Outcome.REJECTED
+    ):
+        raise InvalidState(
+            "PAPER_CREDIT_REJECTED",
+            f"رصيد الإيصال الورقي {paper.paper_number} مرفوض من قبل وما زال محتجزاً.",
+            review=standing,
+        )
+    if paper.posted_by_id == actor.pk:
+        raise NotAllowed(
+            "OWN_POSTING", "لا يقرّر الرصيد من رحّل ورقته. يرحّلها محصّل ويقرّرها المدير المالي."
+        )
+
+    released = outcome == EmergencyDecision.Outcome.RELEASED
+    decision = EmergencyDecision.objects.create(
+        paper=paper,
+        outcome=outcome,
+        note=note,
+        release=fees.release_credit(actor=actor, entry=paper.credit) if released else None,
+        decided_by=actor,
+    )
+    student = enrollment.student
+    record(
+        actor=actor,
+        action=RELEASE_EMERGENCY if released else REJECT_EMERGENCY,
+        summary=(
+            f"{'أجاز' if released else 'رفض'} رصيد الإيصال الورقي {paper.paper_number} "
+            f"للطالب {student.name_ar}: {paper.amount} {paper.currency_id}"
+            + ("" if released else "، ويبقى محتجزاً")
+        ),
+        target=paper,
+        data={
+            "paper_number": paper.paper_number,
+            "enrollment_id": enrollment.pk,
+            "currency": paper.currency_id,
+            "amount": str(paper.amount),
+            "outcome": outcome,
+            "note": note,
+            "credit_id": paper.credit_id,
+            "decision_id": decision.pk,
+        },
+    )
+    attempt.complete(decision)
+    return decision
 
 
 # Paid moves: paid money taken off a charge and made student credit.

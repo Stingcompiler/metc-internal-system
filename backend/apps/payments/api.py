@@ -20,6 +20,7 @@ from apps.kernel.api import ErrorSerializer, MoneyField
 from apps.payments import services
 from apps.payments.models import (
     Allocation,
+    EmergencyDecision,
     EmergencyReceipt,
     PriorPayment,
     Receipt,
@@ -300,6 +301,20 @@ class ReceiptDetailView(generics.RetrieveAPIView[Receipt]):
 # Paper receipts posted later.
 
 
+# Where a paper's credit stands with finance; empty for a paper that brought none.
+REVIEWS = [("", "لا رصيد قيد المراجعة"), *EmergencyReceipt.Review.choices]
+
+
+class EmergencyDecisionSerializer(serializers.ModelSerializer[EmergencyDecision]):
+    outcome_label = serializers.CharField(source="get_outcome_display", read_only=True)
+    decided_by = serializers.CharField(source="decided_by.full_name", read_only=True)
+
+    class Meta:
+        model = EmergencyDecision
+        fields = ("id", "outcome", "outcome_label", "note", "decided_by", "decided_at")
+        read_only_fields = fields
+
+
 class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
     session_id = serializers.IntegerField(read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
@@ -320,6 +335,15 @@ class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
         source="receipt.number", read_only=True, allow_null=True
     )
     credit_id = serializers.IntegerField(read_only=True, allow_null=True)
+    review = serializers.ChoiceField(
+        choices=REVIEWS,
+        read_only=True,
+        help_text=(
+            "أين يقف الرصيد الذي أدخله الإيصال: قيد المراجعة حتى تحسمه المالية، أو مرفوض "
+            "وما زال محتجزاً، أو مُجاز يُخصم كأي رصيد. فارغ لما لم يصر رصيداً."
+        ),
+    )
+    decisions = EmergencyDecisionSerializer(many=True, read_only=True)
     posted_by = serializers.CharField(source="posted_by.full_name", read_only=True)
 
     class Meta:
@@ -344,6 +368,8 @@ class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
             "receipt_id",
             "receipt_number",
             "credit_id",
+            "review",
+            "decisions",
             "note",
             "posted_by",
             "posted_at",
@@ -396,7 +422,7 @@ class EmergencyReceiptListCreateView(generics.ListAPIView[EmergencyReceipt]):
         posted = services.emergency_receipts_for(current_user(self.request))
         outcome = self.request.query_params.get("outcome", "")
         if outcome == "unsettled":
-            posted = posted.exclude(outcome=EmergencyReceipt.Outcome.ALLOCATED)
+            posted = services.unsettled(posted)
         elif outcome:
             posted = posted.filter(outcome=outcome)
         return posted.order_by("-posted_at", "-id")
@@ -408,7 +434,9 @@ class EmergencyReceiptListCreateView(generics.ListAPIView[EmergencyReceipt]):
                 "outcome",
                 str,
                 enum=["allocated", "credited", "held", "unsettled"],
-                description="ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه",
+                description=(
+                    "ما انتهى إليه الإيصال؛ unsettled لما لم يُخصَّص لإذنه ولم تُجز المالية رصيده"
+                ),
             ),
         ],
         responses={200: EmergencyReceiptSerializer(many=True), 403: ErrorSerializer},
@@ -448,6 +476,37 @@ class EmergencyReceiptDetailView(generics.RetrieveAPIView[EmergencyReceipt]):
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return super().get(request, *args, **kwargs)
+
+
+class DecidePaperSerializer(serializers.Serializer[Any]):
+    outcome = serializers.ChoiceField(choices=EmergencyDecision.Outcome.choices)
+    note = serializers.CharField(
+        max_length=services.DECISION_NOTE_LENGTH, help_text="سبب القرار ومرجعه."
+    )
+    attempt_key = serializers.CharField(
+        max_length=80,
+        help_text="تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُقرَّر مرتين.",
+    )
+
+
+class EmergencyReceiptDecisionView(APIView):
+    @extend_schema(
+        operation_id="emergency_receipts_decide",
+        request=DecidePaperSerializer,
+        responses={200: EmergencyReceiptSerializer, **ERRORS},
+        description=(
+            "يحسم المدير المالي رصيداً قيد المراجعة أدخله إيصال ورقي: الإجازة تجعله متاحاً "
+            "يُخصم عند الإذن التالي أو استبداله، والرفض يُبقيه محتجزاً بسببه. لا يقرّره من "
+            "رحّل الورقة."
+        ),
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = DecidePaperSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        services.decide_emergency_credit(actor=actor, emergency_id=pk, **serializer.validated_data)
+        found = services.emergency_receipts_for(actor).get(pk=pk)
+        return Response(EmergencyReceiptSerializer(found).data)
 
 
 class PriorPaymentSerializer(serializers.ModelSerializer[PriorPayment]):

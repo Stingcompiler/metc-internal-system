@@ -804,6 +804,13 @@ RULES: tuple[Rule, ...] = (
         COLLECTS,
         reach="أذونات طلاب أقسامه وطلابها؛ خزينة يوم الإيصال مفتوحة بعد",
     ),
+    Rule(
+        "emergency-receipt-decision",
+        "POST",
+        "حسم رصيد قيد المراجعة أدخله إيصال ورقي: إجازته ليُخصم، أو رفضه فيبقى محتجزاً",
+        FINANCE_MANAGER_ONLY,
+        reach="ما رحّله غيره",
+    ),
     # What a student paid on paper before the system, for charges the system raised.
     Rule(
         "prior-payments",

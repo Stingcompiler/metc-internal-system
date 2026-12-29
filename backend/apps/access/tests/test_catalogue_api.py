@@ -72,6 +72,7 @@ def test_me_lists_what_the_interface_may_offer(
         "expenses.types",
         "expenses.approve",
         "payments.prior",
+        "payments.paper_credit",
         "reports.budget",
         "imports.read",
         "imports.balances",

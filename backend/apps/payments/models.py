@@ -504,6 +504,90 @@ class EmergencyReceipt(models.Model):
     def __str__(self) -> str:
         return f"{self.paper_number} · {self.amount} {self.currency_id}"
 
+    class Review(models.TextChoices):
+        """Where the credit a paper brought stands with finance. Only a credited paper has one."""
+
+        PENDING = "pending", "قيد المراجعة"
+        REJECTED = "rejected", "مرفوض، محتجز"
+        RELEASED = "released", "مُجاز"
+
+    @property
+    def review(self) -> str:
+        """The paper's standing by its decisions, the one place that reads it; "" if none applies.
+
+        Pending until decided. A rejection keeps the credit held and may be followed by a
+        release; a release is the end.
+        """
+        if self.outcome != self.Outcome.CREDITED:
+            return ""
+        outcomes = [decision.outcome for decision in self.decisions.all()]
+        if EmergencyDecision.Outcome.RELEASED in outcomes:
+            return self.Review.RELEASED
+        return self.Review.REJECTED if outcomes else self.Review.PENDING
+
+
+class EmergencyDecision(models.Model):
+    """What finance decided on the credit a paper receipt brought.
+
+    The plan, section 3, has credit under review spent once it is decided. A release
+    makes that credit the student's to spend, through the row in fees it names. A
+    rejection keeps it held, with its reason, and may be followed by a release. Written
+    once and never changed or removed (migration 0018).
+    """
+
+    class Outcome(models.TextChoices):
+        RELEASED = "released", "إجازة"
+        REJECTED = "rejected", "رفض"
+
+    paper = models.ForeignKey(
+        EmergencyReceipt,
+        verbose_name="الإيصال الورقي",
+        on_delete=models.PROTECT,
+        related_name="decisions",
+    )
+    outcome = models.CharField("القرار", max_length=10, choices=Outcome.choices)
+    note = models.TextField("سبب القرار ومرجعه")
+    release = models.OneToOneField(
+        "fees.CreditRelease",
+        verbose_name="إجازة الرصيد",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="قرّره",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField("وقت القرار", default=timezone.now)
+
+    class Meta:
+        verbose_name = "قرار في إيصال طوارئ"
+        verbose_name_plural = "قرارات إيصالات الطوارئ"
+        ordering: ClassVar = ["id"]
+        constraints: ClassVar = [
+            # A release names what it released, and a rejection released nothing.
+            models.CheckConstraint(
+                condition=Q(outcome="released", release__isnull=False)
+                | Q(outcome="rejected", release__isnull=True),
+                name="payments_emergency_decision_release_holds",
+            ),
+            models.CheckConstraint(
+                condition=~Q(note=""), name="payments_emergency_decision_says_why"
+            ),
+            # A paper's credit is released once.
+            models.UniqueConstraint(
+                fields=["paper"],
+                condition=Q(outcome="released"),
+                name="payments_emergency_released_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_outcome_display()} · {self.paper.paper_number}"
+
 
 class PriorPayment(models.Model):
     """What a student paid on paper before the system, for charges the system raised.

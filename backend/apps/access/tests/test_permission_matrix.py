@@ -44,7 +44,7 @@ from apps.college.models import (
     Term,
 )
 from apps.expenses.models import ExpenseRequest, ExpenseType, ExpenseVoucher
-from apps.fees.models import Charge
+from apps.fees.models import Charge, CreditEntry
 from apps.identity import mfa
 from apps.identity.models import TrustedDevice, User
 from apps.imports import services as import_services
@@ -925,6 +925,44 @@ class World:
             return kind
         return ExpenseType.objects.create(name="قرطاسية", created_by=self.preparer)
 
+    def pending_credit(self) -> EmergencyReceipt:
+        """A paper receipt whose money is the student's credit, held for review, posted by
+        someone else."""
+        enrollment, _ = self.owing()
+        session = self.session()
+        credit = CreditEntry.objects.create(
+            enrollment=enrollment,
+            currency_id=enrollment.currency_id,
+            amount="10.00",
+            source=CreditEntry.Source.EMERGENCY,
+            created_by=self.preparer,
+        )
+        posted = EmergencyReceipt.objects.create(
+            paper_number=f"MC-{enrollment.pk}",
+            business_date=session.business_date,
+            session=session,
+            currency_id=enrollment.currency_id,
+            amount="10.00",
+            written_student_no=enrollment.student.system_no,
+            enrollment=enrollment,
+            outcome=EmergencyReceipt.Outcome.CREDITED,
+            reason="NO_PERMIT",
+            credit=credit,
+            posted_by=self.preparer,
+        )
+        MoneyMovement.objects.create(
+            document_type="payments.emergencyreceipt",
+            document_id=posted.pk,
+            account_kind="cash",
+            session=session,
+            currency_id=enrollment.currency_id,
+            direction="in",
+            amount="10.00",
+            business_date=session.business_date,
+            created_by=self.preparer,
+        )
+        return posted
+
     def emergency(self, department: Department | None = None) -> EmergencyReceipt:
         """A paper receipt of that enrollment, held: paid in the currency it is not charged in."""
         enrollment, _ = self.owing(department)
@@ -1592,6 +1630,11 @@ CALLS: dict[tuple[str, str], Call] = {
     ("prior-payment-rejection", "POST"): lambda w, a, c, _: c.post(
         _url("prior-payment-rejection", pk=w.prior_payment().pk),
         {"reason": "لا أصل للإيصال"},
+        format="json",
+    ),
+    ("emergency-receipt-decision", "POST"): lambda w, a, c, _: c.post(
+        _url("emergency-receipt-decision", pk=w.pending_credit().pk),
+        {"outcome": "released", "note": "طابقت الكعب", "attempt_key": "matrix-paper-decide-0001"},
         format="json",
     ),
     ("emergency-receipt", "GET"): lambda w, a, c, _: c.get(

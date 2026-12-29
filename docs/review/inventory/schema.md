@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 72 | 8 |
-| قيود التحقق | 227 | 4 |
-| قيود وفهارس التفرد | 86 | 6 |
+| الجداول | 74 | 8 |
+| قيود التحقق | 229 | 4 |
+| قيود وفهارس التفرد | 89 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 203 | 6 |
-| المحفِّزات | 122 | 0 |
+| المفاتيح الأجنبية | 208 | 6 |
+| المحفِّزات | 126 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -24,9 +24,11 @@
 | `fees_charge` | ✓ | ✓ | ✓ |
 | `fees_chargerelief` | ✓ | ✓ | ✓ |
 | `fees_creditentry` | ✓ | ✓ | ✓ |
+| `fees_creditrelease` | ✓ | ✓ | ✓ |
 | `fees_discount` | ✓ | ✓ | ✓ |
 | `fees_openingbalance` | ✓ | ✓ | — |
 | `payments_allocation` | ✓ | ✓ | ✓ |
+| `payments_emergencydecision` | ✓ | ✓ | ✓ |
 | `payments_emergencyreceipt` | ✓ | ✓ | ✓ |
 | `payments_paidmove` | ✓ | ✓ | ✓ |
 | `payments_paidmoveline` | ✓ | ✓ | ✓ |
@@ -289,6 +291,7 @@
 | `fees_charge` | 6 | 2 | 0 | 5 | 6 |
 | `fees_chargerelief` | 1 | 1 | 0 | 3 | 2 |
 | `fees_creditentry` | 3 | 1 | 0 | 5 | 7 |
+| `fees_creditrelease` | 0 | 1 | 0 | 2 | 2 |
 | `fees_discount` | 3 | 1 | 0 | 3 | 3 |
 | `fees_openingbalance` | 1 | 1 | 0 | 2 | 1 |
 
@@ -329,6 +332,12 @@
 - محفِّز `payments_credit_has_its_receipt`: AFTER INSERT، ينفّذ `payments_credit_has_its_receipt()`
 - محفِّز `payments_credit_spent_is_in_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 - محفِّز `payments_emergency_credit_is_named`: AFTER INSERT، ينفّذ `payments_emergency_is_named()`
+
+### `fees_creditrelease`
+
+- `fees_creditrelease_entry_id_key`: `UNIQUE (entry_id)`
+- محفِّز `fees_credit_release_rules`: BEFORE INSERT/UPDATE/DELETE، ينفّذ `fees_credit_release_rules()`
+- محفِّز `payments_credit_release_is_decided`: AFTER INSERT، ينفّذ `payments_credit_release_is_decided()`
 
 ### `fees_discount`
 
@@ -438,6 +447,7 @@
 | الجدول | تحقق | تفرد | استبعاد | مفاتيح أجنبية | محفِّزات |
 |---|---|---|---|---|---|
 | `payments_allocation` | 1 | 1 | 0 | 2 | 3 |
+| `payments_emergencydecision` | 2 | 2 | 0 | 3 | 2 |
 | `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 2 |
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
@@ -453,6 +463,15 @@
 - محفِّز `payments_allocation_adds_up`: AFTER INSERT، ينفّذ `payments_receipt_adds_up()`
 - محفِّز `payments_allocation_is_in_paid`: AFTER INSERT، ينفّذ `payments_charge_paid_is_documented()`
 - محفِّز `payments_allocation_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+
+### `payments_emergencydecision`
+
+- `payments_emergency_decision_release_holds`: `CHECK (((((outcome)::text = 'released'::text) AND (release_id IS NOT NULL)) OR (((outcome)::text = 'rejected'::text) AND (release_id IS NULL))))`
+- `payments_emergency_decision_says_why`: `CHECK ((NOT (note = ''::text)))`
+- `payments_emergencydecision_release_id_key`: `UNIQUE (release_id)`
+- `payments_emergency_released_once`: فهرس تفرد على `btree (paper_id)` حيث `((outcome)::text = 'released'::text)`
+- محفِّز `payments_emergency_decision_rules`: BEFORE INSERT، ينفّذ `payments_emergency_decision_rules()`
+- محفِّز `payments_emergencydecision_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_emergencyreceipt`
 

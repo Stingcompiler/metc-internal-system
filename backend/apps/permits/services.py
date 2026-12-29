@@ -271,7 +271,7 @@ def _spend_on(
     it. Credit that covers all the charges owe is not spent here, since no permit
     would be left to write.
     """
-    balance = fees.credit_balance(enrollment)
+    balance = fees.credit_available(enrollment)
     if balance <= 0:
         return []
     due = sum((charge.remaining for charge in charges), Decimal("0.00"))
@@ -677,7 +677,7 @@ def issue_certificate_permit(
         f"للطالب {student.name_ar} ({student.system_no}) عن «{kind.name}» "
         f"بطلب الشهادة {request_number}"
     )
-    if fees.credit_balance(enrollment) >= due:
+    if fees.credit_available(enrollment) >= due:
         spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=[charge])
         record(
             actor=actor,
@@ -776,15 +776,19 @@ def spend_credit(*, actor: User, enrollment_id: int, term_id: int, attempt_key: 
     due = sum((charge.remaining for charge in charges), Decimal("0.00"))
     if due <= 0:
         raise InvalidState("NOTHING_DUE", "لا متبقٍّ على الطالب في هذا الفصل.")
-    balance = fees.credit_balance(enrollment)
+    balance = fees.credit_available(enrollment)
     if balance < due:
+        held = fees.credit_held(enrollment)
         raise InvalidState(
             "CREDIT_SHORT",
-            f"رصيد الطالب {balance} {enrollment.currency_id} أقل من المتبقي {due}، "
-            "فيُخصم عند إصدار الإذن.",
+            f"رصيد الطالب المتاح {balance} {enrollment.currency_id} أقل من المتبقي {due}، "
+            "فيُخصم عند إصدار الإذن."
+            + (f" وله {held} قيد المراجعة لا يُخصم حتى تحسمه المالية." if held > 0 else ""),
             credit=str(balance),
             due=str(due),
             currency=enrollment.currency_id,
+            # Named only when something is held, so the refusal reads as it did without it.
+            **({"held": str(held)} if held > 0 else {}),
         )
     spent = fees.apply_credit(actor=actor, enrollment=enrollment, charges=charges)
     student = enrollment.student
@@ -1199,7 +1203,7 @@ def _request_paid_withdrawal(
             f"لم تُحدَّد رسوم الانسحاب للعام {year.name}. يحددها كبير المسجلين أولاً.",
             year_id=year.pk,
         )
-    if fees.credit_balance(enrollment) >= amount:
+    if fees.credit_available(enrollment) >= amount:
         return _withdraw_on_credit(
             actor=actor,
             enrollment=enrollment,
@@ -1752,7 +1756,7 @@ def batch_preview(actor: User, year_id: int, semester_no: int) -> BatchPreview:
         .values("enrollment_id")
         .annotate(due=Sum(F("net") - F("paid")))
     }
-    credit = fees.credit_balances(enrollment_ids)
+    credit = fees.credits_available(enrollment_ids)
     today = timezone.localdate()
     to_issue: list[BatchCandidate] = []
     excluded: list[BatchCandidate] = []

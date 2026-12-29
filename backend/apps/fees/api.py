@@ -147,6 +147,17 @@ class StatementSerializer(serializers.Serializer[Any]):
         read_only=True,
         help_text="رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده، وصفر إن لم يبقَ شيء.",
     )
+    credit_held = MoneyField(
+        read_only=True,
+        help_text=(
+            "ما في الرصيد قيد المراجعة من إيصالات طوارئ لم تحسمها المالية: محسوب في "
+            "`credit`، ولا يُخصم من بند ولا من إذن حتى يُجاز."
+        ),
+    )
+    credit_available = MoneyField(
+        read_only=True,
+        help_text="ما يُخصم من الرصيد الآن: `credit` ناقص `credit_held`.",
+    )
 
 
 class RegisterSerializer(serializers.Serializer[Any]):

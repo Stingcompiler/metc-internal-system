@@ -84,9 +84,11 @@
 
 | الحالة | الاسم | أين تُذكر | في دليل الحالات |
 |---|---|---|---|
-| `allocated` | خُصص للإذن | `payments.post_emergency_receipt`، `payments/api.py:EmergencyReceiptListCreateView`، `reports.unsettled_receipts` | ✓ |
-| `credited` | رصيد للطالب قيد المراجعة | `payments.post_emergency_receipt` | ✓ |
+| `allocated` | خُصص للإذن | `payments.post_emergency_receipt`، `payments.unsettled` | ✓ |
+| `credited` | رصيد للطالب قيد المراجعة | `payments.decide_emergency_credit`، `payments.post_emergency_receipt` | ✓ |
 | `held` | قيد التعريف | `payments.post_emergency_receipt` | ✓ |
+
+في دليل الحالات وليست قيمة في الحقل (مشتقة أو من مصدر آخر): `rejected`، `released`
 
 ## جلسة الخزينة: `treasury.CashSession.status`
 

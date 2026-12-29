@@ -5084,7 +5084,8 @@ paths:
           - credited
           - held
           - unsettled
-        description: ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه
+        description: ما انتهى إليه الإيصال؛ unsettled لما لم يُخصَّص لإذنه ولم تُجز
+          المالية رصيده
       tags:
       - payments
       security:
@@ -5182,6 +5183,65 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/emergency-receipts/{id}/decision/:
+    post:
+      operationId: emergency_receipts_decide
+      description: 'يحسم المدير المالي رصيداً قيد المراجعة أدخله إيصال ورقي: الإجازة
+        تجعله متاحاً يُخصم عند الإذن التالي أو استبداله، والرفض يُبقيه محتجزاً بسببه.
+        لا يقرّره من رحّل الورقة.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecidePaper'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmergencyReceipt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
           content:
             application/json:
               schema:
@@ -14659,6 +14719,24 @@ components:
       - attempt_key
       - decision
       - version
+    DecidePaper:
+      type: object
+      properties:
+        outcome:
+          $ref: '#/components/schemas/EmergencyDecisionOutcomeEnum'
+        note:
+          type: string
+          description: سبب القرار ومرجعه.
+          maxLength: 300
+        attempt_key:
+          type: string
+          description: تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا
+            يُقرَّر مرتين.
+          maxLength: 80
+      required:
+      - attempt_key
+      - note
+      - outcome
     DecisionCount:
       type: object
       properties:
@@ -15335,6 +15413,47 @@ components:
       description: |-
         * `cleared` - خالي الطرف
         * `settlement` - عليه مستحقات
+    EmergencyDecision:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        outcome:
+          allOf:
+          - $ref: '#/components/schemas/EmergencyDecisionOutcomeEnum'
+          readOnly: true
+          title: القرار
+        outcome_label:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+          title: سبب القرار ومرجعه
+        decided_by:
+          type: string
+          readOnly: true
+        decided_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: وقت القرار
+      required:
+      - decided_at
+      - decided_by
+      - id
+      - note
+      - outcome
+      - outcome_label
+    EmergencyDecisionOutcomeEnum:
+      enum:
+      - released
+      - rejected
+      type: string
+      description: |-
+        * `released` - إجازة
+        * `rejected` - رفض
     EmergencyReceipt:
       type: object
       properties:
@@ -15415,6 +15534,23 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        review:
+          readOnly: true
+          description: |-
+            أين يقف الرصيد الذي أدخله الإيصال: قيد المراجعة حتى تحسمه المالية، أو مرفوض وما زال محتجزاً، أو مُجاز يُخصم كأي رصيد. فارغ لما لم يصر رصيداً.
+
+            * `` - لا رصيد قيد المراجعة
+            * `pending` - قيد المراجعة
+            * `rejected` - مرفوض، محتجز
+            * `released` - مُجاز
+          oneOf:
+          - $ref: '#/components/schemas/EmergencyReviewEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmergencyDecision'
+          readOnly: true
         note:
           type: string
           readOnly: true
@@ -15432,6 +15568,7 @@ components:
       - business_date
       - credit_id
       - currency
+      - decisions
       - enrollment_id
       - id
       - note
@@ -15445,6 +15582,7 @@ components:
       - reason
       - receipt_id
       - receipt_number
+      - review
       - session_id
       - student
       - written_name
@@ -15460,6 +15598,17 @@ components:
         * `allocated` - خُصص للإذن
         * `credited` - رصيد للطالب قيد المراجعة
         * `held` - قيد التعريف
+    EmergencyReviewEnum:
+      enum:
+      - pending
+      - rejected
+      - released
+      type: string
+      description: |-
+        * `` - لا رصيد قيد المراجعة
+        * `pending` - قيد المراجعة
+        * `rejected` - مرفوض، محتجز
+        * `released` - مُجاز
     Enrollment:
       type: object
       properties:
@@ -21111,8 +21260,23 @@ components:
           readOnly: true
           description: 'رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده،
             وصفر إن لم يبقَ شيء.'
+        credit_held:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'ما في الرصيد قيد المراجعة من إيصالات طوارئ لم تحسمها المالية:
+            محسوب في `credit`، ولا يُخصم من بند ولا من إذن حتى يُجاز.'
+        credit_available:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: 'ما يُخصم من الرصيد الآن: `credit` ناقص `credit_held`.'
       required:
       - credit
+      - credit_available
+      - credit_held
       - currency
       - enrollment_id
       - net
