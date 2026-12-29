@@ -14,6 +14,7 @@ import pytest
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
+from apps.access.models import DiscountDelegation
 from apps.audit.models import AuditEvent
 from apps.college.models import Term
 from apps.college.tests.closing import close_directly
@@ -387,7 +388,64 @@ def test_a_name_alone_holds_the_money_until_the_student_is_known(
     assert cash_in(box) == [("payments.emergencyreceipt", "USD", Decimal("75.50"))]
 
 
-# The cash is never taken twice.
+@pytest.mark.django_db
+def test_a_paper_for_a_permit_whose_tuition_was_reduced_since_still_takes_its_cash(
+    accountant: User,
+    registrar: User,
+    chief: User,
+    registered: Enrollment,
+    first_term: Term,
+    permit: Permit,
+    box: CashSession,
+) -> None:
+    """Review 2026-12-29, finding 01. The plan, section 4: the money was received, so the
+    system records it in every case and then allocates it. The permit says 350 (50 and
+    300); the registrar reduced the tuition to 270 after the cash was taken on paper. The
+    paper cannot be allocated as the permit says, but its 350 must still be in the box."""
+    today = timezone.localdate()
+    DiscountDelegation.objects.create(
+        registrar=registrar,
+        max_percent=Decimal("25"),
+        valid_from=today,
+        valid_to=today + timedelta(days=30),
+        reference="قرار تجريبي",
+        granted_by=chief,
+    )
+    tuition = Charge.objects.get(enrollment=registered, term=first_term, fee_type="tuition")
+    fees.discount_tuition(
+        actor=registrar,
+        charge_id=tuition.pk,
+        percent=Decimal("10"),
+        reason="تفوّق",
+        attempt_key="discount-attempt-key-0001",
+    )
+    paid_before = sorted(Charge.objects.filter(enrollment=registered).values_list("pk", "paid"))
+
+    posted = post(accountant, written_permit=permit.number)
+
+    assert cash_in(box) == [("payments.emergencyreceipt", "USD", Decimal("350.00"))]
+    assert posted.outcome != EmergencyReceipt.Outcome.ALLOCATED
+    assert posted.reason == "CHARGE_CHANGED"
+    assert posted.receipt is None
+    assert Receipt.objects.count() == 0
+    # Nothing is allocated in part: the charges are as they were.
+    assert (
+        sorted(Charge.objects.filter(enrollment=registered).values_list("pk", "paid"))
+        == paid_before
+    )
+
+    # The whole amount is the student's credit, held for review, on the permit it named;
+    # the permit still stands for the registrar to replace once finance has decided.
+    assert (posted.outcome, posted.permit, posted.enrollment) == ("credited", permit, registered)
+    assert posted.credit is not None
+    assert posted.credit.amount == Decimal("350.00")
+    assert fees.credit_held(registered) == Decimal("350.00")
+    permit.refresh_from_db()
+    assert permit.status == Permit.Status.ISSUED
+
+    again = post(accountant, written_permit=permit.number)
+    assert again.pk == posted.pk
+    assert len(cash_in(box)) == 1
 
 
 @pytest.mark.django_db

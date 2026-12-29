@@ -355,6 +355,15 @@ describe("a posted paper receipt", () => {
     expect(written).toHaveTextContent("دافع لا يعرفه النظام");
   });
 
+  it("says the permit's charges changed since, when that kept it from its permit", async () => {
+    const server = office();
+    server.on("GET", `${PAPERS}8/`, () => json({ ...CREDITED, reason: "CHARGE_CHANGED" }));
+    renderApp("/receipts/paper/8");
+
+    expect(await screen.findByText(t("paper.reasonChargeChanged"))).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: `${t("permit.title")} 4` })).toHaveAttribute("href", "/permits/21");
+  });
+
   it("of another department is answered as not found", async () => {
     const server = office();
     server.on("GET", `${PAPERS}99/`, () => apiError(404, "NOT_FOUND", "غير موجود"));

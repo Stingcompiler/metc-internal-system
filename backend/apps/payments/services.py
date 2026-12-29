@@ -770,7 +770,8 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
     - The permit it names, if that could be collected that day for this amount and
       currency, is collected by a receipt of its own.
     - Otherwise, when the student is known and paid in the currency of the
-      enrollment, the money becomes the student's credit, held for review.
+      enrollment, the money becomes the student's credit, held for review. So it
+      does when a charge of the permit was reduced or paid since it was issued.
     - Otherwise it is held until the student is known.
 
     A paper number already posted is refused, naming what it was posted as: the
@@ -862,9 +863,14 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
 
     receipt: Receipt | None = None
     credit: CreditEntry | None = None
+    lines = list(permit.lines.order_by("id")) if permit is not None and not reason else []
+    # A charge reduced or paid since the permit was issued: the cash was taken on paper
+    # all the same, so it is not refused here as it is at the counter. Nothing is
+    # allocated in part: the whole amount goes to review, with why.
+    if lines and not fees.shares_fit([(line.charge_id, line.amount) for line in lines]):
+        reason = "CHARGE_CHANGED"
     if permit is not None and enrollment is not None and not reason:
         outcome = EmergencyReceipt.Outcome.ALLOCATED
-        lines = list(permit.lines.order_by("id"))
         fees.settle([(line.charge_id, line.amount) for line in lines])
         session = treasury.lock_session_on(paper.business_date)
         receipt = _post_receipt(
