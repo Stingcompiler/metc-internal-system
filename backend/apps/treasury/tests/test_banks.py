@@ -97,6 +97,28 @@ def test_sent_again_with_the_same_key_it_answers_with_the_same_account(
     assert AuditEvent.objects.filter(action="treasury.bank.open").count() == 1
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"account_name": "حساب آخر"}, {"opening_reference": "كشف مصحح"}],
+    ids=["name", "reference"],
+)
+@pytest.mark.django_db
+def test_the_same_key_with_a_corrected_name_or_reference_is_refused(
+    finance_manager: User, changes: dict[str, str]
+) -> None:
+    """Review 2026-12-29, finding 09: what the account keeps is part of what was asked."""
+    first = add(finance_manager)
+
+    with pytest.raises(Conflict) as refusal:
+        add(finance_manager, **changes)
+
+    assert refusal.value.code == "ATTEMPT_KEY_REUSED"
+    assert BankAccount.objects.count() == 1
+    kept = (first.account_name, first.opening_reference)
+    first.refresh_from_db()
+    assert (first.account_name, first.opening_reference) == kept
+
+
 @pytest.mark.django_db
 def test_the_same_account_under_a_new_key_is_refused(finance_manager: User) -> None:
     first = add(finance_manager)

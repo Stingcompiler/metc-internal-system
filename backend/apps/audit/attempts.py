@@ -64,12 +64,23 @@ def _fingerprint(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def typed(**texts: str) -> dict[str, str]:
+    """Free text that is part of what was asked, for a command's payload.
+
+    The same words spaced differently are one request. A text left empty is left
+    out, so a request sent before the text was named keeps its fingerprint.
+    """
+    evened = {name: " ".join(text.split()) for name, text in texts.items()}
+    return {name: text for name, text in evened.items() if text}
+
+
 def claim(*, actor: User, command: str, key: str, payload: Mapping[str, Any]) -> Attempt:
     """Take the key for this command, or find what its first arrival produced.
 
     Call it first inside the command's transaction. `payload` is everything that
-    defines the request; the same key with a different payload is refused, since
-    it can only be a client fault.
+    defines the request, the text the document keeps included (`typed`); the same
+    key with a different payload is refused, since it can only be a client fault.
+    Answering it with the first document would say a corrected text was kept.
     """
     if not connection.in_atomic_block:
         raise RuntimeError("An attempt key must be claimed inside the command's transaction.")
