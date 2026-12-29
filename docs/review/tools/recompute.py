@@ -10,13 +10,23 @@ reports is recomputed from the rows of its documents and the two are compared.
 
 It only reads. Every connection it opens is put in read-only mode before anything else,
 and it stops if the database does not confirm it. The HTTP API is called in-process
-(GET only) as an existing finance manager, and as the chief registrar for the discount
-delegations a finance manager does not see, without credentials.
+(GET only), without credentials, each report as the office that reads it at work: the
+money reports as an existing finance manager, and the registration office's reports
+(REGISTRY_REPORTS) and the discount delegations as the chief registrar, since a finance
+manager is refused the first and sees none of the second.
+
+One read of the system writes: the list of cash sessions first closes a box that ran its
+hours. That step is put aside for the run (`leave_the_box_as_stored`), so the list is read
+as the rows stand, and a box it would have closed is named in the notes.
 
 For every check it prints how many rows it looked at, how many differ, and the first 20
 differences: the table, the row, the system's value, the value recomputed here and a note.
 A check marked [api] compares an HTTP response; one marked [stored] compares stored rows.
-The exit code is 1 if any check found a difference, 0 otherwise, 2 if it could not run.
+A check is [ok] only if it compared something and nothing differed. One that had nothing
+to compare in this database is [none], and one whose call was refused is [UNREAD]: its
+figures were not compared, whatever else it looked at.
+The exit code is 1 if any check found a difference or could not read what it compares,
+0 otherwise, 2 if it could not run.
 
 RECOMPUTE_STATEMENTS=<n> limits the per-enrollment statement calls and the per-permit quote
 calls (default: all).
@@ -31,6 +41,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -122,6 +133,8 @@ class Check:
     api: bool = False
     checked: int = 0
     diffs: list[tuple[str, str, str, str, str]] = field(default_factory=list)
+    # The calls this check was refused: what they would have answered was never compared.
+    unread: list[str] = field(default_factory=list)
 
     def differ(self, table: str, row: Any, system: Any, mine: Any, note: str = "") -> None:
         self.diffs.append((table, str(row), show(system), show(mine), note))
@@ -143,25 +156,53 @@ class Check:
 class Report:
     checks: list[Check] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    reading: Check | None = None
 
     def check(self, code: str, title: str, rule: str, api: bool = False) -> Check:
         made = Check(code, title, rule, api)
         self.checks.append(made)
+        if api:
+            self.reading = made
         return made
+
+    def under(self, check: Check) -> None:
+        """The calls from here on are read for this check, where it is not the latest made."""
+        self.reading = check
+
+    def refused(self, call: str) -> None:
+        """A call that was not answered: the check it was read for did not compare it."""
+        if self.reading is None:
+            self.note(f"API refused {call}, outside any check.")
+        else:
+            self.reading.unread.append(call)
 
     def note(self, text: str) -> None:
         self.notes.append(text)
 
     def print(self) -> int:
         differing = 0
+        unread = [check for check in self.checks if check.unread]
+        empty = [check for check in self.checks if not check.checked and not check.unread]
         for check in self.checks:
             kind = "api" if check.api else "stored"
-            state = "DIFF" if check.diffs else "ok"
+            if check.diffs:
+                state = "DIFF"
+            elif check.unread:
+                state = "UNREAD"
+            elif not check.checked:
+                state = "none"
+            else:
+                state = "ok"
             out(
                 f"[{state}] {check.code} [{kind}] {check.title}: "
                 f"checked {check.checked}, differ {len(check.diffs)}"
+                + (f", refused {len(check.unread)}" if check.unread else "")
             )
             out(f"       rule: {check.rule}")
+            for call in check.unread[:SHOWN]:
+                out(f"       ! not compared: {call}")
+            if len(check.unread) > SHOWN:
+                out(f"       ... and {len(check.unread) - SHOWN} more refused")
             for table, row, system, mine, note in check.diffs[:SHOWN]:
                 tail = f" | {note}" if note else ""
                 out(f"       - {table} {row}: system={system} recomputed={mine}{tail}")
@@ -179,7 +220,20 @@ class Report:
             f"SUMMARY: {len(self.checks)} checks, {looked} comparisons, "
             f"{differing} checks with differences, {total} differences."
         )
-        return 1 if differing else 0
+        if empty:
+            out(
+                f"NOTHING TO COMPARE in {len(empty)} checks (no such rows in this database): "
+                + ", ".join(check.code for check in empty)
+                + "."
+            )
+        if unread:
+            out(
+                f"NOT COMPARED: {len(unread)} checks were refused "
+                f"{sum(len(check.unread) for check in unread)} calls and did not compare what "
+                "those answer: " + ", ".join(check.code for check in unread) + ". "
+                "No difference found is not a result for them."
+            )
+        return 1 if differing or unread else 0
 
 
 class World:
@@ -1746,8 +1800,19 @@ def check_ledger(w: World, rep: Report) -> list[Movement]:
         "6.8",
         "no cash row outside its session's open hours",
         "a cash movement is written while its session is open: after it was opened and, once "
-        "closed, not after it was closed (plan §5 «يمنع القيد العادي على جلسة مقفلة»)",
+        "closed, not after it was closed (plan §5 «يمنع القيد العادي على جلسة مقفلة»). The one "
+        "exception: a session that closed on its own takes in the cash of its paper receipts "
+        "(the paper, or the receipt it became) for as long as it is the last session, that is "
+        "until the box is opened again, and nothing leaves it (design §4.7 `CashSession`)",
     )
+    # When the box was opened next after each session, and the documents a paper wrote.
+    opened = sorted((s["opened_at"], s["id"]) for s in w.sessions.values())
+    next_opening = {session_id: later for (_at, session_id), (later, _next) in pairwise(opened)}
+    of_a_paper = {("payments.emergencyreceipt", paper["id"]) for paper in w.papers} | {
+        ("payments.receipt", paper["receipt_id"])
+        for paper in w.papers
+        if paper["receipt_id"] is not None
+    }
     for row in w.ledger:
         session = w.sessions.get(row["session_id"])
         if row["account_kind"] != "cash" or session is None:
@@ -1755,12 +1820,25 @@ def check_ledger(w: World, rep: Report) -> list[Movement]:
         inside = row["created_at"] >= session["opened_at"] and (
             session["closed_at"] is None or row["created_at"] <= session["closed_at"]
         )
+        until = next_opening.get(session["id"])
+        a_paper_after = (
+            session["closed_automatically"]
+            and row["created_at"] > session["opened_at"]
+            and row["direction"] == "in"
+            and (row["document_type"], row["document_id"]) in of_a_paper
+            and (until is None or row["created_at"] < until)
+        )
         shut.expect(
-            inside,
+            inside or a_paper_after,
             "treasury_moneymovement",
             row["id"],
             row["created_at"],
-            f"between {session['opened_at']} and {session['closed_at']}",
+            f"between {session['opened_at']} and {session['closed_at']}"
+            + (
+                ", or a paper's cash before the next opening"
+                if session["closed_automatically"]
+                else ""
+            ),
             "",
         )
     return expected + [as_movement(row) for row in openings]
@@ -1868,10 +1946,26 @@ def check_cash(w: World, rep: Report, figures: dict[tuple[int, str], Row]) -> No
         "expected = opening count + cash receipts - change handed back - cash payments + drawn "
         "from the bank - deposited in the bank; difference = counted - expected, explained when "
         "not zero; the opening count is expected to be what the last session closed on, zero "
-        "for the first (plan §5 «الجرد والإقفال»; design §5 rule 7, §4.7)",
+        "for the first (plan §5 «الجرد والإقفال»; design §5 rule 7, §4.7). A session closed by "
+        "someone has a closing count; one that closed on its own after its 24 hours has none, "
+        "nobody closed it, and the next opening is expected to be what its ledger said "
+        "(design §4.7 `CashSession`, `open_session`)",
     )
     last_close: dict[str, Decimal] = {}
-    for session_id, session in w.sessions.items():
+    in_order = sorted(w.sessions.items(), key=lambda one: (one[1]["opened_at"], one[0]))
+    for session_id, session in in_order:
+        on_its_own = bool(session["closed_automatically"])
+        if on_its_own:
+            expected.expect(
+                session["status"] == "closed"
+                and session["closed_by_id"] is None
+                and session["closed_at"] == session["opened_at"] + timedelta(hours=24),
+                "treasury_cashsession",
+                session_id,
+                f"{session['status']} by {session['closed_by_id']} at {session['closed_at']}",
+                "closed by no one, 24 hours after it was opened",
+                "a session that closed on its own",
+            )
         for (figure_session, currency), item in sorted(figures.items()):
             if figure_session != session_id:
                 continue
@@ -1920,17 +2014,23 @@ def check_cash(w: World, rep: Report, figures: dict[tuple[int, str], Row]) -> No
                     "an explanation",
                     "",
                 )
+            counted_shut = session["status"] == "closed" and not on_its_own
             expected.expect(
-                (session["status"] == "closed") == (closing is not None) or opening is None,
+                counted_shut == (closing is not None) or opening is None,
                 "treasury_cashsession",
                 session_id,
-                session["status"],
-                "a closing count exactly when closed",
+                session["status"] + (" on its own" if on_its_own else ""),
+                "a closing count exactly when someone closed it",
                 f"currency {currency}",
             )
         for (figure_session, currency), item in figures.items():
-            if figure_session == session_id and item["closing"] is not None:
+            if figure_session != session_id:
+                continue
+            if item["closing"] is not None:
                 last_close[currency] = item["closing"]
+            elif on_its_own:
+                # Never counted: the box is opened next against what the ledger said.
+                last_close[currency] = item["expected"]
 
     short = rep.check(
         "6.4",
@@ -2137,23 +2237,55 @@ def check_treasury_documents(w: World, rep: Report, movements: list[Movement]) -
 # --------------------------------------------------------------------------- 7. the API
 
 
+# The registration office's reports. A finance manager is refused them (ROLE_REQUIRED), so
+# they are read as the chief registrar, who reads them for every department.
+REGISTRY_REPORTS = (
+    "/api/v1/reports/certificate-decisions/",
+    "/api/v1/reports/students/",
+    "/api/v1/reports/moves/",
+    "/api/v1/reports/status-changes/",
+    "/api/v1/reports/awaiting-payment/",
+    "/api/v1/reports/permits/",
+    "/api/v1/reports/pending-documents/",
+    "/api/v1/reports/graduates/",
+)
+
+
+def signed_in(user: Any) -> APIClient:
+    client = APIClient(HTTP_HOST="localhost")
+    client.force_authenticate(user)
+    return client
+
+
 class Api:
-    def __init__(self, user: Any, rep: Report) -> None:
-        self.client = APIClient(HTTP_HOST="localhost")
-        self.client.force_authenticate(user)
+    """GET calls as one office, and the registration office's reports as its own.
+
+    `registry` is the user those reports are read as. Without one they are not read, and
+    the checks that compare them say so.
+    """
+
+    def __init__(self, user: Any, rep: Report, *, role: str, registry: Any = None) -> None:
+        self.role = role
+        self.client = signed_in(user)
+        self.registry = signed_in(registry) if registry is not None else None
         self.rep = rep
         self.refused: Counter[str] = Counter()
 
     def get(self, path: str, params: dict[str, Any] | None = None, family: str = "") -> Any:
-        response = self.client.get(path, params or {})
-        if response.status_code != 200:
-            name = family or path
+        client, role = self.client, self.role
+        if path.startswith(REGISTRY_REPORTS):
+            client, role = self.registry, "chief_registrar"
+        asked = f"GET {path} {params or ''}".rstrip() + f" as {role}"
+        name = family or path
+        if client is None:
             self.refused[name] += 1
-            if self.refused[name] == 1:
-                body = response.content[:200].decode("utf-8", "replace")
-                self.rep.note(
-                    f"API refused GET {path} {params or ''}: {response.status_code} {body}"
-                )
+            self.rep.refused(f"{asked}: no active {role} to call it as")
+            return None
+        response = client.get(path, params or {})
+        if response.status_code != 200:
+            self.refused[name] += 1
+            body = response.content[:200].decode("utf-8", "replace")
+            self.rep.refused(f"{asked}: {response.status_code} {body}")
             return None
         return response.json()
 
@@ -3312,9 +3444,10 @@ def api_quotes(w: World, rep: Report, api: Api) -> None:
                     continue
             if response.status_code != 200:
                 api.refused["quote"] += 1
-                if api.refused["quote"] == 1:
-                    body = response.content[:200].decode("utf-8", "replace")
-                    rep.note(f"API refused GET {path} {currency}: {response.status_code} {body}")
+                body = response.content[:200].decode("utf-8", "replace")
+                check.unread.append(
+                    f"GET {path} {currency} as {api.role}: {response.status_code} {body}"
+                )
                 continue
             body = response.json()
             check.compare("quote.permit_total", row, dec(body["permit_total"]), permit["total"])
@@ -3518,7 +3651,10 @@ def api_delegations(w: World, rep: Report, api: Api, chief: Api | None) -> None:
             [],
         )
     if chief is None:
-        rep.note("7.20: no active chief registrar to read the delegations as; not compared.")
+        rep.refused(
+            "GET /api/v1/reports/discount-delegations/ as chief_registrar: "
+            "no active chief_registrar to call it as"
+        )
         return
     under: dict[int, list[Row]] = defaultdict(list)
     for discount in w.discounts.values():
@@ -4898,6 +5034,7 @@ def api_clearance_lists(w: World, rep: Report, api: Api) -> None:
         )
 
     def reviews_list(params: dict[str, Any]) -> list[Row] | None:
+        rep.under(reviews)
         listed = api.every("/api/v1/reports/clearance/reviews/", params)
         if listed is None:
             return None
@@ -4936,6 +5073,7 @@ def api_clearance_lists(w: World, rep: Report, api: Api) -> None:
 
     def fees_list(stage: str, params: dict[str, Any]) -> list[Row] | None:
         params = {"stage": stage, **params}
+        rep.under(fees)
         listed = api.every("/api/v1/reports/clearance/fees/", params)
         if listed is None:
             return None
@@ -5049,6 +5187,27 @@ def pick_user(role: str) -> Any:
     return get_user_model().objects.get(pk=found[0]["user_id"])
 
 
+def leave_the_box_as_stored(rep: Report) -> None:
+    """Read the cash sessions as their rows stand, without the closing the list does first.
+
+    `GET /treasury/sessions/` closes a box that ran its hours before it answers
+    (`treasury.services.close_run_out`): a lock and a write, and this connection refuses
+    both, so the list could not be read at all. The step is put aside for this process,
+    and a box it would have closed is named, since the list then shows it open.
+    """
+    from apps.treasury import services
+    from apps.treasury.models import CashSession
+
+    held = CashSession.objects.filter(status=CashSession.Status.OPEN).first()
+    if held is not None and services._ran_out(held):
+        rep.note(
+            f"Cash session {held.pk} (opened {held.opened_at.isoformat()}) has run its hours "
+            "and is still stored open. The system closes it on the next read of the sessions; "
+            "this run does not write, so it is compared as stored, open."
+        )
+    services.close_run_out = lambda: None  # type: ignore[assignment]
+
+
 def main() -> int:
     mode = rows("SHOW default_transaction_read_only")[0]["default_transaction_read_only"]
     if mode != "on":
@@ -5085,10 +5244,19 @@ def main() -> int:
     user = pick_user("finance_manager")
     if user is None:
         rep.note("No active finance manager to call the API as; the API was not compared.")
+        unread = rep.check(
+            "7",
+            "the HTTP API",
+            "every figure the API answers with is compared with its documents",
+            api=True,
+        )
+        unread.unread.append("every call: no active finance_manager to call the API as")
     else:
         # A refused call is recorded in the report; Django's own warning line is not needed.
         logging.getLogger("django.request").setLevel(logging.ERROR)
-        api = Api(user, rep)
+        leave_the_box_as_stored(rep)
+        chief = pick_user("chief_registrar")
+        api = Api(user, rep, role="finance_manager", registry=chief)
         api_statements(w, rep, api)
         api_receipts(w, rep, api, worth_of)
         api_treasury(w, rep, api, figures, movements)
@@ -5098,9 +5266,8 @@ def main() -> int:
         api_cash_reports(w, rep, api, figures, movements)
         api_clearance(w, rep, api)
         api_quotes(w, rep, api)
-        chief = pick_user("chief_registrar")
         api_certificates(w, rep, api)
-        api_delegations(w, rep, api, Api(chief, rep) if chief else None)
+        api_delegations(w, rep, api, Api(chief, rep, role="chief_registrar") if chief else None)
         api_students(w, rep, api)
         api_status_changes(w, rep, api)
         api_permits(w, rep, api)

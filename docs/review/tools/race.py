@@ -1501,10 +1501,21 @@ EXPERIMENTS: list[Callable[[Notes], None]] = [
 
 
 def last_closing() -> dict[str, Decimal]:
-    last = CashSession.objects.filter(status="closed").order_by("-business_date").first()
+    """What the box was left with, as the system reads it when the box is opened again.
+
+    The last closing count, or what the ledger expected where the box closed on its own
+    and nobody counted it (design §4.7, `treasury.services._last_closing`). A box that ran
+    its hours has no closing count at all, and an opening counted against nothing is
+    refused as a difference left unexplained.
+    """
+    last = CashSession.objects.filter(status="closed").order_by("-opened_at", "-id").first()
     if last is None:
         return {"SDG": ZERO, "USD": ZERO}
-    return {c.currency_id: c.counted for c in last.counts.filter(kind="closing")}
+    treasury.attach_figures([last])
+    return {
+        row.currency: row.expected if row.closing_counted is None else row.closing_counted
+        for row in last.figures  # type: ignore[attr-defined]
+    }
 
 
 def psql(*arguments: str) -> None:
@@ -1529,7 +1540,9 @@ def prepare(template: str, *, opened: bool) -> None:
     if held is not None and held.business_date >= today:
         sys.stderr.write(f"The template's box is open on {held.business_date}, not before today.\n")
         raise SystemExit(2)
-    if held is not None:
+    # A box past its hours is closed by the system, uncounted, and closing it by hand is
+    # refused (SESSION_RAN_OUT). One still within them is counted and closed.
+    if held is not None and treasury.close_run_out() is None:
         treasury.attach_figures([held])
         counts = [
             treasury.Count(row.currency, row.expected, "")
@@ -1552,10 +1565,13 @@ def recompute() -> str:
         cwd=BACKEND,
         env={**os.environ, "DATABASE_URL": f"postgres:///{DATABASE}"},
     )
-    last = [line for line in done.stdout.splitlines() if line.strip()][-1:]
-    return (
-        last[0] if last and last[0].startswith("SUMMARY") else f"did not run: {done.stderr[-200:]}"
-    )
+    said = done.stdout.splitlines()
+    summary = [line for line in said if line.startswith("SUMMARY")]
+    if not summary:
+        return f"did not run: {done.stderr[-200:]}"
+    # A check that was refused its call compared nothing: said beside the differences.
+    unread = [line for line in said if line.startswith("NOT COMPARED")]
+    return " ".join(summary[-1:] + unread)
 
 
 def differences(summary: str) -> int:
@@ -1633,6 +1649,8 @@ def main() -> None:
                 )
             elif was:
                 notes.recomputed += f" (the same {was} as before the experiment)"
+            if "NOT COMPARED" in notes.recomputed:
+                notes.problems.append("recompute: some checks were refused and did not compare")
         mark = "skipped" if notes.skipped else "PROBLEM" if notes.problems else "ok"
         print(f"[{mark}] {notes.name}: {notes.what}", flush=True)
         for line in notes.lines:
