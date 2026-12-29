@@ -542,7 +542,7 @@ def test_the_batch_spends_credit_before_the_permit_and_its_preview_says_so(
     client_for: ClientFor,
 ) -> None:
     move(registrar, share(registered, first_term, FeeType.REGISTRATION), owing)
-    held = fees.credit_balances([owing.pk, registered.pk])
+    held = fees.credits_available([owing.pk, registered.pk])
 
     ahead = candidate(chief, first_term, owing)
     shown = client_for(chief).get(
@@ -553,7 +553,7 @@ def test_the_batch_spends_credit_before_the_permit_and_its_preview_says_so(
 
     # Read at once for the preview: an enrollment holding none, or none any more, is left out.
     assert held == {owing.pk: D("50.00")}
-    assert fees.credit_balances([owing.pk, registered.pk]) == {}
+    assert fees.credits_available([owing.pk, registered.pk]) == {}
 
     assert (ahead.reason, ahead.due, ahead.credit) == ("", D("300.00"), D("50.00"))
     rows = {row["registration"]["enrollment_id"]: row for row in shown.json()["to_issue"]}

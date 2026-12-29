@@ -297,7 +297,7 @@ describe("asking for a withdrawal", () => {
   });
 
   it("tells of the student's credit, and says so when it paid the fee at once", async () => {
-    const server = desk({ statement: { ...TWO_TERMS, credit: "30000.00" } });
+    const server = desk({ statement: { ...TWO_TERMS, credit: "30000.00", credit_available: "30000.00" } });
     server.on("POST", "/students/enrollments/9/withdrawal/", () =>
       json({ ...FREEZE_WAITING, kind: "withdrawal", kind_label: "انسحاب", state: "approved" }, 201),
     );
@@ -630,7 +630,7 @@ describe("transferring to another program", () => {
       return json(MOVED, 201);
     });
     server.on("GET", "/fees/enrollments/15/statement/", () =>
-      json({ ...STATEMENT, enrollment_id: 15, credit: "50000.00" }),
+      json({ ...STATEMENT, enrollment_id: 15, credit: "50000.00", credit_available: "50000.00" }),
     );
     server.on("GET", "/students/enrollments/15/decisions/", () => json([]));
     serveList(server, "/permits/", [], "enrollment=15");

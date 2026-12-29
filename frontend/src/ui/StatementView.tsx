@@ -122,6 +122,13 @@ export function StatementView({ statement, action }: { statement: Statement; act
         <Money amount={statement.credit} currency={statement.currency} />
       </span>
       <span className="text-sm text-muted">{t("statement.creditHint")}</span>
+      {statement.credit_held !== "0.00" && (
+        <span className="text-sm">
+          {t("statement.creditHeld")}:{" "}
+          <Money amount={statement.credit_held} currency={statement.currency} />.{" "}
+          {t("statement.creditHeldHint")}
+        </span>
+      )}
     </div>
   );
   if (statement.terms.length === 0) {

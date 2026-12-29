@@ -25,7 +25,8 @@ export function creditCovers(credit: string, due: string): boolean {
 }
 
 function coversTerm(statement: Statement, entry: TermStatement): boolean {
-  return creditCovers(statement.credit, entry.remaining);
+  // What is held for review is not spent: the server says what may be.
+  return creditCovers(statement.credit_available, entry.remaining);
 }
 
 /** Pays a term from the student's credit, after the registrar confirms the amount. */
@@ -78,7 +79,8 @@ export function SpendCredit({ statement, entry }: { statement: Statement; entry:
           <Money amount={entry.remaining} currency={statement.currency} />
         </p>
         <p className="m-0 text-base">
-          {t("statement.credit")}: <Money amount={statement.credit} currency={statement.currency} />
+          {t("statement.creditAvailable")}:{" "}
+          <Money amount={statement.credit_available} currency={statement.currency} />
         </p>
       </ConfirmDialog>
     </>

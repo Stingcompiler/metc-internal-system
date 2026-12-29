@@ -333,7 +333,7 @@ describe("issuing an exam permit", () => {
   });
 
   it("shows the credit the fee is paid from first", async () => {
-    desk({ statement: { ...(STATEMENT as object), credit: "10000.00" } });
+    desk({ statement: { ...(STATEMENT as object), credit: "10000.00", credit_available: "10000.00" } });
     const user = userEvent.setup();
     renderApp(route);
 
@@ -349,7 +349,7 @@ describe("issuing an exam permit", () => {
 
   describe("when the credit covers the whole fee", () => {
     const spending = (server: FakeServer) => server.callsTo("POST", "/permits/credit/");
-    const covering = { ...(STATEMENT as object), credit: "30000.00" };
+    const covering = { ...(STATEMENT as object), credit: "30000.00", credit_available: "30000.00" };
 
     it("pays it from the credit with no permit, retrying with the same key", async () => {
       const server = desk({ statement: covering });
@@ -381,7 +381,7 @@ describe("issuing an exam permit", () => {
     it("measures the credit against what is left of a raised charge", async () => {
       const raised = {
         ...NOTHING_OWED,
-        credit: "20000.00",
+        credit: "20000.00", credit_available: "20000.00",
         terms: [
           {
             term: { ...TERM_1, id: 21, year_id: 6, year_name: "2027-2028" },

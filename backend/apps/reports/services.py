@@ -1915,16 +1915,17 @@ class UnsettledReceipts:
 
 
 def unsettled_receipts(user: User) -> UnsettledReceipts:
-    """Posted paper receipts that did not collect their permit, the oldest first.
+    """Posted paper receipts finance still has to settle, the oldest first.
+
+    Those that did not collect their permit, less the credit a decision released.
 
     The cash is in the box already; what is left is to settle it, by a counter document
     that will point to the paper. Each paper's age is counted from the day its cash was
     taken, and whoever posted it answers for it. The papers are those of the user's
     departments and those whose student is not known yet, as on the paper receipts list.
     """
-    unsettled = payments.emergency_receipts_for(user).exclude(
-        outcome=EmergencyReceipt.Outcome.ALLOCATED
-    )
+    # Credit a decision released is settled: it is the student's to spend like any other.
+    unsettled = payments.unsettled(payments.emergency_receipts_for(user))
     totals = [
         UnsettledTotal(
             outcome=row["outcome"],

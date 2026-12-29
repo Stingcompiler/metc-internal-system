@@ -1543,6 +1543,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/emergency-receipts/{id}/decision/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يحسم المدير المالي رصيداً قيد المراجعة أدخله إيصال ورقي: الإجازة تجعله متاحاً يُخصم عند الإذن التالي أو استبداله، والرفض يُبقيه محتجزاً بسببه. لا يقرّره من رحّل الورقة. */
+        post: operations["emergency_receipts_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/permits/{id}/quote/": {
         parameters: {
             query?: never;
@@ -5014,6 +5031,13 @@ export interface components {
             reason: string;
             attempt_key: string;
         };
+        DecidePaper: {
+            outcome: components["schemas"]["EmergencyDecisionOutcomeEnum"];
+            /** @description سبب القرار ومرجعه. */
+            note: string;
+            /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُقرَّر مرتين. */
+            attempt_key: string;
+        };
         DecisionCount: {
             kind: number;
             kind_name: string;
@@ -5367,6 +5391,26 @@ export interface components {
          * @enum {string}
          */
         DuesReviewOutcomeEnum: "cleared" | "settlement";
+        EmergencyDecision: {
+            readonly id: number;
+            /** القرار */
+            readonly outcome: components["schemas"]["EmergencyDecisionOutcomeEnum"];
+            readonly outcome_label: string;
+            /** سبب القرار ومرجعه */
+            readonly note: string;
+            readonly decided_by: string;
+            /**
+             * وقت القرار
+             * Format: date-time
+             */
+            readonly decided_at: string;
+        };
+        /**
+         * @description * `released` - إجازة
+         *     * `rejected` - رفض
+         * @enum {string}
+         */
+        EmergencyDecisionOutcomeEnum: "released" | "rejected";
         EmergencyReceipt: {
             readonly id: number;
             /** رقم الإيصال الورقي */
@@ -5398,6 +5442,16 @@ export interface components {
             readonly receipt_id: number | null;
             readonly receipt_number: number | null;
             readonly credit_id: number | null;
+            /**
+             * @description أين يقف الرصيد الذي أدخله الإيصال: قيد المراجعة حتى تحسمه المالية، أو مرفوض وما زال محتجزاً، أو مُجاز يُخصم كأي رصيد. فارغ لما لم يصر رصيداً.
+             *
+             *     * `` - لا رصيد قيد المراجعة
+             *     * `pending` - قيد المراجعة
+             *     * `rejected` - مرفوض، محتجز
+             *     * `released` - مُجاز
+             */
+            readonly review: components["schemas"]["EmergencyReviewEnum"] | components["schemas"]["BlankEnum"];
+            readonly decisions: components["schemas"]["EmergencyDecision"][];
             /** ملاحظة */
             readonly note: string;
             readonly posted_by: string;
@@ -5414,6 +5468,14 @@ export interface components {
          * @enum {string}
          */
         EmergencyReceiptOutcomeEnum: "allocated" | "credited" | "held";
+        /**
+         * @description * `` - لا رصيد قيد المراجعة
+         *     * `pending` - قيد المراجعة
+         *     * `rejected` - مرفوض، محتجز
+         *     * `released` - مُجاز
+         * @enum {string}
+         */
+        EmergencyReviewEnum: "pending" | "rejected" | "released";
         Enrollment: {
             readonly id: number;
             readonly program: components["schemas"]["Program"];
@@ -8119,6 +8181,16 @@ export interface components {
              * @description رصيد الالتحاق: ما نُقل إليه من مدفوع ولم يُخصم بعد من بنوده، وصفر إن لم يبقَ شيء.
              */
             readonly credit: string;
+            /**
+             * Format: decimal
+             * @description ما في الرصيد قيد المراجعة من إيصالات طوارئ لم تحسمها المالية: محسوب في `credit`، ولا يُخصم من بند ولا من إذن حتى يُجاز.
+             */
+            readonly credit_held: string;
+            /**
+             * Format: decimal
+             * @description ما يُخصم من الرصيد الآن: `credit` ناقص `credit_held`.
+             */
+            readonly credit_available: string;
         };
         StatementStudent: {
             readonly id: number;
@@ -14334,7 +14406,7 @@ export interface operations {
                 limit?: number;
                 /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
                 offset?: number;
-                /** @description ما انتهى إليه الإيصال؛ unsettled لكل ما لم يُخصَّص لإذنه */
+                /** @description ما انتهى إليه الإيصال؛ unsettled لما لم يُخصَّص لإذنه ولم تُجز المالية رصيده */
                 outcome?: "allocated" | "credited" | "held" | "unsettled";
             };
             header?: never;
@@ -14452,6 +14524,71 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    emergency_receipts_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecidePaper"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyReceipt"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

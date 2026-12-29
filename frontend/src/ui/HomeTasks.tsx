@@ -70,6 +70,12 @@ const TASKS: Task[] = [
     needs: ["payments.prior"],
   },
   {
+    to: "/receipts/paper",
+    label: "task.paperCredit",
+    icon: Stamp,
+    needs: ["payments.paper_credit"],
+  },
+  {
     to: "/certificates",
     label: "task.decideCertificates",
     icon: FilePenLine,

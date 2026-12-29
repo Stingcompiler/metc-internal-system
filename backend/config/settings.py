@@ -189,6 +189,8 @@ SPECTACULAR_SETTINGS = {
         "CertificateRequestStatusEnum": "apps.certificates.models.CertificateRequest.Status",
         "OfficeEnum": "apps.certificates.models.Office",
         "EmergencyReceiptOutcomeEnum": "apps.payments.models.EmergencyReceipt.Outcome",
+        "EmergencyDecisionOutcomeEnum": "apps.payments.models.EmergencyDecision.Outcome",
+        "EmergencyReviewEnum": "apps.payments.api.REVIEWS",
         "DuesReviewOutcomeEnum": "apps.certificates.models.DuesReview.Outcome",
         "MovedKindEnum": "apps.reports.services.MOVED_KINDS",
         "ImportBatchStatusEnum": "apps.imports.models.ImportBatch.Status",

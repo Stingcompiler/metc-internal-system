@@ -1,21 +1,27 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { ApiError } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { usePagedList } from "../api/paging";
-import { PAPER_REASON, PAPER_STATE, usePaperReceipt } from "../api/paper";
+import { PAPER_LIST, PAPER_REASON, paperKey, paperState, usePaperReceipt } from "../api/paper";
 import type { PaperReceipt } from "../api/paper";
+import { useAttemptKey } from "../api/permits";
+import { statementKey } from "../api/students";
 import { formatCount, formatDate, formatDateTime } from "../design/format";
 import { t } from "../i18n";
 import type { MessageKey } from "../i18n";
 import { usePermissions } from "../session/useMe";
 import { Alert } from "../ui/Alert";
+import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Fact, Facts, Latin } from "../ui/Facts";
 import { Money } from "../ui/Money";
 import { Pager } from "../ui/Pager";
 import { SelectField } from "../ui/SelectField";
 import { StatusBadge } from "../ui/StatusBadge";
+import { TextAreaField } from "../ui/TextAreaField";
 import { useArrival } from "../ui/useArrival";
 
 const CARD = "grid gap-3 card";
@@ -39,7 +45,7 @@ export function PaperReceiptsPage() {
   const [shown, setShown] = useState<Shown>("unsettled");
   const filters: Record<string, string> = shown === "unsettled" ? { outcome: "unsettled" } : {};
   const papers = usePagedList<PaperReceipt>(
-    ["receipts", "paper", "list"],
+    [...PAPER_LIST],
     "/payments/emergency-receipts/",
     filters,
   );
@@ -92,7 +98,7 @@ export function PaperReceiptsPage() {
                   <Money amount={paper.amount} currency={paper.currency} />
                 </span>
                 <span className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                  <StatusBadge status={PAPER_STATE[paper.outcome]} />
+                  <StatusBadge status={paperState(paper)} />
                   {whoPaid(paper)} · {formatDate(paper.business_date)}
                 </span>
                 {paper.reason && <span className="text-sm">{reason(paper)}</span>}
@@ -103,6 +109,122 @@ export function PaperReceiptsPage() {
       )}
       <Pager page={papers.page} pages={papers.pages} onPage={papers.goTo} />
     </>
+  );
+}
+
+type Decision = "released" | "rejected";
+
+const REVIEW: Record<Exclude<PaperReceipt["review"], "">, MessageKey> = {
+  pending: "paper.reviewPending",
+  rejected: "paper.reviewRejected",
+  released: "paper.reviewReleased",
+};
+
+/**
+ * The finance manager's decision on credit a paper brought. Each decision has its own
+ * attempt key: a refused rejection must not spend the key a release would send.
+ */
+function Decide({ paper }: { paper: PaperReceipt }) {
+  const queryClient = useQueryClient();
+  const keys: Record<Decision, string> = { released: useAttemptKey(), rejected: useAttemptKey() };
+  const [asked, setAsked] = useState<Decision | null>(null);
+  const [note, setNote] = useState("");
+  const [missing, setMissing] = useState(false);
+
+  const decide = useMutation({
+    mutationFn: (outcome: Decision) =>
+      api<PaperReceipt>(`/payments/emergency-receipts/${paper.id}/decision/`, {
+        method: "POST",
+        body: { outcome, note: note.trim(), attempt_key: keys[outcome] },
+      }),
+    onSuccess: (decided) => {
+      queryClient.setQueryData(paperKey(paper.id), decided);
+      void queryClient.invalidateQueries({ queryKey: PAPER_LIST });
+      if (paper.enrollment_id !== null) {
+        void queryClient.invalidateQueries({ queryKey: statementKey(paper.enrollment_id) });
+      }
+      setAsked(null);
+    },
+  });
+  const refused = decide.error instanceof ApiError ? decide.error : null;
+
+  function ask(outcome: Decision | null) {
+    decide.reset();
+    setMissing(false);
+    setAsked(outcome);
+  }
+  function confirm(outcome: Decision) {
+    const empty = note.trim() === "";
+    setMissing(empty);
+    if (!empty) decide.mutate(outcome);
+  }
+  const dialog = (outcome: Decision, title: MessageKey, body: MessageKey) => (
+    <ConfirmDialog
+      open={asked === outcome}
+      onOpenChange={(open) => ask(open ? outcome : null)}
+      title={`${t(title)}: ${t("paper.one")} ${paper.paper_number}`}
+      description={t(body)}
+      confirmLabel={t(title)}
+      danger={outcome === "rejected"}
+      busy={decide.isPending}
+      error={refused && !refused.fieldErrors.note ? refused.message : null}
+      onConfirm={() => confirm(outcome)}
+    >
+      <p className="m-0 text-base">
+        <Money amount={paper.amount} currency={paper.currency} />
+      </p>
+      <TextAreaField
+        id={`paper-${outcome}-${paper.id}`}
+        label={t("paper.decisionNote")}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        error={missing ? t("field.required") : refused?.fieldErrors.note?.[0]}
+      />
+    </ConfirmDialog>
+  );
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => ask("released")}>{t("paper.release")}</Button>
+      {/* What was rejected stays held: only a release is left to decide. */}
+      {paper.review === "pending" && (
+        <Button variant="secondary" onClick={() => ask("rejected")}>
+          {t("paper.reject")}
+        </Button>
+      )}
+      {dialog("released", "paper.release", "paper.releaseBody")}
+      {dialog("rejected", "paper.reject", "paper.rejectBody")}
+    </div>
+  );
+}
+
+/** Where the credit a paper brought stands with finance, and what was decided on it. */
+function Review({ paper }: { paper: PaperReceipt }) {
+  const { can } = usePermissions();
+  if (paper.review === "") {
+    return null;
+  }
+  return (
+    <section aria-labelledby="paper-review" className={CARD}>
+      <h2 id="paper-review" className="m-0 text-lg font-semibold text-heading">
+        {t("paper.review")}
+      </h2>
+      <p className="m-0 text-base">{t(REVIEW[paper.review])}</p>
+      {paper.decisions.length > 0 && (
+        <ul className="m-0 grid list-none gap-2 p-0" aria-label={t("paper.decisions")}>
+          {paper.decisions.map((decision) => (
+            <li key={decision.id} className="grid gap-1 border-t border-line pt-2">
+              <span className="text-sm text-muted">
+                {decision.outcome_label} · {decision.decided_by} ·{" "}
+                {formatDateTime(decision.decided_at)}
+              </span>
+              <span className="text-base">{decision.note}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {paper.review !== "released" && can("payments.paper_credit") && <Decide paper={paper} />}
+    </section>
   );
 }
 
@@ -141,7 +263,7 @@ export function PaperReceiptPage() {
         <h1 className="m-0 text-xl font-bold text-heading wide:text-2xl">
           {t("paper.one")} <Latin>{found.paper_number}</Latin>
         </h1>
-        <StatusBadge status={PAPER_STATE[found.outcome]} />
+        <StatusBadge status={paperState(found)} />
       </div>
       {posted && <Alert tone="success">{t(POSTED[found.outcome])}</Alert>}
 
@@ -193,6 +315,8 @@ export function PaperReceiptPage() {
           {found.note && <Fact label={t("paper.note")}>{found.note}</Fact>}
         </Facts>
       </section>
+
+      <Review paper={found} />
 
       <section aria-labelledby="paper-written" className={CARD}>
         <h2 id="paper-written" className="m-0 text-lg font-semibold text-heading">

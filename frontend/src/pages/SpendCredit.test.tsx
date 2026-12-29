@@ -13,12 +13,13 @@ const FINANCE = ["students.read", "payments.collect"];
 const SPEND = "/permits/credit/";
 
 /** Credit of 200,000 covers the first term's 200,000 left, not the second's 350,000. */
-const CREDITED = { ...STATEMENT, credit: "200000.00" };
+const CREDITED = { ...STATEMENT, credit: "200000.00", credit_available: "200000.00" };
 
 /** What the server answers once the first term is paid from the credit. */
 const SPENT = {
   ...STATEMENT,
   credit: "0.00",
+  credit_available: "0.00",
   terms: STATEMENT.terms.map((entry, index) =>
     index === 0 ? { ...entry, paid: entry.net, remaining: "0.00" } : entry,
   ),
@@ -122,6 +123,17 @@ describe("paying a term from the student's credit", () => {
     expect(screen.queryByRole("button", { name: t("spendCredit.action") })).toBeNull();
   });
 
+  it("offers nothing on credit held for review, and says how much is held", async () => {
+    // A paper receipt brought 200,000 that finance has not decided: counted, not spent.
+    desk({ statement: { ...CREDITED, credit_held: "200000.00", credit_available: "0.00" } });
+    renderApp("/students/3");
+
+    await term(/الفصل الأول/);
+    expect(screen.queryByRole("button", { name: t("spendCredit.action") })).toBeNull();
+    const held = screen.getAllByText(new RegExp(t("statement.creditHeldHint")))[0];
+    expect(held).toHaveTextContent(`${t("statement.creditHeld")}: 200,000 ج.س`);
+  });
+
   it("offers nothing when there is no credit", async () => {
     desk({ statement: STATEMENT });
     renderApp("/students/3");
@@ -132,7 +144,7 @@ describe("paying a term from the student's credit", () => {
 
   it("offers it on a term with no registration only to who sits that year's exams", async () => {
     // Credit of 350,000 covers the second term, which has charges and no registration.
-    const covering = { ...STATEMENT, credit: "350000.00" };
+    const covering = { ...STATEMENT, credit: "350000.00", credit_available: "350000.00" };
     desk({ statement: covering });
     const { unmount } = renderApp("/students/3");
     const second = await term(/الفصل الثاني/);
@@ -153,7 +165,7 @@ describe("paying a term from the student's credit", () => {
     const terms = SPENT.terms.map((entry, index) =>
       index === 1 ? { ...entry, registration } : entry,
     );
-    desk({ statement: { ...SPENT, credit: "350000.00", terms } });
+    desk({ statement: { ...SPENT, credit: "350000.00", credit_available: "350000.00", terms } });
     renderApp("/students/3");
 
     const first = await term(/الفصل الأول/);

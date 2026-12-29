@@ -11,6 +11,7 @@ import { CURRENCIES } from "../test/treasury";
 
 const ACCOUNTANT = ["students.read", "treasury.read", "payments.collect"];
 const REGISTRAR = ["students.read", "students.write"];
+const FINANCE_MANAGER = [...ACCOUNTANT, "payments.paper_credit"];
 
 const ALLOCATED = {
   id: 7,
@@ -32,6 +33,8 @@ const ALLOCATED = {
   receipt_id: 51,
   receipt_number: 12,
   credit_id: null,
+  review: "",
+  decisions: [],
   note: "انقطع الاتصال صباحاً",
   posted_by: "محاسب تقانة المعلومات",
   posted_at: "2026-12-04T09:00:00Z",
@@ -47,8 +50,19 @@ const CREDITED = {
   receipt_id: null,
   receipt_number: null,
   credit_id: 30,
+  review: "pending",
   note: "",
 };
+
+const REJECTION = {
+  id: 2,
+  outcome: "rejected",
+  outcome_label: "رفض",
+  note: "تنتظر كعب الدفتر",
+  decided_by: "المدير المالي",
+  decided_at: "2026-12-05T10:00:00Z",
+};
+const RELEASE = { ...REJECTION, id: 3, outcome: "released", outcome_label: "إجازة", note: "طابقت الكعب" };
 
 const HELD = {
   ...ALLOCATED,
@@ -347,5 +361,119 @@ describe("a posted paper receipt", () => {
     renderApp("/receipts/paper/99");
 
     expect(await screen.findByText(t("paper.notFound"))).toBeInTheDocument();
+  });
+});
+
+describe("credit a paper brought, held for review", () => {
+  const DECISION = `${PAPERS}8/decision/`;
+  const review = () => screen.findByRole("region", { name: t("paper.review") });
+
+  it("says it is held, and offers its decision to the finance manager alone", async () => {
+    office();
+    const mine = renderApp("/receipts/paper/8");
+
+    const held = await review();
+    expect(held).toHaveTextContent(t("paper.reviewPending"));
+    expect(within(held).queryByRole("button")).toBeNull();
+    mine.unmount();
+
+    office(FINANCE_MANAGER);
+    renderApp("/receipts/paper/8");
+    const theirs = await review();
+    expect(within(theirs).getByRole("button", { name: t("paper.release") })).toBeVisible();
+    expect(within(theirs).getByRole("button", { name: t("paper.reject") })).toBeVisible();
+  });
+
+  it("has no decision on a paper that brought no credit", async () => {
+    office(FINANCE_MANAGER);
+    renderApp("/receipts/paper/9");
+
+    expect(await screen.findByText(t("paper.held"))).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: t("paper.review") })).toBeNull();
+  });
+
+  it("is released only with a reason, sent once with a key, and then says it is spendable", async () => {
+    const server = office(FINANCE_MANAGER);
+    server.on("POST", DECISION, () => json({ ...CREDITED, review: "released", decisions: [RELEASE] }));
+    const user = userEvent.setup();
+    renderApp("/receipts/paper/8");
+
+    await user.click(within(await review()).getByRole("button", { name: t("paper.release") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(t("paper.releaseBody"))).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: t("paper.release") }));
+    expect(within(dialog).getByLabelText(t("paper.decisionNote"))).toHaveAccessibleDescription(
+      new RegExp(t("field.required")),
+    );
+    expect(server.callsTo("POST", DECISION)).toEqual([]);
+
+    await user.type(within(dialog).getByLabelText(t("paper.decisionNote")), " طابقت الكعب ");
+    await user.click(within(dialog).getByRole("button", { name: t("paper.release") }));
+
+    const after = await review();
+    expect(await within(after).findByText(t("paper.reviewReleased"))).toBeVisible();
+    expect(within(after).getByRole("list", { name: t("paper.decisions") })).toHaveTextContent(
+      "إجازة · المدير المالي",
+    );
+    expect(within(after).getByText("طابقت الكعب")).toBeVisible();
+    expect(within(after).queryByRole("button")).toBeNull();
+    expect(screen.getByText(t("paper.released"))).toBeInTheDocument();
+    const sent = server.callsTo("POST", DECISION);
+    expect(sent).toHaveLength(1);
+    const body = sent[0]?.body as { outcome: string; note: string; attempt_key: string };
+    expect([body.outcome, body.note]).toEqual(["released", "طابقت الكعب"]);
+    expect(body.attempt_key).toMatch(/^[\w-]{16,}$/);
+  });
+
+  it("is rejected with its own key, shows the server's refusal, and then offers only a release", async () => {
+    const server = office(FINANCE_MANAGER);
+    let refuse = true;
+    server.on("POST", DECISION, () => {
+      if (refuse) {
+        refuse = false;
+        return apiError(403, "OWN_POSTING", "لا يقرّر الرصيد من رحّل ورقته.");
+      }
+      return json({ ...CREDITED, review: "rejected", decisions: [REJECTION] });
+    });
+    const user = userEvent.setup();
+    renderApp("/receipts/paper/8");
+
+    await user.click(within(await review()).getByRole("button", { name: t("paper.reject") }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(t("paper.rejectBody"))).toBeVisible();
+    await user.type(within(dialog).getByLabelText(t("paper.decisionNote")), "تنتظر كعب الدفتر");
+    await user.click(within(dialog).getByRole("button", { name: t("paper.reject") }));
+    expect(await within(dialog).findByText("لا يقرّر الرصيد من رحّل ورقته.")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: t("paper.reject") }));
+
+    const after = await review();
+    expect(await within(after).findByText(t("paper.reviewRejected"))).toBeVisible();
+    expect(screen.getByText(t("paper.rejected"))).toBeInTheDocument();
+    expect(within(after).getByRole("button", { name: t("paper.release") })).toBeVisible();
+    expect(within(after).queryByRole("button", { name: t("paper.reject") })).toBeNull();
+    const keys = server
+      .callsTo("POST", DECISION)
+      .map((call) => (call.body as { outcome: string; attempt_key: string }));
+    // The same decision sent again carries the same key; a release would carry another.
+    expect(keys.map((sent) => sent.outcome)).toEqual(["rejected", "rejected"]);
+    expect(keys[0]?.attempt_key).toBe(keys[1]?.attempt_key);
+  });
+
+  it("released or rejected shows so in the list", async () => {
+    const server = serverFor(ACCOUNTANT);
+    serveList(server, PAPERS, [{ ...CREDITED, review: "rejected", decisions: [REJECTION] }], "outcome=unsettled");
+    serveList(server, PAPERS, [
+      { ...CREDITED, review: "rejected", decisions: [REJECTION] },
+      { ...CREDITED, id: 10, paper_number: "B-0010", review: "released", decisions: [RELEASE] },
+    ]);
+    const user = userEvent.setup();
+    renderApp("/receipts/paper");
+
+    const list = await screen.findByRole("list", { name: t("paper.list") });
+    expect(within(list).getByRole("listitem")).toHaveTextContent(t("paper.rejected"));
+    await user.selectOptions(screen.getByRole("combobox", { name: t("paper.shown") }), "all");
+    expect(await screen.findByText(/B-0010/)).toBeInTheDocument();
+    const rows = within(screen.getByRole("list", { name: t("paper.list") })).getAllByRole("listitem");
+    expect(rows[1]).toHaveTextContent(t("paper.released"));
   });
 });

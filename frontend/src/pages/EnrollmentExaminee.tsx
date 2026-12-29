@@ -377,9 +377,10 @@ function FeeOfTerm({
         {due.raised ? t("examPermit.owed") : t("examPermit.fee")}:{" "}
         <Money amount={due.amount} currency={statement.currency} />
       </p>
-      {statement.credit !== "0.00" && (
+      {statement.credit_available !== "0.00" && (
         <p className="m-0 text-base">
-          {t("examPermit.credit")}: <Money amount={statement.credit} currency={statement.currency} />
+          {t("examPermit.credit")}:{" "}
+          <Money amount={statement.credit_available} currency={statement.currency} />
         </p>
       )}
       {covered && <Alert tone="info">{t("examPermit.covers")}</Alert>}
@@ -411,7 +412,7 @@ function ExamPermitForm({
   const chosen = terms.find((term) => String(term.id) === termId);
   const due = chosen && examDue(enrollment, statement, chosen.id, chosen.year.exam_fee);
   // Credit that covers the whole fee pays it with no permit: the permit would be refused.
-  const covered = due?.amount !== undefined && creditCovers(statement.credit, due.amount);
+  const covered = due?.amount !== undefined && creditCovers(statement.credit_available, due.amount);
 
   const spend = useMutation({
     mutationFn: () =>

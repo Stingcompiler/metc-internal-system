@@ -24,7 +24,14 @@ from apps.audit import attempts
 from apps.audit.services import record
 from apps.college import services as college
 from apps.college.models import AcademicYear, CertificateKind, FeeType, Term
-from apps.fees.models import Charge, ChargeRelief, CreditEntry, Discount, OpeningBalance
+from apps.fees.models import (
+    Charge,
+    ChargeRelief,
+    CreditEntry,
+    CreditRelease,
+    Discount,
+    OpeningBalance,
+)
 from apps.identity.models import User
 from apps.kernel.errors import Conflict, DomainError, InvalidInput, InvalidState, NotAllowed
 from apps.kernel.money import MONEY_DIGITS, MONEY_PLACES
@@ -944,6 +951,13 @@ class Statement:
     enrollment: Enrollment
     terms: list[TermStatement]
     credit: Decimal
+    # What of the credit is held for review: counted in `credit`, and not spent yet.
+    credit_held: Decimal = ZERO
+
+    @property
+    def credit_available(self) -> Decimal:
+        """What may be spent of the credit now, so no screen works it out for itself."""
+        return self.credit - self.credit_held
 
     @property
     def currency(self) -> str:
@@ -994,6 +1008,7 @@ def statement(user: User, enrollment_id: int) -> Statement:
             for term in sorted(terms.values(), key=lambda t: (t.year.start_year, t.half))
         ],
         credit=credit_balance(enrollment),
+        credit_held=credit_held(enrollment),
     )
 
 
@@ -1223,14 +1238,61 @@ def credit_balance(enrollment: Enrollment) -> Decimal:
     return sum(rows, ZERO)
 
 
-def credit_balances(enrollment_ids: list[int]) -> dict[int, Decimal]:
-    """The credit each of many enrollments holds, read at once. One that holds none is left out."""
-    rows = (
-        CreditEntry.objects.filter(enrollment_id__in=enrollment_ids)
+def _under_review() -> QuerySet[CreditEntry]:
+    """Credit a paper receipt brought that no decision has released yet."""
+    return CreditEntry.objects.filter(source=CreditEntry.Source.EMERGENCY, release__isnull=True)
+
+
+def credit_held(enrollment: Enrollment) -> Decimal:
+    """What of an enrollment's credit is held for review, and so not spent yet.
+
+    The plan, section 3: «الرصيد قيد المراجعة يُخصم بعد حسمه». It is what paper
+    receipts brought and no decision has released, and never more than the balance:
+    credit spent before this rule stands as it was spent, and holds nothing back.
+    """
+    under = _under_review().filter(enrollment=enrollment).aggregate(held=Sum("amount"))["held"]
+    return max(min(under or ZERO, credit_balance(enrollment)), ZERO)
+
+
+def credit_available(enrollment: Enrollment) -> Decimal:
+    """What an enrollment may spend of its credit now: the balance less what is held."""
+    return credit_balance(enrollment) - credit_held(enrollment)
+
+
+def credits_available(enrollment_ids: list[int]) -> dict[int, Decimal]:
+    """What each of many enrollments may spend of its credit, read at once.
+
+    One that may spend nothing is left out, whatever it holds for review.
+    """
+    balances = {
+        row["enrollment_id"]: row["balance"]
+        for row in CreditEntry.objects.filter(enrollment_id__in=enrollment_ids)
+        .values("enrollment_id")
+        .annotate(balance=Sum("amount"))
+    }
+    under = {
+        row["enrollment_id"]: row["held"]
+        for row in _under_review()
+        .filter(enrollment_id__in=enrollment_ids)
         .values("enrollment_id")
         .annotate(held=Sum("amount"))
-    )
-    return {row["enrollment_id"]: row["held"] for row in rows if row["held"] > 0}
+    }
+    free = {
+        enrollment_id: balance - max(min(under.get(enrollment_id, ZERO), balance), ZERO)
+        for enrollment_id, balance in balances.items()
+    }
+    return {enrollment_id: amount for enrollment_id, amount in free.items() if amount > 0}
+
+
+def release_credit(*, actor: User, entry: CreditEntry) -> CreditRelease:
+    """Make credit held for review the student's to spend.
+
+    Called by the decision on the paper receipt that brought it, inside its
+    transaction with the enrollment locked; that decision names the row returned.
+    The database refuses a second release of the same credit, and a release of
+    credit no paper brought.
+    """
+    return CreditRelease.objects.create(entry=entry, released_by=actor)
 
 
 def take_paid(charge: Charge, amount: Decimal) -> None:
@@ -1279,11 +1341,12 @@ def apply_credit(
     """Spend an enrollment's credit on what remains of locked charges, in the order given.
 
     Each charge it reaches pays the share it takes, as a receipt's allocation
-    would, and the credit goes down by as much. It spends all the credit it can,
-    or no more than `limit`. Called inside a command's transaction, with the
+    would, and the credit goes down by as much. It spends all the credit it may
+    (`credit_available`), or no more than `limit`. Called inside a command's transaction, with the
     enrollment and the charges locked; the charges passed in are updated in place.
     """
-    left = credit_balance(enrollment)
+    # What is held for review is the student's and is not spent until it is decided.
+    left = credit_available(enrollment)
     if limit is not None:
         left = min(left, limit)
     spent: list[CreditEntry] = []

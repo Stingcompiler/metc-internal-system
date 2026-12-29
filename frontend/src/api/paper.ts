@@ -15,6 +15,17 @@ export const PAPER_STATE: Record<PaperOutcome, StatusKey> = {
   held: "paper.held",
 };
 
+/** Where a paper stands: its outcome, and for credit what finance decided on it. */
+export function paperState(paper: PaperReceipt): StatusKey {
+  if (paper.review === "released") {
+    return "paper.released";
+  }
+  if (paper.review === "rejected") {
+    return "paper.rejected";
+  }
+  return PAPER_STATE[paper.outcome];
+}
+
 /** Why a paper did not collect the permit it names, as the server gives it. */
 export const PAPER_REASON: Record<string, MessageKey> = {
   PERMIT_COLLECTED: "paper.reasonPermitCollected",
@@ -31,6 +42,7 @@ export const PAPER_REASON: Record<string, MessageKey> = {
   STUDENT_UNKNOWN: "paper.reasonStudentUnknown",
 };
 
+export const PAPER_LIST = ["receipts", "paper", "list"] as const;
 export const paperKey = (id: number) => ["receipts", "paper", id] as const;
 
 export function usePaperReceipt(id: number) {

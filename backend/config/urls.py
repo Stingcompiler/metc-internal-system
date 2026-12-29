@@ -340,6 +340,11 @@ api_v1 = [
         name="emergency-receipt",
     ),
     path(
+        "payments/emergency-receipts/<int:pk>/decision/",
+        payments_api.EmergencyReceiptDecisionView.as_view(),
+        name="emergency-receipt-decision",
+    ),
+    path(
         "payments/prior-payments/",
         payments_api.PriorPaymentListCreateView.as_view(),
         name="prior-payments",
