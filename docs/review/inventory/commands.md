@@ -179,7 +179,7 @@
 | `hand_out_paper_book` | ✓ | ✓ | استشاري | ✓ | ✓ | AuditEvent، **PaperBook**، SQL مباشر |
 | `match_paper_book` | ✓ | ✓ | CashSession، PaperBook | ✓ | ✓ | AuditEvent، **PaperCount** |
 | `move_paid` |  |  | Charge |  |  | **Charge**، **CreditEntry**، **PaidMove**، **PaidMoveLine**، TermRegistration |
-| `post_emergency_receipt` | ✓ | ✓ | CashSession، Charge، Enrollment، Permit، StatusDecision، استشاري | ✓ | ✓ | **Allocation**، AuditEvent، **CashSession**، **Charge**، **ChargeRelief**، **CreditEntry**، **EmergencyReceipt**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
+| `post_emergency_receipt` | ✓ | ✓ | CashCount، CashSession، Charge، Enrollment، Permit، StatusDecision، استشاري | ✓ | ✓ | **Allocation**، AuditEvent، **CashSession**، **Charge**، **ChargeRelief**، **CreditEntry**، **EmergencyReceipt**، Enrollment، **MoneyMovement**، **Permit**، **Receipt**، **ReceiptChange**، **ReceiptPart**، StatusDecision، TermRegistration، ؟ `charge.save`، SQL مباشر |
 | `quote` |  |  |  |  | ✓ | SQL مباشر |
 | `record_prior_payment` | ✓ | ✓ | Charge، ؟ | ✓ | ✓ | AuditEvent، **PriorPayment** |
 | `reject_prior_payment` | ✓ |  | PriorPayment | ✓ | ✓ | AuditEvent، ؟ `prior.save` |

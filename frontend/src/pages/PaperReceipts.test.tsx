@@ -35,6 +35,7 @@ const ALLOCATED = {
   credit_id: null,
   review: "",
   decisions: [],
+  counted_in: null,
   note: "انقطع الاتصال صباحاً",
   posted_by: "محاسب تقانة المعلومات",
   posted_at: "2026-12-04T09:00:00Z",
@@ -362,6 +363,41 @@ describe("a posted paper receipt", () => {
 
     expect(await screen.findByText(t("paper.reasonChargeChanged"))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: `${t("permit.title")} 4` })).toHaveAttribute("href", "/permits/21");
+  });
+
+  it("found after its box was counted says which count holds its cash, and that none came in again", async () => {
+    const server = office();
+    const counted = {
+      session_id: 8,
+      opened_on: "2026-12-04",
+      kind: "closing",
+      kind_label: "إقفال",
+      difference: "350000.00",
+      explanation: "من دفتر الطوارئ",
+    };
+    server.on("GET", `${PAPERS}8/`, () =>
+      json({ ...CREDITED, reason: "AFTER_COUNT", counted_in: counted }),
+    );
+    renderApp("/receipts/paper/8");
+
+    const found = await screen.findByRole("region", { name: t("paper.countedIn") });
+    expect(found).toHaveTextContent(t("paper.countedInBody"));
+    expect(found).toHaveTextContent("من دفتر الطوارئ");
+    expect(found).toHaveTextContent("350,000");
+    expect(within(found).getByRole("link", { name: /إقفال/ })).toHaveAttribute(
+      "href",
+      "/treasury/sessions/8",
+    );
+    // Why its permit was not collected by it.
+    expect(screen.getByText(t("paper.reasonAfterCount"))).toBeInTheDocument();
+  });
+
+  it("whose cash came into the box shows no count", async () => {
+    office();
+    renderApp("/receipts/paper/8");
+
+    await screen.findByRole("region", { name: t("paper.review") });
+    expect(screen.queryByRole("region", { name: t("paper.countedIn") })).toBeNull();
   });
 
   it("of another department is answered as not found", async () => {

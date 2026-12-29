@@ -265,7 +265,11 @@ export function PaperReceiptPage() {
         </h1>
         <StatusBadge status={paperState(found)} />
       </div>
-      {posted && <Alert tone="success">{t(POSTED[found.outcome])}</Alert>}
+      {posted && (
+        <Alert tone="success">
+          {t(found.counted_in ? "paper.postedAfterCount" : POSTED[found.outcome])}
+        </Alert>
+      )}
 
       <section aria-labelledby="paper-facts" className={CARD}>
         <h2 id="paper-facts" className="m-0 text-lg font-semibold text-heading">
@@ -315,6 +319,32 @@ export function PaperReceiptPage() {
           {found.note && <Fact label={t("paper.note")}>{found.note}</Fact>}
         </Facts>
       </section>
+
+      {found.counted_in && (
+        <section aria-labelledby="paper-counted" className={CARD}>
+          <h2 id="paper-counted" className="m-0 text-lg font-semibold text-heading">
+            {t("paper.countedIn")}
+          </h2>
+          <p className="m-0 text-base">{t("paper.countedInBody")}</p>
+          <Facts>
+            <Fact label={t("paper.countedInCount")}>
+              {can("treasury.read") ? (
+                <Link to={`/treasury/sessions/${found.counted_in.session_id}`} className="text-link">
+                  {found.counted_in.kind_label} · {formatDate(found.counted_in.opened_on)}
+                </Link>
+              ) : (
+                <>
+                  {found.counted_in.kind_label} · {formatDate(found.counted_in.opened_on)}
+                </>
+              )}
+            </Fact>
+            <Fact label={t("paper.countedInOver")}>
+              <Money amount={found.counted_in.difference} currency={found.currency} />
+            </Fact>
+            <Fact label={t("paper.countedInWhy")}>{found.counted_in.explanation}</Fact>
+          </Facts>
+        </section>
+      )}
 
       <Review paper={found} />
 

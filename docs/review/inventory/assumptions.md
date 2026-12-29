@@ -12,8 +12,8 @@
 | حسمه المطوّر | 18 |
 | ينتظر قراراً | 9 |
 | مبني على الخطة | 7 |
-| بلا وسم | 5 |
-| مفتوح، غير مبني | 4 |
+| بلا وسم | 6 |
+| مفتوح، غير مبني | 3 |
 | **المجموع** | **139** |
 
 ## افتراضات التصميم
@@ -54,7 +54,7 @@
 | A-032 | التحويل بين عملتين | `Transfer.received_amount` | مبني على افتراض |
 | A-033 | ترحيل إيصال الطوارئ الورقي | `payments.post_emergency_receipt` | مبني على افتراض |
 | A-034 | عهدة دفاتر الطوارئ ومطابقتها قبل الإقفال | `payments.hand_out_paper_book`، `payments.match_paper_book`، `payments.paper_books_matched` | مبني على الخطة |
-| A-035 | ورقة تظهر بعد إقفال معدود | `treasury.lock_session_on` | مفتوح، غير مبني |
+| A-035 | ورقة تظهر بعد إقفال معدود | `payments.post_emergency_receipt`، `treasury.lock_count_without_papers` | بلا وسم |
 | A-036 | دفتر طوارئ يُسحب قبل أن تنتهي أوراقه | `payments.void_paper` | مفتوح، غير مبني |
 | A-037 | حسم الرصيد قيد المراجعة | `payments.decide_emergency_credit`، `fees.credit_held` | مبني على افتراض |
 | A-038 | من يفتح الخزينة ويقفلها ومن يقرؤها | `access.policy.TREASURY_KEEPERS` | مبني على افتراض |
