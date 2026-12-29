@@ -8,12 +8,12 @@
 
 | | جداول النظام | جداول الإطار |
 |---|---|---|
-| الجداول | 74 | 8 |
-| قيود التحقق | 229 | 4 |
-| قيود وفهارس التفرد | 89 | 6 |
+| الجداول | 77 | 8 |
+| قيود التحقق | 239 | 4 |
+| قيود وفهارس التفرد | 90 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 208 | 6 |
-| المحفِّزات | 126 | 0 |
+| المفاتيح الأجنبية | 215 | 6 |
+| المحفِّزات | 134 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -32,6 +32,9 @@
 | `payments_emergencyreceipt` | ✓ | ✓ | ✓ |
 | `payments_paidmove` | ✓ | ✓ | ✓ |
 | `payments_paidmoveline` | ✓ | ✓ | ✓ |
+| `payments_paperbook` | ✓ | ✓ | ✓ |
+| `payments_papercount` | ✓ | ✓ | ✓ |
+| `payments_papervoid` | ✓ | ✓ | ✓ |
 | `payments_priorpayment` | ✓ | ✓ | — |
 | `payments_receipt` | ✓ | ✓ | ✓ |
 | `payments_receiptchange` | ✓ | ✓ | ✓ |
@@ -448,9 +451,12 @@
 |---|---|---|---|---|---|
 | `payments_allocation` | 1 | 1 | 0 | 2 | 3 |
 | `payments_emergencydecision` | 2 | 2 | 0 | 3 | 2 |
-| `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 2 |
+| `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 3 |
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
+| `payments_paperbook` | 7 | 0 | 0 | 2 | 2 |
+| `payments_papercount` | 1 | 0 | 0 | 3 | 2 |
+| `payments_papervoid` | 2 | 1 | 0 | 2 | 2 |
 | `payments_priorpayment` | 4 | 2 | 0 | 5 | 1 |
 | `payments_receipt` | 4 | 3 | 0 | 6 | 5 |
 | `payments_receiptchange` | 2 | 1 | 0 | 3 | 3 |
@@ -485,6 +491,7 @@
 - `payments_emergencyreceipt_written_permit_check`: `CHECK ((written_permit >= 0))`
 - محفِّز `payments_emergency_holds`: AFTER INSERT، ينفّذ `payments_emergency_holds()`
 - محفِّز `payments_emergencyreceipt_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+- محفِّز `payments_paper_is_not_void`: BEFORE INSERT، ينفّذ `payments_paper_is_not_void()`
 
 ### `payments_paidmove`
 
@@ -502,6 +509,32 @@
 - `payments_move_line_one_source`: `CHECK ((((allocation_id IS NOT NULL) AND (applied_id IS NULL)) OR ((allocation_id IS NULL) AND (applied_id IS NOT NULL))))`
 - محفِّز `payments_move_line_adds_up`: AFTER INSERT، ينفّذ `payments_move_adds_up()`
 - محفِّز `payments_move_line_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+
+### `payments_paperbook`
+
+- `payments_paper_book_digits_hold`: `CHECK (((digits >= 1) AND (digits <= 9)))`
+- `payments_paper_book_is_a_book`: `CHECK ((last_number < (first_number + 1000)))`
+- `payments_paper_book_prefix_ends_before_the_number`: `CHECK ((NOT ((prefix)::text ~ '[0-9]$'::text)))`
+- `payments_paper_book_range_holds`: `CHECK ((first_number <= last_number))`
+- `payments_paperbook_digits_check`: `CHECK ((digits >= 0))`
+- `payments_paperbook_first_number_check`: `CHECK ((first_number >= 0))`
+- `payments_paperbook_last_number_check`: `CHECK ((last_number >= 0))`
+- محفِّز `payments_paper_book_rules`: BEFORE INSERT، ينفّذ `payments_paper_book_rules()`
+- محفِّز `payments_paperbook_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+
+### `payments_papercount`
+
+- `payments_papercount_last_used_check`: `CHECK ((last_used >= 0))`
+- محفِّز `payments_paper_count_rules`: BEFORE INSERT، ينفّذ `payments_paper_count_rules()`
+- محفِّز `payments_papercount_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+
+### `payments_papervoid`
+
+- `payments_paper_void_once`: `UNIQUE (book_id, number)`
+- `payments_paper_void_says_why`: `CHECK ((NOT (reason = ''::text)))`
+- `payments_papervoid_number_check`: `CHECK ((number >= 0))`
+- محفِّز `payments_paper_void_rules`: BEFORE INSERT، ينفّذ `payments_paper_void_rules()`
+- محفِّز `payments_papervoid_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
 
 ### `payments_priorpayment`
 
@@ -744,7 +777,7 @@
 | `treasury_bankreconciliation` | 4 | 1 | 0 | 2 | 2 |
 | `treasury_bankwithdrawal` | 4 | 1 | 0 | 4 | 2 |
 | `treasury_cashcount` | 3 | 1 | 0 | 2 | 2 |
-| `treasury_cashsession` | 1 | 1 | 0 | 2 | 2 |
+| `treasury_cashsession` | 1 | 1 | 0 | 2 | 3 |
 | `treasury_currency` | 2 | 3 | 0 | 0 | 1 |
 | `treasury_documentkind` | 0 | 0 | 0 | 0 | 1 |
 | `treasury_exchangerate` | 1 | 1 | 0 | 2 | 2 |
@@ -797,6 +830,7 @@
 
 - `treasury_session_closed_by_someone_or_on_its_own`: `CHECK ((((closed_at IS NOT NULL) AND (NOT closed_automatically) AND (closed_by_id IS NOT NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NOT NULL) AND closed_automatically AND (closed_by_id IS NULL) AND ((status)::text = 'closed'::text)) OR ((closed_at IS NULL) AND (NOT closed_automatically) AND (closed_by_id IS NULL) AND ((status)::text = 'open'::text))))`
 - `treasury_session_single_open`: فهرس تفرد على `btree (status)` حيث `((status)::text = 'open'::text)`
+- محفِّز `payments_books_matched_before_close`: BEFORE UPDATE، ينفّذ `payments_books_matched_before_close()`
 - محفِّز `treasury_session_closes_counted`: BEFORE INSERT/UPDATE، ينفّذ `treasury_session_closes_counted()`
 - محفِّز `treasury_session_no_rewrite_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `treasury_session_is_fixed()`
 

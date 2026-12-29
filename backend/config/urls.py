@@ -345,6 +345,26 @@ api_v1 = [
         name="emergency-receipt-decision",
     ),
     path(
+        "payments/paper-books/",
+        payments_api.PaperBookListCreateView.as_view(),
+        name="paper-books",
+    ),
+    path(
+        "payments/paper-books/holders/",
+        payments_api.PaperBookHoldersView.as_view(),
+        name="paper-book-holders",
+    ),
+    path(
+        "payments/paper-books/voids/",
+        payments_api.PaperVoidView.as_view(),
+        name="paper-book-voids",
+    ),
+    path(
+        "payments/paper-books/<int:pk>/match/",
+        payments_api.PaperBookMatchView.as_view(),
+        name="paper-book-match",
+    ),
+    path(
         "payments/prior-payments/",
         payments_api.PriorPaymentListCreateView.as_view(),
         name="prior-payments",

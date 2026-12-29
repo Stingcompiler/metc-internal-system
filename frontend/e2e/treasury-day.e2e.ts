@@ -6,7 +6,9 @@
  * The box opens once a day and the tests share one database: the day's box is the one
  * the collection day opened, or, run on its own, one this file opens with nothing in it.
  * What it held then is read here, not assumed. Its last
- * test closes the box, so it runs after every other test that uses it.
+ * tests close the box, so it runs after every other test that uses it. Before closing it
+ * hands out the first paper book, after which a paper comes only from a book, so no file
+ * after this one posts a paper.
  *
  * | Step | Pounds | Dollars |
  * |---|---|---|
@@ -14,6 +16,7 @@
  * | a permit paid in dollars at 2,500 | | +120 receipt |
  * | a paper receipt for a third permit, entered twice | +300,000 receipt, once | |
  * | a deposit into the bank | −200,000 deposit | |
+ * | two leaves of the paper book handed out, naming no one | +10,000 paper, held | |
  *
  * Finance's reconciliation report then holds the new account and the deposit, which no
  * statement of the bank has matched yet.
@@ -330,6 +333,112 @@ test("cash goes from the box to the bank, and the bank's statement shows it", as
   await signOut(page);
 });
 
+/** A paper naming no student the system knows: its cash is in the box, held. */
+async function heldPaper(page: Page, number: string) {
+  await page.goto("/receipts/paper/new");
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.number"]}`) }).fill(number);
+  await page.getByRole("textbox", { name: new RegExp(`^${text["paper.amount"]}`) }).fill("5000");
+  await page.getByRole("textbox", { name: text["paper.writtenName"] }).fill("دافع من دفتر الطوارئ");
+  await page.getByRole("button", { name: text["paper.send"] }).click();
+}
+
+/** Counts the open box at what its ledger expects in each currency, and asks to close it. */
+async function closeEven(page: Page) {
+  await daySession(page);
+  const held = { "ج.س": await figures(page, "SDG"), دولار: await figures(page, "USD") };
+  await page.getByRole("link", { name: text["cash.closeBox"] }).click();
+  for (const [currency, figure] of Object.entries(held)) {
+    const group = page.getByRole("group", { name: currency });
+    await group
+      .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+      .fill(String(figure.expected));
+    await expect(group).toContainText(`${text["cash.difference"]}: 0 ${currency}`);
+  }
+  await page.getByRole("button", { name: text["cash.closeBox"] }).click();
+}
+
+test("a paper book holds the close by hand until each leaf used is posted or voided and the book matched", async ({
+  page,
+}) => {
+  const BOOK = "DF-0001 – DF-0005";
+  const book = page.getByRole("region", { name: BOOK });
+
+  // The finance manager hands the first book to the collector. Until now none was.
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/treasury");
+  await page.getByRole("link", { name: text["paperBook.title"] }).click();
+  await expect(page.getByText(text["paperBook.none"])).toBeVisible();
+  const handOut = page.getByRole("region", { name: text["paperBook.handOut"] });
+  await handOut
+    .getByRole("combobox", { name: new RegExp(`^${text["paperBook.holder"]}`) })
+    .selectOption({ label: PEOPLE.accountant.name });
+  await handOut.getByRole("textbox", { name: new RegExp(`^${text["paperBook.first"]}`) }).fill("DF-0001");
+  await handOut.getByRole("textbox", { name: new RegExp(`^${text["paperBook.last"]}`) }).fill("DF-0005");
+  await handOut.getByRole("button", { name: text["paperBook.handOutSubmit"] }).click();
+  await expect(handOut.getByText(text["paperBook.handedOut"])).toBeVisible();
+  await expect(book).toContainText(PEOPLE.accountant.name);
+  await expect(book.getByText(text["paperBook.unmatched"])).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await signOut(page);
+
+  // From now a paper comes from a book. The collector uses the first and third leaves;
+  // the second is torn out and never entered.
+  await signIn(page, PEOPLE.accountant);
+  await heldPaper(page, "ZZ-0001");
+  await expect(page.getByText(/ليس في دفتر طوارئ مسلَّم/)).toBeVisible();
+  await heldPaper(page, "DF-0001");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("DF-0001");
+  await heldPaper(page, "DF-0003");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("DF-0003");
+  await signOut(page);
+
+  // The box is counted at exactly what the ledger expects, and still does not close: the
+  // page names the book and its holder before the count, and the server refuses the close.
+  await signIn(page, PEOPLE.finance);
+  await closeEven(page);
+  await expect(page.getByText(/يرحّل كل محصّل أوراق دفتره ثم يطابقه/)).toBeVisible();
+  await expect(page.getByText(new RegExp(`^${text["cash.closeWaitsOnBooks"]}`))).toContainText(
+    `${BOOK} (${PEOPLE.accountant.name})`,
+  );
+  expect(await violations(page)).toEqual([]);
+  await signOut(page);
+
+  // The holder cannot match over the missing leaf. It is recorded void with its reason,
+  // and then the book matches for the open box.
+  await signIn(page, PEOPLE.accountant);
+  await page.goto("/treasury/paper-books");
+  await expect(book.getByText(new RegExp(text["paperBook.missing"]))).toContainText("DF-0002");
+  await book.getByRole("button", { name: text["paperBook.match"] }).click();
+  let dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("textbox", { name: new RegExp(`^${text["paperBook.lastUsed"]}`) })).toHaveValue(
+    "DF-0003",
+  );
+  await dialog.getByRole("button", { name: text["paperBook.match"] }).click();
+  await expect(dialog.getByText(/لم تُرحَّل ولم تُسجَّل ملغاة: DF-0002/)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await book.getByRole("button", { name: text["paperBook.void"] }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: new RegExp(`^${text["paperBook.voidPaper"]}`) }).fill("DF-0002");
+  await dialog.getByRole("textbox", { name: new RegExp(`^${text["paperBook.voidReason"]}`) }).fill("تمزقت الورقة قبل استعمالها");
+  await dialog.getByRole("button", { name: text["paperBook.void"] }).click();
+  await expect(dialog).toBeHidden();
+  await expect(book.getByText(new RegExp(text["paperBook.missing"]))).toBeHidden();
+
+  await book.getByRole("button", { name: text["paperBook.match"] }).click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: text["paperBook.match"] }).click();
+  await expect(dialog).toBeHidden();
+  await expect(book.getByText(text["paperBook.matched"])).toBeVisible();
+  // A void leaf is not posted afterwards.
+  await heldPaper(page, "DF-0002");
+  await expect(page.getByText(/مسجَّلة ملغاة في دفترها/)).toBeVisible();
+  await signOut(page);
+
+});
+
 test("the day's end matches its start, receipts and deposits in each currency, and it closes even", async ({
   page,
 }) => {
@@ -350,9 +459,14 @@ test("the day's end matches its start, receipts and deposits in each currency, a
     documents: flow(before.SDG, deposits).documents + 1,
     total: flow(before.SDG, deposits).total + 200000,
   });
-  // The paper became a receipt: none of its cash is counted apart from it.
-  expect(flow(pounds, text["cash.flowPaper"])).toEqual(flow(before.SDG, text["cash.flowPaper"]));
-  expect(pounds.expected).toBe((before.SDG?.expected ?? 0) + 300000 + 300000 - 200000);
+  // The paper that became a receipt is counted in it and not apart from it. The two leaves
+  // of the book that named no one are held: their cash is in the box as paper.
+  const paper = text["cash.flowPaper"];
+  expect(flow(pounds, paper)).toEqual({
+    documents: flow(before.SDG, paper).documents + 2,
+    total: flow(before.SDG, paper).total + 10000,
+  });
+  expect(pounds.expected).toBe((before.SDG?.expected ?? 0) + 300000 + 300000 - 200000 + 10000);
   // Dollars: one receipt of 120.
   expect(flow(dollars, receipts)).toEqual({
     documents: flow(before.USD, receipts).documents + 1,
@@ -365,7 +479,8 @@ test("the day's end matches its start, receipts and deposits in each currency, a
   expect(pounds.opening).toBe(before.SDG?.opening);
   expect(dollars.opening).toBe(before.USD?.opening);
 
-  // The box is counted at what the ledger expects in each currency, and closes even.
+  // The box is counted at what the ledger expects in each currency, and closes even: the
+  // paper book was matched for it, so nothing holds the close now.
   await page.getByRole("link", { name: text["cash.closeBox"] }).click();
   for (const [currency, held] of [
     ["ج.س", pounds],
@@ -391,10 +506,11 @@ test("the day's end matches its start, receipts and deposits in each currency, a
     );
   }
 
-  // A closed box takes no paper: it was counted without it.
+  // A closed box takes no paper, not even the next leaf of the book: it was counted
+  // without it.
   await signOut(page);
   await signIn(page, PEOPLE.accountant);
-  await postPaper(page, `${PAPER}-B`);
+  await postPaper(page, "DF-0004");
   await expect(page.getByText(/أُقفلت الخزينة التي كانت مفتوحة يوم/)).toBeVisible();
   await signOut(page);
   closedWith.SDG = pounds.expected;

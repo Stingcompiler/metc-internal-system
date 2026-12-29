@@ -11,6 +11,7 @@ counter. Cancelling a permit takes the
 enrollment and the permit in the same order, so the two never deadlock.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -48,6 +49,9 @@ from apps.payments.models import (
     EmergencyReceipt,
     PaidMove,
     PaidMoveLine,
+    PaperBook,
+    PaperCount,
+    PaperVoid,
     PriorPayment,
     Receipt,
     ReceiptChange,
@@ -812,6 +816,7 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
             emergency_id=already.pk,
             outcome=already.outcome,
         )
+    _refuse_outside_a_book(paper)
 
     # Who paid, as far as the paper tells.
     reason = ""
@@ -1075,6 +1080,447 @@ def decide_emergency_credit(
     )
     attempt.complete(decision)
     return decision
+
+
+# Paper books: the numbered books emergency receipts are written in (plan section 4).
+
+HAND_OUT_BOOK = "payments.emergency.book.hand_out"
+VOID_PAPER = "payments.emergency.book.void"
+MATCH_BOOK = "payments.emergency.book.match"
+BOOK_LEAVES = 1000
+VOID_REASON_LENGTH = 300
+_PRINTED = re.compile(r"(?P<prefix>.*?)(?P<number>[0-9]{1,9})")
+_BOOKS_LOCK = "payments.emergency.book"
+
+
+def _as_printed(value: str) -> str:
+    """A paper's number as the posting command reads it: single spaces, upper case."""
+    return " ".join(value.split()).upper()
+
+
+def _split(printed: str) -> tuple[str, int, int] | None:
+    """A printed number as its prefix, its number and the width it is printed at."""
+    found = _PRINTED.fullmatch(printed)
+    if found is None or len(printed) > 30:
+        return None
+    return found["prefix"], int(found["number"]), len(found["number"])
+
+
+def _leaf_of(printed: str) -> tuple[PaperBook, int] | None:
+    """The book a printed number is a leaf of, and which leaf, if a book handed out holds it."""
+    parts = _split(printed)
+    if parts is None:
+        return None
+    prefix, number, digits = parts
+    book = (
+        PaperBook.objects.select_related("holder")
+        .filter(prefix=prefix, digits=digits, first_number__lte=number, last_number__gte=number)
+        .first()
+    )
+    return None if book is None else (book, number)
+
+
+def _refuse_outside_a_book(paper: Paper) -> None:
+    """From the day the first book was handed out, a paper comes from a book handed out.
+
+    Called with the paper's number locked. A paper of a day before that is taken as it
+    always was: the rule does not reach back. A leaf recorded void is not posted.
+    """
+    found = _leaf_of(paper.paper_number)
+    if found is None:
+        if PaperBook.objects.filter(first_day__lte=paper.business_date).exists():
+            raise InvalidState(
+                "PAPER_NOT_IN_A_BOOK",
+                f"الرقم {paper.paper_number} ليس في دفتر طوارئ مسلَّم. "
+                "يسلّم المدير المالي الدفتر لمحصّله قبل ترحيل أوراقه.",
+            )
+        return
+    book, leaf = found
+    if PaperVoid.objects.filter(book=book, number=leaf).exists():
+        raise Conflict(
+            "PAPER_VOID",
+            f"الورقة {paper.paper_number} مسجَّلة ملغاة في دفترها، فلا تُرحَّل.",
+            book_id=book.pk,
+        )
+
+
+@dataclass(frozen=True)
+class BookState:
+    """A book as its leaves stand: which were posted, which voided, and how it was matched."""
+
+    book: PaperBook
+    posted: frozenset[int]
+    void: frozenset[int]
+    last_used: int | None
+    matched_now: bool
+
+    @property
+    def accounted(self) -> frozenset[int]:
+        return self.posted | self.void
+
+    @property
+    def reached(self) -> int | None:
+        """The highest leaf posted or voided: the book was used at least this far."""
+        return max(self.accounted, default=None)
+
+    @property
+    def missing(self) -> list[int]:
+        """Leaves before the highest one accounted for that were neither posted nor voided."""
+        reached = self.reached
+        if reached is None:
+            return []
+        return [
+            leaf
+            for leaf in range(self.book.first_number, reached + 1)
+            if leaf not in self.accounted
+        ]
+
+    @property
+    def remaining(self) -> int:
+        """Leaves not reached yet."""
+        reached = self.reached
+        return self.book.last_number - (self.book.first_number - 1 if reached is None else reached)
+
+    @property
+    def finished(self) -> bool:
+        return self.last_used == self.book.last_number
+
+
+def book_states(books: list[PaperBook], session: CashSession | None = None) -> list[BookState]:
+    """How each book stands now, and whether its match in this box still holds.
+
+    A match holds while no leaf beyond the one it named has been posted or voided since.
+    """
+    states = []
+    for book in books:
+        printed = {
+            book.paper(leaf): leaf for leaf in range(book.first_number, book.last_number + 1)
+        }
+        posted = frozenset(
+            printed[number]
+            for number in EmergencyReceipt.objects.filter(paper_number__in=printed).values_list(
+                "paper_number", flat=True
+            )
+        )
+        void = frozenset(
+            PaperVoid.objects.filter(book=book).values_list("number", flat=True).order_by()
+        )
+        matches = list(PaperCount.objects.filter(book=book).order_by("id"))
+        here = [one for one in matches if session is not None and one.session_id == session.pk]
+        before_any = book.first_number - 1
+        reached = max(posted | void, default=before_any)
+        named = here[-1].last_used if here else None
+        states.append(
+            BookState(
+                book=book,
+                posted=posted,
+                void=void,
+                last_used=matches[-1].last_used if matches else None,
+                matched_now=bool(here) and reached <= (before_any if named is None else named),
+            )
+        )
+    return states
+
+
+def paper_book_states(books: list[PaperBook]) -> list[BookState]:
+    """The books as they stand against the box open now, if one is."""
+    return book_states(books, CashSession.objects.filter(status=CashSession.Status.OPEN).first())
+
+
+def paper_books_for(user: User) -> QuerySet[PaperBook]:
+    """The paper books, for whoever collects or reads the box. Custody is the college's:
+    every book is shown to each of them."""
+    if not (policy.can_collect(user) or policy.can_read_treasury(user)):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "دفاتر إيصالات الطوارئ يطّلع عليها من يحصّل ومن له الخزينة.",
+            required_roles=sorted({*policy.COLLECTORS, *policy.TREASURY_READERS}),
+        )
+    return PaperBook.objects.select_related("holder", "handed_by")
+
+
+def paper_book_holders(user: User) -> QuerySet[User]:
+    """Who a book may be handed to, for the finance manager who hands them out."""
+    if not policy.has_role(user, Role.FINANCE_MANAGER):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "تسليم دفاتر إيصالات الطوارئ للمدير المالي.",
+            required_roles=[Role.FINANCE_MANAGER.value],
+        )
+    return policy.collectors()
+
+
+def _books_in_use() -> list[PaperBook]:
+    """Books with leaves still to account for: never matched to their last leaf."""
+    return list(
+        PaperBook.objects.select_related("holder")
+        .exclude(counts__last_used=F("last_number"))
+        .order_by("id")
+    )
+
+
+def paper_books_matched(session: CashSession) -> None:
+    """Refuse the closing of a box by hand while a book in use is not matched in it.
+
+    Registered with the treasury, which calls it with the session locked: no paper is
+    posted to this box while it is asked. The plan, section 4: the day's electronic close
+    waits until its papers are posted and matched. With no book handed out it asks nothing.
+    """
+    unmatched = [
+        state.book for state in book_states(_books_in_use(), session) if not state.matched_now
+    ]
+    if unmatched:
+        named = "، ".join(f"{book} ({book.holder.full_name})" for book in unmatched)
+        raise InvalidState(
+            "PAPER_BOOKS_NOT_MATCHED",
+            f"لا تُقفل الخزينة قبل مطابقة دفاتر الطوارئ: {named}. "
+            "يرحّل كل محصّل أوراق دفتره ثم يطابقه هو أو المدير المالي.",
+            book_ids=[book.pk for book in unmatched],
+        )
+
+
+def _require_book_keeper(actor: User, book: PaperBook) -> None:
+    """A book's leaves are answered for by whoever holds it, or by the finance manager."""
+    if actor.pk != book.holder_id and not policy.has_role(actor, Role.FINANCE_MANAGER):
+        raise NotAllowed(
+            "NOT_THE_HOLDER",
+            f"الدفتر {book} عهدة {book.holder.full_name}. "
+            "يسجّل أوراقه الملغاة ويطابقه حامله أو المدير المالي.",
+            holder_id=book.holder_id,
+        )
+
+
+@transaction.atomic
+def hand_out_paper_book(
+    *, actor: User, holder_id: int, first_paper: str, last_paper: str, attempt_key: str
+) -> PaperBook:
+    """Hand a numbered paper book to a collector: from now its leaves are answered for.
+
+    For the finance manager alone. The book is the numbers from its first to its last as
+    printed, with one prefix and one width, and no book handed out before holds any of
+    them. From its day on, no paper is posted that is not a leaf of a book handed out.
+    """
+    if not policy.has_role(actor, Role.FINANCE_MANAGER):
+        raise NotAllowed(
+            "ROLE_REQUIRED",
+            "تسليم دفاتر إيصالات الطوارئ للمدير المالي.",
+            required_roles=[Role.FINANCE_MANAGER.value],
+        )
+    first = _split(_as_printed(first_paper))
+    last = _split(_as_printed(last_paper))
+    if first is None or last is None:
+        raise InvalidInput(
+            "PAPER_NUMBER_INVALID",
+            "اكتب أول رقم في الدفتر وآخره كما هما مطبوعان، وكلٌّ ينتهي برقم من تسع خانات على الأكثر.",
+        )
+    prefix, first_number, digits = first
+    if (prefix, digits) != (last[0], last[2]):
+        raise InvalidInput(
+            "PAPER_BOOK_MIXED", "أول الدفتر وآخره بالحروف نفسها قبل الرقم وبعدد الخانات نفسه."
+        )
+    last_number = last[1]
+    if first_number > last_number:
+        raise InvalidInput("PAPER_BOOK_BACKWARDS", "آخر رقم في الدفتر لا يسبق أوله.")
+    if last_number - first_number >= BOOK_LEAVES:
+        raise InvalidInput("PAPER_BOOK_TOO_LARGE", f"الدفتر {BOOK_LEAVES} ورقة على الأكثر.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=HAND_OUT_BOOK,
+        key=attempt_key,
+        payload={
+            "holder_id": holder_id,
+            "prefix": prefix,
+            "digits": digits,
+            "first_number": first_number,
+            "last_number": last_number,
+        },
+    )
+    if attempt.replayed:
+        handed: PaperBook = attempt.result()
+        return handed
+
+    holder = User.objects.filter(pk=holder_id, is_active=True).first()
+    if holder is None or not policy.can_collect(holder):
+        raise InvalidState(
+            "HOLDER_DOES_NOT_COLLECT",
+            "الدفتر يُسلَّم لمن يحصّل: موظف حسابات أو المدير المالي، بحساب نشط.",
+        )
+    # One book at a time, so two handed out together are compared with each other.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [_BOOKS_LOCK])
+    held = (
+        PaperBook.objects.select_related("holder")
+        .filter(
+            prefix=prefix,
+            digits=digits,
+            first_number__lte=last_number,
+            last_number__gte=first_number,
+        )
+        .first()
+    )
+    if held is not None:
+        raise Conflict(
+            "PAPER_BOOK_OVERLAPS",
+            f"الدفتر {held} مسلَّم من قبل إلى {held.holder.full_name}، وفيه بعض هذه الأرقام.",
+            book_id=held.pk,
+        )
+    book = PaperBook.objects.create(
+        prefix=prefix,
+        digits=digits,
+        first_number=first_number,
+        last_number=last_number,
+        holder=holder,
+        first_day=timezone.localdate(),
+        handed_by=actor,
+    )
+    record(
+        actor=actor,
+        action=HAND_OUT_BOOK,
+        summary=f"سلّم دفتر إيصالات الطوارئ {book} إلى {holder.full_name}",
+        target=book,
+        data={
+            "first_paper": book.paper(first_number),
+            "last_paper": book.paper(last_number),
+            "holder_id": holder.pk,
+            "first_day": book.first_day.isoformat(),
+        },
+    )
+    attempt.complete(book)
+    return book
+
+
+@transaction.atomic
+def void_paper(*, actor: User, paper_number: str, reason: str, attempt_key: str) -> PaperVoid:
+    """Record a leaf of a book void: spoiled and never used, with why.
+
+    For the book's holder or the finance manager. A leaf already posted is not voided,
+    and a void leaf is never posted: both hold the lock on the paper's number.
+    """
+    policy.collection_scope(actor)
+    printed = _as_printed(paper_number)
+    reason = " ".join(reason.split())
+    if not reason:
+        raise InvalidInput("REASON_REQUIRED", "اكتب سبب إلغاء الورقة.")
+    if len(reason) > VOID_REASON_LENGTH:
+        raise InvalidInput("REASON_TOO_LONG", f"سبب الإلغاء {VOID_REASON_LENGTH} حرفاً على الأكثر.")
+    attempt = attempts.claim(
+        actor=actor,
+        command=VOID_PAPER,
+        key=attempt_key,
+        payload={"paper_number": printed, **attempts.typed(reason=reason)},
+    )
+    if attempt.replayed:
+        recorded: PaperVoid = attempt.result()
+        return recorded
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))", [f"{POST_EMERGENCY}:{printed}"]
+        )
+    found = _leaf_of(printed)
+    if found is None:
+        raise InvalidState("PAPER_NOT_IN_A_BOOK", f"الرقم {printed or '…'} ليس في دفتر طوارئ مسلَّم.")
+    book, leaf = found
+    _require_book_keeper(actor, book)
+    posted = EmergencyReceipt.objects.filter(paper_number=printed).first()
+    if posted is not None:
+        raise Conflict(
+            "PAPER_RECEIPT_POSTED",
+            f"الإيصال الورقي {printed} رُحّل من قبل ({posted.get_outcome_display()})، فلا يُلغى.",
+            emergency_id=posted.pk,
+            outcome=posted.outcome,
+        )
+    if PaperVoid.objects.filter(book=book, number=leaf).exists():
+        raise Conflict("PAPER_VOID", f"الورقة {printed} مسجَّلة ملغاة من قبل.", book_id=book.pk)
+    void = PaperVoid.objects.create(book=book, number=leaf, reason=reason, recorded_by=actor)
+    record(
+        actor=actor,
+        action=VOID_PAPER,
+        summary=f"سجّل الورقة {printed} ملغاة من دفتر الطوارئ {book}: {reason}",
+        target=void,
+        data={"paper_number": printed, "book_id": book.pk, "reason": reason},
+    )
+    attempt.complete(void)
+    return void
+
+
+@transaction.atomic
+def match_paper_book(*, actor: User, book_id: int, last_used: str, attempt_key: str) -> PaperCount:
+    """Match a book for the open box: the last leaf used so far, and none before it missing.
+
+    For the book's holder or the finance manager, while the box is open. `last_used` is
+    the leaf as printed, or nothing when no leaf of the book has been used. Every leaf up
+    to it must have been posted or recorded void, and none beyond it: the box is closed by
+    hand only when each book in use is matched so.
+
+    Locks: the open box, then the book.
+    """
+    policy.collection_scope(actor)
+    printed = _as_printed(last_used)
+    attempt = attempts.claim(
+        actor=actor,
+        command=MATCH_BOOK,
+        key=attempt_key,
+        payload={"book_id": book_id, "last_used": printed},
+    )
+    if attempt.replayed:
+        matched: PaperCount = attempt.result()
+        return matched
+
+    session = treasury.lock_open_session()
+    book = (
+        PaperBook.objects.select_for_update(of=("self",))
+        .select_related("holder")
+        .filter(pk=book_id)
+        .first()
+    )
+    if book is None:
+        raise InvalidState("PAPER_BOOK_NOT_FOUND", "دفتر الطوارئ غير موجود.")
+    _require_book_keeper(actor, book)
+    leaf = book.leaf(printed) if printed else None
+    if printed and leaf is None:
+        raise InvalidInput("PAPER_NOT_IN_THIS_BOOK", f"الرقم {printed} ليس من الدفتر {book}.")
+    (state,) = book_states([book])
+    upto = book.first_number - 1 if leaf is None else leaf
+    missing = [
+        number for number in range(book.first_number, upto + 1) if number not in state.accounted
+    ]
+    if missing:
+        shown = "، ".join(book.paper(number) for number in missing[:10])
+        raise InvalidState(
+            "PAPERS_MISSING",
+            f"أوراق من الدفتر {book} لم تُرحَّل ولم تُسجَّل ملغاة: {shown}"
+            f"{' وغيرها' if len(missing) > 10 else ''}. تُرحَّل أو تُلغى بسببها قبل المطابقة.",
+            missing=[book.paper(number) for number in missing[:50]],
+            count=len(missing),
+        )
+    reached = state.reached
+    if reached is not None and reached > upto:
+        raise InvalidState(
+            "LAST_USED_TOO_LOW",
+            f"الورقة {book.paper(reached)} من الدفتر رُحّلت أو أُلغيت، وهي بعد الرقم المكتوب. "
+            "اكتب آخر رقم استُعمل فعلاً.",
+            reached=book.paper(reached),
+        )
+    count = PaperCount.objects.create(session=session, book=book, last_used=leaf, counted_by=actor)
+    record(
+        actor=actor,
+        action=MATCH_BOOK,
+        summary=(
+            f"طابق دفتر الطوارئ {book} لخزينة {session.business_date.isoformat()}: "
+            + ("لم تُستعمل منه ورقة" if leaf is None else f"آخر ما استُعمل {book.paper(leaf)}")
+        ),
+        target=count,
+        data={
+            "book_id": book.pk,
+            "session_id": session.pk,
+            "last_used": None if leaf is None else book.paper(leaf),
+            "posted": len(state.posted),
+            "void": len(state.void),
+        },
+    )
+    attempt.complete(count)
+    return count
 
 
 # Paid moves: paid money taken off a charge and made student credit.

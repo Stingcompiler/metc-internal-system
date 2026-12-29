@@ -55,6 +55,7 @@ from apps.payments.models import (
     Allocation,
     EmergencyReceipt,
     PaidMove,
+    PaperBook,
     PriorPayment,
     Receipt,
     ReceiptPart,
@@ -963,6 +964,22 @@ class World:
         )
         return posted
 
+    def paper_book(self, holder: User | None = None) -> PaperBook:
+        """A paper book of five leaves, in the caller's hands when the caller is someone."""
+        keeper = holder or self.preparer
+        book, _ = PaperBook.objects.get_or_create(
+            prefix="MB-",
+            digits=3,
+            first_number=1,
+            last_number=5,
+            defaults={
+                "holder": keeper,
+                "handed_by": self.preparer,
+                "first_day": timezone.localdate(),
+            },
+        )
+        return book
+
     def emergency(self, department: Department | None = None) -> EmergencyReceipt:
         """A paper receipt of that enrollment, held: paid in the currency it is not charged in."""
         enrollment, _ = self.owing(department)
@@ -1637,6 +1654,41 @@ CALLS: dict[tuple[str, str], Call] = {
         {"outcome": "released", "note": "طابقت الكعب", "attempt_key": "matrix-paper-decide-0001"},
         format="json",
     ),
+    ("paper-books", "GET"): lambda w, a, c, _: (
+        w.paper_book(),
+        c.get(_url("paper-books")),
+    )[-1],
+    ("paper-books", "POST"): lambda w, a, c, _: c.post(
+        _url("paper-books"),
+        {
+            "holder_id": w.holder_of(Role.ACCOUNTANT).user_id,
+            "first_paper": "MH-001",
+            "last_paper": "MH-020",
+            "attempt_key": "matrix-paper-book-0001",
+        },
+        format="json",
+    ),
+    ("paper-book-holders", "GET"): lambda w, a, c, _: c.get(_url("paper-book-holders")),
+    ("paper-book-voids", "POST"): lambda w, a, c, _: (
+        w.paper_book(a),
+        c.post(
+            _url("paper-book-voids"),
+            {
+                "paper_number": "MB-002",
+                "reason": "تمزقت الورقة",
+                "attempt_key": "matrix-paper-void-0001",
+            },
+            format="json",
+        ),
+    )[-1],
+    ("paper-book-match", "POST"): lambda w, a, c, _: (
+        w.session(),
+        c.post(
+            _url("paper-book-match", pk=w.paper_book(a).pk),
+            {"last_used": "", "attempt_key": "matrix-paper-match-0001"},
+            format="json",
+        ),
+    )[-1],
     ("emergency-receipt", "GET"): lambda w, a, c, _: c.get(
         _url("emergency-receipt", pk=w.emergency().pk)
     ),

@@ -5247,6 +5247,226 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: ''
+  /api/v1/payments/paper-books/:
+    get:
+      operationId: paper_books_list
+      description: The paper books, the latest handed out first, each with how its
+        leaves stand.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: عدد النتائج التي يجب إرجاعها في كل صفحة.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج.
+        schema:
+          type: integer
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPaperBookList'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+    post:
+      operationId: paper_books_hand_out
+      description: يسلّم المدير المالي دفتر إيصالات طوارئ مرقّماً لمحصّل. من يومه
+        لا يُرحَّل إيصال ورقي إلا من دفتر مسلَّم، ولا تُقفل الخزينة باليد قبل مطابقة
+        كل دفتر مستعمل.
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandOutBook'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperBook'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/paper-books/{id}/match/:
+    post:
+      operationId: paper_books_match
+      description: 'يطابق حامل الدفتر أو المدير المالي الدفتر للخزينة المفتوحة: آخر
+        رقم استُعمل، وكل ما قبله مرحَّل أو ملغى. شرط الإقفال اليدوي.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchBook'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperBook'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/paper-books/holders/:
+    get:
+      operationId: paper_books_holders
+      description: 'من يحصّل الآن: من يجوز أن يُسلَّم دفتر طوارئ. للمدير المالي.'
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaperBookHolder'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+  /api/v1/payments/paper-books/voids/:
+    post:
+      operationId: paper_books_void
+      description: يسجّل حامل الدفتر أو المدير المالي ورقة ملغاة بسببها. الملغاة لا
+        تُرحَّل.
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoidPaper'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaperBook'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
   /api/v1/payments/permits/{id}/quote/:
     get:
       operationId: permits_quote
@@ -16673,6 +16893,29 @@ components:
       description: |-
         * `1` - الفصل الأول
         * `2` - الفصل الثاني
+    HandOutBook:
+      type: object
+      properties:
+        holder_id:
+          type: integer
+          minimum: 1
+          description: المحصّل الذي يستلم الدفتر.
+        first_paper:
+          type: string
+          description: أول رقم كما هو مطبوع.
+          maxLength: 30
+        last_paper:
+          type: string
+          description: آخر رقم كما هو مطبوع.
+          maxLength: 30
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - first_paper
+      - holder_id
+      - last_paper
     Health:
       type: object
       properties:
@@ -17118,6 +17361,20 @@ components:
       required:
       - email
       - password
+    MatchBook:
+      type: object
+      properties:
+        last_used:
+          type: string
+          description: آخر رقم استُعمل من الدفتر كما هو مطبوع؛ فارغ إن لم تُستعمل
+            منه ورقة.
+          maxLength: 30
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - last_used
     Me:
       type: object
       properties:
@@ -18328,6 +18585,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Movement'
+    PaginatedPaperBookList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaperBook'
     PaginatedPendingDocumentsList:
       type: object
       required:
@@ -18645,6 +18925,105 @@ components:
       - business_date
       - currency
       - paper_number
+    PaperBook:
+      type: object
+      description: A book and how its leaves stand. Given a `services.BookState`.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        first_paper:
+          type: string
+          readOnly: true
+          description: أول رقم كما هو مطبوع.
+        last_paper:
+          type: string
+          readOnly: true
+        holder:
+          allOf:
+          - $ref: '#/components/schemas/PaperBookHolder'
+          readOnly: true
+        handed_by:
+          type: string
+          readOnly: true
+        handed_at:
+          type: string
+          format: date-time
+          readOnly: true
+        first_day:
+          type: string
+          format: date
+          readOnly: true
+        leaves:
+          type: integer
+          readOnly: true
+          description: عدد أوراق الدفتر.
+        posted:
+          type: integer
+          readOnly: true
+          description: ما رُحّل من أوراقه.
+        void:
+          type: integer
+          readOnly: true
+          description: ما سُجّل ملغى من أوراقه.
+        remaining:
+          type: integer
+          readOnly: true
+          description: الأوراق بعد آخر ورقة رُحّلت أو أُلغيت.
+        reached:
+          type: string
+          readOnly: true
+          nullable: true
+          description: آخر ورقة رُحّلت أو أُلغيت، كما هي مطبوعة.
+        last_used:
+          type: string
+          readOnly: true
+          nullable: true
+          description: آخر رقم استُعمل في آخر مطابقة للدفتر؛ فارغ إن لم يُطابق أو
+            طوبق بلا استعمال.
+        missing:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: أوراق قبل آخر ما رُحّل أو أُلغي لم تُرحَّل ولم تُسجَّل ملغاة.
+        matched_now:
+          type: boolean
+          readOnly: true
+          description: طوبق للخزينة المفتوحة الآن ولم يُرحَّل منه شيء بعد المطابقة.
+        finished:
+          type: boolean
+          readOnly: true
+          description: طوبق حتى آخر ورقة، فلا يُطلب في إقفال.
+      required:
+      - finished
+      - first_day
+      - first_paper
+      - handed_at
+      - handed_by
+      - holder
+      - id
+      - last_paper
+      - last_used
+      - leaves
+      - matched_now
+      - missing
+      - posted
+      - reached
+      - remaining
+      - void
+    PaperBookHolder:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     Part:
       type: object
       properties:
@@ -22317,6 +22696,23 @@ components:
       required:
       - full_name
       - id
+    VoidPaper:
+      type: object
+      properties:
+        paper_number:
+          type: string
+          description: رقم الورقة كما هو مطبوع.
+          maxLength: 30
+        reason:
+          type: string
+          maxLength: 300
+        attempt_key:
+          type: string
+          maxLength: 80
+      required:
+      - attempt_key
+      - paper_number
+      - reason
     WaitingPermit:
       type: object
       description: 'The permit a request waits on: what is asked for, and until when.'

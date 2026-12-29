@@ -22,6 +22,7 @@ from apps.payments.models import (
     Allocation,
     EmergencyDecision,
     EmergencyReceipt,
+    PaperBook,
     PriorPayment,
     Receipt,
     ReceiptChange,
@@ -507,6 +508,183 @@ class EmergencyReceiptDecisionView(APIView):
         services.decide_emergency_credit(actor=actor, emergency_id=pk, **serializer.validated_data)
         found = services.emergency_receipts_for(actor).get(pk=pk)
         return Response(EmergencyReceiptSerializer(found).data)
+
+
+# Paper books: custody of the numbered emergency receipts.
+
+
+class PaperBookHolderSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(source="full_name", read_only=True)
+
+
+class PaperBookSerializer(serializers.Serializer[Any]):
+    """A book and how its leaves stand. Given a `services.BookState`."""
+
+    id = serializers.IntegerField(source="book.pk", read_only=True)
+    first_paper = serializers.CharField(read_only=True, help_text="أول رقم كما هو مطبوع.")
+    last_paper = serializers.CharField(read_only=True)
+    holder = PaperBookHolderSerializer(source="book.holder", read_only=True)
+    handed_by = serializers.CharField(source="book.handed_by.full_name", read_only=True)
+    handed_at = serializers.DateTimeField(source="book.handed_at", read_only=True)
+    first_day = serializers.DateField(source="book.first_day", read_only=True)
+    leaves = serializers.IntegerField(read_only=True, help_text="عدد أوراق الدفتر.")
+    posted = serializers.IntegerField(read_only=True, help_text="ما رُحّل من أوراقه.")
+    void = serializers.IntegerField(read_only=True, help_text="ما سُجّل ملغى من أوراقه.")
+    remaining = serializers.IntegerField(
+        read_only=True, help_text="الأوراق بعد آخر ورقة رُحّلت أو أُلغيت."
+    )
+    reached = serializers.CharField(
+        read_only=True, allow_null=True, help_text="آخر ورقة رُحّلت أو أُلغيت، كما هي مطبوعة."
+    )
+    last_used = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+        help_text="آخر رقم استُعمل في آخر مطابقة للدفتر؛ فارغ إن لم يُطابق أو طوبق بلا استعمال.",
+    )
+    missing = serializers.ListField(
+        child=serializers.CharField(),
+        read_only=True,
+        help_text="أوراق قبل آخر ما رُحّل أو أُلغي لم تُرحَّل ولم تُسجَّل ملغاة.",
+    )
+    matched_now = serializers.BooleanField(
+        read_only=True,
+        help_text="طوبق للخزينة المفتوحة الآن ولم يُرحَّل منه شيء بعد المطابقة.",
+    )
+    finished = serializers.BooleanField(
+        read_only=True, help_text="طوبق حتى آخر ورقة، فلا يُطلب في إقفال."
+    )
+
+    def to_representation(self, instance: services.BookState) -> dict[str, Any]:
+        book = instance.book
+        reached, last_used = instance.reached, instance.last_used
+        return {
+            "id": book.pk,
+            "first_paper": book.paper(book.first_number),
+            "last_paper": book.paper(book.last_number),
+            "holder": {"id": book.holder_id, "name": book.holder.full_name},
+            "handed_by": book.handed_by.full_name,
+            "handed_at": self.fields["handed_at"].to_representation(book.handed_at),
+            "first_day": book.first_day.isoformat(),
+            "leaves": book.last_number - book.first_number + 1,
+            "posted": len(instance.posted),
+            "void": len(instance.void),
+            "remaining": instance.remaining,
+            "reached": None if reached is None else book.paper(reached),
+            "last_used": None if last_used is None else book.paper(last_used),
+            "missing": [book.paper(leaf) for leaf in instance.missing],
+            "matched_now": instance.matched_now,
+            "finished": instance.finished,
+        }
+
+
+class PaperBookHoldersView(APIView):
+    @extend_schema(
+        operation_id="paper_books_holders",
+        responses={200: PaperBookHolderSerializer(many=True), 403: ErrorSerializer},
+        description="من يحصّل الآن: من يجوز أن يُسلَّم دفتر طوارئ. للمدير المالي.",
+    )
+    def get(self, request: Request) -> Response:
+        found = services.paper_book_holders(current_user(request))
+        return Response(PaperBookHolderSerializer(found, many=True).data)
+
+
+class HandOutBookSerializer(serializers.Serializer[Any]):
+    holder_id = serializers.IntegerField(min_value=1, help_text="المحصّل الذي يستلم الدفتر.")
+    first_paper = serializers.CharField(max_length=30, help_text="أول رقم كما هو مطبوع.")
+    last_paper = serializers.CharField(max_length=30, help_text="آخر رقم كما هو مطبوع.")
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class VoidPaperSerializer(serializers.Serializer[Any]):
+    paper_number = serializers.CharField(max_length=30, help_text="رقم الورقة كما هو مطبوع.")
+    reason = serializers.CharField(max_length=services.VOID_REASON_LENGTH)
+    attempt_key = serializers.CharField(max_length=80)
+
+
+class MatchBookSerializer(serializers.Serializer[Any]):
+    last_used = serializers.CharField(
+        max_length=30,
+        allow_blank=True,
+        help_text="آخر رقم استُعمل من الدفتر كما هو مطبوع؛ فارغ إن لم تُستعمل منه ورقة.",
+    )
+    attempt_key = serializers.CharField(max_length=80)
+
+
+def _book(actor: Any, book_id: int) -> dict[str, Any]:
+    book = services.paper_books_for(actor).get(pk=book_id)
+    (state,) = services.paper_book_states([book])
+    shown: dict[str, Any] = PaperBookSerializer(state).data
+    return shown
+
+
+class PaperBookListCreateView(generics.ListAPIView[PaperBook]):
+    """The paper books, the latest handed out first, each with how its leaves stand."""
+
+    serializer_class = PaperBookSerializer
+
+    def get_queryset(self) -> QuerySet[PaperBook]:
+        return services.paper_books_for(current_user(self.request)).order_by("-id")
+
+    @extend_schema(
+        operation_id="paper_books_list",
+        responses={200: PaperBookSerializer(many=True), 403: ErrorSerializer},
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        found = self.get_queryset()
+        page = self.paginate_queryset(found)
+        states = services.paper_book_states(list(found if page is None else page))
+        shown = PaperBookSerializer(states, many=True).data
+        return Response(shown) if page is None else self.get_paginated_response(shown)
+
+    @extend_schema(
+        operation_id="paper_books_hand_out",
+        request=HandOutBookSerializer,
+        responses={201: PaperBookSerializer, **ERRORS},
+        description=(
+            "يسلّم المدير المالي دفتر إيصالات طوارئ مرقّماً لمحصّل. من يومه لا يُرحَّل إيصال "
+            "ورقي إلا من دفتر مسلَّم، ولا تُقفل الخزينة باليد قبل مطابقة كل دفتر مستعمل."
+        ),
+    )
+    def post(self, request: Request) -> Response:
+        serializer = HandOutBookSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        book = services.hand_out_paper_book(actor=actor, **serializer.validated_data)
+        return Response(_book(actor, book.pk), status=status.HTTP_201_CREATED)
+
+
+class PaperVoidView(APIView):
+    @extend_schema(
+        operation_id="paper_books_void",
+        request=VoidPaperSerializer,
+        responses={200: PaperBookSerializer, **ERRORS},
+        description="يسجّل حامل الدفتر أو المدير المالي ورقة ملغاة بسببها. الملغاة لا تُرحَّل.",
+    )
+    def post(self, request: Request) -> Response:
+        serializer = VoidPaperSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        void = services.void_paper(actor=actor, **serializer.validated_data)
+        return Response(_book(actor, void.book_id))
+
+
+class PaperBookMatchView(APIView):
+    @extend_schema(
+        operation_id="paper_books_match",
+        request=MatchBookSerializer,
+        responses={200: PaperBookSerializer, **ERRORS},
+        description=(
+            "يطابق حامل الدفتر أو المدير المالي الدفتر للخزينة المفتوحة: آخر رقم استُعمل، "
+            "وكل ما قبله مرحَّل أو ملغى. شرط الإقفال اليدوي."
+        ),
+    )
+    def post(self, request: Request, pk: int) -> Response:
+        serializer = MatchBookSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        actor = current_user(request)
+        services.match_paper_book(actor=actor, book_id=pk, **serializer.validated_data)
+        return Response(_book(actor, pk))
 
 
 class PriorPaymentSerializer(serializers.ModelSerializer[PriorPayment]):

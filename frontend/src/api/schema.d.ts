@@ -1560,6 +1560,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/paper-books/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The paper books, the latest handed out first, each with how its leaves stand. */
+        get: operations["paper_books_list"];
+        put?: never;
+        /** @description يسلّم المدير المالي دفتر إيصالات طوارئ مرقّماً لمحصّل. من يومه لا يُرحَّل إيصال ورقي إلا من دفتر مسلَّم، ولا تُقفل الخزينة باليد قبل مطابقة كل دفتر مستعمل. */
+        post: operations["paper_books_hand_out"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/paper-books/{id}/match/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يطابق حامل الدفتر أو المدير المالي الدفتر للخزينة المفتوحة: آخر رقم استُعمل، وكل ما قبله مرحَّل أو ملغى. شرط الإقفال اليدوي. */
+        post: operations["paper_books_match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/paper-books/holders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description من يحصّل الآن: من يجوز أن يُسلَّم دفتر طوارئ. للمدير المالي. */
+        get: operations["paper_books_holders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/paper-books/voids/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description يسجّل حامل الدفتر أو المدير المالي ورقة ملغاة بسببها. الملغاة لا تُرحَّل. */
+        post: operations["paper_books_void"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/permits/{id}/quote/": {
         parameters: {
             query?: never;
@@ -5962,6 +6031,15 @@ export interface components {
          * @enum {integer}
          */
         HalfEnum: 1 | 2;
+        HandOutBook: {
+            /** @description المحصّل الذي يستلم الدفتر. */
+            holder_id: number;
+            /** @description أول رقم كما هو مطبوع. */
+            first_paper: string;
+            /** @description آخر رقم كما هو مطبوع. */
+            last_paper: string;
+            attempt_key: string;
+        };
         Health: {
             status: components["schemas"]["HealthStatusEnum"];
             database: components["schemas"]["DatabaseEnum"];
@@ -6176,6 +6254,11 @@ export interface components {
              * @default false
              */
             trust_device: boolean;
+        };
+        MatchBook: {
+            /** @description آخر رقم استُعمل من الدفتر كما هو مطبوع؛ فارغ إن لم تُستعمل منه ورقة. */
+            last_used: string;
+            attempt_key: string;
         };
         Me: {
             user: components["schemas"]["Account"];
@@ -6834,6 +6917,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Movement"][];
         };
+        PaginatedPaperBookList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["PaperBook"][];
+        };
         PaginatedPendingDocumentsList: {
             /** @example 123 */
             count: number;
@@ -7017,6 +7115,41 @@ export interface components {
             note?: string;
             /** @description تولّده الواجهة قبل الإرسال وتعيد به الطلب إن ضاع الرد، فلا يُقبض النقد مرتين. */
             attempt_key: string;
+        };
+        /** @description A book and how its leaves stand. Given a `services.BookState`. */
+        PaperBook: {
+            readonly id: number;
+            /** @description أول رقم كما هو مطبوع. */
+            readonly first_paper: string;
+            readonly last_paper: string;
+            readonly holder: components["schemas"]["PaperBookHolder"];
+            readonly handed_by: string;
+            /** Format: date-time */
+            readonly handed_at: string;
+            /** Format: date */
+            readonly first_day: string;
+            /** @description عدد أوراق الدفتر. */
+            readonly leaves: number;
+            /** @description ما رُحّل من أوراقه. */
+            readonly posted: number;
+            /** @description ما سُجّل ملغى من أوراقه. */
+            readonly void: number;
+            /** @description الأوراق بعد آخر ورقة رُحّلت أو أُلغيت. */
+            readonly remaining: number;
+            /** @description آخر ورقة رُحّلت أو أُلغيت، كما هي مطبوعة. */
+            readonly reached: string | null;
+            /** @description آخر رقم استُعمل في آخر مطابقة للدفتر؛ فارغ إن لم يُطابق أو طوبق بلا استعمال. */
+            readonly last_used: string | null;
+            /** @description أوراق قبل آخر ما رُحّل أو أُلغي لم تُرحَّل ولم تُسجَّل ملغاة. */
+            readonly missing: string[];
+            /** @description طوبق للخزينة المفتوحة الآن ولم يُرحَّل منه شيء بعد المطابقة. */
+            readonly matched_now: boolean;
+            /** @description طوبق حتى آخر ورقة، فلا يُطلب في إقفال. */
+            readonly finished: boolean;
+        };
+        PaperBookHolder: {
+            readonly id: number;
+            readonly name: string;
         };
         Part: {
             method: components["schemas"]["MethodEnum"];
@@ -8671,6 +8804,12 @@ export interface components {
             readonly id: number;
             /** الاسم الكامل */
             full_name: string;
+        };
+        VoidPaper: {
+            /** @description رقم الورقة كما هو مطبوع. */
+            paper_number: string;
+            reason: string;
+            attempt_key: string;
         };
         /** @description The permit a request waits on: what is asked for, and until when. */
         WaitingPermit: {
@@ -14554,6 +14693,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmergencyReceipt"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    paper_books_list: {
+        parameters: {
+            query?: {
+                /** @description عدد النتائج التي يجب إرجاعها في كل صفحة. */
+                limit?: number;
+                /** @description الفهرس الأولي الذي يجب البدء منه لإرجاع النتائج. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPaperBookList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    paper_books_hand_out: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandOutBook"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperBook"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    paper_books_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchBook"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperBook"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    paper_books_holders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperBookHolder"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    paper_books_void: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidPaper"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperBook"];
                 };
             };
             400: {

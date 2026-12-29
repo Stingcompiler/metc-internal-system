@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Landmark } from "lucide-react";
+import { ArrowRightLeft, BookOpenCheck, Landmark } from "lucide-react";
 import { Link } from "react-router";
 
 import { usePagedList } from "../api/paging";
@@ -109,6 +109,9 @@ export function TreasuryPage() {
           </Tile>
           <Tile to="/treasury/banks" icon={Landmark}>
             {t("cash.banks")}
+          </Tile>
+          <Tile to="/treasury/paper-books" icon={BookOpenCheck}>
+            {t("paperBook.title")}
           </Tile>
         </Tiles>
       </nav>
