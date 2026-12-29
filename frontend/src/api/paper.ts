@@ -35,6 +35,7 @@ export const PAPER_REASON: Record<string, MessageKey> = {
   PERMIT_NOT_ISSUED_YET: "paper.reasonPermitNotIssuedYet",
   YEAR_CLOSED: "paper.reasonYearClosed",
   AMOUNT_DIFFERS: "paper.reasonAmountDiffers",
+  CHARGE_CHANGED: "paper.reasonChargeChanged",
   CURRENCY_DIFFERS: "paper.reasonCurrencyDiffers",
   PERMIT_NOT_FOUND: "paper.reasonPermitNotFound",
   NO_PERMIT: "paper.reasonNoPermit",

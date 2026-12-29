@@ -1191,6 +1191,7 @@
   "paper.reasonPermitNotIssuedYet": "صدر الإذن بعد يوم القبض.",
   "paper.reasonYearClosed": "عام الإذن مغلق.",
   "paper.reasonAmountDiffers": "المبلغ غير مبلغ الإذن.",
+  "paper.reasonChargeChanged": "تغيّر المتبقي على بنود الإذن بعد صدوره، فلا يُخصَّص المبلغ كما كُتب فيه.",
   "paper.reasonCurrencyDiffers": "المبلغ بغير عملة الطالب أو الإذن.",
   "paper.reasonPermitNotFound": "رقم الإذن المكتوب لا يوجد ضمن أقسامك، وعُرف الطالب برقمه.",
   "paper.reasonNoPermit": "لم يُكتب رقم إذن، وعُرف الطالب برقمه.",

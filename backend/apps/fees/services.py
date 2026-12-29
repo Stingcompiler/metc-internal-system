@@ -735,6 +735,20 @@ def promote_between_years(
     )
 
 
+def shares_fit(shares: list[tuple[int, Decimal]]) -> bool:
+    """Whether every share is no more than what remains of its charge, the charges locked.
+
+    For a command that has taken the money already and must not be refused: it asks
+    first, and settles only what fits. The charges stay locked until the calling
+    transaction ends, in the order `settle` locks them, so what it answers holds.
+    """
+    wanted = dict(shares)
+    charges = list(Charge.objects.select_for_update().filter(pk__in=wanted).order_by("pk"))
+    return len(charges) == len(wanted) and all(
+        0 < wanted[charge.pk] <= charge.remaining for charge in charges
+    )
+
+
 def settle(shares: list[tuple[int, Decimal]]) -> list[Charge]:
     """Add what a receipt allocates to each charge, and mark each term's payments.
 
