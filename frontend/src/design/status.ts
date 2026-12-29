@@ -77,6 +77,8 @@ export const STATUS = {
   "transfer.pending": { label: "transfer.pending", tone: "warning" },
   "paper.allocated": { label: "paper.allocated", tone: "success" },
   "paper.credited": { label: "paper.credited", tone: "warning" },
+  "paper.rejected": { label: "paper.rejected", tone: "danger" },
+  "paper.released": { label: "paper.released", tone: "success" },
   "paper.held": { label: "paper.held", tone: "warning" },
   "expenseRequest.awaiting_approval": { label: "expenseRequest.awaiting_approval", tone: "info" },
   "expenseRequest.approved": { label: "expenseRequest.approved", tone: "warning" },

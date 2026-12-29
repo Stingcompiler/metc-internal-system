@@ -548,3 +548,88 @@ test("a paper receipt naming no one is held, and finance's report of what is not
   expect(await violations(page)).toEqual([]);
   await signOut(page);
 });
+
+test("credit a paper brought is held until the finance manager releases it, and the replacement takes it once", async ({
+  page,
+  browser,
+}) => {
+  // The review of 2026-12-29, finding 02: a permit issued while the paper's money was still
+  // under review asked for less than was due, as if finance had already decided.
+  test.setTimeout(120_000);
+  await signIn(page, PEOPLE.registrarBa);
+  await admit(page, {
+    nameAr: "ريم الطيب حامد",
+    nameEn: "Reem Altayeb Hamid",
+    idNo: "P0200021",
+    certificate: "شهادة سودانية (ج.س)",
+    program: PROGRAM,
+  });
+  const enrollment = page.getByRole("region", {
+    name: `${text["enrollment.title"]}: إدارة الأعمال`,
+  });
+  await enrollment.getByRole("link", { name: text["enrollment.register"] }).click();
+  await page.getByLabel(text["register.term"], { exact: true }).selectOption({ label: FIRST_TERM });
+  await page.getByRole("button", { name: text["register.submit"] }).click();
+  await expect(page.getByText(text["register.done"])).toBeVisible();
+  const file = new URL(page.url()).pathname;
+  const written = await page.getByText(new RegExp(`${text["student.systemNo"]}: `)).first().textContent();
+  const systemNo = /[A-Z]+-\d+/.exec(written ?? "")?.[0] ?? "";
+  expect(systemNo).not.toBe("");
+
+  // The paper names the student and no permit: its cash is in the box, and its amount is
+  // the student's credit, held.
+  const counter = await desk(browser, PEOPLE.accountant);
+  await counter.goto("/receipts/paper/new");
+  await counter.getByRole("textbox", { name: new RegExp(`^${text["paper.number"]}`) }).fill("PC-0001");
+  await counter.getByRole("textbox", { name: new RegExp(`^${text["paper.amount"]}`) }).fill("100000");
+  await counter.getByRole("textbox", { name: text["paper.writtenStudentNo"] }).fill(systemNo);
+  await counter.getByRole("button", { name: text["paper.send"] }).click();
+  await expect(counter.getByText(text["paper.postedCredited"])).toBeVisible();
+  const held = counter.getByRole("region", { name: text["paper.review"] });
+  await expect(held).toContainText(text["paper.reviewPending"]);
+  // Deciding it is not the collector's.
+  await expect(held.getByRole("button")).toHaveCount(0);
+  expect(await violations(counter)).toEqual([]);
+  await counter.context().close();
+
+  // Before the decision the permit asks for all that is due, and the file says why.
+  await page.goto(file);
+  await expect(enrollment).toContainText(text["statement.creditHeld"]);
+  await enrollment.getByRole("link", { name: text["enrollment.issuePermit"] }).click();
+  await page.getByRole("button", { name: text["issue.submit"] }).click();
+  await expect(page.getByText(text["permit.issuedDone"])).toBeVisible();
+  const details = page.getByRole("region", { name: text["permit.details"] });
+  await expect(details).toContainText("300,000 ج.س");
+  const original = page.url();
+
+  // The finance manager reaches it from their tasks and releases it, with a reason.
+  const finance = await desk(browser, PEOPLE.finance);
+  await finance.getByRole("link", { name: text["task.paperCredit"] }).click();
+  await finance.getByRole("link", { name: /PC-0001/ }).click();
+  const review = finance.getByRole("region", { name: text["paper.review"] });
+  await review.getByRole("button", { name: text["paper.release"] }).click();
+  const decision = finance.getByRole("dialog");
+  await expect(decision).toContainText(text["paper.releaseBody"]);
+  await decision.getByLabel(text["paper.decisionNote"]).fill("طابقت كعب الدفتر والطالب");
+  expect(await violations(finance)).toEqual([]);
+  await decision.getByRole("button", { name: text["paper.release"] }).click();
+  await expect(review).toContainText(text["paper.reviewReleased"]);
+  await expect(review).toContainText("طابقت كعب الدفتر والطالب");
+  await expect(review.getByRole("button")).toHaveCount(0);
+  expect(await violations(finance)).toEqual([]);
+  await finance.context().close();
+
+  // Released, the credit is taken once by the replacement, and the first permit is kept.
+  await page.reload();
+  await page.getByRole("button", { name: text["permit.replace"] }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(text["permit.replaceReason"]).fill("أجازت المالية رصيد الطالب");
+  await dialog.getByRole("button", { name: text["permit.replace"] }).click();
+  await expect(page.getByText(text["permit.replacedDone"])).toBeVisible();
+  await expect(page).not.toHaveURL(original);
+  await expect(details).toContainText("200,000 ج.س");
+  await page.goto(original);
+  await expect(page.getByText(text["permit.replaced"], { exact: true })).toBeVisible();
+  await expect(details).toContainText("300,000 ج.س");
+  await signOut(page);
+});

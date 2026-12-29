@@ -194,6 +194,8 @@ export const STATEMENT = {
   paid: "150000.00",
   remaining: "550000.00",
   credit: "0.00",
+  credit_held: "0.00",
+  credit_available: "0.00",
 };
 /** The year after the cohort's, and a student sitting its exams from outside. */
 export const NEXT = { id: 6, start_year: 2027, name: "2027-2028", status: "open", studied: true };

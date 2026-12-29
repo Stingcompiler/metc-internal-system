@@ -53,7 +53,7 @@ describe("where the student stands, first on the file", () => {
   });
 
   it("says credit still held", async () => {
-    desk(REGISTRAR, { ...STATEMENT, credit: "40000.00" });
+    desk(REGISTRAR, { ...STATEMENT, credit: "40000.00", credit_available: "40000.00" });
     renderApp("/students/3");
 
     const region = await summary();

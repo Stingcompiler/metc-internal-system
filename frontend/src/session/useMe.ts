@@ -25,6 +25,7 @@ export type Permission =
   | "banks.reconcile"
   | "payments.collect"
   | "payments.prior"
+  | "payments.paper_credit"
   | "expenses.spend"
   | "expenses.types"
   | "expenses.approve"

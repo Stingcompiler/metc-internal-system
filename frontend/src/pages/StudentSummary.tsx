@@ -123,6 +123,11 @@ function EnrollmentSummary({ studentId, enrollment, writes }: EnrollmentSummaryP
                 <Money amount={statement.data.credit} currency={statement.data.currency} />
               </Figure>
             )}
+            {statement.data.credit_held !== NOTHING && (
+              <Figure label={t("statement.creditHeld")}>
+                <Money amount={statement.data.credit_held} currency={statement.data.currency} />
+              </Figure>
+            )}
           </dl>
         </>
       )}

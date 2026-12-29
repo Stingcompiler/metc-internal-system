@@ -280,10 +280,10 @@ function WithdrawalForm({
               onChange={setExpiresOn}
               error={problems.expires || failure?.fieldErrors.expires_on?.[0]}
             />
-            {statement.credit !== "0.00" && (
+            {statement.credit_available !== "0.00" && (
               <Alert tone="info">
                 {t("withdraw.credit")}{" "}
-                <Money amount={statement.credit} currency={statement.currency} />.{" "}
+                <Money amount={statement.credit_available} currency={statement.currency} />.{" "}
                 {t("withdraw.creditRule")}
               </Alert>
             )}
