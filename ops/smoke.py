@@ -1,6 +1,6 @@
 """Checks a running stack from outside, as a browser sees it, after a deploy or in CI.
 
-    python3 ops/smoke.py https://metc.example.org
+    python3 ops/smoke.py https://internal-access.metc.edu.sd
     python3 ops/smoke.py https://localhost --insecure     (Caddy's own certificate, in CI)
 
 Standard library only. Exits non-zero with every problem named.
