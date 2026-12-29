@@ -64,6 +64,7 @@ from apps.students.models import Enrollment, StatusDecision, Student, TermRegist
 from apps.treasury import services as treasury
 from apps.treasury.models import (
     BankAccount,
+    CashCount,
     CashSession,
     Currency,
     ExchangeRate,
@@ -749,7 +750,9 @@ def emergency_receipts_for(user: User) -> QuerySet[EmergencyReceipt]:
     within = students.enrollments_within(policy.collection_scope(user))
     return (
         EmergencyReceipt.objects.filter(Q(enrollment__in=within) | Q(enrollment__isnull=True))
-        .select_related("permit", "enrollment__student", "receipt", "posted_by")
+        .select_related(
+            "permit", "enrollment__student", "receipt", "posted_by", "counted_in__session"
+        )
         .prefetch_related("decisions__decided_by")
     )
 
@@ -767,6 +770,44 @@ def unsettled(papers: QuerySet[EmergencyReceipt]) -> QuerySet[EmergencyReceipt]:
     )
 
 
+def set_against(count: CashCount) -> Decimal:
+    """What the papers posted after a count have already claimed of what it found over."""
+    claimed: Decimal | None = EmergencyReceipt.objects.filter(counted_in=count).aggregate(
+        total=Sum("amount")
+    )["total"]
+    return claimed or ZERO
+
+
+def _box_of(paper: Paper) -> tuple[CashSession, CashCount | None]:
+    """The box that held the paper's day, locked, and the count its cash is in if any.
+
+    The box still takes its papers: the cash comes into it, and there is no count. It was
+    counted before this paper was posted: the cash was in the drawer, so that count found
+    it over. The paper is set against what the count found over and no one has claimed,
+    and brings no cash in again. With nothing over to cover it, it is refused as before:
+    there is no cash in the box to answer for it.
+    """
+    try:
+        return treasury.lock_session_on(paper.business_date), None
+    except InvalidState as closed:
+        if closed.code != "SESSION_CLOSED_ON_DAY":
+            raise
+        held = CashSession.objects.get(pk=closed.state["session_id"])
+        count = treasury.lock_count_without_papers(session=held, currency=paper.currency)
+        left = max(count.difference - set_against(count), ZERO) if count is not None else ZERO
+        if count is not None and left >= paper.amount:
+            return held, count
+        if left == ZERO:
+            raise
+        raise InvalidState(
+            "SESSION_CLOSED_ON_DAY",
+            f"{closed.message} بقي من زيادة جرده {left} {paper.currency}، "
+            f"ولا تكفي لمبلغ الورقة {paper.amount}.",
+            **closed.state,
+            surplus_left=str(left),
+        ) from None
+
+
 @transaction.atomic
 def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> EmergencyReceipt:
     """Post a paper receipt: take its cash into the box of its day once, then settle it.
@@ -779,7 +820,12 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
     - Otherwise it is held until the student is known.
 
     A paper number already posted is refused, naming what it was posted as: the
-    cash is never taken twice. The box of that day must still be open.
+    cash is never taken twice.
+
+    The box of that day still takes its papers, or it was counted with this paper's cash
+    in the drawer: then the paper is set against what that count found over, brings no
+    cash in again, collects no permit, and is credit held for review or held until the
+    student is known (`_box_of`).
     """
     within = students.enrollments_within(policy.collection_scope(actor))
     paper = _read_paper(paper)
@@ -874,10 +920,14 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
     # allocated in part: the whole amount goes to review, with why.
     if lines and not fees.shares_fit([(line.charge_id, line.amount) for line in lines]):
         reason = "CHARGE_CHANGED"
+    # After the enrollment, the permit and its charges, as every collection locks them.
+    session, counted_in = _box_of(paper)
+    if counted_in is not None and not reason:
+        # A box already counted takes no receipt: the permit is not collected by this paper.
+        reason = "AFTER_COUNT"
     if permit is not None and enrollment is not None and not reason:
         outcome = EmergencyReceipt.Outcome.ALLOCATED
         fees.settle([(line.charge_id, line.amount) for line in lines])
-        session = treasury.lock_session_on(paper.business_date)
         receipt = _post_receipt(
             actor=actor,
             permit=permit,
@@ -892,7 +942,6 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
         )
     elif enrollment is not None and paper.currency == enrollment.currency_id:
         outcome = EmergencyReceipt.Outcome.CREDITED
-        session = treasury.lock_session_on(paper.business_date)
         credit = fees.add_credit(
             actor=actor,
             enrollment=enrollment,
@@ -901,7 +950,6 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
         )
     else:
         outcome = EmergencyReceipt.Outcome.HELD
-        session = treasury.lock_session_on(paper.business_date)
         # A known student whose money came in another currency than they are charged in.
         if enrollment is not None:
             reason = "CURRENCY_DIFFERS"
@@ -921,10 +969,11 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
         reason=reason,
         receipt=receipt,
         credit=credit,
+        counted_in=counted_in,
         note=paper.note,
         posted_by=actor,
     )
-    if receipt is None:
+    if receipt is None and counted_in is None:
         treasury.take_cash(
             actor=actor,
             session=session,
@@ -940,6 +989,7 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
             f"رحّل الإيصال الورقي {emergency.paper_number} ليوم "
             f"{emergency.business_date.isoformat()}: {emergency.amount} {emergency.currency_id}، "
             f"{emergency.get_outcome_display()}"
+            + ("، ونقدها في زيادة جرد سبق ترحيلها" if counted_in is not None else "")
         ),
         target=emergency,
         data={
@@ -953,6 +1003,8 @@ def post_emergency_receipt(*, actor: User, paper: Paper, attempt_key: str) -> Em
             "enrollment_id": enrollment.pk if enrollment else None,
             "receipt_number": receipt.number if receipt else None,
             "credit_id": credit.pk if credit else None,
+            "counted_in": counted_in.pk if counted_in else None,
+            "counted_session_id": counted_in.session_id if counted_in else None,
         },
     )
     attempt.complete(emergency)

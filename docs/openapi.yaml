@@ -12581,6 +12581,14 @@ components:
       required:
       - counted
       - currency
+    CashCountKindEnum:
+      enum:
+      - opening
+      - closing
+      type: string
+      description: |-
+        * `opening` - فتح
+        * `closing` - إقفال
     CashCountReport:
       type: object
       properties:
@@ -15771,6 +15779,13 @@ components:
           items:
             $ref: '#/components/schemas/EmergencyDecision'
           readOnly: true
+        counted_in:
+          allOf:
+          - $ref: '#/components/schemas/PaperCountedIn'
+          readOnly: true
+          nullable: true
+          description: 'لورقة رُحّلت بعد جرد صندوق يومها: الجرد الذي وُجد نقدها زيادةً
+            فيه. لا تدخل بها الخزينة حركة نقد. فارغ لما دخل نقده الخزينة.'
         note:
           type: string
           readOnly: true
@@ -15786,6 +15801,7 @@ components:
       required:
       - amount
       - business_date
+      - counted_in
       - credit_id
       - currency
       - decisions
@@ -19024,6 +19040,43 @@ components:
       required:
       - id
       - name
+    PaperCountedIn:
+      type: object
+      description: The count that found a paper's cash before the paper was posted.
+      properties:
+        session_id:
+          type: integer
+          readOnly: true
+        opened_on:
+          type: string
+          format: date
+          readOnly: true
+          description: يوم فتح الجلسة التي جُردت.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/CashCountKindEnum'
+          readOnly: true
+          title: الجرد
+        kind_label:
+          type: string
+          readOnly: true
+        difference:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          description: ما وجده الجرد زيادة على المتوقع.
+        explanation:
+          type: string
+          readOnly: true
+          title: تفسير الفرق
+      required:
+      - difference
+      - explanation
+      - kind
+      - kind_label
+      - opened_on
+      - session_id
     Part:
       type: object
       properties:

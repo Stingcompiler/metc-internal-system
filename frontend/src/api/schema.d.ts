@@ -4063,6 +4063,12 @@ export interface components {
             /** @description إلزامي إذا اختلف عن المتوقع. */
             explanation?: string;
         };
+        /**
+         * @description * `opening` - فتح
+         *     * `closing` - إقفال
+         * @enum {string}
+         */
+        CashCountKindEnum: "opening" | "closing";
         CashCountReport: {
             /** Format: date-time */
             extracted_at: string;
@@ -5521,6 +5527,8 @@ export interface components {
              */
             readonly review: components["schemas"]["EmergencyReviewEnum"] | components["schemas"]["BlankEnum"];
             readonly decisions: components["schemas"]["EmergencyDecision"][];
+            /** @description لورقة رُحّلت بعد جرد صندوق يومها: الجرد الذي وُجد نقدها زيادةً فيه. لا تدخل بها الخزينة حركة نقد. فارغ لما دخل نقده الخزينة. */
+            readonly counted_in: components["schemas"]["PaperCountedIn"] | null;
             /** ملاحظة */
             readonly note: string;
             readonly posted_by: string;
@@ -7150,6 +7158,25 @@ export interface components {
         PaperBookHolder: {
             readonly id: number;
             readonly name: string;
+        };
+        /** @description The count that found a paper's cash before the paper was posted. */
+        PaperCountedIn: {
+            readonly session_id: number;
+            /**
+             * Format: date
+             * @description يوم فتح الجلسة التي جُردت.
+             */
+            readonly opened_on: string;
+            /** الجرد */
+            readonly kind: components["schemas"]["CashCountKindEnum"];
+            readonly kind_label: string;
+            /**
+             * Format: decimal
+             * @description ما وجده الجرد زيادة على المتوقع.
+             */
+            readonly difference: string;
+            /** تفسير الفرق */
+            readonly explanation: string;
         };
         Part: {
             method: components["schemas"]["MethodEnum"];

@@ -9,11 +9,11 @@
 | | جداول النظام | جداول الإطار |
 |---|---|---|
 | الجداول | 77 | 8 |
-| قيود التحقق | 239 | 4 |
+| قيود التحقق | 240 | 4 |
 | قيود وفهارس التفرد | 90 | 6 |
 | قيود الاستبعاد | 1 | 0 |
-| المفاتيح الأجنبية | 215 | 6 |
-| المحفِّزات | 134 | 0 |
+| المفاتيح الأجنبية | 216 | 6 |
+| المحفِّزات | 135 | 0 |
 
 ## الجداول المالية وما يحرس صفوفها
 
@@ -451,7 +451,7 @@
 |---|---|---|---|---|---|
 | `payments_allocation` | 1 | 1 | 0 | 2 | 3 |
 | `payments_emergencydecision` | 2 | 2 | 0 | 3 | 2 |
-| `payments_emergencyreceipt` | 5 | 3 | 0 | 7 | 3 |
+| `payments_emergencyreceipt` | 6 | 3 | 0 | 8 | 4 |
 | `payments_paidmove` | 1 | 1 | 0 | 4 | 3 |
 | `payments_paidmoveline` | 2 | 2 | 0 | 3 | 2 |
 | `payments_paperbook` | 7 | 0 | 0 | 2 | 2 |
@@ -482,6 +482,7 @@
 ### `payments_emergencyreceipt`
 
 - `payments_emergency_amount_positive`: `CHECK ((amount > (0)::numeric))`
+- `payments_emergency_counted_is_not_allocated`: `CHECK (((counted_in_id IS NULL) OR (NOT ((outcome)::text = 'allocated'::text))))`
 - `payments_emergency_names_its_paper`: `CHECK ((NOT ((paper_number)::text = ''::text)))`
 - `payments_emergency_names_who_paid`: `CHECK (((written_permit IS NOT NULL) OR (NOT ((written_student_no)::text = ''::text)) OR (NOT ((written_name)::text = ''::text))))`
 - `payments_emergency_outcome_holds`: `CHECK ((((credit_id IS NULL) AND (enrollment_id IS NOT NULL) AND ((outcome)::text = 'allocated'::text) AND (permit_id IS NOT NULL) AND ((reason)::text = ''::text) AND (receipt_id IS NOT NULL)) OR ((credit_id IS NOT NULL) AND (enrollment_id IS NOT NULL) AND ((outcome)::text = 'credited'::text) AND (receipt_id IS NULL) AND (NOT ((reason)::text = ''::text))) OR ((credit_id IS NULL) AND ((outcome)::text = 'held'::text) AND (receipt_id IS NULL) AND (NOT ((reason)::text = ''::text)))))`
@@ -491,6 +492,7 @@
 - `payments_emergencyreceipt_written_permit_check`: `CHECK ((written_permit >= 0))`
 - محفِّز `payments_emergency_holds`: AFTER INSERT، ينفّذ `payments_emergency_holds()`
 - محفِّز `payments_emergencyreceipt_no_update_or_delete`: BEFORE UPDATE/DELETE، ينفّذ `payments_row_is_fixed()`
+- محفِّز `payments_paper_after_count_rules`: BEFORE INSERT، ينفّذ `payments_paper_after_count_rules()`
 - محفِّز `payments_paper_is_not_void`: BEFORE INSERT، ينفّذ `payments_paper_is_not_void()`
 
 ### `payments_paidmove`

@@ -539,6 +539,31 @@ def lock_session_on(day: date) -> CashSession:
     )
 
 
+def lock_count_without_papers(*, session: CashSession, currency: str) -> CashCount | None:
+    """The count that counted a closed box without the papers posted since, locked.
+
+    A box counted and closed by someone: its own closing count. A box that closed on its
+    own was never counted: the opening count of the box opened after it. Cash taken on a
+    paper that was not posted by then was in the drawer and not in the ledger, so that
+    count found it as a difference, kept with its explanation. None while the box still
+    takes its papers, or when that currency was not counted.
+    """
+    if session.is_open:
+        return None
+    counted = CashCount.objects.select_for_update().filter(currency_id=currency)
+    if not session.closed_automatically:
+        return counted.filter(session=session, kind=CashCount.Kind.CLOSING).first()
+    after = (
+        CashSession.objects.filter(opened_at__gte=session.opened_at)
+        .exclude(pk=session.pk)
+        .order_by("opened_at", "id")
+        .first()
+    )
+    if after is None:
+        return None
+    return counted.filter(session=after, kind=CashCount.Kind.OPENING).first()
+
+
 def cash_on_hand(session: CashSession, currency: str) -> Decimal:
     """What should be in the box in one currency now. Call it with the session locked."""
     attach_figures([session])

@@ -36,6 +36,7 @@ export const PAPER_REASON: Record<string, MessageKey> = {
   YEAR_CLOSED: "paper.reasonYearClosed",
   AMOUNT_DIFFERS: "paper.reasonAmountDiffers",
   CHARGE_CHANGED: "paper.reasonChargeChanged",
+  AFTER_COUNT: "paper.reasonAfterCount",
   CURRENCY_DIFFERS: "paper.reasonCurrencyDiffers",
   PERMIT_NOT_FOUND: "paper.reasonPermitNotFound",
   NO_PERMIT: "paper.reasonNoPermit",

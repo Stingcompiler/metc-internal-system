@@ -31,6 +31,7 @@ from apps.payments.models import (
 from apps.permits.api import PermitStudentSerializer
 from apps.students.api import StudentSerializer, student_file
 from apps.treasury.api import RateField
+from apps.treasury.models import CashCount
 
 ERRORS = {
     400: ErrorSerializer,
@@ -316,6 +317,22 @@ class EmergencyDecisionSerializer(serializers.ModelSerializer[EmergencyDecision]
         read_only_fields = fields
 
 
+class PaperCountedInSerializer(serializers.ModelSerializer[CashCount]):
+    """The count that found a paper's cash before the paper was posted."""
+
+    session_id = serializers.IntegerField(read_only=True)
+    opened_on = serializers.DateField(
+        source="session.business_date", read_only=True, help_text="يوم فتح الجلسة التي جُردت."
+    )
+    kind_label = serializers.CharField(source="get_kind_display", read_only=True)
+    difference = MoneyField(read_only=True, help_text="ما وجده الجرد زيادة على المتوقع.")
+
+    class Meta:
+        model = CashCount
+        fields = ("session_id", "opened_on", "kind", "kind_label", "difference", "explanation")
+        read_only_fields = fields
+
+
 class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
     session_id = serializers.IntegerField(read_only=True)
     currency = serializers.CharField(source="currency_id", read_only=True)
@@ -345,6 +362,14 @@ class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
         ),
     )
     decisions = EmergencyDecisionSerializer(many=True, read_only=True)
+    counted_in = PaperCountedInSerializer(
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "لورقة رُحّلت بعد جرد صندوق يومها: الجرد الذي وُجد نقدها زيادةً فيه. لا تدخل بها "
+            "الخزينة حركة نقد. فارغ لما دخل نقده الخزينة."
+        ),
+    )
     posted_by = serializers.CharField(source="posted_by.full_name", read_only=True)
 
     class Meta:
@@ -371,6 +396,7 @@ class EmergencyReceiptSerializer(serializers.ModelSerializer[EmergencyReceipt]):
             "credit_id",
             "review",
             "decisions",
+            "counted_in",
             "note",
             "posted_by",
             "posted_at",

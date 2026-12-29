@@ -384,7 +384,9 @@ class EmergencyReceipt(models.Model):
     """Cash taken on a numbered paper receipt while the system was out of reach, posted later.
 
     The money was received, so it is always taken into the box of the day it was
-    received, once. What it then settles depends on what is found when it is posted:
+    received, once. A paper posted after that box was counted brings no cash in again:
+    it is set against what that count found over, and is never more than credit held for
+    review. What it then settles depends on what is found when it is posted:
     the permit it names, collected by a receipt of its own; the student's credit,
     held for review, when that permit can no longer be collected; or nothing yet,
     held until the student is known. A paper number is posted once.
@@ -451,6 +453,18 @@ class EmergencyReceipt(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    counted_in = models.ForeignKey(
+        "treasury.CashCount",
+        verbose_name="الجرد الذي عُدّ نقده فيه",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text=(
+            "لورقة رُحّلت بعد أن جُرد صندوق يومها: نقدها في زيادة هذا الجرد، فلا تدخل به "
+            "الخزينة حركة نقد ثانية."
+        ),
+    )
     note = models.TextField("ملاحظة", blank=True)
     posted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -470,6 +484,11 @@ class EmergencyReceipt(models.Model):
             ),
             models.CheckConstraint(
                 condition=~Q(paper_number=""), name="payments_emergency_names_its_paper"
+            ),
+            # Counted before it was posted: no receipt is written into a box already counted.
+            models.CheckConstraint(
+                condition=Q(counted_in__isnull=True) | ~Q(outcome="allocated"),
+                name="payments_emergency_counted_is_not_allocated",
             ),
             # Allocated: a receipt of its own and nothing held. Credited: the student's
             # credit, for a reason. Held: neither, for a reason.

@@ -18,6 +18,10 @@
  * | a deposit into the bank | −200,000 deposit | |
  * | two leaves of the paper book handed out, naming no one | +10,000 paper, held | |
  *
+ * The box opened again is then closed with 5,000 pounds over, explained as cash of the
+ * paper book, and the leaf found afterwards is posted against that count: no cash comes
+ * in again. The file leaves the box open, as it found it.
+ *
  * Finance's reconciliation report then holds the new account and the deposit, which no
  * statement of the bank has matched yet.
  */
@@ -557,5 +561,79 @@ test("the box closed today opens again the same day, expecting what it closed wi
   const listed = page.getByRole("list", { name: text["cash.sessions"] }).getByRole("link");
   await expect(listed.nth(0)).toHaveAttribute("href", fresh);
   await expect(listed.nth(1)).toHaveAttribute("href", session);
+  await signOut(page);
+});
+
+test("a leaf found after the box was counted is set against what the count found over, and no cash comes in again", async ({
+  page,
+}) => {
+  const WHY = "نقد ورقة من دفتر الطوارئ لم تُرحَّل";
+  const book = page.getByRole("region", { name: "DF-0001 – DF-0005" });
+
+  // The box opened again closes by hand only with its book matched, as the first did.
+  await signIn(page, PEOPLE.accountant);
+  await page.goto("/treasury/paper-books");
+  await book.getByRole("button", { name: text["paperBook.match"] }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: text["paperBook.match"] }).click();
+  await expect(dialog).toBeHidden();
+  await expect(book.getByText(text["paperBook.matched"])).toBeVisible();
+  await signOut(page);
+
+  // It is counted with 5,000 pounds more than the ledger expects: the cash of a leaf
+  // nobody entered. The difference is kept with its explanation, and the box closes.
+  await signIn(page, PEOPLE.finance);
+  await daySession(page);
+  const pounds = await figures(page, "SDG");
+  const dollars = await figures(page, "USD");
+  await page.getByRole("link", { name: text["cash.closeBox"] }).click();
+  const inPounds = page.getByRole("group", { name: "ج.س" });
+  await inPounds
+    .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+    .fill(String(pounds.expected + 5000));
+  await inPounds.getByLabel(text["cash.explanation"]).fill(WHY);
+  await page
+    .getByRole("group", { name: "دولار" })
+    .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+    .fill(String(dollars.expected));
+  await page.getByRole("button", { name: text["cash.closeBox"] }).click();
+  await expect(page.getByText(text["cash.closedDone"])).toBeVisible();
+  await signOut(page);
+
+  // The leaf turns up. Its day's box was counted, and the count found its cash: it is
+  // posted against that count, and the page says so with the count's own explanation.
+  await signIn(page, PEOPLE.accountant);
+  await heldPaper(page, "DF-0004");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("DF-0004");
+  await expect(page.getByText(text["paper.postedAfterCount"])).toBeVisible();
+  const counted = page.getByRole("region", { name: text["paper.countedIn"] });
+  await expect(counted).toContainText(WHY);
+  await expect(counted).toContainText("5,000");
+  expect(await violations(page)).toEqual([]);
+  // What the count found over is claimed once: the next leaf has no cash to answer for it.
+  await heldPaper(page, "DF-0005");
+  await expect(page.getByText(/أُقفلت الخزينة التي كانت مفتوحة يوم/)).toBeVisible();
+  await signOut(page);
+
+  // The box opens expecting what was counted, the 5,000 in it: the paper moved no cash.
+  await signIn(page, PEOPLE.finance);
+  await page.goto("/treasury");
+  await page
+    .getByRole("region", { name: text["cash.box"] })
+    .getByRole("link", { name: text["cash.openBox"] })
+    .click();
+  const opening = page.getByRole("group", { name: "ج.س" });
+  await expect(opening).toContainText(
+    new RegExp(`${text["cash.expected"]}: ${(pounds.expected + 5000).toLocaleString("en-US")} `),
+  );
+  await opening
+    .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+    .fill(String(pounds.expected + 5000));
+  await page
+    .getByRole("group", { name: "دولار" })
+    .getByRole("textbox", { name: new RegExp(text["cash.counted"]) })
+    .fill(String(dollars.expected));
+  await page.getByRole("button", { name: text["cash.openBox"] }).click();
+  await expect(page.getByText(text["cash.openedDone"])).toBeVisible();
   await signOut(page);
 });
